@@ -2,7 +2,6 @@ import Anthropic from '@anthropic-ai/sdk'
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod'
 import type { Figure, FigureChange } from '@relio/tax-rules'
 import { z } from 'zod/v4'
-import type { DocumentMime } from './sniff'
 
 export const READING_MODEL = 'claude-opus-5-6'
 
@@ -18,7 +17,7 @@ export type ModelAnswer = z.infer<typeof Answer>
 
 export interface Question {
   bytes: Uint8Array
-  mime: Exclude<DocumentMime, 'image/heic'>
+  mime: 'image/jpeg' | 'application/pdf'
   reliefs: { code: string, name: string, covers: string | null }[]
 }
 export type AskModel = (question: Question) => Promise<ModelAnswer>

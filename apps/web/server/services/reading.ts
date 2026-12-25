@@ -2,7 +2,8 @@ import { eq } from 'drizzle-orm'
 import type { Db } from '../../db/client'
 import { documentLinks, documents, type TypedField } from '../../db/schema'
 import type { AskModel } from '../lib/ask-model'
-import { readFile, toJpeg, type FileContents } from '../lib/read-file'
+import { photoForReader } from '../lib/photo'
+import { readFile, type FileContents } from '../lib/read-file'
 import { invoiceUrlIn, realDate, receiptDetails, senFrom } from '../lib/receipt-text'
 import { addClaim } from './claims'
 import { found, yearOf } from './common'
@@ -38,7 +39,7 @@ export async function readDocument(db: Db, vault: Vault, id: string, today: stri
 export async function readWithProvider(db: Db, vault: Vault, id: string, ask: AskModel, today: string): Promise<{ code: string | null }> {
   const { bytes, mime } = await openDocument(db, vault, id)
   const reliefs = claimChoices((await rowOf(db, id)).year)
-  const answer = await ask(mime === 'image/heic' ? { bytes: await toJpeg(bytes), mime: 'image/jpeg', reliefs } : { bytes, mime, reliefs })
+  const answer = await ask(mime === 'application/pdf' ? { bytes, mime, reliefs } : { bytes: await photoForReader(bytes, mime), mime: 'image/jpeg', reliefs })
 
   const [, year, month, day] = /^(\d{4})-(\d{2})-(\d{2})$/.exec(answer.date ?? '') ?? []
   const date = year ? realDate(Number(year), Number(month), Number(day)) : null

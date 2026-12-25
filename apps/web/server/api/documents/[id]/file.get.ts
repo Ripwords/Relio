@@ -1,5 +1,5 @@
 import { getDb } from '../../../../db/client'
-import { toJpeg } from '../../../lib/read-file'
+import { toJpeg } from '../../../lib/photo'
 import { openDocument } from '../../../services/documents'
 
 /** Shows the document, or with ?download=1 hands back the exact file that was added. */

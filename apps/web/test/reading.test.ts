@@ -5,6 +5,7 @@ import { Canvas, PDFDocument, loadImage } from '@napi-rs/canvas'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Db } from '../db/client'
 import { claims, documents, settings } from '../db/schema'
+import { photoForReader, shrink, toJpeg } from '../server/lib/photo'
 import { readFile as readDocumentFile } from '../server/lib/read-file'
 import { pixelsIn } from '../server/lib/image-size'
 import { invoiceUrlIn, receiptDetails } from '../server/lib/receipt-text'
@@ -103,6 +104,44 @@ describe('very large files', () => {
     const read = await readDocumentFile(await pdf(['Klinik Pergigian Sentosa'], INVOICE, 6000), 'application/pdf')
     expect(read.text).toContain('Klinik Pergigian Sentosa')
     expect(read.codes).toEqual([INVOICE])
+  })
+})
+
+describe('photos', () => {
+  const grey = (...values: number[]) => new Uint8ClampedArray(values.flatMap(v => [v, v, v, 255]))
+
+  it('averages a photo down in its own memory', () => {
+    const data = grey(0, 10, 100, 110, 9, 20, 30, 120, 130, 9)
+    const small = shrink({ width: 5, height: 2, data }, 9)
+    expect([small.width, small.height]).toEqual([2, 1])
+    expect([...small.data]).toEqual([...grey(15, 115)])
+    expect(small.data.buffer).toBe(data.buffer)
+    const same = { width: 5, height: 2, data }
+    expect(shrink(same, 10)).toBe(same)
+  })
+
+  it('shows an iPhone photo as a JPEG of the same shape', async () => {
+    const heic = await readFile(new URL('./fixtures/receipt.heic', import.meta.url))
+    const jpeg = await toJpeg(heic)
+    expect(pixelsIn(jpeg, 'image/jpeg')).toBe(pixelsIn(heic, 'image/heic'))
+    expect((await readDocumentFile(jpeg, 'image/jpeg')).codes).toEqual([INVOICE])
+  })
+
+  it('sends the reader a photo within its limits, upright, on white', async () => {
+    const wide = new Canvas(9000, 300)
+    wide.getContext('2d').fillRect(0, 0, 4500, 300)
+    const sent = await loadImage(await photoForReader(await wide.encode('png'), 'image/png'))
+    expect([sent.width, sent.height]).toEqual([2576, 86])
+    const seen = new Canvas(2576, 86).getContext('2d')
+    seen.drawImage(sent, 0, 0)
+    expect(seen.getImageData(100, 40, 1, 1).data[0]).toBeLessThan(10)
+    expect(seen.getImageData(2400, 40, 1, 1).data[0]).toBeGreaterThan(245)
+
+    const jpeg = await new Canvas(40, 20).encode('jpeg')
+    // Orientation 6: the camera was turned on its side.
+    const exif = Buffer.from('ffe1002245786966000049492a00080000000100120103000100000006000000' + '00000000', 'hex')
+    const turned = await loadImage(await photoForReader(Buffer.concat([jpeg.subarray(0, 2), exif, jpeg.subarray(2)]), 'image/jpeg'))
+    expect([turned.width, turned.height]).toEqual([20, 40])
   })
 })
 

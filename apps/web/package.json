@@ -20,7 +20,7 @@
     "drizzle-orm": "^0.45.2",
     "fflate": "^0.8.2",
     "h3": "^1.15.11",
-    "heic-convert": "^2.1.0",
+    "heic-decode": "^2.1.0",
     "nuxt": "^4.7.1",
     "pg": "^8.20.0",
     "tailwindcss": "^4.2.4",
