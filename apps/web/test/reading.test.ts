@@ -1,0 +1,140 @@
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { PDFDocument, loadImage } from '@napi-rs/canvas'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { Db } from '../db/client'
+import { claims, documents, settings } from '../db/schema'
+import { readFile as readDocumentFile } from '../server/lib/read-file'
+import { invoiceUrlIn, receiptDetails } from '../server/lib/receipt-text'
+import type { AskModel } from '../server/lib/ask-model'
+import { saveDocument, updateDocument, type Vault } from '../server/services/documents'
+import { addTaxpayer } from '../server/services/people'
+import { readDocument, readWithProvider } from '../server/services/reading'
+import { providerKey, setProviderKey } from '../server/services/settings'
+import { emptyTables, testDb } from './db'
+import { qrPng } from './qr'
+
+const INVOICE = 'https://myinvois.hasil.gov.my/F9D425P6DS7D8IU/share/LIJAF97HJJKH8298KHADH0990990909909'
+const TODAY = '2026-12-25'
+
+async function pdf(lines: string[], qr?: string): Promise<Buffer> {
+  const doc = new PDFDocument()
+  const page = doc.beginPage(595, 842)
+  page.font = '14px Helvetica'
+  lines.forEach((line, i) => page.fillText(line, 40, 60 + i * 24))
+  if (qr) page.drawImage(await loadImage(await qrPng(qr)), 40, 400)
+  doc.endPage()
+  return doc.close()
+}
+
+describe('text on a receipt', () => {
+  const details = (text: string) => receiptDetails(text, TODAY)
+
+  it('takes the final total, not a subtotal, a tax or the cash handed over', () => {
+    const text = 'Subtotal RM 100.00\nSST 8% 8.00\nTotal RM 108.00\nCash 120.00\nChange 12.00'
+    expect(details(text).totalSen).toBe(108_00)
+    expect(details('Total items 3\nGrand Total: RM1,234.50\nTotal tax 91.44').totalSen).toBe(1234_50)
+    expect(details('TOTAL\nRM 45.90').totalSen).toBe(45_90)
+  })
+
+  it('reads dates day first, as Malaysian receipts write them', () => {
+    expect(details('Date: 03/04/2026 14:22').documentDate).toBe('2026-04-03')
+    expect(details('Tarikh 5 Mac 2026').documentDate).toBe('2026-03-05')
+    expect(details('12 Aug 2025').documentDate).toBe('2025-08-12')
+    expect(details('Issued 2026-02-28').documentDate).toBe('2026-02-28')
+  })
+
+  it('guesses nothing rather than something impossible', () => {
+    expect(details('Thank you, come again')).toEqual({ totalSen: null, documentDate: null })
+    expect(details('31/02/2026').documentDate).toBeNull()
+    expect(details('Expires 01/01/2031').documentDate).toBeNull()
+    expect(details('Total USD 45.00').totalSen).toBeNull()
+  })
+
+  it('accepts only real MyInvois links', () => {
+    expect(invoiceUrlIn([INVOICE])).toBe(INVOICE)
+    expect(invoiceUrlIn(['https://myinvois.hasil.gov.my.evil.example/a/share/b'])).toBeNull()
+    expect(invoiceUrlIn(['http://myinvois.hasil.gov.my/a/share/b', 'javascript:alert(1)', 'hello'])).toBeNull()
+    expect(invoiceUrlIn(['https://user:pw@myinvois.hasil.gov.my/a/share/b'])).toBeNull()
+  })
+})
+
+describe('files', () => {
+  it('finds the QR code in a photo', async () => {
+    expect((await readDocumentFile(await qrPng(INVOICE), 'image/png')).codes).toEqual([INVOICE])
+  })
+
+  it('reads an iPhone photo', async () => {
+    const heic = await readFile(new URL('./fixtures/receipt.heic', import.meta.url))
+    expect((await readDocumentFile(heic, 'image/heic')).codes).toEqual([INVOICE])
+  })
+
+  it('reads the text and QR code of a PDF', async () => {
+    const read = await readDocumentFile(await pdf(['Klinik Pergigian Sentosa', 'Total RM 250.00'], INVOICE), 'application/pdf')
+    expect(read.text).toContain('Klinik Pergigian Sentosa')
+    expect(read.codes).toEqual([INVOICE])
+  })
+})
+
+describe('reading a stored document', () => {
+  let db: Db
+  let vault: Vault
+  let person: string
+  let root: string
+  beforeAll(async () => {
+    db = await testDb()
+    root = await mkdtemp(join(tmpdir(), 'relio-read-'))
+    vault = { dir: join(root, 'documents'), key: 'k'.repeat(32), backupRunningFile: join(root, 'running') }
+  })
+  beforeEach(async () => {
+    await emptyTables(db)
+    person = (await addTaxpayer(db, { name: 'Aina', birthDate: '1990-05-01', gender: 'female' })).id
+  })
+  afterAll(() => rm(root, { recursive: true, force: true }))
+
+  const add = async (bytes: Buffer) => (await saveDocument(db, vault, { personId: person, year: 2026, fileName: 'a', bytes })).id
+  const row = async () => (await db.select().from(documents))[0]
+  const receipt = () => pdf(['Sentosa Dental', 'Date 03/04/2026', 'Total RM 250.00'], INVOICE)
+
+  it('fills in what it finds and leaves what the person typed alone', async () => {
+    const id = await add(await receipt())
+    await updateDocument(db, vault, id, { totalSen: 200_00 })
+    await readDocument(db, vault, id, TODAY)
+    expect(await row()).toMatchObject({ totalSen: 200_00, documentDate: '2026-04-03', invoiceUrl: INVOICE, readBy: 'code' })
+  })
+
+  it('keeps a file it cannot read', async () => {
+    const id = await add(Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.from('broken')]))
+    await readDocument(db, vault, id, TODAY)
+    expect(await row()).toMatchObject({ id, totalSen: null, readBy: null })
+  })
+
+  const answer = { kind: 'receipt', vendor: 'Sentosa Dental', date: '2026-04-03', total: '250.00', currency: 'MYR', reliefCode: 'MEDICAL_DENTAL' } as const
+  const ask = (over: Partial<Awaited<ReturnType<AskModel>>> = {}): AskModel => async () => ({ ...answer, ...over })
+
+  it('suggests a relief but claims nothing', async () => {
+    const id = await add(await receipt())
+    const result = await readWithProvider(db, vault, id, ask(), TODAY)
+    expect(await row()).toMatchObject({ vendor: 'Sentosa Dental', totalSen: 250_00, readBy: 'provider' })
+    expect(await db.select().from(claims)).toHaveLength(0)
+    expect(result.code).toBe('MEDICAL_DENTAL')
+  })
+
+  it('drops answers that cannot be true', async () => {
+    const id = await add(await receipt())
+    const result = await readWithProvider(db, vault, id, ask({ reliefCode: 'NOT_A_RELIEF', date: '2026-02-31', total: '-5', vendor: ' ' }), TODAY)
+    expect(result.code).toBeNull()
+    expect(await row()).toMatchObject({ documentDate: null, totalSen: null, vendor: null })
+    await readWithProvider(db, vault, id, ask({ currency: 'USD' }), TODAY)
+    expect((await row())?.totalSen).toBeNull()
+  })
+
+  it('stores the provider key encrypted, and forgets it on request', async () => {
+    await setProviderKey(db, 'sk-ant-secret-value', vault.key)
+    expect(JSON.stringify(await db.select().from(settings))).not.toContain('secret-value')
+    expect(await providerKey(db, vault.key)).toBe('sk-ant-secret-value')
+    await setProviderKey(db, null, vault.key)
+    expect(await providerKey(db, vault.key)).toBeNull()
+  })
+})

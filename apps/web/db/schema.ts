@@ -1,0 +1,193 @@
+import type { Claimant, EducationLevel, MaritalStatus } from '@relio/tax-rules'
+import type { Facts, Property } from '@relio/tax-engine'
+import { sql } from 'drizzle-orm'
+import {
+  bigint, boolean, check, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
+  type AnyPgColumn,
+} from 'drizzle-orm/pg-core'
+import type { FiledSnapshot } from '../server/services/filing'
+
+const id = () => uuid('id').primaryKey().defaultRandom()
+const at = (name: string) => timestamp(name, { withTimezone: true })
+const createdAt = () => at('created_at').notNull().defaultNow()
+const sen = (name: string) => bigint(name, { mode: 'number' })
+
+export const people = pgTable('people', {
+  id: id(),
+  name: text('name').notNull(),
+  role: text('role').$type<'taxpayer' | 'child'>().notNull(),
+  birthDate: date('birth_date', { mode: 'string' }),
+  gender: text('gender').$type<'female' | 'male'>(),
+  spouseId: uuid('spouse_id').references((): AnyPgColumn => people.id, { onDelete: 'set null' }),
+  createdAt: createdAt(),
+})
+
+/** Answers for one taxpayer and year. A year without a row uses the latest earlier one, unchecked. */
+export const personYears = pgTable('person_years', {
+  personId: uuid('person_id').notNull().references(() => people.id, { onDelete: 'cascade' }),
+  year: integer('year').notNull(),
+  maritalStatus: text('marital_status').$type<MaritalStatus>(),
+  facts: jsonb('facts').$type<Partial<Facts>>().notNull().default({}),
+  property: jsonb('property').$type<Partial<Property>>().notNull().default({}),
+}, t => [primaryKey({ columns: [t.personId, t.year] })])
+
+/** Years a relief was claimed before this app was used. An empty list means never. */
+export const priorClaims = pgTable('prior_claims', {
+  personId: uuid('person_id').notNull().references(() => people.id, { onDelete: 'cascade' }),
+  code: text('code').notNull(),
+  years: jsonb('years').$type<number[]>().notNull(),
+}, t => [primaryKey({ columns: [t.personId, t.code] })])
+
+export const childYears = pgTable('child_years', {
+  childId: uuid('child_id').notNull().references(() => people.id, { onDelete: 'cascade' }),
+  year: integer('year').notNull(),
+  education: text('education').$type<EducationLevel>(),
+  isDisabled: boolean('is_disabled'),
+  isMarried: boolean('is_married'),
+  incomeExceedsRelief: boolean('income_exceeds_relief'),
+  /** Percentage of the child's relief each taxpayer claims, by person ID. */
+  shares: jsonb('shares').$type<Record<string, number>>().notNull().default({}),
+}, t => [primaryKey({ columns: [t.childId, t.year] })])
+
+export const incomeSources = pgTable('income_sources', {
+  id: id(),
+  personId: uuid('person_id').notNull().references(() => people.id, { onDelete: 'cascade' }),
+  kind: text('kind').$type<'job' | 'side' | 'other'>().notNull(),
+  name: text('name').notNull(),
+  startDate: date('start_date', { mode: 'string' }).notNull(),
+  endDate: date('end_date', { mode: 'string' }),
+  /** Side income only. Null until answered. */
+  isRegular: boolean('is_regular'),
+  oneOffReason: text('one_off_reason'),
+  createdAt: createdAt(),
+}, t => [
+  index('income_sources_person').on(t.personId),
+  check('income_dates', sql`${t.endDate} is null or ${t.endDate} >= ${t.startDate}`),
+])
+
+export const incomeEvents = pgTable('income_events', {
+  id: id(),
+  sourceId: uuid('source_id').notNull().references(() => incomeSources.id, { onDelete: 'cascade' }),
+  /** `rate`: monthly pay from this date. `bonus`: received on this date. */
+  kind: text('kind').$type<'rate' | 'bonus'>().notNull(),
+  date: date('date', { mode: 'string' }).notNull(),
+  amountSen: sen('amount_sen').notNull(),
+}, t => [index('income_events_source').on(t.sourceId), check('income_amount', sql`${t.amountSen} >= 0`)])
+
+/** Year totals: an EA form for a job, or net income for anything else. */
+export const sourceYears = pgTable('source_years', {
+  sourceId: uuid('source_id').notNull().references(() => incomeSources.id, { onDelete: 'cascade' }),
+  year: integer('year').notNull(),
+  totalSen: sen('total_sen'),
+  pcbSen: sen('pcb_sen'),
+  epfSen: sen('epf_sen'),
+  socsoSen: sen('socso_sen'),
+}, t => [primaryKey({ columns: [t.sourceId, t.year] })])
+
+export const claims = pgTable('claims', {
+  id: id(),
+  personId: uuid('person_id').notNull().references(() => people.id, { onDelete: 'cascade' }),
+  year: integer('year').notNull(),
+  code: text('code').notNull(),
+  amountSen: sen('amount_sen').notNull(),
+  claimant: text('claimant').$type<Claimant>(),
+  childId: uuid('child_id').references(() => people.id, { onDelete: 'set null' }),
+  status: text('status').$type<'suggested' | 'confirmed'>().notNull(),
+  note: text('note'),
+  createdAt: createdAt(),
+}, t => [index('claims_person_year').on(t.personId, t.year), check('claim_amount', sql`${t.amountSen} >= 0`)])
+
+export const documents = pgTable('documents', {
+  id: id(),
+  personId: uuid('person_id').notNull().references(() => people.id, { onDelete: 'restrict' }),
+  year: integer('year').notNull(),
+  /** Hash of the original bytes. */
+  sha256: text('sha256').notNull(),
+  mime: text('mime').notNull(),
+  sizeBytes: integer('size_bytes').notNull(),
+  fileName: text('file_name').notNull(),
+  /** Null until someone has said what it is. */
+  kind: text('kind').$type<'receipt' | 'income' | 'other'>(),
+  vendor: text('vendor'),
+  documentDate: date('document_date', { mode: 'string' }),
+  totalSen: sen('total_sen'),
+  /** Encrypted text read from the document. */
+  readText: text('read_text'),
+  invoiceUrl: text('invoice_url'),
+  readBy: text('read_by').$type<'code' | 'provider'>(),
+  receivedAt: at('received_at').notNull().defaultNow(),
+  binnedAt: at('binned_at'),
+  damagedAt: at('damaged_at'),
+}, t => [
+  uniqueIndex('documents_sha256').on(t.sha256),
+  index('documents_year').on(t.personId, t.year),
+])
+
+export const documentLinks = pgTable('document_links', {
+  id: id(),
+  documentId: uuid('document_id').notNull().references(() => documents.id, { onDelete: 'cascade' }),
+  claimId: uuid('claim_id').references(() => claims.id, { onDelete: 'cascade' }),
+  sourceId: uuid('source_id').references(() => incomeSources.id, { onDelete: 'cascade' }),
+}, t => [
+  uniqueIndex('document_links_claim').on(t.documentId, t.claimId),
+  uniqueIndex('document_links_source').on(t.documentId, t.sourceId),
+  check('document_link_target', sql`(${t.claimId} is null) <> (${t.sourceId} is null)`),
+])
+
+export const holds = pgTable('holds', {
+  id: id(),
+  personId: uuid('person_id').notNull().references(() => people.id, { onDelete: 'cascade' }),
+  year: integer('year').notNull(),
+  reason: text('reason').$type<'audit' | 'property' | 'other'>().notNull(),
+  note: text('note'),
+  createdAt: createdAt(),
+  releasedAt: at('released_at'),
+}, t => [index('holds_year').on(t.personId, t.year)])
+
+/** Never updated. Filing again adds the next version. */
+export const filings = pgTable('filings', {
+  personId: uuid('person_id').notNull().references(() => people.id, { onDelete: 'restrict' }),
+  year: integer('year').notNull(),
+  version: integer('version').notNull(),
+  filedOn: date('filed_on', { mode: 'string' }).notNull(),
+  snapshot: jsonb('snapshot').$type<FiledSnapshot>().notNull(),
+  createdAt: createdAt(),
+}, t => [primaryKey({ columns: [t.personId, t.year, t.version] })])
+
+export const settings = pgTable('settings', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+})
+
+/** Replayed after a restore, so an old backup cannot bring back a deleted document. */
+export const deletionLog = pgTable('deletion_log', {
+  sha256: text('sha256').primaryKey(),
+  deletedAt: at('deleted_at').notNull().defaultNow(),
+})
+
+/** Yearly answers to "these are past their keep date". */
+export const retentionReviews = pgTable('retention_reviews', {
+  askedIn: integer('asked_in').primaryKey(),
+  answer: text('answer').$type<'keep' | 'binned'>().notNull(),
+  answeredAt: at('answered_at').notNull().defaultNow(),
+})
+
+export const ruleNotices = pgTable('rule_notices', {
+  id: id(),
+  url: text('url').notNull().unique(),
+  title: text('title').notNull(),
+  foundAt: at('found_at').notNull().defaultNow(),
+  dismissedAt: at('dismissed_at'),
+})
+
+export const ruleDrafts = pgTable('rule_drafts', {
+  id: id(),
+  year: integer('year').notNull(),
+  fileName: text('file_name').notNull(),
+  sha256: text('sha256').notNull(),
+  readText: text('read_text').notNull(),
+  changes: jsonb('changes').$type<unknown>().notNull(),
+  rejected: jsonb('rejected').$type<unknown>().notNull(),
+  approvedAt: at('approved_at'),
+  createdAt: createdAt(),
+})
