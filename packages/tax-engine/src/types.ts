@@ -1,7 +1,7 @@
 import type { Claimant, EducationLevel, FactKey, MaritalStatus } from '@relio/tax-rules'
 
 /** Bump when the same input can give a different result. Filed years record it. */
-export const ENGINE_VERSION = 1
+export const ENGINE_VERSION = 2
 
 /** Null means nobody has answered yet. */
 export type Facts = Record<FactKey, boolean | null>
@@ -42,7 +42,7 @@ export interface YearInput {
   facts: Facts
   property: Property
   dependents: Dependent[]
-  /** Other years each relief was claimed. A missing code means unknown. */
+  /** Years each relief was claimed. Only years before `year` count. A missing code means unknown. */
   history: Record<string, number[]>
   /** Confirmed claims only. */
   claims: Claim[]
@@ -69,9 +69,9 @@ export interface ReliefResult {
   allowedSen: number
   /** What could still be added, inside every limit above it. */
   leftSen: number
-  /** Tax saved by what is counted now. */
+  /** Tax added if this relief were left out and everything else worked out again. */
   savesSen: number
-  /** Further tax saved if `leftSen` were used in full. */
+  /** Further tax saved if `leftSen` were used in full, including any rebate it brings. */
   couldSaveSen: number
   missing: Missing[]
   children: ReliefResult[]

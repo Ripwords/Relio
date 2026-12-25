@@ -106,7 +106,7 @@ Add each one with **New job**. Relio adds them together.
 Choose **Side income**. Say what you do, when you started, and whether it is regular or a one-off. Then enter what you earned after costs.
 
 - **Regular** work counts as a business. You file Form B, due 30 June.
-- **One-off** work is added to your other income. It does not move you to Form B.
+- **One-off** work is added to your other income. It does not move you to Form B. It counts only in the year you did it.
 - For one-off work, Relio also asks why. The reason is optional and is kept with your records in case LHDN asks.
 - **If you made a loss, enter 0.** Relio counts a side-income loss as zero and does not take it off your salary or carry it to another year.
 - If you do not know the amount yet, leave it empty. Relio will ask later.
@@ -124,6 +124,8 @@ Your employer gives you an EA form by the end of February. Until then, Relio wor
 3. Press **Save**.
 
 The EA total replaces the estimate for that job. It is not added on top.
+
+Relio keeps estimating EPF and SOCSO until you fill in those two boxes, and Home keeps asking for them. If the form shows none, enter 0.
 
 ### Correct or remove income
 
@@ -149,7 +151,7 @@ A claim marked **Not counted** says why: you do not meet the conditions, the rel
 
 - **Parents' medical care.** Your parents must be resident in Malaysia and treated in Malaysia. Relio does not ask about this.
 - **Donations.** Approved donations are limited to 10% of your aggregate income. Relio applies this limit.
-- **Departure levy for umrah or a pilgrimage.** The rebate is the levy you paid: RM8 or RM20 in economy class, RM50 or RM150 in other classes. You can claim it for two trips in your lifetime. Relio uses the amount you enter and does not check it against these rates, so copy it from your ticket. It asks about earlier trips to apply the two-trip limit.
+- **Departure levy for umrah or a pilgrimage.** The rebate is the levy you paid: RM8 or RM20 in economy class, RM50 or RM150 in other classes. Each person can claim it for two trips in their lifetime, even if you file together. Relio uses the amount you enter and does not check it against these rates, so copy it from your ticket. It asks about earlier trips to apply the two-trip limit. Trips in later years never affect an earlier year.
 
 ## Read the estimate
 
@@ -180,6 +182,8 @@ The Year page holds everything for one tax year. Some parts are closed until you
 
 At the start of a new year, Relio carries over last year's details. Home asks if everything is the same as the year before. Press **Yes, the same**, or **Check them** to change something.
 
+If you open an earlier year you have not filled in, Relio copies the details from the nearest year you have, and asks the same question. Check them, because you may have been single or had fewer children then.
+
 ## Add your spouse and children
 
 ### Your spouse
@@ -188,7 +192,7 @@ At the start of a new year, Relio carries over last year's details. Home asks if
 2. Open **Settings** and press **Add your spouse**.
 3. Add their income, documents and claims in the same way as yours. Choose their name first.
 
-The Year page then compares your two returns. It tells you if filing together would save tax, or if a claim or a child saves more on the other person's return. Filing together is compared only if you both have income and lived together all year.
+The Year page then compares your two returns. It tells you if filing together would save tax, or if a claim or a child saves more on the other person's return. That includes a child you share half each and a child neither of you has claimed. You both see the same advice. Filing together is compared only if you both have income and lived together all year.
 
 ### Your children
 
@@ -209,9 +213,9 @@ Home shows which form to use and when it is due.
 
 **Mark as filed** appears after the year has ended. It saves the figures as you sent them.
 
-If you change something afterwards, Relio tells you that your figures now differ. If you correct your return with LHDN, press **Mark as filed again**. Relio keeps every version.
+If you change something that affects that year's return afterwards, Relio tells you that your figures now differ. Changes to later years do not count. If you correct your return with LHDN, press **Mark as filed again**. Relio keeps every version.
 
-**Download everything** gives you a ZIP file with your original documents, a list of them and a summary PDF. Until you file, the summary also lists claims that are recorded but not counted, such as one you have not confirmed. Keep a copy somewhere safe.
+**Download everything** gives you a ZIP file with your original documents, a list of them and a summary PDF. If you filed together, the summary shows the joint return as you filed it, with both incomes, whichever of you downloads it. Until you file, the summary also lists claims that are recorded but not counted, such as one you have not confirmed. Keep a copy somewhere safe.
 
 ## Keep documents for 7 years
 

@@ -3,9 +3,9 @@ import {
   type DocumentKind, type RuleSet,
 } from '@relio/tax-rules'
 import {
-  assess, compareHousehold, type Assessment, type Claim, type HouseholdResult, type Missing, type ReliefResult, type YearInput,
+  assess, compareHousehold, dependsOnHistory, type Assessment, type Claim, type Missing, type ReliefResult, type YearInput,
 } from '@relio/tax-engine'
-import { and, desc, eq, max, min, ne } from 'drizzle-orm'
+import { and, desc, eq, lt, max, min } from 'drizzle-orm'
 import type { Db } from '../../db/client'
 import { claims, documents, filings, people, priorClaims } from '../../db/schema'
 import { claimantsIn, claimsIn } from './claims'
@@ -15,9 +15,11 @@ import type { FilingType } from './filing'
 import { sourcesIn, sourcesOf, type SourceInYear } from './income'
 import { childrenIn, getTaxpayer, personYear, type ChildInYear, type PersonYear } from './people'
 
-/** The employee's usual share, used only until the real figure is entered. */
-const EPF_RATE = 0.11
-const SOCSO_EIS_RATE = 0.007
+/** Reliefs taken from pay, with the employee’s usual share, used only until the real figure is entered. */
+const payReliefs = [
+  { code: 'EPF_CONTRIBUTION', rate: 0.11, figure: 'epfSen' },
+  { code: 'SOCSO_EIS', rate: 0.007, figure: 'socsoSen' },
+] as const
 
 export const otherClaimNames: Record<string, string> = {
   [DONATION_APPROVED]: 'Donation to an approved body',
@@ -88,7 +90,8 @@ export interface YearView {
 
 export interface HouseholdView {
   spouseName: string
-  best: HouseholdResult['best']
+  /** `under`: the person whose return a joint one goes on. */
+  best: { kind: 'separate', totalSen: number } | { kind: 'joint', totalSen: number, under: string }
   jointAvailable: boolean | null
   separateSen: number
   jointSen: number
@@ -118,18 +121,38 @@ export function rulesOrRefuse(year: number): RuleSet {
   return rules
 }
 
+/** Earlier years each relief was claimed. Nothing claimed later can change an earlier return. */
 async function historyOf(db: Db, personId: string, year: number): Promise<Record<string, number[]>> {
   const prior = await db.select().from(priorClaims).where(eq(priorClaims.personId, personId))
   const recorded = await db.select({ code: claims.code, year: claims.year }).from(claims)
-    .where(and(eq(claims.personId, personId), eq(claims.status, 'confirmed'), ne(claims.year, year)))
-  const history: Record<string, number[]> = Object.fromEntries(prior.map(p => [p.code, [...p.years]]))
-  for (const c of recorded) {
+    .where(and(eq(claims.personId, personId), eq(claims.status, 'confirmed'), lt(claims.year, year)))
+  const answered = new Map(prior.map(p => [p.code, p.years.filter(y => y < year)]))
+  const history: Record<string, number[]> = {}
+  for (const code of new Set([...answered.keys(), ...recorded.map(c => c.code)])) {
+    const before = answered.get(code)
     // Two trips count over a lifetime, so what this app saw cannot stand in for the years before it.
-    if (c.code === TRAVEL_LEVY && !history[c.code]) continue
-    ;(history[c.code] ??= []).push(c.year)
+    if (code === TRAVEL_LEVY && !before) continue
+    const here = recorded.filter(c => c.code === code).map(c => c.year)
+    const times = (list: number[], y: number): number => list.filter(x => x === y).length
+    // A year both answered and recorded is the same claim, not two.
+    history[code] = [...new Set([...before ?? [], ...here])].sort((a, b) => a - b)
+      .flatMap(y => Array.from({ length: Math.max(times(before ?? [], y), times(here, y)) }, () => y))
   }
-  for (const code of Object.keys(history)) history[code]?.sort((a, b) => a - b)
   return history
+}
+
+/** The parts of an input that can affect that year's own return, for comparing it with what was filed. */
+function affecting(rules: RuleSet, input: YearInput): YearInput {
+  const limited = new Set(input.claims.map(c => c.code).filter(code => dependsOnHistory(rules, code)))
+  const named = new Set(input.claims.map(c => c.dependentId))
+  return {
+    ...input,
+    dependents: input.dependents.filter(d => d.sharePercent > 0 || named.has(d.id)),
+    history: Object.fromEntries(Object.entries(input.history).flatMap(([code, years]) => {
+      const earlier = years.filter(y => y < input.year)
+      return limited.has(code) && (earlier.length || !years.length) ? [[code, earlier]] : []
+    })),
+  }
 }
 
 export async function prepare(db: Db, personId: string, year: number, followSpouse = true): Promise<Prepared> {
@@ -143,7 +166,8 @@ export async function prepare(db: Db, personId: string, year: number, followSpou
   if (person.spouseId && followSpouse) {
     const spouse = await personYear(db, person.spouseId, year)
     const income = await sourcesIn(db, person.spouseId, year)
-    if (income.length) facts.spouseHasIncome = income.some(s => s.sen > 0 || s.basis === 'unknown')
+    if (income.some(s => s.sen > 0)) facts.spouseHasIncome = true
+    else if (income.length && income.every(s => s.basis !== 'unknown')) facts.spouseHasIncome = false
     facts.spouseIsDisabled ??= spouse.facts.selfIsDisabled
     facts.livedWithSpouseAllYear ??= spouse.facts.livedWithSpouseAllYear
   }
@@ -159,22 +183,31 @@ export async function prepare(db: Db, personId: string, year: number, followSpou
   }))
 
   const taken: Claim[] = []
+  const takenIfConfirmed: Claim[] = []
   const suggested: YearView['suggested'] = []
-  const fromPay = (code: string, rate: number, figure: 'epfSen' | 'socsoSen'): void => {
-    // A claim someone entered themselves replaces what their pay implies.
-    if (rows.some(r => r.code === code) || !findRelief(rules, code)) return
+  const fromPay = ({ code, rate, figure }: (typeof payReliefs)[number]): void => {
+    const entered = rows.filter(r => r.code === code)
+    // A confirmed claim replaces what the EA form or their pay implies.
+    if (entered.some(r => r.status === 'confirmed') || !findRelief(rules, code)) return
     const add = (sen: number, id: string): Claim => ({ id, code, amountSen: sen, claimant: 'self', dependentId: null })
     let estimateSen = 0
+    // Suggested claims are probably the same money as the EA figure, so only what goes beyond them is added.
+    let coveredSen = entered.reduce((n, r) => n + r.amountSen, 0)
     for (const s of sources.filter(s => s.kind === 'job')) {
       const real = s.figures[figure]
-      if (real !== null) taken.push(add(real, `${code}:${s.id}`))
-      else if (s.basis === 'estimate') estimateSen += Math.round(s.sen * rate)
+      if (real !== null) {
+        const beyondSen = Math.max(0, real - coveredSen)
+        coveredSen -= real - beyondSen
+        taken.push(add(real, `${code}:${s.id}`))
+        takenIfConfirmed.push(add(beyondSen, `${code}:${s.id}`))
+      }
+      else if (s.basis !== 'unknown') estimateSen += Math.round(s.sen * rate)
     }
-    if (estimateSen > 0) suggested.push({ code, name: findRelief(rules, code)?.name ?? code, amountSen: estimateSen })
+    if (estimateSen > 0 && !entered.length) suggested.push({ code, name: findRelief(rules, code)?.name ?? code, amountSen: estimateSen })
   }
-  fromPay('EPF_CONTRIBUTION', EPF_RATE, 'epfSen')
-  fromPay('SOCSO_EIS', SOCSO_EIS_RATE, 'socsoSen')
+  payReliefs.forEach(fromPay)
 
+  const confirmedClaims = toEngine(own.filter(c => c.status === 'confirmed'))
   const input: YearInput = {
     year,
     income: {
@@ -189,12 +222,12 @@ export async function prepare(db: Db, personId: string, year: number, followSpou
     property: answers.property,
     dependents: children.map(({ name: _name, shares, ...c }) => ({ ...c, sharePercent: shares[personId] ?? 0 })),
     history,
-    claims: [...toEngine(own.filter(c => c.status === 'confirmed')), ...taken],
+    claims: [...confirmedClaims, ...taken],
   }
   const withSuggested: YearInput = {
     ...input,
     claims: [
-      ...input.claims, ...toEngine(own.filter(c => c.status === 'suggested')),
+      ...confirmedClaims, ...takenIfConfirmed, ...toEngine(own.filter(c => c.status === 'suggested')),
       ...suggested.map((s): Claim => ({ id: `suggested:${s.code}`, code: s.code, amountSen: s.amountSen, claimant: 'self', dependentId: null })),
     ],
   }
@@ -211,19 +244,22 @@ function questionsFor(result: Assessment): Missing[] {
   return [...new Map(list.map(m => [`${m.key}|${m.dependentId ?? ''}|${m.code ?? ''}`, m])).values()]
 }
 
-function householdView(rules: RuleSet, person: { id: string, spouseId: string }, spouseName: string, result: HouseholdResult, a: YearInput): HouseholdView {
-  const idOf = { a: person.id, b: person.spouseId }
-  const holder = (childId: string): string => ((a.dependents.find(d => d.id === childId)?.sharePercent ?? 0) > 0 ? person.id : person.spouseId)
+interface Member { id: string, input: YearInput }
+
+function householdView(rules: RuleSet, viewer: Member, spouse: Member & { name: string }): HouseholdView {
+  // Always compared in the same order, so equal savings are settled the same way on both spouses' pages.
+  const [a, b] = viewer.id < spouse.id ? [viewer, spouse] : [spouse, viewer]
+  const result = compareHousehold(rules, a.input, b.input)
+  const idOf = { a: a.id, b: b.id }
   const names = new Map(flattenReliefs(rules.reliefs).map(r => [r.code, r.name]))
   return {
-    spouseName,
-    best: result.best,
+    spouseName: spouse.name,
+    best: result.best.kind === 'joint' ? { ...result.best, under: idOf[result.best.under] } : result.best,
     jointAvailable: result.joint.available,
     separateSen: result.separate.totalSen,
     jointSen: Math.min(result.joint.underASen, result.joint.underBSen),
     savingSen: result.savingSen,
-    moveChildren: Object.entries(result.separate.children)
-      .filter(([childId, to]) => idOf[to] !== holder(childId)).map(([childId, to]) => ({ childId, to: idOf[to] })),
+    moveChildren: Object.entries(result.moves).map(([childId, to]) => ({ childId, to: idOf[to] })),
     claimedByBoth: result.claimedByBoth,
     betterClaimedBy: result.betterClaims.map(({ code, to, savingSen }) => ({
       code, name: names.get(code) ?? code, personId: idOf[to], savingSen,
@@ -260,7 +296,7 @@ export async function yearView(db: Db, personId: string, year: number, today: st
   if (person.spouseId && answers.maritalStatus === 'married') {
     const [spouse] = await db.select().from(people).where(eq(people.id, person.spouseId))
     const other = await prepare(db, person.spouseId, year)
-    if (spouse) household = householdView(rules, { id: personId, spouseId: spouse.id }, spouse.name, compareHousehold(rules, input, other.input), input)
+    if (spouse) household = householdView(rules, { id: personId, input }, { id: spouse.id, name: spouse.name, input: other.input })
   }
 
   const [filing] = await db.select().from(filings).where(and(eq(filings.personId, personId), eq(filings.year, year)))
@@ -268,15 +304,18 @@ export async function yearView(db: Db, personId: string, year: number, today: st
   const jobs = sources.filter(s => s.kind === 'job')
   const pcbSen = jobs.every(s => s.figures.pcbSen !== null) && jobs.length ? jobs.reduce((n, s) => n + (s.figures.pcbSen ?? 0), 0) : null
   const form = sources.some(s => s.kind === 'side' && s.isRegular === true) ? 'B' : 'BE'
+  // Figures from the EA form still replaced by an estimate. A confirmed claim stands in for them.
+  const awaited = payReliefs.filter(({ code }) => findRelief(rules, code) && !own.some(c => c.code === code && c.status === 'confirmed'))
+    .map(r => r.figure)
   const view: Omit<YearView, 'next'> = {
     year,
     person: { id: person.id, name: person.name, birthDate: person.birthDate, gender: person.gender, spouseId: person.spouseId, ...answers, facts: input.facts },
-    carriedFrom: answers.carriedFrom !== null && answers.carriedFrom < year ? answers.carriedFrom : null,
+    carriedFrom: answers.carriedFrom,
     rules: { status: rules.status, revision: rules.revision, checkedOn: rules.checkedOn, changes: rules.changes },
     sources, claims: own, suggested, confirmed, possible, pcbSen,
     balanceSen: pcbSen === null ? null : confirmed.taxSen - pcbSen,
     form, due: rules.filing[form].due, dueOnline: rules.filing[form].online,
-    missingEa: today > `${year}-12-31` ? jobs.filter(s => s.basis !== 'ea').map(({ id, name }) => ({ id, name })) : [],
+    missingEa: today > `${year}-12-31` ? jobs.filter(s => s.basis !== 'ea' || awaited.some(key => s.figures[key] === null)).map(({ id, name }) => ({ id, name })) : [],
     unsorted: await unsortedDocuments(db, personId, year),
     children,
     questions: questionsFor(possible),
@@ -285,7 +324,7 @@ export async function yearView(db: Db, personId: string, year: number, today: st
       ? {
           type: filing.snapshot.type, version: filing.version, filedOn: filing.filedOn,
           taxSen: filing.snapshot.assessment?.taxSen ?? 0, ruleRevision: filing.snapshot.ruleRevision,
-          changed: canonical(filing.snapshot.input) !== canonical(input),
+          changed: canonical(affecting(rules, filing.snapshot.input)) !== canonical(affecting(rules, input)),
         }
       : null,
   }

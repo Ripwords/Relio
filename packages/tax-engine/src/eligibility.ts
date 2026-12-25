@@ -1,4 +1,4 @@
-import { claimants, type Claimant, type Predicate } from '@relio/tax-rules'
+import { TRAVEL_LEVY, claimants, findRelief, type Claimant, type Predicate, type RuleSet } from '@relio/tax-rules'
 import type { Dependent, Missing, YearInput } from './types'
 
 /** `value` null means it cannot be decided until `missing` is answered. */
@@ -86,7 +86,7 @@ export function evaluate(p: Predicate, input: YearInput, subject: Subject): Verd
       if (year < p.from || year > p.to) return no
       const claimed = input.history[subject.code]
       if (!claimed) return year === p.from ? yes : ask({ key: 'history', code: subject.code })
-      return known(!claimed.some(y => y !== year && y >= p.from && y <= p.to))
+      return known(!claimed.some(y => y < year && y >= p.from))
     }
     case 'housingInterest': {
       const { agreementDate: signed, firstInterestYear: first } = input.property
@@ -98,6 +98,14 @@ export function evaluate(p: Predicate, input: YearInput, subject: Subject): Verd
       return missing.length ? ask(...missing) : yes
     }
   }
+}
+
+/** Whether claims in earlier years can stop this one from counting. */
+export function dependsOnHistory(rules: RuleSet, code: string): boolean {
+  const limited = (p: Predicate): boolean =>
+    p.op === 'all' || p.op === 'any' ? p.of.some(limited) : p.op === 'onceEveryYears' || p.op === 'onceBetween'
+  const eligibility = findRelief(rules, code)?.eligibility
+  return code === TRAVEL_LEVY || (eligibility !== undefined && limited(eligibility))
 }
 
 /** Whether anyone in this household could qualify, before any claim is made. */

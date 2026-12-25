@@ -129,7 +129,10 @@ export async function sourcesIn(db: Db, personId: string, year: number): Promise
     const own = events.filter(e => e.sourceId === source.id)
     const row = totals.find(t => t.sourceId === source.id && t.year === year)
     const rates = own.filter(e => e.kind === 'rate')
-    const running = yearOf(source.startDate) <= year && (source.endDate === null || yearOf(source.endDate) >= year)
+    const oneOff = source.kind === 'side' && source.isRegular === false
+    const running = oneOff
+      ? yearOf(source.startDate) === year
+      : yearOf(source.startDate) <= year && (source.endDate === null || yearOf(source.endDate) >= year)
     let sen = row?.totalSen ?? 0
     let basis: SourceInYear['basis'] = row?.totalSen != null ? 'entered' : 'unknown'
     let active = running || row?.totalSen != null

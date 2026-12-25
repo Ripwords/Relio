@@ -1,5 +1,5 @@
 import { flattenReliefs, type RuleSet } from '@relio/tax-rules'
-import { assess } from './assess'
+import { assess, calculate, levyClaims } from './assess'
 import type { Assessment, Claim, Dependent, Missing, ReliefResult, YearInput } from './types'
 
 export type Spouse = 'a' | 'b'
@@ -8,6 +8,8 @@ export interface HouseholdResult {
   /** Both returns exactly as recorded now. */
   currentSen: number
   separate: { totalSen: number, children: Record<string, Spouse>, a: Assessment, b: Assessment }
+  /** Children who should be claimed in full by this spouse instead of as recorded. */
+  moves: Record<string, Spouse>
   joint: {
     /** Null until `missing` is answered. */
     available: boolean | null
@@ -25,8 +27,18 @@ export interface HouseholdResult {
   betterClaims: { code: string, to: Spouse, savingSen: number }[]
 }
 
-/** Trying every split doubles per child, so very large families keep the rest as recorded. */
-const MAX_MOVED = 10
+/** Every child multiplies the arrangements to try, so very large families keep the rest as recorded. */
+const MAX_ARRANGEMENTS = 1024
+
+/** Who claims each child in one arrangement. A child not listed stays as recorded. */
+type Moves = Map<string, Spouse>
+
+function arrangements(children: { id: string, options: Spouse[] }[]): Moves[] {
+  return children.reduce<Moves[]>((list, { id, options }) =>
+    list.length * (options.length + 1) > MAX_ARRANGEMENTS
+      ? list
+      : list.flatMap(moves => [moves, ...options.map(to => new Map(moves).set(id, to))]), [new Map()])
+}
 
 function withShares(input: YearInput, children: Dependent[], shares: Map<string, number>): YearInput {
   return { ...input, dependents: children.map(c => ({ ...c, sharePercent: shares.get(c.id) ?? 0 })) }
@@ -77,34 +89,40 @@ export function compareHousehold(rules: RuleSet, a: YearInput, b: YearInput): Ho
   // Two full claims for one child is not a real position, so it starts with the first spouse.
   const sharesA = new Map(children.map(c => [c.id, shareIn(a, c.id)]))
   const sharesB = new Map(children.map(c => [c.id, Math.min(shareIn(b, c.id), 100 - shareIn(a, c.id))]))
-  const currentSen = assess(rules, withShares(a, children, sharesA)).taxSen
-    + assess(rules, withShares(b, children, sharesB)).taxSen
 
-  // A share below 100% means someone outside this marriage has the rest, so it stays where it is.
-  const movable = children.filter(c => c.sharePercent === 100).slice(0, MAX_MOVED)
-  const start = movable.reduce((bits, c, i) => bits | ((sharesB.get(c.id) ?? 0) > (sharesA.get(c.id) ?? 0) ? 1 << i : 0), 0)
-  const trySplit = (bits: number, a: YearInput, b: YearInput): HouseholdResult['separate'] => {
-    const toA = new Map(sharesA)
-    const toB = new Map(sharesB)
-    movable.forEach((c, i) => {
-      const goesToB = (bits & (1 << i)) !== 0
-      toA.set(c.id, goesToB ? 0 : 100)
-      toB.set(c.id, goesToB ? 100 : 0)
-    })
-    const left = assess(rules, withShares(a, children, toA))
-    const right = assess(rules, withShares(b, children, toB))
-    const held = children.map((c): [string, Spouse] => [c.id, (toB.get(c.id) ?? 0) > (toA.get(c.id) ?? 0) ? 'b' : 'a'])
-    return { totalSen: left.taxSen + right.taxSen, children: Object.fromEntries(held), a: left, b: right }
+  // A share between 0% and 100% means someone outside this marriage has the rest, so it stays where it is.
+  const movable = children.filter(c => c.sharePercent === 100 || c.sharePercent === 0).map(({ id }) => ({
+    id,
+    options: [...sharesA.get(id) === 100 ? [] : ['a' as const], ...sharesB.get(id) === 100 ? [] : ['b' as const]],
+  }))
+  const inputsFor = (moves: Moves, a: YearInput, b: YearInput): [YearInput, YearInput] => {
+    const claimedBy = (who: Spouse, recorded: Map<string, number>) => new Map(children.map(({ id }) => {
+      const to = moves.get(id)
+      return [id, to ? (to === who ? 100 : 0) : recorded.get(id) ?? 0]
+    }))
+    return [withShares(a, children, claimedBy('a', sharesA)), withShares(b, children, claimedBy('b', sharesB))]
   }
-  let bestBits = start
-  let separate = trySplit(start, a, b)
-  for (let bits = 0; bits < 1 << movable.length; bits++) {
-    const candidate = trySplit(bits, a, b)
-    if (candidate.totalSen < separate.totalSen) [separate, bestBits] = [candidate, bits]
+  const totalFor = (moves: Moves, a: YearInput, b: YearInput): number =>
+    inputsFor(moves, a, b).reduce((total, input) => total + calculate(rules, input).taxSen, 0)
+
+  const asRecorded: Moves = new Map()
+  const currentSen = totalFor(asRecorded, a, b)
+  const chosen = arrangements(movable)
+    .map(moves => ({ moves, totalSen: totalFor(moves, a, b) }))
+    .reduce((best, next) => next.totalSen < best.totalSen
+      || (next.totalSen === best.totalSen && next.moves.size < best.moves.size) ? next : best)
+  const [separateA, separateB] = inputsFor(chosen.moves, a, b)
+  const separate: HouseholdResult['separate'] = {
+    totalSen: chosen.totalSen,
+    children: Object.fromEntries(children.map((c): [string, Spouse] =>
+      [c.id, shareIn(separateB, c.id) > shareIn(separateA, c.id) ? 'b' : 'a'])),
+    a: assess(rules, separateA),
+    b: assess(rules, separateB),
   }
 
-  const underA = assess(rules, combine(a, b, children))
-  const underB = assess(rules, combine(b, a, children))
+  const levies = [...levyClaims(a), ...levyClaims(b)]
+  const underA = assess(rules, combine(a, b, children), levies)
+  const underB = assess(rules, combine(b, a, children), levies)
   const incomeOf = (x: YearInput): number => Object.values(x.income).reduce((n, v) => n + Math.max(0, v), 0)
   const lived = a.facts.livedWithSpouseAllYear === false || b.facts.livedWithSpouseAllYear === false
     ? false
@@ -131,13 +149,13 @@ export function compareHousehold(rules: RuleSet, a: YearInput, b: YearInput): Ho
     const ofB = b.claims.filter(c => c.code === code)
     if ((ofA.length > 0) === (ofB.length > 0)) return []
     const without = (input: YearInput): Claim[] => input.claims.filter(c => c.code !== code)
-    const moved = trySplit(bestBits, { ...a, claims: [...without(a), ...ofB] }, { ...b, claims: [...without(b), ...ofA] })
-    const saving = separate.totalSen - moved.totalSen
+    const saving = separate.totalSen
+      - totalFor(chosen.moves, { ...a, claims: [...without(a), ...ofB] }, { ...b, claims: [...without(b), ...ofA] })
     return saving > 0 ? [{ code, to: ofA.length ? 'b' : 'a', savingSen: saving }] : []
   })
 
   return {
-    betterClaims, currentSen, separate, joint, best,
+    betterClaims, currentSen, separate, moves: Object.fromEntries(chosen.moves), joint, best,
     savingSen: Math.max(0, currentSen - best.totalSen),
     claimedByBoth: claimedOnce(separate.a.reliefs).filter(code => claimedB.has(code)),
   }

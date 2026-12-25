@@ -37,12 +37,20 @@ export async function updatePerson(db: Db, id: string, patch: Partial<Pick<Perso
 
 /** Only for someone added by mistake. Anyone with records stays, because the records need an owner. */
 export async function removePerson(db: Db, id: string): Promise<void> {
-  const [source] = await db.select({ id: incomeSources.id }).from(incomeSources).where(eq(incomeSources.personId, id)).limit(1)
-  const [claim] = await db.select({ id: claims.id }).from(claims).where(or(eq(claims.personId, id), eq(claims.childId, id))).limit(1)
-  const [document] = await db.select({ id: documents.id }).from(documents).where(eq(documents.personId, id)).limit(1)
-  const [filing] = await db.select({ year: filings.year }).from(filings).where(eq(filings.personId, id)).limit(1)
-  if (source || claim || document || filing) throw refuse('This person has records. Remove those first.')
-  await db.delete(people).where(eq(people.id, id))
+  await db.transaction(async (tx) => {
+    // The lock stops a record being added for them between the checks and the removal.
+    const [person] = await tx.select({ id: people.id }).from(people).where(eq(people.id, id)).for('update')
+    found(person, 'person')
+    // The first person added is the one using the app, as Settings shows it.
+    const [you] = await tx.select({ id: people.id }).from(people).orderBy(asc(people.createdAt), asc(people.id)).limit(1)
+    if (you?.id === id) throw refuse('You cannot remove yourself.')
+    const [source] = await tx.select({ id: incomeSources.id }).from(incomeSources).where(eq(incomeSources.personId, id)).limit(1)
+    const [claim] = await tx.select({ id: claims.id }).from(claims).where(or(eq(claims.personId, id), eq(claims.childId, id))).limit(1)
+    const [document] = await tx.select({ id: documents.id }).from(documents).where(eq(documents.personId, id)).limit(1)
+    const [filing] = await tx.select({ year: filings.year }).from(filings).where(eq(filings.personId, id)).limit(1)
+    if (source || claim || document || filing) throw refuse('This person has records. Remove those first.')
+    await tx.delete(people).where(eq(people.id, id))
+  })
 }
 
 export interface NewChild { name: string, birthDate: string, claimedBy: string }
@@ -64,15 +72,13 @@ export interface ChildYearInput {
   shares?: Record<string, number>
 }
 
-export async function saveChildYear(db: Db, childId: string, year: number, patch: ChildYearInput): Promise<void> {
-  const now = (await childrenIn(db, year)).find(c => c.id === childId)
-  if (!now) throw refuse('That child no longer exists.', 404)
+export async function saveChildYear(db: Tx, childId: string, year: number, patch: ChildYearInput): Promise<void> {
+  const [kid] = await db.select().from(people).where(and(eq(people.id, childId), eq(people.role, 'child')))
+  const rows = await db.select().from(childYears).where(eq(childYears.childId, childId))
+  const now = childAnswers(found(kid, 'child'), rows, year)
   const shares = patch.shares ?? now.shares
   if (Object.values(shares).reduce((a, b) => a + b, 0) > 100) throw refuse('The shares for one child cannot add up to more than 100%.')
-  const values = {
-    education: now.education, isDisabled: now.isDisabled, isMarried: now.isMarried,
-    incomeExceedsRelief: now.incomeExceedsRelief, ...patch, shares,
-  }
+  const values = { ...now, ...patch, shares }
   await db.insert(childYears).values({ childId, year, ...values })
     .onConflictDoUpdate({ target: [childYears.childId, childYears.year], set: values })
 }
@@ -83,25 +89,41 @@ function nearest<T extends { year: number }>(rows: T[], year: number): T | undef
   return sorted.find(r => r.year <= year) ?? sorted.at(-1)
 }
 
+type ChildAnswers = Pick<typeof childYears.$inferSelect, 'education' | 'isDisabled' | 'isMarried' | 'incomeExceedsRelief' | 'shares'>
+
+/** Only what someone answered, for this year or carried into it. Null where nobody has. */
+function childAnswers(kid: Person, rows: (typeof childYears.$inferSelect)[], year: number): ChildAnswers {
+  const saved = nearest(rows.filter(r => r.childId === kid.id), year)
+  // Study, marriage and income change quickly from 18, so those answers are not carried into another year.
+  const current = ageIn(kid, year) >= 18 && saved?.year !== year ? undefined : saved
+  return {
+    education: current?.education ?? null,
+    isDisabled: saved?.isDisabled ?? null,
+    isMarried: current?.isMarried ?? null,
+    incomeExceedsRelief: current?.incomeExceedsRelief ?? null,
+    shares: saved?.shares ?? {},
+  }
+}
+
+const ageIn = (kid: Person, year: number): number => (kid.birthDate === null ? 0 : year - yearOf(kid.birthDate))
+
 export interface ChildInYear extends Omit<Dependent, 'sharePercent'> { name: string, shares: Record<string, number> }
 
-export async function childrenIn(db: Db, year: number): Promise<ChildInYear[]> {
+export async function childrenIn(db: Tx, year: number): Promise<ChildInYear[]> {
   const kids = await db.select().from(people).where(eq(people.role, 'child')).orderBy(asc(people.birthDate), asc(people.id))
   if (!kids.length) return []
   const rows = await db.select().from(childYears).where(inArray(childYears.childId, kids.map(k => k.id)))
   return kids.filter(k => k.birthDate === null || yearOf(k.birthDate) <= year).map((kid) => {
-    const saved = nearest(rows.filter(r => r.childId === kid.id), year)
-    const age = kid.birthDate === null ? 0 : year - yearOf(kid.birthDate)
-    // Study, marriage and income change quickly from 18, so those answers are not carried into another year.
-    const current = age >= 18 && saved?.year !== year ? undefined : saved
+    const answers = childAnswers(kid, rows, year)
+    const age = ageIn(kid, year)
     const assumed = age > 18 ? null : false
     return {
       id: kid.id, name: kid.name, birthDate: kid.birthDate,
-      education: current?.education ?? (age >= 18 ? null : 'none'),
-      isDisabled: saved?.isDisabled ?? assumed,
-      isMarried: current?.isMarried ?? assumed,
-      incomeExceedsRelief: current?.incomeExceedsRelief ?? assumed,
-      shares: saved?.shares ?? {},
+      education: answers.education ?? (age >= 18 ? null : 'none'),
+      isDisabled: answers.isDisabled ?? assumed,
+      isMarried: answers.isMarried ?? assumed,
+      incomeExceedsRelief: answers.incomeExceedsRelief ?? assumed,
+      shares: answers.shares,
     }
   })
 }
@@ -114,7 +136,7 @@ export interface PersonYear {
   carriedFrom: number | null
 }
 
-export async function personYear(db: Db, personId: string, year: number): Promise<PersonYear> {
+export async function personYear(db: Tx, personId: string, year: number): Promise<PersonYear> {
   const rows = await db.select().from(personYears).where(eq(personYears.personId, personId))
   const row = nearest(rows, year)
   return {
@@ -128,7 +150,7 @@ export async function personYear(db: Db, personId: string, year: number): Promis
 export interface PersonYearInput { maritalStatus?: MaritalStatus | null, facts?: Partial<Facts>, property?: Partial<Property> }
 
 /** Saving anything, even nothing, confirms the carried answers for this year. */
-export async function savePersonYear(db: Db, personId: string, year: number, patch: PersonYearInput): Promise<void> {
+export async function savePersonYear(db: Tx, personId: string, year: number, patch: PersonYearInput): Promise<void> {
   await getTaxpayer(db, personId)
   const now = await personYear(db, personId, year)
   const values = {
