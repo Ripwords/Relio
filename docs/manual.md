@@ -58,7 +58,7 @@ After a year ends, Home keeps opening on that year until you mark it as filed or
    - For a claim you already made, choose it under **Attach to a claim you already have** and press **Attach**.
    - For income, such as a payslip or EA form, choose it under **Which income is it for?** and press **Attach**.
 
-Relio accepts JPEG, PNG and HEIC photos and PDFs, up to 25 MB each. If a PDF contains text, your own server looks for the date and total and fills them in. Check them, because they can be wrong. For a photo or a scanned PDF, type the details yourself or [let AI read it](#let-ai-read-a-receipt).
+Relio accepts JPEG, PNG and HEIC photos and PDFs, up to 25 MB each. If a PDF contains text, your own server looks for the date and total and fills them in. Check them, because they can be wrong. If the document has a MyInvois QR code, **Check the e-invoice with LHDN** opens the official copy. For a photo or a scanned PDF, type the details yourself or [let AI read it](#let-ai-read-a-receipt).
 
 Adding the same file twice keeps one copy.
 
@@ -106,6 +106,7 @@ Choose **Side income**. Say what you do, when you started, and whether it is reg
 
 - **Regular** work counts as a business. You file Form B, due 30 June.
 - **One-off** work is added to your other income. It does not move you to Form B.
+- For one-off work, Relio also asks why. The reason is optional and is kept with your records in case LHDN asks.
 - **If you made a loss, enter 0.** Relio counts a side-income loss as zero and does not take it off your salary or carry it to another year.
 - If you do not know the amount yet, leave it empty. Relio will ask later.
 
@@ -137,7 +138,7 @@ Start from a document with **Claim a relief with this**, or choose **Relief with
 4. Read any note shown for that relief. It may list conditions Relio cannot check.
 5. Press **Add claim**.
 
-By adding a claim, you confirm it. It counts straight away. Relio never makes a claim from a document by itself.
+A claim you add counts straight away. A claim suggested by [AI reading](#let-ai-read-a-receipt) waits on Home and on its document, and counts only after you press **Confirm**.
 
 To change or remove a claim, open it on the Year page. Removing a claim keeps its documents.
 
@@ -154,9 +155,9 @@ A claim marked **Not counted** says why: you do not meet the conditions, the rel
 Home shows either one figure or a range.
 
 - The **higher** figure counts only what you have entered and confirmed.
-- The **lower** figure also counts the EPF and SOCSO relief expected from your pay.
+- The **lower** figure also counts the EPF and SOCSO relief expected from your pay, and any suggested claims.
 
-The range closes when you enter the EPF and SOCSO figures from your EA form.
+The range closes when you enter the EPF and SOCSO figures from your EA form and confirm or remove suggested claims.
 
 "Some income has no amount yet, so this will go up" means a job or side income is missing its amount.
 
@@ -171,8 +172,7 @@ For 2027, Relio uses the Budget 2027 rules. Parliament has passed them, but Reli
 The Year page holds everything for one tax year. Some parts are closed until you open them. You can:
 
 - **See your reliefs.** Each one shows how much you have used and its limit. You can also see reliefs you have not used and those that are not for you this year.
-- **Check your claims**, and change or remove them.
-- **See which documents to find** for claims that still need one.
+- **Check your claims**, and change or remove them. “Still needs” names the document to find.
 - **Check your income** and enter figures from your EA form.
 - **Change your details for the year**, such as marital status. A change applies to that year only.
 - **Get the figures to file.** See [File your tax](#file-your-tax).
@@ -218,10 +218,10 @@ Relio keeps documents until 31 December, 7 years after the year you file. If you
 
 This is Relio's own setting, not a statement of the law. You may need to keep some documents for longer.
 
-Nothing is deleted without asking you. When documents have been kept long enough, **Settings** shows two choices:
+Nothing is deleted without asking you. When documents have been kept long enough, **Settings** lists the years, with a **Download** button for each, and two choices:
 
 - **Keep them another year.** Relio asks again next year.
-- **Move to bin.** They are deleted for good after 30 days. Download a copy first if you may need them.
+- **Move to bin.** They are deleted for good after 30 days.
 
 To keep a year for longer, press **Keep longer** beside it and choose a reason: a tax audit or appeal, property you still own, or another reason. The documents stay until you press **Stop holding**.
 
@@ -234,7 +234,7 @@ To turn it on:
 1. Get an API key from Anthropic. Anthropic charges you for what you use.
 2. Open **Settings**, enter it under **Reading receipts** and press **Turn on**.
 
-To use it, open a document in **Records** and press **Read the details for me**. Check what it fills in. It may suggest a relief, but you decide whether to claim it. It does not replace details you typed yourself.
+To use it, open a document in **Records** and press **Read the details for me**. Check what it fills in. If it recognises a relief, it adds a suggested claim. Press **Confirm** to count it. If Relio cannot tell who the expense was for, it asks first. Open the claim to change or remove it. It does not replace details you typed yourself.
 
 **What leaves your server.** Only the documents you choose are sent to Anthropic, one at a time. Anthropic may keep them for up to 30 days. If the main AI model declines to read a document, another Anthropic model may read it instead.
 

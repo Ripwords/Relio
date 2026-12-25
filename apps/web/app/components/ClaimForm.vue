@@ -16,6 +16,7 @@ const emit = defineEmits<{ done: [] }>()
 const { act, busy } = useAct()
 const { data: choices } = await useFetch('/api/reliefs', { query: { year }, key: `reliefs:${year}` })
 
+const suggested = claim?.status === 'suggested'
 const picked = ref<string | undefined>(claim?.code ?? code ?? undefined)
 const amount = ref<number | null>(claim?.amountSen ?? amountSen ?? null)
 const claimant = ref<Claimant | undefined>(claim?.claimant ?? undefined)
@@ -31,9 +32,11 @@ async function save(): Promise<void> {
   const only = choice.value?.claimants?.length === 1 ? choice.value.claimants[0] : undefined
   const child = forChild.value ? childId.value ?? (children.length === 1 ? children[0]?.id : undefined) : undefined
   const body = { code: picked.value, amountSen: amount.value, claimant: claimant.value ?? only ?? (who.value.length ? null : 'self'), childId: child ?? null, note: note.value.trim() || null }
-  const saved = await act(() => claim
-    ? send(`/api/claims/${claim.id}`, 'PATCH', body)
-    : send('/api/claims', 'POST', { ...body, personId, year, documentIds }), claim ? 'Saved' : 'Added')
+  const saved = await act(async () => {
+    if (!claim) return send('/api/claims', 'POST', { ...body, personId, year, documentIds })
+    await send(`/api/claims/${claim.id}`, 'PATCH', body)
+    if (suggested) await send(`/api/claims/${claim.id}/confirm`, 'POST')
+  }, suggested ? 'Confirmed' : claim ? 'Saved' : 'Added')
   if (saved) emit('done')
 }
 </script>
@@ -50,6 +53,6 @@ async function save(): Promise<void> {
     </UFormField>
     <UFormField label="Note" hint="Optional"><UInput v-model="note" class="w-full" maxlength="500" /></UFormField>
     <p v-if="choice?.notes" class="text-sm text-muted">{{ choice.notes }}</p>
-    <UButton type="submit" :label="claim ? 'Save' : 'Add claim'" block :loading="busy" :disabled="!picked || !amount" />
+    <UButton type="submit" :label="suggested ? 'Confirm' : claim ? 'Save' : 'Add claim'" block :loading="busy" :disabled="!picked || !amount || (suggested && who.length > 0 && !claimant)" />
   </form>
 </template>

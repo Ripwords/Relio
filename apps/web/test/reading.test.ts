@@ -11,6 +11,7 @@ import type { AskModel } from '../server/lib/ask-model'
 import { saveDocument, updateDocument, type Vault } from '../server/services/documents'
 import { addTaxpayer } from '../server/services/people'
 import { readDocument, readWithProvider } from '../server/services/reading'
+import { yearView } from '../server/services/year'
 import { providerKey, setProviderKey } from '../server/services/settings'
 import { emptyTables, testDb } from './db'
 import { qrPng } from './qr'
@@ -113,12 +114,30 @@ describe('reading a stored document', () => {
   const answer = { kind: 'receipt', vendor: 'Sentosa Dental', date: '2026-04-03', total: '250.00', currency: 'MYR', reliefCode: 'MEDICAL_DENTAL' } as const
   const ask = (over: Partial<Awaited<ReturnType<AskModel>>> = {}): AskModel => async () => ({ ...answer, ...over })
 
-  it('suggests a relief but claims nothing', async () => {
+  it('suggests a claim that does not count until it is confirmed', async () => {
     const id = await add(await receipt())
     const result = await readWithProvider(db, vault, id, ask(), TODAY)
     expect(await row()).toMatchObject({ vendor: 'Sentosa Dental', totalSen: 250_00, readBy: 'provider' })
-    expect(await db.select().from(claims)).toHaveLength(0)
+    expect(await db.select().from(claims)).toMatchObject([{ code: 'MEDICAL_DENTAL', amountSen: 250_00, status: 'suggested', year: 2026, personId: person }])
     expect(result.code).toBe('MEDICAL_DENTAL')
+    expect((await yearView(db, person, 2026, TODAY)).questions).toMatchObject([{ key: 'claimant' }])
+    await db.update(claims).set({ claimant: 'self' })
+    const view = await yearView(db, person, 2026, TODAY)
+    expect(view.possible.reliefSen - view.confirmed.reliefSen).toBe(250_00)
+  })
+
+  it('suggests a claim once, however often the receipt is read', async () => {
+    const id = await add(await receipt())
+    await readWithProvider(db, vault, id, ask(), TODAY)
+    await readWithProvider(db, vault, id, ask(), TODAY)
+    expect(await db.select().from(claims)).toHaveLength(1)
+  })
+
+  it('suggests no claim without an amount, or for a receipt from another year', async () => {
+    const id = await add(await pdf(['Sentosa Dental']))
+    await readWithProvider(db, vault, id, ask({ total: null }), TODAY)
+    await readWithProvider(db, vault, id, ask({ date: '2025-04-03' }), TODAY)
+    expect(await db.select().from(claims)).toHaveLength(0)
   })
 
   it('drops answers that cannot be true', async () => {
