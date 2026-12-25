@@ -1,11 +1,14 @@
 import type { Assessment, ReliefResult } from '@relio/tax-engine'
-import { and, asc, desc, eq, isNull } from 'drizzle-orm'
+import { and, asc, desc, eq, isNull, ne } from 'drizzle-orm'
 import { Zip, ZipDeflate, ZipPassThrough } from 'fflate'
 import type { Db } from '../../db/client'
 import { documents, filings } from '../../db/schema'
 import { extensionOf, sniff } from '../lib/sniff'
 import { summaryPdf, type SummaryLine } from '../lib/summary-pdf'
+import { found } from './common'
 import { listDocuments, openDocument, type DocumentItem, type Vault } from './documents'
+import type { FiledSnapshot } from './filing'
+import { listPeople } from './people'
 import { yearView, type YearView } from './year'
 
 const ringgit = (sen: number): string => (sen / 100).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -30,8 +33,43 @@ const used = (list: ReliefResult[], depth = 0): SummaryLine[] => list.filter(r =
   ...used(r.children, depth + 1),
 ])
 
-function summary(view: YearView, assessment: Assessment, filedOn: string | null, sources: { name: string, sen: number }[]): SummaryLine[] {
-  const a = assessment
+interface Figures {
+  assessment: Assessment
+  sources: { name: string, sen: number }[]
+  /** Null for an estimate. */
+  filedOn: string | null
+  /** Whose return it was, when filed together. */
+  jointUnder: string | null
+}
+
+const asEstimate = (view: YearView): Figures => ({ assessment: view.confirmed, sources: view.sources, filedOn: null, jointUnder: null })
+
+/** What the latest filing says. A joint return covers both spouses, so either of them gets the whole of it. */
+async function figuresFor(db: Db, view: YearView): Promise<Figures> {
+  const [own] = await db.select().from(filings).where(and(eq(filings.personId, view.person.id), eq(filings.year, view.year)))
+    .orderBy(desc(filings.version)).limit(1)
+  if (!own) return asEstimate(view)
+  const { filedOn, snapshot } = own
+  if (snapshot.type === 'separate') {
+    return { assessment: found(snapshot.assessment ?? undefined, 'filing'), sources: snapshot.sources, filedOn, jointUnder: null }
+  }
+  const otherType: FiledSnapshot['type'] = snapshot.type === 'joint' ? 'jointWithSpouse' : 'joint'
+  // Both halves are saved together, with one filing date.
+  const others = await db.select().from(filings)
+    .where(and(ne(filings.personId, view.person.id), eq(filings.year, view.year), eq(filings.filedOn, filedOn)))
+    .orderBy(desc(filings.version))
+  const other = found(others.find(f => f.personId === view.person.spouseId && f.snapshot.type === otherType), 'filing')
+  const [main, second] = snapshot.type === 'joint' ? [own, other] : [other, own]
+  const names = new Map((await listPeople(db)).map(p => [p.id, p.name]))
+  return {
+    assessment: found(main.snapshot.assessment ?? undefined, 'filing'),
+    sources: [main, second].flatMap(f => f.snapshot.sources.map(s => ({ name: `${s.name} (${names.get(f.personId) ?? ''})`, sen: s.sen }))),
+    filedOn,
+    jointUnder: names.get(main.personId) ?? null,
+  }
+}
+
+function summary(view: YearView, { assessment: a, sources, filedOn, jointUnder }: Figures): SummaryLine[] {
   const rebates: [string, number][] = [
     ['Rebate for yourself', a.rebates.selfSen], ['Rebate for your spouse', a.rebates.spouseSen],
     ['Zakat', a.rebates.zakatSen], ['Departure levy', a.rebates.levySen],
@@ -42,9 +80,7 @@ function summary(view: YearView, assessment: Assessment, filedOn: string | null,
   return [
     { kind: 'title', text: `${view.person.name}, year of assessment ${view.year}` },
     { kind: 'note', text: filedOn ? `Figures as filed on ${filedOn}.` : 'An estimate. This year is not marked as filed.' },
-    ...(view.filed?.type === 'jointWithSpouse'
-      ? [{ kind: 'note' as const, text: 'Filed together, on your spouse’s return. The figures below are for you alone.' }]
-      : []),
+    ...(jointUnder ? [{ kind: 'note' as const, text: `Filed together on ${jointUnder}’s return. The figures below are for both of you.` }] : []),
     { kind: 'note', text: 'All amounts are in ringgit.' },
     { kind: 'heading', text: 'Income' },
     ...sources.map(s => row(s.name, s.sen)), row('Total income', a.incomeSen, 'total'),
@@ -72,8 +108,6 @@ export async function* exportYear(db: Db, vault: Vault, personId: string, year: 
     const mime = sniff(bytes)
     names.set(item.id, fileNameOf(item, hashes.get(item.id) ?? '', mime ? extensionOf[mime] : 'bin'))
   }
-  const [filing] = await db.select().from(filings).where(and(eq(filings.personId, personId), eq(filings.year, year)))
-    .orderBy(desc(filings.version)).limit(1)
   const claimName = new Map(view.claims.map(c => [c.id, c.name]))
 
   const index = [
@@ -85,8 +119,7 @@ export async function* exportYear(db: Db, vault: Vault, personId: string, year: 
     ]),
   ].map(r => r.map(cell).join(',')).join('\r\n')
   const sums = items.map(i => `${hashes.get(i.id)}  ${names.get(i.id)}\n`).join('')
-  const pdf = summaryPdf(`${view.person.name} ${year}`, summary(
-    view, filing?.snapshot.assessment ?? view.confirmed, filing?.filedOn ?? null, filing?.snapshot.sources ?? view.sources))
+  const pdf = summaryPdf(`${view.person.name} ${year}`, summary(view, await figuresFor(db, view)))
 
   const ready: Uint8Array[] = []
   let failed: Error | null = null

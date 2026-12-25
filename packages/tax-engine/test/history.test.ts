@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assess, compareHousehold } from '../src/index'
+import { assess, compareHousehold, dependsOnHistory } from '../src/index'
 import { RM, claim, person, relief, rules } from './helpers'
 
 describe('only earlier years count against a limit over several years', () => {
@@ -11,6 +11,11 @@ describe('only earlier years count against a limit over several years', () => {
     expect(at(first, [second])).toBe(RM(800))
     expect(at(second, [first])).toBe(0)
   })
+})
+
+it('knows which claims earlier years can stop', () => {
+  const codes = ['LIFESTYLE', 'ZAKAT', 'BREASTFEEDING', 'HOME_CCTV', 'TRAVEL_LEVY']
+  expect(codes.filter(code => dependsOnHistory(rules(2026), code))).toEqual(['BREASTFEEDING', 'HOME_CCTV', 'TRAVEL_LEVY'])
 })
 
 describe('departure levy, two trips in a lifetime', () => {

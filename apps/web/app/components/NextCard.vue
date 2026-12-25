@@ -31,7 +31,7 @@ const next = computed(() => view.next)
       <UButton label="Enter figures" @click="editing = next.sourceId" />
     </div>
     <div v-else-if="next.kind === 'checkDetails'" class="space-y-4">
-      <div><h2 class="font-medium text-highlighted">Is everything the same as {{ next.from }}?</h2><p class="mt-1 text-sm text-muted">Marital status, children and other answers were copied into {{ view.year }}.</p></div>
+      <div><h2 class="font-medium text-highlighted">Is everything for {{ view.year }} the same as {{ next.from }}?</h2><p class="mt-1 text-sm text-muted">Marital status, children and other answers were copied from {{ next.from }}.</p></div>
       <div class="flex flex-wrap gap-2">
         <UButton label="Yes, the same" :loading="busy" @click="act(() => send(`/api/people/${view.person.id}/year/${view.year}`, 'PUT', {}))" />
         <UButton to="/year#details" label="Check them" color="neutral" variant="outline" />
