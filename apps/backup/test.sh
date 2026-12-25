@@ -19,8 +19,8 @@ ENV
 }
 stack() { p=$1; shift; docker compose --progress quiet -p "relio-test-$p" --env-file "$tmp/env" -f "$root/docker-compose.yml" "$@"; }
 cleanup() {
-  for p in a b; do stack "$p" --profile restore down -v --remove-orphans >/dev/null 2>&1 || true; done
   docker rm -fv "$offsite" >/dev/null 2>&1 || true
+  for p in a b; do stack "$p" --profile restore down -v --remove-orphans >/dev/null 2>&1 || true; done
   rm -rf "$tmp"
 }
 trap cleanup EXIT
