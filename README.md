@@ -1,17 +1,90 @@
 # Relio
 
-Relio is a native Apple-platform app that helps Malaysian individual taxpayers track their tax relief — capture receipts, see what each relief still has room for, check that every claim carries the documents LHDN asks for, and compare how the rules changed between years.
+Relio helps Malaysian individual taxpayers track their tax relief: keep receipts, see what each relief still has room for, and estimate the tax for the year. This repository holds two apps that do not share data or code:
 
-Account-less and server-less. Data lives on your own devices and in your own iCloud.
+- **[Relio for the web](#relio-for-the-web)**: a private app you run on your own server and open in a browser. The current work happens here.
+- **[Relio for Apple devices](#relio-for-apple-devices)**: the older native Swift app, described in the second half of this file.
 
 > [!IMPORTANT]
 > **Estimates only. This is not tax advice.**
 >
-> Every figure this project produces is an estimate. The relief caps and income bands in `Sources/TaxKit/Resources/Rules/` were transcribed from [hasil.gov.my](https://www.hasil.gov.my/individu/pelepasan-cukai/) on **23 August 2026** and each one carries its own `sourceURL` and `verifiedOn` date — but tax rules change, transcription can err, and your circumstances may not match what the engine models.
+> Every figure this project produces is an estimate. The web app's rules are in `packages/tax-rules/data/`, each with its sources and the date it was checked. The relief caps and income bands of the Swift app in `Sources/TaxKit/Resources/Rules/` were transcribed from [hasil.gov.my](https://www.hasil.gov.my/individu/pelepasan-cukai/) on **23 August 2026** and each one carries its own `sourceURL` and `verifiedOn` date — but tax rules change, transcription can err, and your circumstances may not match what the engine models.
 >
 > **Verify against LHDN before you file, and consult a licensed tax agent for anything that matters.**
 
-## Current state
+## Relio for the web
+
+One household, one password, one server. It keeps documents and income through the year, estimates tax for assessment years 2023 to 2027, and lists the figures to file. Documents are encrypted on disk. None of your data leaves the server unless you turn on AI reading and choose a receipt.
+
+**[Read the user manual](docs/manual.md)** for how to use it and what the estimate leaves out.
+
+### Run it on a server
+
+<!-- deploy -->
+
+### Update the tax rules
+
+<!-- rule-updates -->
+
+### Develop it
+
+You need Node 22 or later, pnpm 10.30.3 and a Postgres 16 database.
+
+1. Install the packages:
+
+   ```bash
+   pnpm install
+   ```
+
+2. Set these variables in your shell. Keep them out of the repository.
+
+   | Variable | Value |
+   |---|---|
+   | `DATABASE_URL` | Postgres address, such as `postgres://user:password@127.0.0.1:5432/relio` |
+   | `NUXT_APP_PASSWORD` | The password you sign in with, at least 10 characters |
+   | `NUXT_SESSION_SECRET` | Random text, at least 32 characters. `openssl rand -hex 32` makes one |
+   | `ENCRYPTION_KEY` | Different random text, at least 32 characters. Documents saved with one key cannot be opened with another |
+   | `DOCUMENTS_DIR` | Optional. The folder for the encrypted documents. The default is `apps/web/.data/documents` |
+   | `NUXT_SESSION_COOKIE_SECURE` | Optional. `true` or `false` decides whether the sign-in cookie needs HTTPS. By default it follows the address you use |
+
+3. Create the tables, then start the app:
+
+   ```bash
+   (cd apps/web && node db/migrate.mjs)
+   pnpm dev
+   ```
+
+After changing `apps/web/db/schema.ts`, run `pnpm --filter web db:generate` and commit the new migration.
+
+### Test it
+
+```bash
+pnpm typecheck
+pnpm test
+pnpm build
+```
+
+The tests need no database: each file starts its own in-process Postgres. To run one file, use `pnpm --filter web exec vitest run test/year.test.ts`. The same three commands run on GitHub for every push and pull request that touches the web workspace (`.github/workflows/web.yml`).
+
+### Where things are
+
+| Path | Contents |
+|---|---|
+| `apps/web` | The Nuxt app: `app/` for screens, `server/` for the API and services, `db/` for the schema and migrations |
+| `packages/tax-engine` | The tax calculation. Plain functions with no database, clock or network. Money is whole sen |
+| `packages/tax-rules` | One rule file for each assessment year in `data/`, and the schema that checks them |
+| `docs/manual.md` | The user manual for the web app |
+| `App`, `Sources`, `Tests`, `Scripts`, `Config`, `Plugins` | The Swift app |
+
+The [design](docs/superpowers/specs/2026-12-25-relio-web-design.md) and [plan](docs/superpowers/plans/2026-12-25-relio-web.md) explain why it is built this way.
+
+## Relio for Apple devices
+
+A native app that captures receipts, checks that every claim carries the documents LHDN asks for, and compares how the rules changed between years.
+
+Account-less and server-less. Data lives on your own devices and in your own iCloud.
+
+### Current state
 
 The calculation core, persistence layer and view models are built and tested. Every iOS
 screen has been installed, launched and read on the simulator in light and dark mode at
@@ -33,7 +106,7 @@ and for what remains unverified.
 | iPad | Runs, and every screen is usable; not the three-column layout spec §11 describes |
 | watchOS, macOS, widgets | Not started |
 
-## What TaxKit does
+### What TaxKit does
 
 A pure Swift package with no SwiftData, SwiftUI or platform dependency, so every Malaysian tax rule is testable with `swift test` and never needs a simulator.
 
@@ -45,7 +118,7 @@ A pure Swift package with no SwiftData, SwiftUI or platform dependency, so every
 - **Tax saved**, computed as a real difference between two tax calculations rather than headroom times a marginal rate, because relief that straddles a band boundary saves less than the higher rate implies.
 - **Year comparison**, including a counterfactual that replays *your* entries under a different year's rules to report what a rule change is worth to you in ringgit.
 
-### Example
+#### Example
 
 For a married taxpayer on RM 128,000 with a non-earning spouse, three children and a first home:
 
@@ -60,7 +133,7 @@ Still claimable         RM   5,563.20
 
 Those are the recorded values in [`golden-ya2025.json`](Tests/TaxKitTests/Fixtures/golden-ya2025.json), so the suite fails if the engine ever stops producing them.
 
-## Reading receipts
+### Reading receipts
 
 A receipt starts an entry. **Scan a receipt** (beside **+**) opens the document camera,
 Photos or Files. Relio reads the total, date and vendor, and suggests up to three reliefs,
@@ -85,13 +158,13 @@ confirm them. Nothing is saved until you tap Save, and the receipt is attached t
 - Photos are resized and stripped of their metadata, GPS included, before they are
   stored.
 
-## What TaxData adds
+### What TaxData adds
 
 TaxData is the SwiftData layer on top of TaxKit — models, `TaxStore`, dedupe, reconciliation — and it owns the facts TaxKit's evaluator is fed, including income.
 
 - **Income that changes.** A raise in April or a second job in September is recorded once, as it happens. Relio derives the year's gross by pro-rating each month by days, so a mid-month raise blends correctly — and shows its working, because that figure drives every tax number in the app. Your own figure from your EA form always wins.
 
-## Running the tests
+### Running the tests
 
 ```bash
 swift test
@@ -99,7 +172,7 @@ swift test
 
 Requires Xcode 26 or later (Swift 6.2 tools, iOS/macOS/watchOS 26 SDKs). No simulator needed — the engine has no platform dependency.
 
-## Running the app
+### Running the app
 
 The iOS app's screens (`App/TaxTracker/`) are written and type-check against the iOS
 simulator SDK. Three build scripts are available:
@@ -190,7 +263,7 @@ remains entirely unverified and requires two devices and a paid Apple Developer 
 To enable iCloud sync on a verified build, put your team id in `Config/Signing.xcconfig`
 and point `TAXTRACKER_ENTITLEMENTS` at `App/TaxTracker/TaxTracker.entitlements`.
 
-## Updating the rulebook
+### Updating the rulebook
 
 Malaysian reliefs change with each Budget. To add a year:
 
@@ -203,7 +276,7 @@ Malaysian reliefs change with each Budget. To add a year:
 
 The integrity suite pins every cap and every band literally, checks that sub-limits fit inside their parents, that each band's cumulative base follows from the previous one, and that no relief code is ever deleted rather than retired. It will tell you what you got wrong.
 
-## Documentation
+### Documentation
 
 - [Design spec](docs/superpowers/specs/2026-08-23-malaysian-tax-relief-tracker-design.md) — architecture, data model, sync, and the verified rulebook tables
 - [Implementation plan](docs/superpowers/plans/2026-08-23-taxkit-foundation-and-rules-engine.md) — the 16 tasks that built TaxKit
@@ -215,6 +288,6 @@ Later work, newest first:
 - [Income timeline execution ledger](docs/superpowers/logs/2026-08-25-income-timeline-execution-ledger.md) — the rulings taken during that build, the verification gates, the simulator/`xcodebuild` environment traps, and where to pick the work up.
 - [Persistence and iOS shell plan](docs/superpowers/plans/2026-08-24-persistence-sync-and-ios-shell.md) — SwiftData, `TaxStore`, the view models and the app.
 
-## Not in scope
+### Not in scope for the Swift app
 
 Direct submission to LHDN e-Filing (no public API exists), bank or email auto-import, shared household accounts, business income (Form B), non-resident tax treatment, and Android.
