@@ -183,12 +183,12 @@ describe('the weekly look at mof.gov.my', () => {
 
   it('treats the first look as old news and shows only what is added later', async () => {
     waits.length = 0
-    const one = site({ '/robots.txt': robots, '/portal/en': ok(link(1)), '/portal/tax/policy-updates': empty })
+    const one = site({ '/robots.txt': robots, '/portal/en': ok(link(1)), '/portal/en/tax/policy-updates': empty })
     expect(await run(one.get)).toEqual({ state: 'ok', added: 0 })
-    expect(one.visits).toEqual([`${HOST}/robots.txt`, `${HOST}/portal/en`, `${HOST}/portal/tax/policy-updates`])
+    expect(one.visits).toEqual([`${HOST}/robots.txt`, `${HOST}/portal/en`, `${HOST}/portal/en/tax/policy-updates`])
     expect(waits).toEqual([5000, 5000])
     expect(await shown()).toEqual([])
-    const two = site({ '/robots.txt': robots, '/portal/en': ok(link(1) + link(2)), '/portal/tax/policy-updates': empty })
+    const two = site({ '/robots.txt': robots, '/portal/en': ok(link(1) + link(2)), '/portal/en/tax/policy-updates': empty })
     expect(await run(two.get)).toEqual({ state: 'ok', added: 1 })
     expect(await shown()).toEqual(['Income tax news 2'])
     const [notice] = (await ruleUpdates(db, TODAY)).notices

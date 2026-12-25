@@ -9,6 +9,15 @@ const MOF = 'https://www.mof.gov.my/portal/en'
 const LHDN = 'https://www.hasil.gov.my/en/individu/pelepasan-cukai/'
 const SHOWN = 5
 
+const lhdnStatus = computed(() => {
+  const lhdn = rules.value?.lhdn
+  return [
+    lhdn?.state && lhdn.state !== 'ok' && 'The last check did not work.',
+    lhdn?.checkedOn && `Last checked ${day(lhdn.checkedOn)}.`,
+    lhdn?.due && 'Please look at the table yourself.',
+  ].filter(Boolean).join(' ')
+})
+
 const chosenYear = ref<number>()
 const year = computed({
   get: () => chosenYear.value ?? rules.value?.years.filter(y => y <= new Date().getFullYear()).at(-1),
@@ -59,10 +68,7 @@ const copyHash = (hash: string) => act(() => navigator.clipboard.writeText(hash)
 
       <div class="mt-4 space-y-3" :class="{ 'rounded-xl bg-elevated p-4': rules.lhdn.due }">
         <p class="text-sm" :class="{ 'text-muted': !rules.lhdn.due }">
-          It also compares <a :href="LHDN" target="_blank" rel="noopener noreferrer" class="underline">LHDN’s table of reliefs</a> with the week before.
-          <template v-if="rules.lhdn.state && rules.lhdn.state !== 'ok'">The last check did not work.</template>
-          <template v-if="rules.lhdn.checkedOn">Last checked {{ day(rules.lhdn.checkedOn) }}.</template>
-          <template v-if="rules.lhdn.due">Please look at the table yourself.</template>
+          It also compares <a :href="LHDN" target="_blank" rel="noopener noreferrer" class="underline">LHDN’s table of reliefs</a> with the week before. {{ lhdnStatus }}
         </p>
         <UButton v-if="rules.lhdn.due" label="I’ve checked" color="neutral" variant="outline" @click="act(() => send('/api/rules/lhdn-checked', 'POST'), 'Noted')" />
       </div>

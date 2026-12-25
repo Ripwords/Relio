@@ -164,7 +164,7 @@ export async function markRulesSeen(db: Db, year: number, revision: number, all 
 // ---- Weekly look at mof.gov.my and hasil.gov.my
 
 const HOST = 'https://www.mof.gov.my'
-const PAGES = ['/portal/en', '/portal/tax/policy-updates']
+const PAGES = ['/portal/en', '/portal/en/tax/policy-updates']
 const PAUSE_MS = 5_000
 const MAX_REDIRECTS = 3
 const MAX_PAGE = 5_000_000
