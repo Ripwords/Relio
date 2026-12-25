@@ -1,0 +1,14 @@
+{
+  "name": "relio",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.30.3",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "pnpm -r --workspace-concurrency=1 test",
+    "typecheck": "pnpm -r --workspace-concurrency=1 typecheck",
+    "dev": "pnpm --filter web dev",
+    "build": "pnpm --filter web build",
+    "rules:apply": "pnpm --filter @relio/tax-rules apply-draft"
+  }
+}
