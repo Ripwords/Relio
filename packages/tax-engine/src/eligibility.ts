@@ -86,7 +86,7 @@ export function evaluate(p: Predicate, input: YearInput, subject: Subject): Verd
       if (year < p.from || year > p.to) return no
       const claimed = input.history[subject.code]
       if (!claimed) return year === p.from ? yes : ask({ key: 'history', code: subject.code })
-      return known(!claimed.some(y => y !== year && y >= p.from && y <= p.to))
+      return known(!claimed.some(y => y < year && y >= p.from))
     }
     case 'housingInterest': {
       const { agreementDate: signed, firstInterestYear: first } = input.property

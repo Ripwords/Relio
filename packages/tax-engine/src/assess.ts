@@ -3,7 +3,7 @@ import {
   type ReliefRule, type RuleSet,
 } from '@relio/tax-rules'
 import { couldQualify, evaluate, uniqueMissing, type Verdict } from './eligibility'
-import type { Assessment, Claim, Missing, ReliefResult, YearInput } from './types'
+import type { Assessment, Claim, ClaimStatus, Missing, ReliefResult, YearInput } from './types'
 
 /** Only two trips in a lifetime qualify for the departure levy rebate. */
 const LEVY_TRIPS = 2
@@ -17,6 +17,28 @@ export function taxOnBands(bands: RuleSet['bands'], chargeableSen: number): numb
     return total + Math.max(0, top - band.fromSen) * band.rateBp
   }, 0)
   return Math.round(scaled / 10_000)
+}
+
+export interface LevyClaim { id: string, amountSen: number, status: ClaimStatus, missing: Missing[] }
+
+/** Which of one person's departure levies count. The lifetime limit is theirs alone, even on a joint return. */
+export function levyClaims(input: YearInput): LevyClaim[] {
+  const claimed = input.history[TRAVEL_LEVY]
+  const tripsLeft = claimed ? Math.max(0, LEVY_TRIPS - claimed.filter(y => y < input.year).length) : 0
+  return input.claims
+    .filter(c => c.code === TRAVEL_LEVY)
+    .sort((a, b) => b.amountSen - a.amountSen)
+    .map(({ id, amountSen }, i) => claimed
+      ? { id, amountSen, status: i < tripsLeft ? 'counted' : 'ineligible', missing: [] }
+      : { id, amountSen, status: 'needsInfo', missing: [{ key: 'history', code: TRAVEL_LEVY }] })
+}
+
+/** A "what if" applied to a whole calculation, so every knock-on effect is included. */
+interface Change {
+  /** Leave this relief and everything under it out. */
+  without?: string
+  /** Extra allowed for each relief, still inside every limit above it. */
+  extraSen?: Map<string, number>
 }
 
 /** Children already given a relief from each exclusive group. */
@@ -53,11 +75,17 @@ function capOf(relief: ReliefRule, input: YearInput): number | null {
   return share(cap.tiers.find(t => priceSen <= t.maxPriceSen)?.sen ?? 0, sharePercent)
 }
 
-export function assess(rules: RuleSet, input: YearInput): Assessment {
+/** One complete calculation. `savesSen` and `couldSaveSen` stay 0: `assess` works them out. */
+export function calculate(
+  rules: RuleSet, input: YearInput, levies: LevyClaim[] = levyClaims(input), change: Change = {},
+): Assessment {
   if (rules.year !== input.year) throw new Error(`Rules for ${rules.year} cannot assess ${input.year}`)
 
-  const winners = exclusiveWinners(rules.reliefs, input)
   const ruleByCode = new Map(flattenReliefs(rules.reliefs).map(r => [r.code, r]))
+  const without = change.without === undefined ? undefined : ruleByCode.get(change.without)
+  const leftOut = new Set(without ? flattenReliefs([without]).map(r => r.code) : [])
+  // What a child qualifies as is not a choice, so leaving out their relief does not hand them to a lower one.
+  const winners = exclusiveWinners(rules.reliefs, input)
   const judged = new Map<string, Judged[]>()
   const claims: Assessment['claims'] = []
   for (const claim of input.claims) {
@@ -82,8 +110,11 @@ export function assess(rules: RuleSet, input: YearInput): Assessment {
     capSen: null, claimedSen: 0, allowedSen: 0, leftSen: 0, savesSen: 0, couldSaveSen: 0, missing: [], children: [],
   })
 
+  const extraFor = (code: string): number => change.extraSen?.get(code) ?? 0
+
   function perDependent(relief: ReliefRule, eachSen: number): ReliefResult {
     const result = blank(relief)
+    if (leftOut.has(relief.code)) return result
     const missing: Missing[] = []
     for (const dependent of input.dependents) {
       if (dependent.sharePercent === 0) continue
@@ -104,6 +135,7 @@ export function assess(rules: RuleSet, input: YearInput): Assessment {
       }
     }
     result.claimedSen = result.allowedSen
+    result.allowedSen += extraFor(relief.code)
     result.capSen = result.allowedSen + result.leftSen
     result.missing = uniqueMissing(missing)
     result.status = missing.length ? 'needsInfo' : result.allowedSen > 0 ? 'eligible' : 'notEligible'
@@ -114,7 +146,7 @@ export function assess(rules: RuleSet, input: YearInput): Assessment {
     if (relief.cap.kind === 'perDependent') return perDependent(relief, relief.cap.sen)
     const result = blank(relief)
     const capSen = capOf(relief, input)
-    const own = judged.get(relief.code) ?? []
+    const own = leftOut.has(relief.code) ? [] : judged.get(relief.code) ?? []
     const groupOnly = relief.claimable === false
     const general = groupOnly ? null : couldQualify(relief.eligibility, input, relief.code)
     const counted = own.filter(c => c.verdict.value === true)
@@ -132,9 +164,9 @@ export function assess(rules: RuleSet, input: YearInput): Assessment {
       target.leftSen = room - target.allowedSen
     }
 
-    const claimedSen = relief.automatic
-      ? (general?.value === true ? capSen ?? 0 : 0)
-      : sum(counted.map(c => c.amountSen))
+    const claimedSen = extraFor(relief.code) + (relief.automatic
+      ? (general?.value === true && !leftOut.has(relief.code) ? capSen ?? 0 : 0)
+      : sum(counted.map(c => c.amountSen)))
     result.capSen = capSen
     result.claimedSen = claimedSen + sum(result.children.map(c => c.claimedSen))
     result.allowedSen = Math.min(capSen ?? 0, claimedSen + sum(result.children.map(c => c.allowedSen)))
@@ -173,41 +205,38 @@ export function assess(rules: RuleSet, input: YearInput): Assessment {
   const reliefSen = sum(reliefs.map(r => r.allowedSen))
   const spouseGiven = reliefs.flatMap(r => [r, ...r.children]).some(r => r.code === 'SPOUSE' && r.allowedSen > 0)
 
-  const levyClaims = input.claims.filter(c => c.code === TRAVEL_LEVY).sort((a, b) => b.amountSen - a.amountSen)
-  const levyHistory = input.history[TRAVEL_LEVY]
-  const levyCounted = levyHistory ? levyClaims.slice(0, Math.max(0, LEVY_TRIPS - levyHistory.length)) : []
-  for (const claim of levyClaims) {
-    claims.push(levyHistory
-      ? { id: claim.id, status: levyCounted.includes(claim) ? 'counted' : 'ineligible', missing: [] }
-      : { id: claim.id, status: 'needsInfo', missing: [{ key: 'history', code: TRAVEL_LEVY }] })
-  }
+  claims.push(...levies.map(({ id, status, missing }) => ({ id, status, missing })))
 
-  function taxWith(reliefTotal: number) {
-    const chargeableSen = Math.max(0, totalIncome - reliefTotal)
-    const bandTaxSen = taxOnBands(rules.bands, chargeableSen)
-    let taxSen = bandTaxSen
-    const take = (amount: number): number => {
-      const used = Math.min(taxSen, amount)
-      taxSen -= used
-      return used
-    }
-    const low = chargeableSen <= rules.rebates.chargeableLimitSen
-    const rebates = {
-      selfSen: take(low ? rules.rebates.selfSen : 0),
-      spouseSen: take(low && spouseGiven ? rules.rebates.spouseSen : 0),
-      zakatSen: take(totalOf(ZAKAT)),
-      levySen: take(sum(levyCounted.map(c => c.amountSen))),
-    }
-    return { chargeableSen, bandTaxSen, rebates, taxSen }
+  const chargeableSen = Math.max(0, totalIncome - reliefSen)
+  const bandTaxSen = taxOnBands(rules.bands, chargeableSen)
+  let taxSen = bandTaxSen
+  const take = (amount: number): number => {
+    const used = Math.min(taxSen, amount)
+    taxSen -= used
+    return used
   }
-
-  const outcome = taxWith(reliefSen)
-  const price = (result: ReliefResult): void => {
-    result.savesSen = taxWith(reliefSen - result.allowedSen).taxSen - outcome.taxSen
-    result.couldSaveSen = outcome.taxSen - taxWith(reliefSen + result.leftSen).taxSen
-    result.children.forEach(price)
+  const low = chargeableSen <= rules.rebates.chargeableLimitSen
+  const rebates = {
+    selfSen: take(low ? rules.rebates.selfSen : 0),
+    spouseSen: take(low && spouseGiven ? rules.rebates.spouseSen : 0),
+    zakatSen: take(totalOf(ZAKAT)),
+    levySen: take(sum(levies.filter(c => c.status === 'counted').map(c => c.amountSen))),
   }
-  reliefs.forEach(price)
+  return { incomeSen, donations, reliefSen, chargeableSen, bandTaxSen, rebates, taxSen, reliefs, claims }
+}
 
-  return { incomeSen, donations, reliefSen, ...outcome, reliefs, claims }
+export function assess(rules: RuleSet, input: YearInput, levies: LevyClaim[] = levyClaims(input)): Assessment {
+  const outcome = calculate(rules, input, levies)
+  const ruleByCode = new Map(flattenReliefs(rules.reliefs).map(r => [r.code, r]))
+  const taxAfter = (change: Change): number => calculate(rules, input, levies, change).taxSen
+  /** A group takes nothing itself, so using it in full means using what is inside it. */
+  const roomIn = (result: ReliefResult): [string, number][] =>
+    ruleByCode.get(result.code)?.claimable === false ? result.children.flatMap(roomIn) : [[result.code, result.leftSen]]
+  const price = (result: ReliefResult): ReliefResult => ({
+    ...result,
+    savesSen: result.allowedSen > 0 ? taxAfter({ without: result.code }) - outcome.taxSen : 0,
+    couldSaveSen: result.leftSen > 0 ? outcome.taxSen - taxAfter({ extraSen: new Map(roomIn(result)) }) : 0,
+    children: result.children.map(price),
+  })
+  return { ...outcome, reliefs: outcome.reliefs.map(price) }
 }

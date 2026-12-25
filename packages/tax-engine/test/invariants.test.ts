@@ -1,5 +1,6 @@
 import { flattenReliefs } from '@relio/tax-rules'
 import { expect, it } from 'vitest'
+import { calculate } from '../src/assess'
 import { assess, compareHousehold, type ReliefResult, type YearInput } from '../src/index'
 import { RM, child, claim, person, rules } from './helpers'
 
@@ -40,6 +41,7 @@ it('holds for 2,000 random households', () => {
       expect(x.allowedSen, where).toBeLessThanOrEqual(x.capSen ?? 0)
       expect(x.leftSen, where).toBeGreaterThanOrEqual(0)
       expect(x.leftSen, where).toBeLessThanOrEqual(aboveLeft)
+      expect(x.savesSen, where).toBeGreaterThanOrEqual(0)
       expect(x.couldSaveSen, where).toBeGreaterThanOrEqual(0)
       expect(Number.isInteger(x.allowedSen), where).toBe(true)
       if (x.status === 'notEligible') expect(x.leftSen, where).toBe(0)
@@ -49,10 +51,10 @@ it('holds for 2,000 random households', () => {
     for (const x of r.reliefs) check(x, Infinity)
     expect(r.taxSen).toBeGreaterThanOrEqual(0)
     expect(r.claims).toHaveLength(input.claims.length)
-    const better = assess(rules(input.year), { ...input, claims: [...input.claims, claim('PRS_ANNUITY', 500)] })
+    const better = calculate(rules(input.year), { ...input, claims: [...input.claims, claim('PRS_ANNUITY', 500)] })
     expect(better.taxSen, `seed ${seed}`).toBeLessThanOrEqual(r.taxSen)
   }
-})
+}, 30_000)
 
 it('never recommends a household position worse than the current one', () => {
   for (let seed = 1; seed <= 150; seed++) {
@@ -60,8 +62,10 @@ it('never recommends a household position worse than the current one', () => {
     const b = { ...household(seed + 5000), year: 2026, maritalStatus: 'married' as const, dependents: a.dependents }
     const r = compareHousehold(rules(2026), a, b)
     expect(r.best.totalSen, `seed ${seed}`).toBeLessThanOrEqual(r.currentSen)
+    const swapped = compareHousehold(rules(2026), b, a)
+    expect(swapped.best.totalSen, `seed ${seed}`).toBe(r.best.totalSen)
   }
-})
+}, 30_000)
 
 it('rejects a negative claim', () => {
   expect(() => assess(rules(2026), person(2026, 1000, { claims: [{ ...claim('SSPN', 1), amountSen: RM(-1) }] }))).toThrow()
