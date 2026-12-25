@@ -14,7 +14,7 @@ Relio helps Malaysian individual taxpayers track their tax relief: keep receipts
 
 ## Relio for the web
 
-One household, one password, one server. It keeps documents and income through the year, estimates tax for assessment years 2023 to 2027, and lists the figures to file. Documents are encrypted on disk. None of your data leaves the server unless you turn on AI reading and choose a receipt.
+One household, one password, one server. It keeps documents and income through the year, estimates tax for assessment years 2023 to 2027, and lists the figures to file. Documents are encrypted on disk. None of your data leaves the server unless you turn on AI reading, with a service you choose, and pick a document to read.
 
 **[Read the user manual](docs/manual.md)** for how to use it and what the estimate leaves out.
 
@@ -35,7 +35,33 @@ You need Docker with Compose. The app, its database and the daily backup run as 
    docker compose up -d --build
    ```
 
-The app is now at `http://127.0.0.1:3100`, for that computer only. To use it from a phone, put it behind HTTPS on a private network such as Tailscale. Don't open it to the internet. To update later, pull the new version and run step 3 again.
+The app is now at `http://127.0.0.1:3100`, for that computer only. To update later, pull the new version and run step 3 again.
+
+#### Build on another computer
+
+The build needs about 4 GB of memory. For a small server, build on another computer and send the images over. This assumes an Intel or AMD server.
+
+1. On the computer with this repository, build the three images into `dist/relio-images.tar.gz`:
+
+   ```bash
+   Scripts/build-images.sh
+   ```
+
+2. Copy that file and `docker-compose.yml` to the server, into one folder. With Dockge, use `stacks/relio`. The first time, also create `.env` there, as in steps 1 and 2 above.
+3. In that folder on the server, load the images and start:
+
+   ```bash
+   gunzip -c relio-images.tar.gz | docker load && rm relio-images.tar.gz
+   docker compose up -d --no-build
+   ```
+
+#### Open it from a phone
+
+Put it behind HTTPS on a private network such as Tailscale. Don't open it to the internet. If a reverse proxy such as nginx sits in front, set it to:
+
+- accept uploads of 30 MB (`client_max_body_size 30m`)
+- wait 5 minutes for an answer (`proxy_read_timeout 300s`), because reading an official PDF is slow
+- pass on `Host` and `X-Forwarded-Proto`
 
 #### Back up
 
