@@ -79,16 +79,13 @@ describe('applying an approved draft', () => {
     expect(now.checkedOn >= was.checkedOn).toBe(true)
     const golden: unknown = JSON.parse(files().golden)
     expect(golden).toMatchObject({ ...JSON.parse(before.golden), [`${YEAR}@${now.revision}`]: ruleHash(JSON.parse(files().data)) })
-    // Reviewed as a Git diff, so every line that did not change stays where it was.
-    const lines = files().data.split('\n')
-    const figures = before.data.slice(before.data.indexOf('"sources"')).split('\n')
-    let at = 0
-    const lost = figures.filter((line) => {
-      const next = lines.indexOf(line, at)
-      if (next >= 0) at = next + 1
-      return next < 0
-    })
-    expect(lost.length).toBeLessThanOrEqual(3)
+    // Reviewed as a Git diff: with the change taken back, the file is the same text, keys in the same order.
+    const undone = JSON.parse(files().data) as RuleSet
+    const { cap } = findRelief(undone, 'LIFESTYLE')!
+    if (cap.kind === 'fixed') cap.sen = change.changes[0]!.old * 100
+    Object.assign(undone, { revision: was.revision, checkedOn: was.checkedOn, changes: was.changes })
+    delete undone.earlier
+    expect(`${JSON.stringify(undone, null, 2)}\n`).toBe(before.data)
     // The same draft no longer matches the rules it was made for.
     expect(run(change).status).toBe(1)
   }, 60_000)
