@@ -211,7 +211,7 @@ Home shows which form to use and when it is due.
 
 If you change something afterwards, Relio tells you that your figures now differ. If you correct your return with LHDN, press **Mark as filed again**. Relio keeps every version.
 
-**Download everything** gives you a ZIP file with your original documents, a list of them and a summary PDF. Keep a copy somewhere safe.
+**Download everything** gives you a ZIP file with your original documents, a list of them and a summary PDF. Until you file, the summary also lists claims that are recorded but not counted, such as one you have not confirmed. Keep a copy somewhere safe.
 
 ## Keep documents for 7 years
 
@@ -269,7 +269,7 @@ Your estimates stay the same until whoever runs the server [applies the file](..
 - **Keeping documents.** See [Keep documents for 7 years](#keep-documents-for-7-years).
 - **Reading receipts.** See [Let AI read a receipt](#let-ai-read-a-receipt).
 - **Tax rules.** See [Keep up with rule changes](#keep-up-with-rule-changes).
-- **Backup.** Shows when the last backup ran, whether it worked, and whether a copy is kept away from the server. Home also warns you if a backup fails or backups stop.
+- **Backup.** Shows when the last backup ran, whether it worked, and whether a copy is kept away from the server. Home also warns you if a backup fails or backups stop. To run or restore one, see [Back up](../README.md#back-up) and [Restore](../README.md#restore).
 - **Sign out.** Do this on a shared computer or phone.
 
 ## What the estimate leaves out

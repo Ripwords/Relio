@@ -3,9 +3,9 @@ import { purgeDocuments } from '../../services/documents'
 
 export default defineTask({
   meta: { name: 'documents:purge', description: 'Delete documents that have been in the bin for 30 days' },
-  async run() {
+  run: () => withSafeErrors(async () => {
     const purged = await purgeDocuments(getDb(), vault())
     console.info(`documents: deleted ${purged} from the bin`)
     return { result: purged }
-  },
+  }),
 })

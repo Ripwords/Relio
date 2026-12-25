@@ -16,6 +16,7 @@ import { addSource } from '../server/services/income'
 import { addTaxpayer, savePersonYear } from '../server/services/people'
 import { addHold, answerReview, releaseHold, retentionOf, reviewDue } from '../server/services/retention'
 import { RM, emptyTables, testDb } from './db'
+import { pdfText } from '../server/lib/pdf-text'
 
 let db: Db
 let vault: Vault
@@ -200,6 +201,7 @@ describe('export', () => {
     await updateDocument(db, vault, id, { vendor: '=HYPERLINK("http://x")', documentDate: '2026-03-01', totalSen: RM(120) })
     await addSource(db, { personId: person, kind: 'job', name: 'Employer', startDate: '2026-01-01', monthlySen: RM(5000) })
     await addClaim(db, { personId: person, year: 2026, code: 'LIFESTYLE', amountSen: RM(120), claimant: 'self', status: 'confirmed', documentIds: [id] })
+    await addClaim(db, { personId: person, year: 2026, code: 'LIFESTYLE_SPORTS', amountSen: RM(77), claimant: null, status: 'confirmed' })
     const chunks: Uint8Array[] = []
     for await (const chunk of exportYear(db, vault, person, 2026, '2026-12-25')) chunks.push(chunk)
     const files = unzipSync(Buffer.concat(chunks))
@@ -213,6 +215,10 @@ describe('export', () => {
     expect(index).toContain('120.00')
     expect(index).toContain('Lifestyle')
     expect(strFromU8((files['summary.pdf'] ?? new Uint8Array()).slice(0, 5))).toBe('%PDF-')
+    const summary = await pdfText(files['summary.pdf'] ?? new Uint8Array())
+    expect(summary).toMatch(/Reliefs[\s\S]*Lifestyle[\s\S]*120\.00[\s\S]*Total reliefs/)
+    expect(summary).toMatch(/Recorded but not counted\s*Sport[^\n]*77\.00/)
+    expect(summary).not.toMatch(/not counted[\s\S]*Lifestyle/)
   })
 
   it('stops rather than leave out a damaged document quietly', async () => {

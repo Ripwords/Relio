@@ -19,11 +19,16 @@ export function secretProblems(env: Record<string, string | undefined>): string[
   ].filter(p => p !== null)
 }
 
-export function encryptionKey(): string {
-  const key = process.env.ENCRYPTION_KEY
-  if (!key) throw new Error('ENCRYPTION_KEY is not set')
-  return key
+function secret(name: string): string {
+  const value = process.env[name]
+  if (!value) throw new Error(`${name} is not set`)
+  return value
 }
+
+// Read from the environment, not from Nuxt's runtime config, which turns an all-digit value into a number.
+export const encryptionKey = (): string => secret('ENCRYPTION_KEY')
+export const appPassword = (): string => secret('NUXT_APP_PASSWORD')
+export const sessionSecret = (): string => secret('NUXT_SESSION_SECRET')
 
 /** Hashing first gives both sides one length, so neither length nor content shows in the timing. */
 export function samePassword(given: string, expected: string): boolean {

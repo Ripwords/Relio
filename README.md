@@ -20,7 +20,47 @@ One household, one password, one server. It keeps documents and income through t
 
 ### Run it on a server
 
-<!-- deploy -->
+You need Docker with Compose. The app, its database and the daily backup run as three containers.
+
+1. Copy the settings file, then fill in every `change-me` value and `POSTGRES_PASSWORD`. Use a different secret for each; `openssl rand -hex 32` makes one.
+
+   ```bash
+   cp .env.example .env
+   ```
+
+2. Copy `ENCRYPTION_KEY` and `BACKUP_PASSWORD` somewhere off this server, such as a password manager. Without both, no backup can be opened.
+3. Build and start it:
+
+   ```bash
+   docker compose up -d --build
+   ```
+
+The app is now at `http://127.0.0.1:3100`, for that computer only. To use it from a phone, put it behind HTTPS on a private network such as Tailscale. Don't open it to the internet. To update later, pull the new version and run step 3 again.
+
+#### Back up
+
+A backup runs every day at 02:30 (`BACKUP_AT`). It covers the database and the encrypted documents, and keeps 14 daily, 8 weekly and 12 monthly copies in `BACKUP_DIR`. A missed run is made up when the server is back.
+
+That folder is on the same server unless you point it at another disk. For a copy elsewhere, set `BACKUP_OFFSITE_REPOSITORY` to an append-only restic repository. Relio never deletes from it. SFTP is not supported.
+
+```bash
+docker compose exec backup backup.sh   # back up now
+docker compose logs backup             # see what happened
+```
+
+#### Restore
+
+1. On a new server, use the same `ENCRYPTION_KEY` and `BACKUP_PASSWORD`, and copy `BACKUP_DIR` over or add `--offsite` to the commands below. Restore before you start the app for the first time.
+2. Stop the app, choose a backup, restore it and start again:
+
+   ```bash
+   docker compose stop web backup
+   docker compose run --rm restore --list
+   docker compose run --rm restore --snapshot ID   # leave out --snapshot for the latest
+   docker compose up -d
+   ```
+
+If the database already holds data, the restore stops. Add `--force` to replace that data. Afterwards, open a document to confirm the encryption key is the right one: the restore cannot check it.
 
 ### Update the tax rules
 

@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url'
+
 export default defineNuxtConfig({
   compatibilityDate: '2026-12-01',
   modules: ['@nuxt/ui'],
@@ -24,8 +26,6 @@ export default defineNuxtConfig({
     },
   },
   runtimeConfig: {
-    appPassword: '',
-    sessionSecret: '',
     sessionCookieSecure: '',
   },
   routeRules: {
@@ -37,6 +37,13 @@ export default defineNuxtConfig({
       },
     },
     '/api/**': { headers: { 'Cache-Control': 'no-store' } },
+  },
+  hooks: {
+    'nitro:config'(config) {
+      if (config.dev || typeof config.errorHandler !== 'string') return
+      config.alias = { ...config.alias, '#page-error-handler': config.errorHandler }
+      config.errorHandler = fileURLToPath(new URL('./server/error.ts', import.meta.url))
+    },
   },
   nitro: {
     experimental: { tasks: true },

@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { DrizzleQueryError } from 'drizzle-orm/errors'
+import { createError } from 'h3'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { decryptBytes, decryptText, encryptBytes, encryptText } from '../server/utils/encryption'
+import { describeError } from '../server/utils/describe-error'
 import { createLoginLimiter } from '../server/utils/login-rate-limit'
-import { safeRedirect, samePassword, secretProblems } from '../server/utils/secrets'
+import { appPassword, safeRedirect, samePassword, secretProblems, sessionSecret } from '../server/utils/secrets'
 import { SESSION_TTL_S, cookieSecure, signSession, verifySession } from '../server/utils/session'
 
 const KEY = 'k'.repeat(44)
@@ -66,5 +69,36 @@ describe('sign-in', () => {
     expect(secretProblems({})).toHaveLength(3)
     expect(secretProblems({ NUXT_APP_PASSWORD: 'change-me-please', NUXT_SESSION_SECRET: 'short', ENCRYPTION_KEY: KEY })).toHaveLength(2)
     expect(secretProblems({ NUXT_APP_PASSWORD: 'long enough pw', NUXT_SESSION_SECRET: KEY, ENCRYPTION_KEY: KEY })).toEqual([])
+  })
+})
+
+describe('secrets from the environment', () => {
+  afterEach(() => vi.unstubAllEnvs())
+  it('stay text, even when they look like a number', () => {
+    vi.stubEnv('NUXT_APP_PASSWORD', '0123456789012345678901')
+    vi.stubEnv('NUXT_SESSION_SECRET', '1'.repeat(40))
+    expect(samePassword('0123456789012345678901', appPassword())).toBe(true)
+    expect(sessionSecret()).toBe('1'.repeat(40))
+  })
+  it('are never empty', () => {
+    vi.stubEnv('NUXT_APP_PASSWORD', '')
+    vi.stubEnv('NUXT_SESSION_SECRET', '')
+    expect(() => appPassword()).toThrow('not set')
+    expect(() => sessionSecret()).toThrow('not set')
+  })
+})
+
+describe('logged errors', () => {
+  it('name the failure and the place, but no values', () => {
+    const cause = Object.assign(new Error('Key (name)=(Siti) already exists'), { code: '23505', detail: 'Siti' })
+    const failed = new DrizzleQueryError('update people set name = $1', ['Siti\n    at Siti (home)'], cause)
+    const text = describeError(createError(failed))
+    expect(text).toContain('23505')
+    expect(text).toContain('security.test.ts')
+    expect(text).not.toContain('Siti')
+    expect(describeError(failed)).toMatch(/^DrizzleQueryError\n    at /)
+  })
+  it('copes with something that is not an error', () => {
+    expect(describeError('Siti')).toBe('unknown error')
   })
 })

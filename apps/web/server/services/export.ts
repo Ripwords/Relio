@@ -37,6 +37,8 @@ function summary(view: YearView, assessment: Assessment, filedOn: string | null,
     ['Zakat', a.rebates.zakatSen], ['Departure levy', a.rebates.levySen],
   ]
   const row = (text: string, sen: number, kind: 'row' | 'total' = 'row'): SummaryLine => ({ kind, text, value: ringgit(sen) })
+  const counted = new Set(a.claims.filter(c => c.status === 'counted').map(c => c.id))
+  const left = filedOn ? [] : view.claims.filter(c => !counted.has(c.id))
   return [
     { kind: 'title', text: `${view.person.name}, year of assessment ${view.year}` },
     { kind: 'note', text: filedOn ? `Figures as filed on ${filedOn}.` : 'An estimate. This year is not marked as filed.' },
@@ -48,6 +50,7 @@ function summary(view: YearView, assessment: Assessment, filedOn: string | null,
     ...sources.map(s => row(s.name, s.sen)), row('Total income', a.incomeSen, 'total'),
     { kind: 'heading', text: 'Reliefs' },
     ...used(a.reliefs), row('Total reliefs', a.reliefSen, 'total'),
+    ...(left.length ? [{ kind: 'heading' as const, text: 'Recorded but not counted' }, ...left.map(c => row(c.name, c.amountSen))] : []),
     { kind: 'heading', text: 'Tax' },
     ...(a.donations.allowedSen ? [row('Approved donations', a.donations.allowedSen)] : []),
     row('Chargeable income', a.chargeableSen), row('Tax before rebates', a.bandTaxSen),

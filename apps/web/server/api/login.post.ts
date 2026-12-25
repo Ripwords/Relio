@@ -15,12 +15,12 @@ export default defineEventHandler(async (event) => {
   }
   const { password } = await readValidatedBody(event, Body.parse)
   const config = useRuntimeConfig(event)
-  if (!samePassword(password, config.appPassword)) {
+  if (!samePassword(password, appPassword())) {
     limiter.fail(ip)
     throw createError({ statusCode: 401, statusMessage: 'That password is not right.' })
   }
   limiter.reset(ip)
-  setCookie(event, 'session', signSession({ user: 'owner' }, config.sessionSecret), {
+  setCookie(event, 'session', signSession({ user: 'owner' }, sessionSecret()), {
     httpOnly: true,
     sameSite: 'lax',
     secure: cookieSecure(String(config.sessionCookieSecure), getRequestProtocol(event, { xForwardedProto: true })),
