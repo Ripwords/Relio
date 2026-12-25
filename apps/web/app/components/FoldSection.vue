@@ -2,7 +2,10 @@
 const { title, hint, id } = defineProps<{ title: string, hint?: string, id?: string }>()
 const route = useRoute()
 const open = ref(false)
-watch(() => route.hash, (hash) => { if (id && hash === `#${id}`) open.value = true }, { immediate: true })
+const openIfLinked = (): void => { if (id && route.hash === `#${id}`) open.value = true }
+// The server never sees the hash, so opening any earlier would not match the page it sent.
+onMounted(openIfLinked)
+watch(() => route.hash, openIfLinked)
 </script>
 
 <template>
