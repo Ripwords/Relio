@@ -38,7 +38,7 @@ Home then asks for one thing at a time, such as your marital status and your inc
 | **Records** | Every document and income entry, by month |
 | **Year** | Reliefs, claims, income and filing figures for one tax year |
 | **Add** | New documents, income changes and claims |
-| **Settings** (the gear) | People, keeping documents, reading receipts, tax rules, backup |
+| **Settings** (the gear) | People, keeping documents, AI reading, tax rules, backup |
 
 If you have added your spouse, choose whose tax you are looking at. If there is more than one year, choose the year too.
 
@@ -235,18 +235,22 @@ To keep a year for longer, press **Keep longer** beside it and choose a reason: 
 
 ## Let AI read a receipt
 
-This is off until you add a key. It fills in the shop, date and total for you, which is most useful for photos.
+This is optional and off until you add a service. It fills in the shop, date and total for you, which is most useful for photos.
 
-To turn it on:
+You can use Anthropic Claude, OpenAI, Google Gemini, DeepSeek, xAI Grok, OpenRouter, or another service that offers an OpenAI-compatible API. To turn it on:
 
-1. Get an API key from Anthropic. Anthropic charges you for what you use.
-2. Open **Settings**, enter it under **Reading receipts** and press **Turn on**.
+1. Get an API key from the service. It charges you for what you use.
+2. Open **Settings** and, under **AI reading**, press **Choose a service**.
+3. Pick the service and enter the key. For **Another service**, also enter its web address, which must be public and start with `https://`.
+4. Choose a model from the list, or type its name, then press **Check and turn on**.
+
+Relio first asks the model to read a made-up receipt. If it cannot, nothing is saved. Some models read text but not pictures. Relio says so, and those models work only for PDFs with text you can select.
 
 To use it, open a document in **Records** and press **Read the details for me**. Check what it fills in. If it recognises a relief, it adds a suggested claim. Press **Confirm** to count it. If Relio cannot tell who the expense was for, it asks first. Open the claim to change or remove it. It does not replace details you typed yourself.
 
-**What leaves your server.** Only the documents you choose are sent to Anthropic, one at a time. Anthropic may keep them for up to 30 days. If the main AI model declines to read a document, another Anthropic model may read it instead.
+**What leaves your server.** Only the documents you choose, one at a time, and only to the service in use. The service's own terms decide how long it keeps them and whether it trains on them, so read those first. With some Claude models, if the model declines to read a document, another Anthropic model may read it instead.
 
-To stop, press **Turn off** in Settings.
+**More than one service.** You can save several, but only one is in use. Press a service to change its model, use it, or remove it with its key. To replace a key, remove the service and add it again. **Turn off** stops AI reading and keeps your saved services.
 
 ## Keep up with rule changes
 
@@ -260,7 +264,7 @@ Relio watches for news, but it never changes a tax rule by itself. A person chec
 
 ### Compare an official PDF with the rules
 
-Relio can use AI to look for changed limits and rates in an official document. [Reading receipts](#let-ai-read-a-receipt) must be on. The PDF's text is sent to Anthropic.
+Relio can use AI to look for changed limits and rates in an official document. [AI reading](#let-ai-read-a-receipt) must be on. The PDF's text is sent to the service in use.
 
 1. Under **Tax rules**, choose the tax year and press **Add an official PDF**. You must be able to select its text, so a scan does not work. A whole Act is too long.
 2. Check each change against the words quoted from the PDF. Untick any you do not want. Changes that Relio could not confirm in the PDF are listed under **Not used**.
@@ -274,7 +278,7 @@ Your estimates stay the same until whoever runs the server [applies the file](..
 
 - **People.** Press a name to correct it or the date of birth. You can remove anyone except yourself, but not someone who still has records.
 - **Keeping documents.** See [Keep documents for 7 years](#keep-documents-for-7-years).
-- **Reading receipts.** See [Let AI read a receipt](#let-ai-read-a-receipt).
+- **AI reading.** See [Let AI read a receipt](#let-ai-read-a-receipt).
 - **Tax rules.** See [Keep up with rule changes](#keep-up-with-rule-changes).
 - **Backup.** Shows when the last backup ran, whether it worked, and whether a copy is kept away from the server. Home also warns you if a backup fails or backups stop. To run or restore one, see [Back up](../README.md#back-up) and [Restore](../README.md#restore).
 - **Sign out.** Do this on a shared computer or phone. Changing the password on the server signs out every device.

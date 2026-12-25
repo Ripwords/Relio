@@ -1,5 +1,6 @@
 import type { H3Event } from 'h3'
 import { z } from 'zod'
+import { AI_SERVICE_KINDS } from '../../shared/ai-services'
 
 export const zSen = z.number().int().nonnegative().max(1_000_000_000_000)
 export const zDate = z.string().date()
@@ -8,6 +9,12 @@ export const zYear = z.coerce.number().int().min(2000).max(2100)
 export const zName = z.string().trim().min(1).max(120)
 export const zNote = z.string().trim().max(500).nullable()
 export const zAnswer = z.boolean().nullable()
+export const zModel = z.string().trim().min(1).max(200).regex(/^[\x21-\x7E]+$/)
+export const zAiAccount = z.object({
+  kind: z.enum(AI_SERVICE_KINDS),
+  address: z.string().trim().max(300).nullable(),
+  key: z.string().trim().min(8).max(500).regex(/^[\x21-\x7E]+$/),
+})
 
 export const zPersonYearQuery = z.object({ person: zId, year: zYear })
 

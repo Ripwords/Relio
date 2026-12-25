@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { Canvas, PDFDocument, loadImage } from '@napi-rs/canvas'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Db } from '../db/client'
-import { claims, documents, settings } from '../db/schema'
+import { claims, documents } from '../db/schema'
 import { photoForReader, shrink, toJpeg } from '../server/lib/photo'
 import { readFile as readDocumentFile } from '../server/lib/read-file'
 import { pixelsIn } from '../server/lib/image-size'
@@ -14,7 +14,6 @@ import { saveDetails, saveDocument, type Vault } from '../server/services/docume
 import { addTaxpayer } from '../server/services/people'
 import { readDocument, readWithProvider } from '../server/services/reading'
 import { yearView } from '../server/services/year'
-import { providerKey, setProviderKey } from '../server/services/settings'
 import { emptyTables, testDb } from './db'
 import { qrPng } from './qr'
 
@@ -238,13 +237,5 @@ describe('reading a stored document', () => {
     expect(await row()).toMatchObject({ documentDate: null, totalSen: null, vendor: null })
     await readWithProvider(db, vault, id, ask({ currency: 'USD' }), TODAY)
     expect((await row())?.totalSen).toBeNull()
-  })
-
-  it('stores the provider key encrypted, and forgets it on request', async () => {
-    await setProviderKey(db, 'sk-ant-secret-value', vault.key)
-    expect(JSON.stringify(await db.select().from(settings))).not.toContain('secret-value')
-    expect(await providerKey(db, vault.key)).toBe('sk-ant-secret-value')
-    await setProviderKey(db, null, vault.key)
-    expect(await providerKey(db, vault.key)).toBeNull()
   })
 })

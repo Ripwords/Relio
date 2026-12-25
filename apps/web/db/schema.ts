@@ -5,6 +5,7 @@ import {
   bigint, boolean, check, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core'
+import type { AiServiceKind } from '../shared/ai-services'
 import type { FiledSnapshot } from '../server/services/filing'
 
 const id = () => uuid('id').primaryKey().defaultRandom()
@@ -161,6 +162,19 @@ export const settings = pgTable('settings', {
   key: text('key').primaryKey(),
   value: text('value').notNull(),
 })
+
+/** The AI services someone has added. At most one is in use, and reading is off when none is. */
+export const aiServices = pgTable('ai_services', {
+  id: id(),
+  kind: text('kind').$type<AiServiceKind>().notNull(),
+  address: text('address'),
+  encryptedKey: text('encrypted_key').notNull(),
+  keyEnding: text('key_ending').notNull(),
+  model: text('model').notNull(),
+  readsPhotos: boolean('reads_photos').notNull(),
+  inUse: boolean('in_use').notNull(),
+  createdAt: createdAt(),
+}, t => [uniqueIndex('ai_services_one_in_use').on(t.inUse).where(sql`${t.inUse}`)])
 
 /** Replayed after a restore, so an old backup cannot bring back a deleted document. */
 export const deletionLog = pgTable('deletion_log', {

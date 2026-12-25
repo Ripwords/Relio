@@ -21,11 +21,6 @@ async function removePerson(): Promise<void> {
   if (r && await confirm(`Remove ${r.name}?`, 'This cannot be undone.', 'Remove') && await act(() => send(`/api/people/${r.id}`, 'DELETE'), 'Removed')) renaming.value = null
 }
 
-const key = ref('')
-async function saveKey(): Promise<void> {
-  if (await act(() => send('/api/settings/provider-key', 'PUT', { key: key.value.trim() }), 'Reading is on')) key.value = ''
-}
-
 const holding = ref<{ personId: string, year: number } | null>(null)
 const reason = ref<'audit' | 'property' | 'other'>('audit')
 const reasons = { audit: 'Tax audit or appeal', property: 'Property I still own', other: 'Another reason' } as const
@@ -96,18 +91,7 @@ async function signOut(): Promise<void> {
       </ul>
     </section>
 
-    <section>
-      <h2 class="font-medium text-highlighted">Reading receipts</h2>
-      <template v-if="settings?.readingOn">
-        <p class="mt-1 text-sm text-muted">On. A document is sent to Anthropic only when you choose “Read the details for me” on it.</p>
-        <UButton label="Turn off" color="neutral" variant="outline" class="mt-3" :loading="busy" @click="act(() => send('/api/settings/provider-key', 'PUT', { key: null }), 'Reading is off')" />
-      </template>
-      <form v-else class="mt-1 space-y-3" @submit.prevent="saveKey">
-        <p class="text-sm text-muted">Fills in the shop, date and total for you. Each receipt you ask it to read is sent to Anthropic, which may keep it for up to 30 days. It needs an Anthropic API key, and you pay Anthropic for what you use.</p>
-        <UFormField label="Anthropic API key"><UInput v-model="key" type="password" autocomplete="off" class="w-full" required /></UFormField>
-        <UButton type="submit" label="Turn on" color="neutral" variant="outline" :loading="busy" />
-      </form>
-    </section>
+    <AiReading />
 
     <RuleUpdates />
 

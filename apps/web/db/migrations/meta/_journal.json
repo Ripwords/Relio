@@ -15,6 +15,13 @@
       "when": 1798211212900,
       "tag": "0001_typed_fields",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798212916071,
+      "tag": "0002_ai_services",
+      "breakpoints": true
     }
   ]
 }

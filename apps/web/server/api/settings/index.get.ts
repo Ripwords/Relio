@@ -1,10 +1,10 @@
 import { getDb } from '../../../db/client'
+import { listServices } from '../../services/ai-services'
 import { backupState } from '../../services/backup-status'
-import { getSetting, providerKey } from '../../services/settings'
+import { getSetting } from '../../services/settings'
 
-/** Says whether a provider key is set, never what it is. */
 export default defineEventHandler(async () => {
   const db = getDb()
-  const [key, checked, backup] = await Promise.all([providerKey(db, encryptionKey()), getSetting(db, 'lastDocumentCheck'), backupState(backupStateDir())])
-  return { readingOn: key !== null, lastDocumentCheck: checked, backup }
+  const [aiServices, checked, backup] = await Promise.all([listServices(db), getSetting(db, 'lastDocumentCheck'), backupState(backupStateDir())])
+  return { aiServices, reader: aiServices.find(s => s.inUse) ?? null, lastDocumentCheck: checked, backup }
 })

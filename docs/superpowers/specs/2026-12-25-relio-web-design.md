@@ -143,9 +143,9 @@ pinned to each rule revision.
 - Uploading writes the file first, then the database row. A scheduled check finds orphans and
   damaged files.
 - Accepted: JPEG, PNG, HEIC and PDF.
-- E-invoice QR codes are read on the server. AI reading is off until a provider key is added in
-  Settings, where the app says receipts will be sent to that provider. Without it, the user types
-  the details.
+- E-invoice QR codes are read on the server. AI reading is optional and off until a service is
+  added in Settings: any provider, model and key. The app says which service receives the documents.
+  Without it, the user types the details.
 - Nothing read from a document counts until the user confirms it.
 
 ### Retention
@@ -172,7 +172,7 @@ pinned to each rule revision.
 1. A scheduled task watches sources that permit automated access. LHDN's site refused automated
    requests, so for LHDN the app sends a reminder to check by hand. It does not work around the block.
 2. The owner uploads the official PDF. Its hash is stored.
-3. If a provider key is set, a model drafts changes with exact quotes. Code rejects any quote that is
+3. If AI reading is on, the model in use drafts changes with exact quotes. Code rejects any quote that is
    not in the document and any figure that is not in its quote.
 4. Tests run against the draft. The owner reviews the differences and merges them in Git.
 5. Unfiled years are recalculated, and Home explains what changed. Filed years never change.

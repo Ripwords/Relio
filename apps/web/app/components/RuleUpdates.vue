@@ -69,9 +69,9 @@ const copyHash = (hash: string) => act(() => navigator.clipboard.writeText(hash)
       </div>
 
       <div class="mt-6 space-y-3">
-        <p v-if="!settings?.readingOn" class="text-sm text-muted">To compare an official PDF with the rules, turn on reading receipts first.</p>
+        <p v-if="!settings?.reader" class="text-sm text-muted">To compare an official PDF with the rules, turn on AI reading first.</p>
         <template v-else>
-          <p class="text-sm text-muted">Found an official PDF? Its text is sent to Anthropic to find changed limits and rates. You approve each one.</p>
+          <p class="text-sm text-muted">Found an official PDF? Its text is sent to {{ settings.reader.name }} to find changed limits and rates. You approve each one.</p>
           <div class="flex flex-wrap items-center gap-2">
             <USelect v-model="year" :items="rules.years.toReversed()" aria-label="Tax year" :disabled="comparing" class="w-24" />
             <UButton :label="comparing ? 'Comparing' : 'Add an official PDF'" icon="i-lucide-file-up" color="neutral" variant="outline" :loading="comparing" @click="picker?.click()" />

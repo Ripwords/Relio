@@ -11,12 +11,16 @@
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.25.0",
+    "@ai-sdk/anthropic": "^4.0.128",
+    "@ai-sdk/google": "^4.0.149",
+    "@ai-sdk/openai": "^4.0.144",
+    "@ai-sdk/openai-compatible": "^3.0.112",
     "@iconify-json/lucide": "^1.2.0",
     "@napi-rs/canvas": "^1.2.1",
     "@nuxt/ui": "^4.13.3",
     "@relio/tax-engine": "workspace:*",
     "@relio/tax-rules": "workspace:*",
+    "ai": "^7.1.20",
     "drizzle-orm": "^0.45.2",
     "fflate": "^0.8.2",
     "h3": "^1.15.11",
