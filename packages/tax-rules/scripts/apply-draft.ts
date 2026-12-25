@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileS
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { applyChanges, checkChanges, describeChange, draftFileSchema, ruleSetSchema } from '../src/index'
+import { applyChanges, checkChanges, describeChange, draftFileSchema, ruleSetSchema, type RuleSet } from '../src/index'
 import { ruleHash } from '../src/hash'
 import { copyPackages } from './copy-packages'
 
@@ -17,6 +17,8 @@ const parse = (path: string, what: string): unknown => {
   catch { throw new Refused(`${what} could not be read: ${path}`) }
 }
 
+const isRuleSet = (value: unknown): value is RuleSet => ruleSetSchema.safeParse(value).success
+
 function runTests(root: string, name: string, args: string[]): void {
   const cwd = join(root, name)
   const run = spawnSync(process.execPath, [join(cwd, 'node_modules/vitest/vitest.mjs'), 'run', ...args], { cwd, encoding: 'utf8', env: { ...process.env, VITEST: undefined } })
@@ -29,18 +31,19 @@ function apply(path: string): void {
   const { year, changes, document } = draft.data
 
   const dataFile = `tax-rules/data/ya-${year}.json`
-  const current = ruleSetSchema.parse(parse(join(packages, dataFile), `The rules for ${year}`))
+  const current = parse(join(packages, dataFile), `The rules for ${year}`)
+  if (!isRuleSet(current)) throw new Refused(`The rules for ${year} are damaged.`)
   const { accepted, rejected } = checkChanges(current, changes, document.text)
   if (rejected.length) throw new Refused(rejected.map(r => `${r.code} ${r.field}: ${r.reason}`).join('\n'))
 
   const said = accepted.map(c => describeChange(current, c))
-  const next = ruleSetSchema.parse({
+  const next: RuleSet = {
     ...applyChanges(current, accepted),
     revision: current.revision + 1,
     checkedOn: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }).format(new Date()),
     changes: said,
     earlier: [...current.earlier ?? [], { revision: current.revision, changes: current.changes }],
-  })
+  }
   const golden = ruleHashes(parse(join(packages, GOLDEN), 'The list of rule hashes'))
   const files = [[GOLDEN, json({ ...golden, [`${year}@${next.revision}`]: ruleHash(next) })], [dataFile, json(next)]] as const
 

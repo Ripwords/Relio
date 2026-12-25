@@ -87,7 +87,9 @@ export function applyChanges(rules: RuleSet, changes: Pick<FigureChange, 'code' 
     if (!figure) throw new Error(`unknown figure ${change.code} ${change.field}`)
     figure.set(change.new)
   }
-  return ruleSetSchema.parse(copy)
+  // Checked but returned as it was, because parsing puts the keys in another order.
+  ruleSetSchema.parse(copy)
+  return copy
 }
 
 /** Line breaks, curly quotes and dash styles differ between a PDF and what is copied from it. */
