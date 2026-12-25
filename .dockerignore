@@ -1,0 +1,17 @@
+# Only the web workspace is needed. Everything else, including .env, stays out.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!packages
+!apps
+apps/backup
+**/node_modules
+**/.nuxt
+**/.output
+**/.nitro
+**/.data
+**/dist
+**/test
+**/.env*
+**/.DS_Store

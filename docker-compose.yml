@@ -1,0 +1,139 @@
+name: relio
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+x-backup-env: &backup-env
+  TZ: ${TZ:-Asia/Kuala_Lumpur}
+  PGHOST: postgres
+  PGUSER: ${POSTGRES_USER:-relio}
+  PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+  PGDATABASE: ${POSTGRES_DB:-relio}
+  BACKUP_AT: ${BACKUP_AT:-02:30}
+  BACKUP_PASSWORD: ${BACKUP_PASSWORD:-}
+  BACKUP_OFFSITE_REPOSITORY: ${BACKUP_OFFSITE_REPOSITORY:-}
+  # Sign-in for the off-site target. Only the pair it uses is needed.
+  RESTIC_REST_USERNAME: ${RESTIC_REST_USERNAME:-}
+  RESTIC_REST_PASSWORD: ${RESTIC_REST_PASSWORD:-}
+  AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+  AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+  B2_ACCOUNT_ID: ${B2_ACCOUNT_ID:-}
+  B2_ACCOUNT_KEY: ${B2_ACCOUNT_KEY:-}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    # Error details and statements can hold names and amounts, so neither is logged.
+    command: ["postgres", "-c", "log_error_verbosity=terse", "-c", "log_min_error_statement=panic"]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-relio}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-relio}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # Over TCP, because first-time setup runs a temporary server that answers only on the socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
+    mem_limit: 512m
+    logging: *logging
+    restart: unless-stopped
+
+  migrate:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      target: migrate
+    image: relio-migrate:latest
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-relio}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-relio}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    mem_limit: 256m
+    logging: *logging
+    restart: "no"
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      target: run
+    image: relio-web:latest
+    environment:
+      TZ: ${TZ:-Asia/Kuala_Lumpur}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-relio}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-relio}
+      NUXT_APP_PASSWORD: ${APP_PASSWORD:-}
+      NUXT_SESSION_SECRET: ${SESSION_SECRET:-}
+      NUXT_SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
+    volumes:
+      - documents:/data/documents
+      - backup-state:/data/backup-state:ro
+    ports:
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-3100}:3000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    logging: *logging
+    restart: unless-stopped
+
+  backup:
+    build: ./apps/backup
+    image: relio-backup:latest
+    hostname: relio-backup
+    environment: *backup-env
+    volumes:
+      - documents:/documents:ro
+      - backup-state:/state
+      - ${BACKUP_DIR:-./backups}:/backups
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    init: true
+    # Reads files that belong to the web user, and writes to a folder on the host.
+    cap_drop: [ALL]
+    cap_add: [DAC_OVERRIDE]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    logging: *logging
+    restart: unless-stopped
+
+  # Runs only when asked: docker compose run --rm restore
+  restore:
+    build: ./apps/backup
+    image: relio-backup:latest
+    hostname: relio-restore
+    profiles: [restore]
+    entrypoint: ["restore.sh"]
+    command: []
+    environment: *backup-env
+    volumes:
+      - documents:/documents
+      - backup-state:/state
+      - ${BACKUP_DIR:-./backups}:/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
+    init: true
+    cap_drop: [ALL]
+    cap_add: [DAC_OVERRIDE, CHOWN, FOWNER]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    logging: *logging
+    restart: "no"
+
+volumes:
+  pgdata:
+  documents:
+  backup-state:
