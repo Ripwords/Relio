@@ -41,7 +41,7 @@ describe('checking a drafted change', () => {
     expect(reasonFor({ code: '__proto__' })).toBe('This relief is not in the 2026 rules.')
   })
   it('rejects a current figure that is not the current figure', () => {
-    expect(reasonFor({ old: limit - 1 })).toBe(`The current figure is RM${words(limit)}, not RM${words(limit - 1)}.`)
+    expect(reasonFor({ old: limit - 1 })).toBe(`The current figure is RM ${words(limit)}, not RM ${words(limit - 1)}.`)
   })
   it('rejects no change, a second change to one figure, and figures the rules cannot hold', () => {
     expect(reasonFor({ new: limit })).toBe('This is already the figure in the rules.')
@@ -68,7 +68,7 @@ describe('applying changes', () => {
     expect(cap).toEqual({ kind: 'fixed', sen: next * 100 })
   })
   it('describes a change in plain words', () => {
-    expect(describeChange(rules, good)).toBe(`Lifestyle: limit goes from RM${words(limit)} to RM${words(next)}.`)
+    expect(describeChange(rules, good)).toBe(`Lifestyle: limit goes from RM ${words(limit)} to RM ${words(next)}.`)
   })
   it('lists what changed since a revision, oldest first', () => {
     const later = { ...rules, revision: 3, changes: ['c'], earlier: [{ revision: 1, changes: ['a'] }, { revision: 2, changes: ['b'] }] }

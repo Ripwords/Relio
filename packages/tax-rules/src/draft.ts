@@ -5,8 +5,8 @@ import { ruleSetSchema, type ReliefRule, type RuleSet } from './schema'
 export const figureChangeSchema = z.object({
   code: z.string(),
   field: z.string(),
-  old: z.number().nonnegative(),
-  new: z.number().nonnegative(),
+  old: z.number(),
+  new: z.number(),
   quote: z.string(),
 }).strict()
 export type FigureChange = z.infer<typeof figureChangeSchema>
@@ -35,7 +35,7 @@ export interface Figure {
 }
 
 const amount = (n: number): string => n.toLocaleString('en-MY', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })
-export const showFigure = (unit: Figure['unit'], value: number): string => unit === 'rm' ? `RM${amount(value)}` : `${value}%`
+export const showFigure = (unit: Figure['unit'], value: number): string => unit === 'rm' ? `RM ${amount(value)}` : `${value}%`
 const toSen = (rm: number): number => Number((rm * 100).toFixed(6))
 
 /** Every figure a draft may change. Wording, eligibility, dates and new reliefs need a person to edit the file. */
