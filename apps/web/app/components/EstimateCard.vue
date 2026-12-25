@@ -12,6 +12,11 @@ const why = computed(() => {
   ]
   return `The lower figure counts ${parts.join(' and ')}.`
 })
+const together = computed(() => {
+  const spouse = view.household?.spouseName ?? 'your spouse'
+  if (view.filed?.type === 'joint') return `Together with ${spouse}, for both of you.`
+  return view.filed?.type === 'jointWithSpouse' ? `Your income is on ${spouse}’s return, so the tax is there.` : null
+})
 /** A pay figure still missing means the total can only go up. */
 const partial = computed(() => view.sources.some(s => s.basis === 'unknown'))
 </script>
@@ -22,6 +27,7 @@ const partial = computed(() => view.sources.some(s => s.basis === 'unknown'))
     <template v-if="view.filed">
       <p class="mt-1 text-3xl font-semibold tabular-nums text-highlighted">{{ rm(view.filed.taxSen) }}</p>
       <p class="mt-2 text-sm text-muted">Filed on {{ day(view.filed.filedOn) }}</p>
+      <p v-if="together" class="mt-1 text-sm text-muted">{{ together }}</p>
     </template>
     <template v-else>
       <p class="mt-1 flex flex-wrap items-baseline gap-x-2 text-2xl font-semibold tabular-nums text-highlighted sm:text-3xl">

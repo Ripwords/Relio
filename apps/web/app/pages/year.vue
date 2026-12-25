@@ -17,9 +17,10 @@ const following = computed(() => (scope.person.value?.years ?? []).includes(scop
 
 const household = computed(() => {
   const h = view.value?.household
-  if (!h) return null
+  // Advice is no use once the return is in, unless it needs correcting.
+  if (!h || (view.value?.filed && !view.value.filed.changed)) return null
   const lines: string[] = []
-  if (h.best.kind === 'joint' && h.savingSen > 0) lines.push(`Filing together saves ${rmAbout(h.savingSen)} compared with filing separately.`)
+  if (h.best.kind === 'joint' && h.savingSen > 0) lines.push(`Filing together on ${nameOf(h.best.under)}’s return saves ${rmAbout(h.savingSen)} compared with filing separately.`)
   for (const m of h.moveChildren) lines.push(`Let ${nameOf(m.to)} claim ${childName(m.childId)}.`)
   if (h.best.kind === 'separate') for (const b of h.betterClaimedBy) lines.push(`${b.name} would save ${rmAbout(b.savingSen)} more if ${nameOf(b.personId)} pays for it and claims it.`)
   for (const code of h.claimedByBoth) lines.push(`You have both claimed ${reliefs.value.flatMap(r => [r, ...r.children]).find(r => r.code === code)?.name ?? 'the same relief'}. Only one of you can.`)

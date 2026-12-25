@@ -195,7 +195,7 @@ If you open an earlier year you have not filled in, Relio copies the details fro
 
 Once your spouse has income or answers of their own, your details show those and say **From** their name **’s records**. To change one, choose their name first.
 
-The Year page then compares your two returns. It tells you if filing together would save tax, or if a claim or a child saves more on the other person's return. That includes a child you share half each and a child neither of you has claimed. You both see the same advice. Filing together is compared only if you both have income and lived together all year.
+The Year page then compares your two returns. It tells you if filing together would save tax and whose return to use, or if a claim or a child saves more on the other person's return. That includes a child you share half each and a child neither of you has claimed. You both see the same advice. Filing together is compared only if you both have income and lived together all year.
 
 ### Your children
 
@@ -212,7 +212,7 @@ Home shows which form to use and when it is due.
 1. Open the Year page and find **Figures to file**. They are in the order MyTax asks for them.
 2. Check them against your EA forms and documents.
 3. File on [MyTax](https://mytax.hasil.gov.my). Relio does not send anything to LHDN.
-4. Press **Mark as filed** and enter the date. If you have a spouse in Relio, say whether you filed separately or together.
+4. Press **Mark as filed** and enter the date. If you have a spouse in Relio, say whether you filed separately or together, and whose return you used.
 
 **Mark as filed** appears after the year has ended. It saves the figures as you sent them.
 

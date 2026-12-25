@@ -11,6 +11,7 @@ import { exportYear } from '../server/services/export'
 import { fileYear } from '../server/services/filing'
 import { addSource } from '../server/services/income'
 import { addTaxpayer, savePersonYear } from '../server/services/people'
+import { yearView } from '../server/services/year'
 import { RM, emptyTables, testDb } from './db'
 
 let db: Db
@@ -57,5 +58,22 @@ it('prints the filed joint return for both spouses, with incomes that add up', a
     expect(text).toContain('Spouse 4,000.00')
     expect(text).not.toContain('without income')
     expect(text.slice(text.indexOf('Income'))).toBe(before.slice(before.indexOf('Income')))
+  }
+})
+
+it('can be filed on the other spouse’s return, from either side', async () => {
+  const a = await addTaxpayer(db, { name: 'Adam', birthDate: '1988-01-01', gender: 'male' })
+  const b = await addTaxpayer(db, { name: 'Bella', birthDate: '1989-01-01', gender: 'female', spouseOf: a.id })
+  for (const [{ id }, selfIsDisabled] of [[a, false], [b, true]] as const) {
+    await savePersonYear(db, id, 2026, { maritalStatus: 'married', facts: { selfIsDisabled, livedWithSpouseAllYear: true, isCitizen: true } })
+  }
+  await addSource(db, { personId: a.id, kind: 'job', name: 'Bakery', startDate: '2026-01-01', monthlySen: RM(9000) })
+  await addSource(db, { personId: b.id, kind: 'job', name: 'School', startDate: '2026-01-01', monthlySen: RM(600) })
+  expect((await yearView(db, a.id, 2026, '2027-03-02')).household?.best).toMatchObject({ kind: 'joint', under: b.id })
+  await fileYear(db, { personId: a.id, year: 2026, filedOn: '2027-02-01', type: 'jointWithSpouse' }, '2027-03-02')
+  for (const id of [a.id, b.id]) {
+    const text = await summaryOf(id)
+    expect(text).toContain('Bella’s return')
+    expect(text).toContain('You are registered as disabled')
   }
 })

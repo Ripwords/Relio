@@ -6,7 +6,7 @@ const { view, today } = defineProps<{ view: YearView, today: string }>()
 const { act, busy } = useAct()
 const filing = ref(false)
 const filedOn = ref(today)
-const type = ref<'separate' | 'joint'>('separate')
+const type = ref<'separate' | 'joint' | 'jointWithSpouse'>('separate')
 const over = computed(() => today > `${view.year}-12-31`)
 
 const uncounted = computed(() => view.filed || view.possible.taxSen >= view.confirmed.taxSen ? null
@@ -44,6 +44,7 @@ async function markFiled(): Promise<void> {
     <p v-if="view.filed?.changed" class="text-sm text-warning">These figures now differ from the {{ rm(view.filed.taxSen) }} you filed on {{ day(view.filed.filedOn) }}.</p>
     <p class="text-sm text-muted">For Form {{ view.form }}, in the order MyTax asks. Only confirmed claims are counted.</p>
     <p v-if="uncounted" class="text-sm text-warning">{{ uncounted }}. The tax would be about {{ rmAbout(view.possible.taxSen) }}.</p>
+    <p v-if="view.filed && view.filed.type !== 'separate'" class="text-sm text-muted">You filed together. These figures are for {{ view.person.name }} alone. The joint return is in the summary you can download below.</p>
     <dl class="divide-y divide-default text-sm">
       <div v-for="(row, i) in figures" :key="i" class="flex items-baseline justify-between gap-4 py-2" :class="[row.strong ? 'font-medium text-highlighted' : '', row.indent ? 'pl-4 text-muted' : '']">
         <dt class="min-w-0">{{ row.label }}</dt><dd class="shrink-0 tabular-nums">{{ rm(row.sen) }}</dd>
@@ -57,7 +58,7 @@ async function markFiled(): Promise<void> {
       <template #body>
         <form class="space-y-4" @submit.prevent="markFiled">
           <UFormField label="Date you filed"><UInput v-model="filedOn" type="date" class="w-full" required :max="today" :min="`${view.year + 1}-01-01`" /></UFormField>
-          <UFormField v-if="view.household?.jointAvailable" label="How did you file?"><URadioGroup v-model="type" :items="[{ label: 'Separately', value: 'separate' }, { label: 'Together with my spouse', value: 'joint' }]" /></UFormField>
+          <UFormField v-if="view.household?.jointAvailable" label="How did you file?"><URadioGroup v-model="type" :items="[{ label: 'Separately', value: 'separate' }, { label: `Together, on ${view.person.name}’s return`, value: 'joint' }, { label: `Together, on ${view.household.spouseName}’s return`, value: 'jointWithSpouse' }]" /></UFormField>
           <UButton type="submit" label="Mark as filed" block :loading="busy" />
         </form>
       </template>

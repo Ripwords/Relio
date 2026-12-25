@@ -19,7 +19,7 @@ export interface FiledSnapshot {
   assessment: Assessment | null
 }
 
-export interface FileInput { personId: string, year: number, filedOn: string, type: 'separate' | 'joint' }
+export interface FileInput { personId: string, year: number, filedOn: string, type: FilingType }
 
 export async function fileYear(db: Db, { personId, year, filedOn, type }: FileInput, today: string): Promise<void> {
   const rules = rulesOrRefuse(year)
@@ -28,6 +28,10 @@ export async function fileYear(db: Db, { personId, year, filedOn, type }: FileIn
   if (filedOn > today) throw refuse('The filing date is in the future.')
 
   const person = await getTaxpayer(db, personId)
+  if (type === 'jointWithSpouse') {
+    if (!person.spouseId) throw refuse('Add your spouse before filing together.')
+    return fileYear(db, { personId: person.spouseId, year, filedOn, type: 'joint' }, today)
+  }
   const own = await prepare(db, personId, year)
   const snapshot = (from: Prepared, kind: FilingType, assessment: Assessment | null): FiledSnapshot => ({
     type: kind, ruleRevision: rules.revision, engineVersion: ENGINE_VERSION, input: from.input, assessment,
