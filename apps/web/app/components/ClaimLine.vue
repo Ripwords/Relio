@@ -5,6 +5,7 @@ const { claim, view } = defineProps<{ claim: ClaimInYear, view: YearView }>()
 const { act, busy } = useAct()
 const confirm = useConfirm()
 const editing = ref(false)
+const needs = computed(() => claim.status === 'confirmed' && !claim.documentIds.length ? claim.expects.map(k => documentLabels[k].toLowerCase()).join(' and ') : '')
 const result = computed(() => (claim.status === 'confirmed' ? view.confirmed : view.possible).claims.find(c => c.id === claim.id)?.status)
 const note = computed(() => {
   const who = claim.childId ? view.children.find(c => c.id === claim.childId)?.name : claim.claimant && claim.claimant !== 'self' ? claimantLabels[claim.claimant] : null
@@ -23,6 +24,7 @@ async function remove(): Promise<void> {
       <span v-if="result === 'ineligible'" class="block text-sm text-warning">Not counted. You do not meet the conditions.</span>
       <span v-else-if="result === 'notInThisYear'" class="block text-sm text-warning">Not counted. This relief does not exist in {{ view.year }}.</span>
       <span v-else-if="result === 'needsInfo'" class="block text-sm text-muted">Not counted until a question is answered.</span>
+      <span v-if="needs" class="block text-sm text-muted">Still needs: {{ needs }}</span>
     </button>
     <span class="shrink-0 tabular-nums">{{ rm(claim.amountSen) }}</span>
     <UButton v-if="claim.status === 'suggested'" label="Confirm" variant="soft" :loading="busy" @click="act(() => send(`/api/claims/${claim.id}/confirm`, 'POST'), 'Confirmed')" />

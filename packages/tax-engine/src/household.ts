@@ -21,6 +21,8 @@ export interface HouseholdResult {
   savingSen: number
   /** Reliefs only one spouse may claim that both have claimed. */
   claimedByBoth: string[]
+  /** Reliefs one spouse has claimed that would save more on the other's separate return. */
+  betterClaims: { code: string, to: Spouse, savingSen: number }[]
 }
 
 /** Trying every split doubles per child, so very large families keep the rest as recorded. */
@@ -81,7 +83,7 @@ export function compareHousehold(rules: RuleSet, a: YearInput, b: YearInput): Ho
   // A share below 100% means someone outside this marriage has the rest, so it stays where it is.
   const movable = children.filter(c => c.sharePercent === 100).slice(0, MAX_MOVED)
   const start = movable.reduce((bits, c, i) => bits | ((sharesB.get(c.id) ?? 0) > (sharesA.get(c.id) ?? 0) ? 1 << i : 0), 0)
-  const trySplit = (bits: number): HouseholdResult['separate'] => {
+  const trySplit = (bits: number, a: YearInput, b: YearInput): HouseholdResult['separate'] => {
     const toA = new Map(sharesA)
     const toB = new Map(sharesB)
     movable.forEach((c, i) => {
@@ -94,10 +96,11 @@ export function compareHousehold(rules: RuleSet, a: YearInput, b: YearInput): Ho
     const held = children.map((c): [string, Spouse] => [c.id, (toB.get(c.id) ?? 0) > (toA.get(c.id) ?? 0) ? 'b' : 'a'])
     return { totalSen: left.taxSen + right.taxSen, children: Object.fromEntries(held), a: left, b: right }
   }
-  let separate = trySplit(start)
+  let bestBits = start
+  let separate = trySplit(start, a, b)
   for (let bits = 0; bits < 1 << movable.length; bits++) {
-    const candidate = trySplit(bits)
-    if (candidate.totalSen < separate.totalSen) separate = candidate
+    const candidate = trySplit(bits, a, b)
+    if (candidate.totalSen < separate.totalSen) [separate, bestBits] = [candidate, bits]
   }
 
   const underA = assess(rules, combine(a, b, children))
@@ -123,8 +126,18 @@ export function compareHousehold(rules: RuleSet, a: YearInput, b: YearInput): Ho
     oneOnly.has(r.code) ? (r.allowedSen > 0 ? [r.code] : []) : claimedOnce(r.children))
   const claimedB = new Set(claimedOnce(separate.b.reliefs))
 
+  const betterClaims = [...oneOnly].flatMap((code): HouseholdResult['betterClaims'] => {
+    const ofA = a.claims.filter(c => c.code === code)
+    const ofB = b.claims.filter(c => c.code === code)
+    if ((ofA.length > 0) === (ofB.length > 0)) return []
+    const without = (input: YearInput): Claim[] => input.claims.filter(c => c.code !== code)
+    const moved = trySplit(bestBits, { ...a, claims: [...without(a), ...ofB] }, { ...b, claims: [...without(b), ...ofA] })
+    const saving = separate.totalSen - moved.totalSen
+    return saving > 0 ? [{ code, to: ofA.length ? 'b' : 'a', savingSen: saving }] : []
+  })
+
   return {
-    currentSen, separate, joint, best,
+    betterClaims, currentSen, separate, joint, best,
     savingSen: Math.max(0, currentSen - best.totalSen),
     claimedByBoth: claimedOnce(separate.a.reliefs).filter(code => claimedB.has(code)),
   }
