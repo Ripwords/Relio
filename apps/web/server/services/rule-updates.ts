@@ -87,7 +87,7 @@ function draftView(draft: Draft) {
     const figure = figures.find(f => f.code === c.code && f.field === c.field)
     const unit = figure?.unit ?? 'rm'
     return {
-      code: c.code, field: c.field, name: figure?.name ?? c.code, label: figure?.label ?? c.field,
+      code: c.code, field: c.field, name: (figure ?? figures.find(f => f.code === c.code))?.name ?? 'Unknown relief', label: figure?.label ?? 'unknown detail',
       from: showFigure(unit, c.old), to: showFigure(unit, c.new), quote: c.quote, current: figure?.value,
     }
   }
