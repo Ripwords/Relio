@@ -112,6 +112,8 @@ export const ruleSetSchema = z.object({
   checkedOn: z.string().date(),
   /** What changed in this revision, in plain words, newest revision only. */
   changes: z.array(z.string()),
+  /** The same for older revisions, for anyone who has not looked since. */
+  earlier: z.array(z.object({ revision: z.number().int().positive(), changes: z.array(z.string()) }).strict()).optional(),
   sources: z.record(z.object({ title: z.string(), url: z.string().url() }).strict()),
   bands: z.array(z.object({ fromSen: sen, rateBp: z.number().int().min(0).max(10_000) }).strict()).min(1),
   reliefs: z.array(reliefSchema),

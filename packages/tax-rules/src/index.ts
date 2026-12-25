@@ -6,6 +6,7 @@ import ya2027 from '../data/ya-2027.json' with { type: 'json' }
 import { ruleSetSchema, type ReliefRule, type RuleSet } from './schema'
 
 export * from './schema'
+export * from './draft'
 
 const byYear = new Map<number, RuleSet>(
   [ya2023, ya2024, ya2025, ya2026, ya2027].map((raw) => {
