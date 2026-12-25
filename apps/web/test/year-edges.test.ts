@@ -134,6 +134,50 @@ describe('trips and claims from other years', () => {
   })
 })
 
+describe('a relief allowed once every two years', () => {
+  async function mother(claimedIn: number[]) {
+    const id = await single([2024, 2025, 2026])
+    await job(id, 6000, '2024-01-01')
+    const child = await addChild(db, { name: 'Kid', birthDate: '2024-02-01', claimedBy: id })
+    const ids = new Map<number, string>()
+    for (const year of claimedIn) {
+      ids.set(year, (await addClaim(db, { personId: id, year, code: 'BREASTFEEDING', amountSen: RM(800), claimant: 'child', childId: child.id, status: 'confirmed' })).id)
+    }
+    const inYear = async (year: number) => (await yearView(db, id, year, AFTER)).confirmed.claims.find(c => c.id === ids.get(year))
+    return { id, inYear }
+  }
+  it('is not used up by a claim that was itself refused', async () => {
+    const { id, inYear } = await mother([2024, 2025, 2026])
+    await savePriorClaims(db, id, 'BREASTFEEDING', [])
+    expect([(await inYear(2024))?.status, (await inYear(2025))?.status, (await inYear(2026))?.status]).toEqual(['counted', 'ineligible', 'counted'])
+  })
+  it('asks about earlier years when the claims recorded here do not settle it', async () => {
+    const { inYear } = await mother([2024, 2026])
+    expect(await inYear(2026)).toMatchObject({ status: 'needsInfo', missing: [{ key: 'history', code: 'BREASTFEEDING' }] })
+  })
+  it('does not ask when they do', async () => {
+    const { inYear } = await mother([2025, 2026])
+    expect(await inYear(2026)).toMatchObject({ status: 'ineligible', missing: [] })
+  })
+})
+
+describe('answers a spouse gives about themselves', () => {
+  it('replace what the other one said about them', async () => {
+    const { a, b } = await couple({ spouseIsDisabled: false })
+    await savePersonYear(db, b, 2026, { facts: { selfIsDisabled: true } })
+    await job(b, 3000)
+    const { person } = await yearView(db, a, 2026, AFTER)
+    expect(person.facts).toMatchObject({ spouseIsDisabled: true, spouseHasIncome: true })
+    expect(person.fromSpouse).toEqual(['spouseHasIncome', 'spouseIsDisabled'])
+  })
+  it('leave the other answer alone until they are given', async () => {
+    const { a } = await couple({ spouseIsDisabled: true, selfIsDisabled: null, spouseHasIncome: false })
+    const { person } = await yearView(db, a, 2026, AFTER)
+    expect(person.facts).toMatchObject({ spouseIsDisabled: true, spouseHasIncome: false })
+    expect(person.fromSpouse).toEqual([])
+  })
+})
+
 describe('one-off work and a spouse’s income', () => {
   it('belongs only to its own year', async () => {
     const { a, b } = await couple({ spouseHasIncome: false })

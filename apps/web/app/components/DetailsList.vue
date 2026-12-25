@@ -11,6 +11,7 @@ const sharing = ref<string | null>(null)
 const mine = ref('100')
 
 const yesNo = (v: boolean | null | undefined): string => v === null || v === undefined ? 'Not answered' : v ? 'Yes' : 'No'
+const partner = computed(() => people.find(p => p.id === view.person.spouseId))
 const rows = computed(() => {
   const married = view.person.maritalStatus === 'married'
   const hasProperty = view.claims.some(c => c.code === 'HOUSING_LOAN_INTEREST') || view.person.property.priceSen !== null
@@ -18,7 +19,7 @@ const rows = computed(() => {
     { label: 'Marital status', value: view.person.maritalStatus ? maritalLabels[view.person.maritalStatus] : 'Not answered', question: { key: 'maritalStatus' } as Missing },
     ...factKeys
       .filter(k => k.startsWith('property') ? hasProperty : k.toLowerCase().includes('spouse') ? married : true)
-      .map(k => ({ label: factQuestions[k], value: yesNo(view.person.facts[k]), question: { key: k } as Missing })),
+      .map(k => ({ label: factQuestions[k], value: yesNo(view.person.facts[k]), question: view.person.fromSpouse.includes(k) ? null : { key: k } as Missing })),
     ...hasProperty ? [{ label: 'Home price', value: view.person.property.priceSen === null ? 'Not answered' : rm(view.person.property.priceSen), question: { key: 'propertyPrice' } as Missing }] : [],
   ]
 })
@@ -27,7 +28,6 @@ const childRows = (child: YearView['children'][number]) => [
   { label: 'Registered as disabled', value: yesNo(child.isDisabled), question: { key: 'isDisabled', dependentId: child.id } as Missing },
   { label: 'Married', value: yesNo(child.isMarried), question: { key: 'isMarried', dependentId: child.id } as Missing },
 ]
-const partner = computed(() => people.find(p => p.id === view.person.spouseId))
 const shareOf = (child: YearView['children'][number]): number => child.shares[view.person.id] ?? 0
 
 async function saveShare(child: YearView['children'][number]): Promise<void> {
@@ -41,9 +41,13 @@ async function saveShare(child: YearView['children'][number]): Promise<void> {
   <div class="space-y-5">
     <ul class="divide-y divide-default">
       <li v-for="row in rows" :key="row.label">
-        <button type="button" class="flex min-h-11 w-full items-center justify-between gap-4 py-2 text-left text-sm" @click="editing = row.question">
+        <button v-if="row.question" type="button" class="flex min-h-11 w-full items-center justify-between gap-4 py-2 text-left text-sm" @click="editing = row.question">
           <span class="min-w-0">{{ row.label }}</span><span class="shrink-0 text-muted">{{ row.value }}</span>
         </button>
+        <div v-else class="flex min-h-11 items-center justify-between gap-4 py-2 text-sm">
+          <span class="min-w-0">{{ row.label }}<span class="block text-muted">From {{ partner?.name ?? 'your spouse' }}’s records</span></span>
+          <span class="shrink-0 text-muted">{{ row.value }}</span>
+        </div>
       </li>
     </ul>
     <section v-for="child in view.children" :key="child.id">

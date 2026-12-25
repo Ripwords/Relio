@@ -2,11 +2,8 @@ import {
   DONATION_APPROVED, GIFT_GOVERNMENT, TRAVEL_LEVY, ZAKAT, flattenReliefs, otherClaimCodes,
   type ReliefRule, type RuleSet,
 } from '@relio/tax-rules'
-import { couldQualify, evaluate, uniqueMissing, type Verdict } from './eligibility'
+import { couldQualify, evaluate, levyTripsLeft, uniqueMissing, type Verdict } from './eligibility'
 import type { Assessment, Claim, ClaimStatus, Missing, ReliefResult, YearInput } from './types'
-
-/** Only two trips in a lifetime qualify for the departure levy rebate. */
-const LEVY_TRIPS = 2
 
 const sum = (list: number[]): number => list.reduce((a, b) => a + b, 0)
 const share = (sen: number, percent: number): number => Math.round((sen * percent) / 100)
@@ -24,7 +21,7 @@ export interface LevyClaim { id: string, amountSen: number, status: ClaimStatus,
 /** Which of one person's departure levies count. The lifetime limit is theirs alone, even on a joint return. */
 export function levyClaims(input: YearInput): LevyClaim[] {
   const claimed = input.history[TRAVEL_LEVY]
-  const tripsLeft = claimed ? Math.max(0, LEVY_TRIPS - claimed.filter(y => y < input.year).length) : 0
+  const tripsLeft = claimed ? levyTripsLeft(input.year, claimed) : 0
   return input.claims
     .filter(c => c.code === TRAVEL_LEVY)
     .sort((a, b) => b.amountSen - a.amountSen)

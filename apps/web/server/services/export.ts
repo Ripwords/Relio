@@ -28,9 +28,10 @@ function fileNameOf(item: DocumentItem, sha256: string, extension: string): stri
   return `originals/${item.documentDate ?? item.receivedOn} ${label} ${sha256.slice(0, 8)}.${extension}`
 }
 
-const used = (list: ReliefResult[], depth = 0): SummaryLine[] => list.filter(r => r.allowedSen > 0).flatMap(r => [
-  { kind: 'row' as const, text: `${'    '.repeat(depth)}${r.name}`, value: ringgit(r.allowedSen) },
-  ...used(r.children, depth + 1),
+const used = (list: ReliefResult[], joint: boolean, depth = 0): SummaryLine[] => list.filter(r => r.allowedSen > 0).flatMap(r => [
+  // On a joint return the spouse relief is given to a spouse who has income.
+  { kind: 'row' as const, text: `${'    '.repeat(depth)}${joint && r.code === 'SPOUSE' ? 'Spouse' : r.name}`, value: ringgit(r.allowedSen) },
+  ...used(r.children, joint, depth + 1),
 ])
 
 interface Figures {
@@ -85,7 +86,7 @@ function summary(view: YearView, { assessment: a, sources, filedOn, jointUnder }
     { kind: 'heading', text: 'Income' },
     ...sources.map(s => row(s.name, s.sen)), row('Total income', a.incomeSen, 'total'),
     { kind: 'heading', text: 'Reliefs' },
-    ...used(a.reliefs), row('Total reliefs', a.reliefSen, 'total'),
+    ...used(a.reliefs, jointUnder !== null), row('Total reliefs', a.reliefSen, 'total'),
     ...(left.length ? [{ kind: 'heading' as const, text: 'Recorded but not counted' }, ...left.map(c => row(c.name, c.amountSen))] : []),
     { kind: 'heading', text: 'Tax' },
     ...(a.donations.allowedSen ? [row('Approved donations', a.donations.allowedSen)] : []),

@@ -152,6 +152,7 @@ A claim marked **Not counted** says why: you do not meet the conditions, the rel
 - **Parents' medical care.** Your parents must be resident in Malaysia and treated in Malaysia. Relio does not ask about this.
 - **Donations.** Approved donations are limited to 10% of your aggregate income. Relio applies this limit.
 - **Departure levy for umrah or a pilgrimage.** The rebate is the levy you paid: RM8 or RM20 in economy class, RM50 or RM150 in other classes. Each person can claim it for two trips in their lifetime, even if you file together. Relio uses the amount you enter and does not check it against these rates, so copy it from your ticket. It asks about earlier trips to apply the two-trip limit. Trips in later years never affect an earlier year.
+- **Reliefs with a limit over several years**, such as breastfeeding equipment or a home camera. Relio asks which earlier years you claimed, unless your records already show that the limit is used up. A claim that was not counted does not use it up.
 
 ## Read the estimate
 
@@ -191,6 +192,8 @@ If you open an earlier year you have not filled in, Relio copies the details fro
 1. Set your marital status to married when Home asks, or in your details on the Year page.
 2. Open **Settings** and press **Add your spouse**.
 3. Add their income, documents and claims in the same way as yours. Choose their name first.
+
+Once your spouse has income or answers of their own, your details show those and say **From** their name **’s records**. To change one, choose their name first.
 
 The Year page then compares your two returns. It tells you if filing together would save tax, or if a claim or a child saves more on the other person's return. That includes a child you share half each and a child neither of you has claimed. You both see the same advice. Filing together is compared only if you both have income and lived together all year.
 

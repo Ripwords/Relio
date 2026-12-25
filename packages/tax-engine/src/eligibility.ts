@@ -80,13 +80,13 @@ export function evaluate(p: Predicate, input: YearInput, subject: Subject): Verd
     case 'onceEveryYears': {
       const claimed = input.history[subject.code]
       if (!claimed) return ask({ key: 'history', code: subject.code })
-      return known(!claimed.some(y => y < year && y > year - p.years))
+      return known(!usedUp(p, year, claimed))
     }
     case 'onceBetween': {
       if (year < p.from || year > p.to) return no
       const claimed = input.history[subject.code]
       if (!claimed) return year === p.from ? yes : ask({ key: 'history', code: subject.code })
-      return known(!claimed.some(y => y < year && y >= p.from))
+      return known(!usedUp(p, year, claimed))
     }
     case 'housingInterest': {
       const { agreementDate: signed, firstInterestYear: first } = input.property
@@ -100,13 +100,37 @@ export function evaluate(p: Predicate, input: YearInput, subject: Subject): Verd
   }
 }
 
-/** Whether claims in earlier years can stop this one from counting. */
-export function dependsOnHistory(rules: RuleSet, code: string): boolean {
-  const limited = (p: Predicate): boolean =>
-    p.op === 'all' || p.op === 'any' ? p.of.some(limited) : p.op === 'onceEveryYears' || p.op === 'onceBetween'
-  const eligibility = findRelief(rules, code)?.eligibility
-  return code === TRAVEL_LEVY || (eligibility !== undefined && limited(eligibility))
+type YearLimit = Extract<Predicate, { op: 'onceEveryYears' | 'onceBetween' }>
+
+function usedUp(limit: YearLimit, year: number, claimed: number[]): boolean {
+  const first = limit.op === 'onceBetween' ? limit.from : year - limit.years + 1
+  return claimed.some(y => y < year && y >= first)
 }
+
+function yearLimits(rules: RuleSet, code: string): YearLimit[] {
+  const within = (p: Predicate): YearLimit[] => {
+    if (p.op === 'all' || p.op === 'any') return p.of.flatMap(within)
+    return p.op === 'onceEveryYears' || p.op === 'onceBetween' ? [p] : []
+  }
+  const eligibility = findRelief(rules, code)?.eligibility
+  return eligibility ? within(eligibility) : []
+}
+
+/** Only two trips in a lifetime qualify for the departure levy rebate. */
+const LEVY_TRIPS = 2
+
+export const levyTripsLeft = (year: number, claimed: number[]): number =>
+  Math.max(0, LEVY_TRIPS - claimed.filter(y => y < year).length)
+
+/** Whether claims in earlier years can stop this one from counting. */
+export const dependsOnHistory = (rules: RuleSet, code: string): boolean =>
+  code === TRAVEL_LEVY || yearLimits(rules, code).length > 0
+
+/** Whether these claims alone already stop another one, whatever else was claimed. */
+export const historyStops = (rules: RuleSet, code: string, claimed: number[]): boolean =>
+  code === TRAVEL_LEVY
+    ? levyTripsLeft(rules.year, claimed) === 0
+    : yearLimits(rules, code).some(limit => usedUp(limit, rules.year, claimed))
 
 /** Whether anyone in this household could qualify, before any claim is made. */
 export function couldQualify(p: Predicate | undefined, input: YearInput, code: string): Verdict {

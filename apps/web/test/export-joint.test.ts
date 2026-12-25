@@ -54,6 +54,8 @@ it('prints the filed joint return for both spouses, with incomes that add up', a
     expect(text).toContain('Bakery (Adam) 96,000.00')
     expect(text).toContain('School (Bella) 36,000.00')
     expect(text).toContain('Total income 132,000.00')
+    expect(text).toContain('Spouse 4,000.00')
+    expect(text).not.toContain('without income')
     expect(text.slice(text.indexOf('Income'))).toBe(before.slice(before.indexOf('Income')))
   }
 })

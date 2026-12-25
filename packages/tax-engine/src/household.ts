@@ -49,9 +49,11 @@ function combine(main: YearInput, other: YearInput, children: Dependent[]): Year
     ...c, claimant: c.claimant === 'self' ? 'spouse' : c.claimant === 'spouse' ? 'self' : c.claimant,
   })
   const history: Record<string, number[]> = {}
-  for (const code of Object.keys(main.history)) {
-    const theirs = other.history[code]
-    if (theirs) history[code] = [...new Set([...(main.history[code] ?? []), ...theirs])]
+  for (const code of new Set([main, other].flatMap(x => Object.keys(x.history)))) {
+    // Only a spouse who claims it has to have answered.
+    const claiming = [main, other].filter(x => x.claims.some(c => c.code === code))
+    if ((claiming.length ? claiming : [main, other]).some(x => !x.history[code])) continue
+    history[code] = [...new Set([...main.history[code] ?? [], ...other.history[code] ?? []])]
   }
   const owner = main.property.agreementDate !== null || main.property.priceSen !== null ? main : other
   const bothOwn = main.property.priceSen !== null && other.property.priceSen !== null
@@ -65,7 +67,9 @@ function combine(main: YearInput, other: YearInput, children: Dependent[]): Year
     },
     facts: {
       ...main.facts,
-      spouseIsDisabled: main.facts.spouseIsDisabled ?? other.facts.selfIsDisabled,
+      // What each says about themselves comes before what the other said about them.
+      selfIsDisabled: main.facts.selfIsDisabled ?? other.facts.spouseIsDisabled,
+      spouseIsDisabled: other.facts.selfIsDisabled ?? main.facts.spouseIsDisabled,
       propertyIsFirstHome: owner.facts.propertyIsFirstHome,
       propertyIsRentedOut: owner.facts.propertyIsRentedOut,
     },

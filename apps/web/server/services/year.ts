@@ -1,9 +1,9 @@
 import {
   TRAVEL_LEVY, ZAKAT, DONATION_APPROVED, GIFT_GOVERNMENT, findRelief, flattenReliefs, ruleYears, rulesFor,
-  type DocumentKind, type RuleSet,
+  type DocumentKind, type FactKey, type RuleSet,
 } from '@relio/tax-rules'
 import {
-  assess, compareHousehold, dependsOnHistory, type Assessment, type Claim, type Missing, type ReliefResult, type YearInput,
+  assess, compareHousehold, dependsOnHistory, historyStops, type Assessment, type Claim, type Facts, type Missing, type ReliefResult, type YearInput,
 } from '@relio/tax-engine'
 import { and, desc, eq, lt, max, min } from 'drizzle-orm'
 import type { Db } from '../../db/client'
@@ -62,7 +62,7 @@ export interface FiledView {
 
 export interface YearView {
   year: number
-  person: { id: string, name: string, birthDate: string | null, gender: 'female' | 'male' | null, spouseId: string | null } & PersonYear
+  person: { id: string, name: string, birthDate: string | null, gender: 'female' | 'male' | null, spouseId: string | null, fromSpouse: FactKey[] } & PersonYear
   carriedFrom: number | null
   rules: Pick<RuleSet, 'status' | 'revision' | 'checkedOn' | 'changes'>
   sources: SourceInYear[]
@@ -109,6 +109,8 @@ export interface Prepared {
   claims: ClaimInYear[]
   suggested: YearView['suggested']
   answers: PersonYear
+  /** Answers that come from the spouse’s own records, so they can only be changed there. */
+  fromSpouse: FactKey[]
   children: ChildInYear[]
 }
 
@@ -121,22 +123,40 @@ export function rulesOrRefuse(year: number): RuleSet {
   return rules
 }
 
-/** Earlier years each relief was claimed. Nothing claimed later can change an earlier return. */
-async function historyOf(db: Db, personId: string, year: number): Promise<Record<string, number[]>> {
-  const prior = await db.select().from(priorClaims).where(eq(priorClaims.personId, personId))
-  const recorded = await db.select({ code: claims.code, year: claims.year }).from(claims)
-    .where(and(eq(claims.personId, personId), eq(claims.status, 'confirmed'), lt(claims.year, year)))
+/** Claims refused in each year, worked out once. */
+type Refused = Map<number, Promise<Set<string>>>
+
+async function refusedIn(db: Db, personId: string, year: number, refused: Refused): Promise<Set<string>> {
+  const rules = rulesFor(year)
+  if (!rules) return new Set()
+  const { input } = await prepare(db, personId, year, refused)
+  return new Set(assess(rules, input).claims.filter(c => c.status === 'ineligible' || c.status === 'notInThisYear').map(c => c.id))
+}
+
+/** Earlier years each limited relief was claimed. Nothing claimed later can change an earlier return. */
+async function historyOf(db: Db, personId: string, rules: RuleSet, refused: Refused): Promise<Record<string, number[]>> {
+  const { year } = rules
+  const prior = (await db.select().from(priorClaims).where(eq(priorClaims.personId, personId))).filter(p => dependsOnHistory(rules, p.code))
+  const confirmed = (await db.select({ id: claims.id, code: claims.code, year: claims.year }).from(claims)
+    .where(and(eq(claims.personId, personId), eq(claims.status, 'confirmed'), lt(claims.year, year)))).filter(c => dependsOnHistory(rules, c.code))
+  const recorded: typeof confirmed = []
+  for (const claim of confirmed) {
+    const known = refused.get(claim.year) ?? refusedIn(db, personId, claim.year, refused)
+    refused.set(claim.year, known)
+    // A claim that was refused gave no relief, so it does not use up the limit.
+    if (!(await known).has(claim.id)) recorded.push(claim)
+  }
   const answered = new Map(prior.map(p => [p.code, p.years.filter(y => y < year)]))
   const history: Record<string, number[]> = {}
   for (const code of new Set([...answered.keys(), ...recorded.map(c => c.code)])) {
     const before = answered.get(code)
-    // Two trips count over a lifetime, so what this app saw cannot stand in for the years before it.
-    if (code === TRAVEL_LEVY && !before) continue
     const here = recorded.filter(c => c.code === code).map(c => c.year)
     const times = (list: number[], y: number): number => list.filter(x => x === y).length
     // A year both answered and recorded is the same claim, not two.
-    history[code] = [...new Set([...before ?? [], ...here])].sort((a, b) => a - b)
+    const claimed = [...new Set([...before ?? [], ...here])].sort((a, b) => a - b)
       .flatMap(y => Array.from({ length: Math.max(times(before ?? [], y), times(here, y)) }, () => y))
+    // What was recorded here cannot stand in for other years, unless it settles the matter by itself.
+    if (before || historyStops(rules, code, claimed)) history[code] = claimed
   }
   return history
 }
@@ -155,20 +175,29 @@ function affecting(rules: RuleSet, input: YearInput): YearInput {
   }
 }
 
-export async function prepare(db: Db, personId: string, year: number, followSpouse = true): Promise<Prepared> {
+export async function prepare(db: Db, personId: string, year: number, refused: Refused = new Map()): Promise<Prepared> {
   const rules = rulesOrRefuse(year)
   const person = await getTaxpayer(db, personId)
   const [answers, sources, rows, children, history] = [
     await personYear(db, personId, year), await sourcesIn(db, personId, year), await claimsIn(db, personId, year),
-    await childrenIn(db, year), await historyOf(db, personId, year),
+    await childrenIn(db, year), await historyOf(db, personId, rules, refused),
   ]
   const facts = { ...answers.facts }
-  if (person.spouseId && followSpouse) {
+  const fromSpouse: FactKey[] = []
+  if (person.spouseId) {
     const spouse = await personYear(db, person.spouseId, year)
     const income = await sourcesIn(db, person.spouseId, year)
-    if (income.some(s => s.sen > 0)) facts.spouseHasIncome = true
-    else if (income.length && income.every(s => s.basis !== 'unknown')) facts.spouseHasIncome = false
-    facts.spouseIsDisabled ??= spouse.facts.selfIsDisabled
+    const earns = income.some(s => s.sen > 0)
+    const known: Partial<Facts> = {
+      spouseHasIncome: earns || (income.length && income.every(s => s.basis !== 'unknown') ? false : null),
+      spouseIsDisabled: spouse.facts.selfIsDisabled,
+    }
+    for (const key of ['spouseHasIncome', 'spouseIsDisabled'] as const) {
+      const value = known[key] ?? null
+      if (value === null) continue
+      facts[key] = value
+      fromSpouse.push(key)
+    }
     facts.livedWithSpouseAllYear ??= spouse.facts.livedWithSpouseAllYear
   }
 
@@ -231,7 +260,7 @@ export async function prepare(db: Db, personId: string, year: number, followSpou
       ...suggested.map((s): Claim => ({ id: `suggested:${s.code}`, code: s.code, amountSen: s.amountSen, claimant: 'self', dependentId: null })),
     ],
   }
-  return { input, withSuggested, sources, claims: own, suggested, answers, children }
+  return { input, withSuggested, sources, claims: own, suggested, answers, fromSpouse, children }
 }
 
 const flat = (list: ReliefResult[]): ReliefResult[] => list.flatMap(r => [r, ...flat(r.children)])
@@ -288,7 +317,7 @@ function nextStep(view: Omit<YearView, 'next'>, today: string): NextStep {
 export async function yearView(db: Db, personId: string, year: number, today: string): Promise<YearView> {
   const rules = rulesOrRefuse(year)
   const person = await getTaxpayer(db, personId)
-  const { input, withSuggested, sources, claims: own, suggested, answers, children } = await prepare(db, personId, year)
+  const { input, withSuggested, sources, claims: own, suggested, answers, fromSpouse, children } = await prepare(db, personId, year)
   const confirmed = assess(rules, input)
   const possible = assess(rules, withSuggested)
 
@@ -309,7 +338,7 @@ export async function yearView(db: Db, personId: string, year: number, today: st
     .map(r => r.figure)
   const view: Omit<YearView, 'next'> = {
     year,
-    person: { id: person.id, name: person.name, birthDate: person.birthDate, gender: person.gender, spouseId: person.spouseId, ...answers, facts: input.facts },
+    person: { id: person.id, name: person.name, birthDate: person.birthDate, gender: person.gender, spouseId: person.spouseId, ...answers, facts: input.facts, fromSpouse },
     carriedFrom: answers.carriedFrom,
     rules: { status: rules.status, revision: rules.revision, checkedOn: rules.checkedOn, changes: rules.changes },
     sources, claims: own, suggested, confirmed, possible, pcbSen,
