@@ -1,0 +1,392 @@
+import {
+  TRAVEL_LEVY, ZAKAT, DONATION_APPROVED, GIFT_GOVERNMENT, findRelief, flattenReliefs, ruleYears, rulesFor,
+  type DocumentKind, type FactKey, type RuleSet,
+} from '@relio/tax-rules'
+import {
+  assess, compareHousehold, dependsOnHistory, historyStops, type Assessment, type Claim, type Facts, type Missing, type ReliefResult, type YearInput,
+} from '@relio/tax-engine'
+import { and, desc, eq, lt, max, min } from 'drizzle-orm'
+import type { Db } from '../../db/client'
+import { claims, documents, filings, people, priorClaims } from '../../db/schema'
+import { claimantsIn, claimsIn } from './claims'
+import { canonical, refuse, yearOf } from './common'
+import { unsortedDocuments } from './documents'
+import type { FilingType } from './filing'
+import { sourcesIn, sourcesOf, type SourceInYear } from './income'
+import { childrenIn, getTaxpayer, personYear, type ChildInYear, type PersonYear } from './people'
+
+/** Reliefs taken from pay, with the employee’s usual share, used only until the real figure is entered. */
+const payReliefs = [
+  { code: 'EPF_CONTRIBUTION', rate: 0.11, figure: 'epfSen' },
+  { code: 'SOCSO_EIS', rate: 0.007, figure: 'socsoSen' },
+] as const
+
+export const otherClaimNames: Record<string, string> = {
+  [DONATION_APPROVED]: 'Donation to an approved body',
+  [GIFT_GOVERNMENT]: 'Gift to the government',
+  [ZAKAT]: 'Zakat',
+  [TRAVEL_LEVY]: 'Departure levy for umrah or a pilgrimage',
+}
+
+export interface ClaimInYear {
+  id: string
+  code: string
+  name: string
+  amountSen: number
+  claimant: Claim['claimant']
+  childId: string | null
+  note: string | null
+  status: 'suggested' | 'confirmed'
+  documentIds: string[]
+  expects: DocumentKind[]
+}
+
+export type NextStep =
+  | { kind: 'addIncome' | 'done' | 'nothing' }
+  | { kind: 'payMissing' | 'sideIncomeMissing' | 'regularMissing', sourceId: string, name: string }
+  | { kind: 'eaMissing', sourceId: string, name: string }
+  | { kind: 'confirmClaims' | 'sortDocuments', count: number }
+  | { kind: 'checkDetails', from: number }
+  | { kind: 'question', question: Missing }
+  | { kind: 'file', due: string }
+  | { kind: 'filedChanged' }
+
+export interface FiledView {
+  type: FilingType
+  version: number
+  filedOn: string
+  taxSen: number
+  changed: boolean
+  ruleRevision: number
+}
+
+export interface YearView {
+  year: number
+  person: { id: string, name: string, birthDate: string | null, gender: 'female' | 'male' | null, spouseId: string | null, fromSpouse: FactKey[] } & PersonYear
+  carriedFrom: number | null
+  rules: Pick<RuleSet, 'status' | 'revision' | 'checkedOn' | 'changes'>
+  sources: SourceInYear[]
+  claims: ClaimInYear[]
+  /** Worked out from pay, and not counted until the EA form is entered. */
+  suggested: { code: string, name: string, amountSen: number }[]
+  confirmed: Assessment
+  /** Confirmed claims plus everything still waiting to be confirmed. */
+  possible: Assessment
+  /** Null until every job has its figure for monthly tax deductions. */
+  pcbSen: number | null
+  /** Positive: still to pay. Negative: refund. */
+  balanceSen: number | null
+  form: 'BE' | 'B'
+  due: string
+  dueOnline: string | null
+  missingEa: { id: string, name: string }[]
+  unsorted: { id: string, fileName: string }[]
+  children: ChildInYear[]
+  questions: Missing[]
+  household: HouseholdView | null
+  filed: FiledView | null
+  next: NextStep
+}
+
+export interface HouseholdView {
+  spouseName: string
+  /** `under`: the person whose return a joint one goes on. */
+  best: { kind: 'separate', totalSen: number } | { kind: 'joint', totalSen: number, under: string }
+  jointAvailable: boolean | null
+  separateSen: number
+  jointSen: number
+  savingSen: number
+  moveChildren: { childId: string, to: string }[]
+  claimedByBoth: string[]
+  /** Reliefs either spouse can claim, where claiming them would save the other one more. */
+  betterClaimedBy: { code: string, name: string, personId: string, savingSen: number }[]
+}
+
+export interface Prepared {
+  input: YearInput
+  withSuggested: YearInput
+  sources: SourceInYear[]
+  claims: ClaimInYear[]
+  suggested: YearView['suggested']
+  answers: PersonYear
+  /** Answers that come from the spouse’s own records, so they can only be changed there. */
+  fromSpouse: FactKey[]
+  children: ChildInYear[]
+}
+
+const totalOf = (sources: SourceInYear[], pick: (s: SourceInYear) => boolean): number =>
+  sources.filter(pick).reduce((n, s) => n + s.sen, 0)
+
+export function rulesOrRefuse(year: number): RuleSet {
+  const rules = rulesFor(year)
+  if (!rules) throw refuse(`There are no rules for ${year} yet.`, 404)
+  return rules
+}
+
+/** Claims refused in each year, worked out once. */
+type Refused = Map<number, Promise<Set<string>>>
+
+async function refusedIn(db: Db, personId: string, year: number, refused: Refused): Promise<Set<string>> {
+  const rules = rulesFor(year)
+  if (!rules) return new Set()
+  const { input } = await prepare(db, personId, year, refused)
+  return new Set(assess(rules, input).claims.filter(c => c.status === 'ineligible' || c.status === 'notInThisYear').map(c => c.id))
+}
+
+/** Earlier years each limited relief was claimed. Nothing claimed later can change an earlier return. */
+async function historyOf(db: Db, personId: string, rules: RuleSet, refused: Refused): Promise<Record<string, number[]>> {
+  const { year } = rules
+  const prior = (await db.select().from(priorClaims).where(eq(priorClaims.personId, personId))).filter(p => dependsOnHistory(rules, p.code))
+  const confirmed = (await db.select({ id: claims.id, code: claims.code, year: claims.year }).from(claims)
+    .where(and(eq(claims.personId, personId), eq(claims.status, 'confirmed'), lt(claims.year, year)))).filter(c => dependsOnHistory(rules, c.code))
+  const recorded: typeof confirmed = []
+  for (const claim of confirmed) {
+    const known = refused.get(claim.year) ?? refusedIn(db, personId, claim.year, refused)
+    refused.set(claim.year, known)
+    // A claim that was refused gave no relief, so it does not use up the limit.
+    if (!(await known).has(claim.id)) recorded.push(claim)
+  }
+  const answered = new Map(prior.map(p => [p.code, p.years.filter(y => y < year)]))
+  const history: Record<string, number[]> = {}
+  for (const code of new Set([...answered.keys(), ...recorded.map(c => c.code)])) {
+    const before = answered.get(code)
+    const here = recorded.filter(c => c.code === code).map(c => c.year)
+    const times = (list: number[], y: number): number => list.filter(x => x === y).length
+    // A year both answered and recorded is the same claim, not two.
+    const claimed = [...new Set([...before ?? [], ...here])].sort((a, b) => a - b)
+      .flatMap(y => Array.from({ length: Math.max(times(before ?? [], y), times(here, y)) }, () => y))
+    // What was recorded here cannot stand in for other years, unless it settles the matter by itself.
+    if (before || historyStops(rules, code, claimed)) history[code] = claimed
+  }
+  return history
+}
+
+/** The parts of an input that can affect that year's own return, for comparing it with what was filed. */
+function affecting(rules: RuleSet, input: YearInput): YearInput {
+  const limited = new Set(input.claims.map(c => c.code).filter(code => dependsOnHistory(rules, code)))
+  const named = new Set(input.claims.map(c => c.dependentId))
+  return {
+    ...input,
+    dependents: input.dependents.filter(d => d.sharePercent > 0 || named.has(d.id)),
+    history: Object.fromEntries(Object.entries(input.history).flatMap(([code, years]) => {
+      const earlier = years.filter(y => y < input.year)
+      return limited.has(code) && (earlier.length || !years.length) ? [[code, earlier]] : []
+    })),
+  }
+}
+
+export async function prepare(db: Db, personId: string, year: number, refused: Refused = new Map()): Promise<Prepared> {
+  const rules = rulesOrRefuse(year)
+  const person = await getTaxpayer(db, personId)
+  const [answers, sources, rows, children, history] = [
+    await personYear(db, personId, year), await sourcesIn(db, personId, year), await claimsIn(db, personId, year),
+    await childrenIn(db, year), await historyOf(db, personId, rules, refused),
+  ]
+  const facts = { ...answers.facts }
+  const fromSpouse: FactKey[] = []
+  if (person.spouseId) {
+    const spouse = await personYear(db, person.spouseId, year)
+    const income = await sourcesIn(db, person.spouseId, year)
+    const earns = income.some(s => s.sen > 0)
+    const known: Partial<Facts> = {
+      spouseHasIncome: earns || (income.length && income.every(s => s.basis !== 'unknown') ? false : null),
+      spouseIsDisabled: spouse.facts.selfIsDisabled,
+    }
+    for (const key of ['spouseHasIncome', 'spouseIsDisabled'] as const) {
+      const value = known[key] ?? null
+      if (value === null) continue
+      facts[key] = value
+      fromSpouse.push(key)
+    }
+    facts.livedWithSpouseAllYear ??= spouse.facts.livedWithSpouseAllYear
+  }
+
+  const own: ClaimInYear[] = rows.map(r => ({
+    id: r.id, code: r.code, amountSen: r.amountSen, claimant: r.claimant, childId: r.childId, note: r.note,
+    status: r.status, documentIds: r.documentIds,
+    name: findRelief(rules, r.code)?.name ?? otherClaimNames[r.code] ?? r.code,
+    expects: findRelief(rules, r.code)?.documents ?? ['officialReceipt'],
+  }))
+  const toEngine = (list: ClaimInYear[]): Claim[] => list.map(c => ({
+    id: c.id, code: c.code, amountSen: c.amountSen, claimant: c.claimant, dependentId: c.childId,
+  }))
+
+  const taken: Claim[] = []
+  const takenIfConfirmed: Claim[] = []
+  const suggested: YearView['suggested'] = []
+  const fromPay = ({ code, rate, figure }: (typeof payReliefs)[number]): void => {
+    const entered = rows.filter(r => r.code === code)
+    // A confirmed claim replaces what the EA form or their pay implies.
+    if (entered.some(r => r.status === 'confirmed') || !findRelief(rules, code)) return
+    const add = (sen: number, id: string): Claim => ({ id, code, amountSen: sen, claimant: 'self', dependentId: null })
+    let estimateSen = 0
+    // Suggested claims are probably the same money as the EA figure, so only what goes beyond them is added.
+    let coveredSen = entered.reduce((n, r) => n + r.amountSen, 0)
+    for (const s of sources.filter(s => s.kind === 'job')) {
+      const real = s.figures[figure]
+      if (real !== null) {
+        const beyondSen = Math.max(0, real - coveredSen)
+        coveredSen -= real - beyondSen
+        taken.push(add(real, `${code}:${s.id}`))
+        takenIfConfirmed.push(add(beyondSen, `${code}:${s.id}`))
+      }
+      else if (s.basis !== 'unknown') estimateSen += Math.round(s.sen * rate)
+    }
+    if (estimateSen > 0 && !entered.length) suggested.push({ code, name: findRelief(rules, code)?.name ?? code, amountSen: estimateSen })
+  }
+  payReliefs.forEach(fromPay)
+
+  const confirmedClaims = toEngine(own.filter(c => c.status === 'confirmed'))
+  const input: YearInput = {
+    year,
+    income: {
+      employmentSen: totalOf(sources, s => s.kind === 'job'),
+      businessSen: totalOf(sources, s => s.kind === 'side' && s.isRegular === true),
+      otherSen: totalOf(sources, s => s.kind === 'other' || (s.kind === 'side' && s.isRegular !== true)),
+    },
+    maritalStatus: answers.maritalStatus,
+    gender: person.gender,
+    joint: false,
+    facts,
+    property: answers.property,
+    dependents: children.map(({ name: _name, shares, ...c }) => ({ ...c, sharePercent: shares[personId] ?? 0 })),
+    history,
+    claims: [...confirmedClaims, ...taken],
+  }
+  const withSuggested: YearInput = {
+    ...input,
+    claims: [
+      ...confirmedClaims, ...takenIfConfirmed, ...toEngine(own.filter(c => c.status === 'suggested')),
+      ...suggested.map((s): Claim => ({ id: `suggested:${s.code}`, code: s.code, amountSen: s.amountSen, claimant: 'self', dependentId: null })),
+    ],
+  }
+  return { input, withSuggested, sources, claims: own, suggested, answers, fromSpouse, children }
+}
+
+const flat = (list: ReliefResult[]): ReliefResult[] => list.flatMap(r => [r, ...flat(r.children)])
+
+/** What is worth asking: anything holding back a claim or an automatic relief, most tax first. */
+function questionsFor(result: Assessment): Missing[] {
+  const automatic = flat(result.reliefs).filter(r => r.automatic && r.missing.length && r.couldSaveSen > 0)
+    .sort((a, b) => b.couldSaveSen - a.couldSaveSen)
+  const list = [...result.claims.flatMap(c => c.missing), ...automatic.flatMap(r => r.missing)]
+  return [...new Map(list.map(m => [`${m.key}|${m.dependentId ?? ''}|${m.code ?? ''}`, m])).values()]
+}
+
+interface Member { id: string, input: YearInput }
+
+function householdView(rules: RuleSet, viewer: Member, spouse: Member & { name: string }): HouseholdView {
+  // Always compared in the same order, so equal savings are settled the same way on both spouses' pages.
+  const [a, b] = viewer.id < spouse.id ? [viewer, spouse] : [spouse, viewer]
+  const result = compareHousehold(rules, a.input, b.input)
+  const idOf = { a: a.id, b: b.id }
+  const names = new Map(flattenReliefs(rules.reliefs).map(r => [r.code, r.name]))
+  return {
+    spouseName: spouse.name,
+    best: result.best.kind === 'joint' ? { ...result.best, under: idOf[result.best.under] } : result.best,
+    jointAvailable: result.joint.available,
+    separateSen: result.separate.totalSen,
+    jointSen: Math.min(result.joint.underASen, result.joint.underBSen),
+    savingSen: result.savingSen,
+    moveChildren: Object.entries(result.moves).map(([childId, to]) => ({ childId, to: idOf[to] })),
+    claimedByBoth: result.claimedByBoth,
+    betterClaimedBy: result.betterClaims.map(({ code, to, savingSen }) => ({
+      code, name: names.get(code) ?? code, personId: idOf[to], savingSen,
+    })),
+  }
+}
+
+function nextStep(view: Omit<YearView, 'next'>, today: string): NextStep {
+  if (view.filed) return { kind: view.filed.changed ? 'filedChanged' : 'done' }
+  if (!view.sources.length) return { kind: 'addIncome' }
+  const unknown = view.sources.find(s => s.basis === 'unknown')
+  if (unknown) return { kind: unknown.kind === 'job' ? 'payMissing' : 'sideIncomeMissing', sourceId: unknown.id, name: unknown.name }
+  const unsorted = view.sources.find(s => s.kind === 'side' && s.isRegular === null)
+  if (unsorted) return { kind: 'regularMissing', sourceId: unsorted.id, name: unsorted.name }
+  const waiting = view.claims.filter(c => c.status === 'suggested').length
+  if (waiting) return { kind: 'confirmClaims', count: waiting }
+  if (view.unsorted.length) return { kind: 'sortDocuments', count: view.unsorted.length }
+  if (view.carriedFrom !== null) return { kind: 'checkDetails', from: view.carriedFrom }
+  const question = view.person.maritalStatus === null ? { key: 'maritalStatus' as const } : view.questions[0]
+  if (question) return { kind: 'question', question }
+  const ea = view.missingEa[0]
+  if (ea) return { kind: 'eaMissing', sourceId: ea.id, name: ea.name }
+  return today > `${view.year}-12-31` && view.rules.status === 'law' ? { kind: 'file', due: view.due } : { kind: 'nothing' }
+}
+
+export async function yearView(db: Db, personId: string, year: number, today: string): Promise<YearView> {
+  const rules = rulesOrRefuse(year)
+  const person = await getTaxpayer(db, personId)
+  const { input, withSuggested, sources, claims: own, suggested, answers, fromSpouse, children } = await prepare(db, personId, year)
+  const confirmed = assess(rules, input)
+  const possible = assess(rules, withSuggested)
+
+  let household: HouseholdView | null = null
+  if (person.spouseId && answers.maritalStatus === 'married') {
+    const [spouse] = await db.select().from(people).where(eq(people.id, person.spouseId))
+    const other = await prepare(db, person.spouseId, year)
+    if (spouse) household = householdView(rules, { id: personId, input }, { id: spouse.id, name: spouse.name, input: other.input })
+  }
+
+  const [filing] = await db.select().from(filings).where(and(eq(filings.personId, personId), eq(filings.year, year)))
+    .orderBy(desc(filings.version)).limit(1)
+  const jobs = sources.filter(s => s.kind === 'job')
+  const pcbSen = jobs.every(s => s.figures.pcbSen !== null) && jobs.length ? jobs.reduce((n, s) => n + (s.figures.pcbSen ?? 0), 0) : null
+  const form = sources.some(s => s.kind === 'side' && s.isRegular === true) ? 'B' : 'BE'
+  // Figures from the EA form still replaced by an estimate. A confirmed claim stands in for them.
+  const awaited = payReliefs.filter(({ code }) => findRelief(rules, code) && !own.some(c => c.code === code && c.status === 'confirmed'))
+    .map(r => r.figure)
+  const view: Omit<YearView, 'next'> = {
+    year,
+    person: { id: person.id, name: person.name, birthDate: person.birthDate, gender: person.gender, spouseId: person.spouseId, ...answers, facts: input.facts, fromSpouse },
+    carriedFrom: answers.carriedFrom,
+    rules: { status: rules.status, revision: rules.revision, checkedOn: rules.checkedOn, changes: rules.changes },
+    sources, claims: own, suggested, confirmed, possible, pcbSen,
+    balanceSen: pcbSen === null ? null : confirmed.taxSen - pcbSen,
+    form, due: rules.filing[form].due, dueOnline: rules.filing[form].online,
+    missingEa: today > `${year}-12-31` ? jobs.filter(s => s.basis !== 'ea' || awaited.some(key => s.figures[key] === null)).map(({ id, name }) => ({ id, name })) : [],
+    unsorted: await unsortedDocuments(db, personId, year),
+    children,
+    questions: questionsFor(possible),
+    household,
+    filed: filing
+      ? {
+          type: filing.snapshot.type, version: filing.version, filedOn: filing.filedOn,
+          taxSen: filing.snapshot.assessment?.taxSen ?? 0, ruleRevision: filing.snapshot.ruleRevision,
+          changed: canonical(affecting(rules, filing.snapshot.input)) !== canonical(affecting(rules, input)),
+        }
+      : null,
+  }
+  return { ...view, next: nextStep(view, today) }
+}
+
+/** Years with anything recorded that also have rules, plus this year. */
+export async function yearsFor(db: Db, personId: string, today: string): Promise<number[]> {
+  const now = yearOf(today)
+  const { sources, totals } = await sourcesOf(db, personId)
+  const [c] = await db.select({ from: min(claims.year), to: max(claims.year) }).from(claims).where(eq(claims.personId, personId))
+  const [d] = await db.select({ from: min(documents.year) }).from(documents).where(eq(documents.personId, personId))
+  const first = Math.min(now, ...sources.map(s => yearOf(s.startDate)), ...totals.map(t => t.year), c?.from ?? now, d?.from ?? now)
+  const last = Math.max(now, c?.to ?? now)
+  return ruleYears().filter(y => y >= first && y <= last).reverse()
+}
+
+/** Last year stays open first until it is filed or its last filing date passes. */
+export async function defaultYear(db: Db, personId: string, today: string): Promise<number> {
+  const now = yearOf(today)
+  const previous = rulesFor(now - 1)
+  const latest = ruleYears().filter(y => y <= now).at(-1) ?? now
+  if (!previous || today > (previous.filing.B.online ?? `${now}-07-15`)) return latest
+  if (!(await sourcesIn(db, personId, now - 1)).length) return latest
+  const filed = await db.select({ year: filings.year }).from(filings).where(and(eq(filings.personId, personId), eq(filings.year, now - 1))).limit(1)
+  return filed.length ? latest : now - 1
+}
+
+/** Reliefs, with where the rules put them, for choosing what a receipt is for. */
+export function claimChoices(year: number) {
+  const rules = rulesOrRefuse(year)
+  const choices = flattenReliefs(rules.reliefs).filter(r => !r.automatic && r.claimable !== false)
+    .map(r => ({ code: r.code, name: r.name, covers: r.covers ?? null, notes: r.notes ?? null, claimants: claimantsIn(r.eligibility) }))
+  return [...choices, ...Object.entries(otherClaimNames).map(([code, name]) => ({ code, name, covers: null, notes: null, claimants: null }))]
+}
+

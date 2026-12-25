@@ -1,0 +1,10 @@
+packages:
+  - packages/*
+  - apps/web
+overrides:
+  zod: 3.25.76
+onlyBuiltDependencies:
+  - esbuild
+  - '@parcel/watcher'
+  - vue-demi
+  - '@tailwindcss/oxide'

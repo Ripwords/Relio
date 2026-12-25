@@ -11,3 +11,20 @@ TaxTracker.xcodeproj/
 # Local signing identity — never committed
 Config/Signing.xcconfig
 .build-ios/
+
+# Web app
+node_modules/
+.nuxt/
+.output/
+.nitro/
+.data/
+dist/
+coverage/
+test-results/
+playwright-report/
+.env
+.env.*
+!.env.example
+
+# Local backups
+/backups*/

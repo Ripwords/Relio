@@ -1,0 +1,58 @@
+<script setup lang="ts">
+useHead({ title: 'Relio' })
+const scope = await useScope()
+const { view, error } = await useYear(scope)
+const starting = ref(false)
+const { data: settings } = await useFetch('/api/settings', { key: 'settings' })
+const { data: retention } = await useFetch('/api/retention', { key: 'retention' })
+
+const waiting = computed(() => view.value?.claims.filter(c => c.status === 'suggested') ?? [])
+const notices = computed(() => {
+  const list: { title: string, description: string, to: string, action: string }[] = []
+  const backup = settings.value?.backup
+  if (backup?.state === 'failed') list.push({ title: 'The last backup failed', description: 'Your records are safe here, but there is no fresh copy.', to: '/settings#backup', action: 'See backups' })
+  else if (backup?.state === 'late') list.push({ title: 'Backups have stopped', description: 'No backup has finished recently.', to: '/settings#backup', action: 'See backups' })
+  if (retention.value?.review) list.push({ title: 'Some documents have been kept long enough', description: 'Decide whether to keep them longer.', to: '/settings#keeping', action: 'Review' })
+  return list
+})
+</script>
+
+<template>
+  <div v-if="!scope.person.value" class="mx-auto flex min-h-[70dvh] max-w-sm flex-col justify-center">
+    <div v-if="!starting" class="space-y-5">
+      <div><h1 class="text-2xl font-semibold text-highlighted">Keep your tax reliefs in one place</h1><p class="mt-2 text-muted">Add income and receipts through the year. Relio works out what you can claim and what you will owe.</p></div>
+      <UButton label="Get started" size="xl" block @click="starting = true" />
+    </div>
+    <div v-else class="space-y-5">
+      <h1 class="text-xl font-semibold text-highlighted">About you</h1>
+      <PersonForm role="taxpayer" submit="Continue" />
+    </div>
+  </div>
+
+  <div v-else-if="view" class="space-y-6">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h1 class="text-xl font-semibold text-highlighted">Tax year {{ view.year }}</h1>
+      <ScopeBar :scope="scope" />
+    </div>
+    <EstimateCard v-if="view.sources.length" :view="view" />
+    <NextCard :view="view" />
+    <section v-if="waiting.length">
+      <h2 class="font-medium text-highlighted">Confirm {{ plural(waiting.length, 'claim') }}</h2>
+      <div class="divide-y divide-default"><ClaimLine v-for="claim in waiting" :key="claim.id" :claim="claim" :view="view" /></div>
+    </section>
+    <section v-if="view.unsorted.length">
+      <h2 class="font-medium text-highlighted">Say what {{ view.unsorted.length === 1 ? 'this document is' : `these ${view.unsorted.length} documents are` }} for</h2>
+      <ul class="divide-y divide-default">
+        <li v-for="item in view.unsorted.slice(0, 5)" :key="item.id">
+          <NuxtLink :to="{ path: '/records', query: { document: item.id } }" class="flex min-h-12 items-center gap-3">
+            <UIcon name="i-lucide-file" class="size-5 shrink-0 text-muted" /><span class="min-w-0 grow truncate">{{ item.fileName }}</span><UIcon name="i-lucide-chevron-right" class="size-5 shrink-0 text-dimmed" />
+          </NuxtLink>
+        </li>
+      </ul>
+      <UButton v-if="view.unsorted.length > 5" to="/records" label="See all in Records" color="neutral" variant="link" class="px-0" />
+    </section>
+    <RuleChangeNotice :view="view" />
+    <UAlert v-for="notice in notices" :key="notice.title" color="warning" variant="subtle" :title="notice.title" :description="notice.description" :actions="[{ label: notice.action, size: 'md', to: notice.to, color: 'neutral', variant: 'outline' }]" />
+  </div>
+  <p v-else-if="error" class="text-muted">{{ problemOf(error) }}</p>
+</template>

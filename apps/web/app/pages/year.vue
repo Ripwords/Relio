@@ -1,0 +1,94 @@
+<script setup lang="ts">
+useHead({ title: 'Year · Relio' })
+const scope = await useScope()
+const { view } = await useYear(scope)
+if (!scope.person.value) await navigateTo('/')
+
+const reliefs = computed(() => view.value?.possible.reliefs ?? [])
+const inUse = computed(() => reliefs.value.filter(r => r.allowedSen > 0))
+const available = computed(() => reliefs.value.filter(r => r.allowedSen === 0 && !r.automatic && r.status !== 'notEligible'))
+const closed = computed(() => reliefs.value.filter(r => r.status === 'notEligible'))
+const editing = ref<string | null>(null)
+const source = computed(() => view.value?.sources.find(s => s.id === editing.value))
+const nameOf = (id: string): string => scope.people.value.find(p => p.id === id)?.name ?? 'your spouse'
+const childName = (id: string): string => view.value?.children.find(c => c.id === id)?.name ?? 'your child'
+const basis = { ea: 'From the EA form', entered: 'Entered by you', estimate: 'Estimated from pay', unknown: 'No amount yet' } as const
+const following = computed(() => (scope.person.value?.years ?? []).includes(scope.year.value + 1) ? scope.year.value + 1 : null)
+
+const household = computed(() => {
+  const h = view.value?.household
+  // Advice is no use once the return is in, unless it needs correcting.
+  if (!h || (view.value?.filed && !view.value.filed.changed)) return null
+  const lines: string[] = []
+  if (h.best.kind === 'joint' && h.savingSen > 0) lines.push(`Filing together on ${nameOf(h.best.under)}’s return saves ${rmAbout(h.savingSen)} compared with filing separately.`)
+  for (const m of h.moveChildren) lines.push(`Let ${nameOf(m.to)} claim ${childName(m.childId)}.`)
+  if (h.best.kind === 'separate') for (const b of h.betterClaimedBy) lines.push(`${b.name} would save ${rmAbout(b.savingSen)} more if ${nameOf(b.personId)} pays for it and claims it.`)
+  for (const code of h.claimedByBoth) lines.push(`You have both claimed ${reliefs.value.flatMap(r => [r, ...r.children]).find(r => r.code === code)?.name ?? 'the same relief'}. Only one of you can.`)
+  return { lines, h }
+})
+</script>
+
+<template>
+  <div v-if="view" class="space-y-10">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h1 class="text-xl font-semibold text-highlighted">Tax year {{ view.year }}</h1>
+      <ScopeBar :scope="scope" />
+    </div>
+
+    <section>
+      <h2 class="font-medium text-highlighted">Reliefs</h2>
+      <div v-if="inUse.length" class="divide-y divide-default"><ReliefLine v-for="relief in inUse" :key="relief.code" :relief="relief" /></div>
+      <div class="divide-y divide-default border-t border-default">
+        <FoldSection v-if="available.length" title="Not used yet" :hint="plural(available.length, 'relief')">
+          <ul class="divide-y divide-default">
+            <li v-for="relief in available" :key="relief.code" class="py-3">
+              <div class="flex items-baseline justify-between gap-4"><span class="min-w-0">{{ relief.name }}</span><span v-if="relief.capSen" class="shrink-0 text-sm tabular-nums">up to {{ rm(relief.capSen) }}</span></div>
+              <p v-if="relief.couldSaveSen > 0" class="mt-1 text-sm text-muted">Worth up to {{ rmAbout(relief.couldSaveSen) }} in tax</p>
+            </li>
+          </ul>
+        </FoldSection>
+        <FoldSection v-if="closed.length" title="Not for you this year">
+          <ul class="space-y-2 text-sm text-muted"><li v-for="relief in closed" :key="relief.code">{{ relief.name }}</li></ul>
+        </FoldSection>
+      </div>
+    </section>
+
+    <section v-if="household && household.lines.length">
+      <h2 class="font-medium text-highlighted">With {{ household.h.spouseName }}</h2>
+      <ul class="mt-2 space-y-2 text-sm"><li v-for="line in household.lines" :key="line">{{ line }}</li></ul>
+    </section>
+
+    <section v-if="view.claims.length">
+      <h2 class="font-medium text-highlighted">Claims</h2>
+      <div class="divide-y divide-default"><ClaimLine v-for="claim in view.claims" :key="claim.id" :claim="claim" :view="view" /></div>
+    </section>
+
+    <section v-if="view.sources.length">
+      <h2 class="font-medium text-highlighted">Income</h2>
+      <ul class="divide-y divide-default">
+        <li v-for="s in view.sources" :key="s.id">
+          <button type="button" class="flex min-h-14 w-full items-center justify-between gap-4 py-2 text-left" @click="editing = s.id">
+            <span class="min-w-0"><span class="block text-highlighted">{{ s.name }}</span><span class="block text-sm text-muted">{{ basis[s.basis] }}</span></span>
+            <span v-if="s.basis !== 'unknown'" class="shrink-0 tabular-nums">{{ rm(s.sen) }}</span>
+          </button>
+        </li>
+      </ul>
+    </section>
+
+    <div class="divide-y divide-default border-y border-default">
+      <FoldSection id="details" :title="`Your details for ${view.year}`" hint="What the estimate assumes about you">
+        <DetailsList :view="view" :people="scope.people.value" />
+      </FoldSection>
+      <FoldSection v-if="view.sources.length" id="file" title="Figures to file" :hint="view.filed ? `Filed on ${day(view.filed.filedOn)}` : `Form ${view.form}, due ${day(view.due)}`">
+        <FilingSection :key="view.year" :view="view" :today="scope.today.value" />
+      </FoldSection>
+      <FoldSection title="Technical details">
+        <p class="text-sm text-muted">Tax rules for {{ view.year }}, revision {{ view.rules.revision }}, last checked {{ day(view.rules.checkedOn) }}.</p>
+      </FoldSection>
+    </div>
+    <UButton v-if="following" :label="`See ${following}`" trailing-icon="i-lucide-arrow-right" color="neutral" variant="link" class="px-0" @click="scope.year.value = following" />
+    <UModal :open="!!source" :title="source?.name" :description="`Figures for ${view.year}`" @update:open="(o: boolean) => { if (!o) editing = null }">
+      <template #body><SourceForm v-if="source" :source="source" :year="view.year" @done="editing = null" /></template>
+    </UModal>
+  </div>
+</template>

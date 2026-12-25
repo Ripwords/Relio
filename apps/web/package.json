@@ -1,0 +1,47 @@
+{
+  "name": "web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "nuxt dev",
+    "build": "nuxt build",
+    "postinstall": "nuxt prepare",
+    "test": "vitest run",
+    "typecheck": "nuxt typecheck",
+    "db:generate": "drizzle-kit generate"
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.128",
+    "@ai-sdk/google": "^4.0.149",
+    "@ai-sdk/openai": "^4.0.144",
+    "@ai-sdk/openai-compatible": "^3.0.112",
+    "@iconify-json/lucide": "^1.2.0",
+    "@napi-rs/canvas": "^1.2.1",
+    "@nuxt/ui": "^4.13.3",
+    "@relio/tax-engine": "workspace:*",
+    "@relio/tax-rules": "workspace:*",
+    "ai": "^7.1.20",
+    "drizzle-orm": "^0.45.2",
+    "fflate": "^0.8.2",
+    "h3": "^1.15.11",
+    "heic-decode": "^2.1.0",
+    "nuxt": "^4.7.1",
+    "pg": "^8.20.0",
+    "tailwindcss": "^4.2.4",
+    "unpdf": "^3.1.0",
+    "vue": "^3.5.33",
+    "vue-router": "^5.0.6",
+    "zod": "3.25.76",
+    "zxing-wasm": "^3.1.9"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@types/node": "^22.0.0",
+    "@types/pg": "^8.20.0",
+    "drizzle-kit": "^0.31.10",
+    "esbuild": "^0.28.0",
+    "typescript": "^5.9.0",
+    "vitest": "^4.1.5",
+    "vue-tsc": "^3.2.8"
+  }
+}

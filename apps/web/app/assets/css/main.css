@@ -1,0 +1,6 @@
+@import "tailwindcss";
+@import "@nuxt/ui";
+
+/* White text on the default teal is too faint to read. */
+:root { --ui-primary: var(--ui-color-primary-700); }
+.dark { --ui-primary: var(--ui-color-primary-400); }

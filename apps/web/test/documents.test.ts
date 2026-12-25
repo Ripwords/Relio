@@ -1,0 +1,304 @@
+import { createHash } from 'node:crypto'
+import { mkdtemp, readFile, readdir, rm, utimes, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { unzipSync, strFromU8 } from 'fflate'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { Db } from '../db/client'
+import { deletionLog, documents } from '../db/schema'
+import { addClaim, claimsIn } from '../server/services/claims'
+import {
+  binDocument, checkDocuments, linkToClaim, listDocuments, openDocument, purgeDocuments, restoreDocument, saveDetails, saveDocument, updateDocument, type Vault,
+} from '../server/services/documents'
+import { exportYear } from '../server/services/export'
+import { fileYear } from '../server/services/filing'
+import { addSource } from '../server/services/income'
+import { addChild, addTaxpayer, savePersonYear } from '../server/services/people'
+import { addHold, answerReview, releaseHold, retentionOf, reviewDue } from '../server/services/retention'
+import { RM, emptyTables, testDb } from './db'
+import { pdfText } from '../server/lib/pdf-text'
+
+let db: Db
+let vault: Vault
+let person: string
+const roots: string[] = []
+const DAY = 86_400_000
+
+beforeAll(async () => { db = await testDb() })
+beforeEach(async () => {
+  await emptyTables(db)
+  const root = await mkdtemp(join(tmpdir(), 'relio-test-'))
+  roots.push(root)
+  vault = { dir: join(root, 'documents'), key: 'k'.repeat(32), backupRunningFile: join(root, 'running') }
+  person = (await addTaxpayer(db, { name: 'Aina', birthDate: '1990-05-01', gender: 'female' })).id
+})
+afterAll(() => Promise.all(roots.map(r => rm(r, { recursive: true, force: true }))))
+
+const png = (seed: string): Buffer => Buffer.concat([Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]), Buffer.from(seed)])
+const save = (seed: string, year = 2026) => saveDocument(db, vault, { personId: person, year, fileName: `${seed}.png`, bytes: png(seed) })
+const sha = (b: Uint8Array): string => createHash('sha256').update(b).digest('hex')
+
+async function filed(year: number, filedOn: string): Promise<void> {
+  await savePersonYear(db, person, year, { maritalStatus: 'single' })
+  await fileYear(db, { personId: person, year, filedOn, type: 'separate' }, '2040-01-01')
+}
+
+describe('storing', () => {
+  it('keeps the exact bytes, encrypted on disk, under their hash', async () => {
+    const { id } = await save('receipt from the dentist')
+    const [name] = await readdir(vault.dir)
+    expect(name).toBe(sha(png('receipt from the dentist')))
+    expect((await readFile(join(vault.dir, name ?? ''))).includes('dentist')).toBe(false)
+    expect((await openDocument(db, vault, id)).bytes.equals(png('receipt from the dentist'))).toBe(true)
+  })
+
+  it('keeps one copy when the same file arrives twice, even at once', async () => {
+    const results = await Promise.all([save('same'), save('same'), save('same')])
+    expect(new Set(results.map(r => r.id)).size).toBe(1)
+    expect(results.filter(r => !r.duplicate)).toHaveLength(1)
+    expect(await db.select().from(documents)).toHaveLength(1)
+    expect(await readdir(vault.dir)).toHaveLength(1)
+  })
+
+  it('refuses a file that is not what it says, before storing anything', async () => {
+    const bytes = Buffer.from('<html><script>alert(1)</script></html>')
+    await expect(saveDocument(db, vault, { personId: person, year: 2026, fileName: 'receipt.png', bytes })).rejects.toThrow(/photo or PDF/)
+    await expect(saveDocument(db, vault, { personId: person, year: 2026, fileName: 'a.png', bytes: Buffer.alloc(0) })).rejects.toThrow()
+    expect(await db.select().from(documents)).toHaveLength(0)
+    expect(await readdir(vault.dir).catch(() => [])).toEqual([])
+  })
+
+  it('finds text read from a document without storing it readable', async () => {
+    const { id } = await save('one')
+    await save('two')
+    await updateDocument(db, vault, id, { readText: 'Klinik Pergigian Sentosa', vendor: 'Sentosa', documentDate: '2026-03-01' })
+    expect((await db.select().from(documents)).some(d => d.readText?.includes('Klinik'))).toBe(false)
+    expect((await listDocuments(db, vault, { personId: person, search: 'pergigian' })).map(d => d.id)).toEqual([id])
+    expect((await listDocuments(db, vault, { personId: person, search: 'SENTOSA' })).map(d => d.id)).toEqual([id])
+    expect(await listDocuments(db, vault, { personId: person, search: 'dentist' })).toEqual([])
+  })
+})
+
+describe('whose document it is', () => {
+  it('says where a copy is already filed', async () => {
+    const { id } = await save('a', 2025)
+    const other = (await addTaxpayer(db, { name: 'Ben', birthDate: null, gender: null })).id
+    expect(await saveDocument(db, vault, { personId: other, year: 2026, fileName: 'x.png', bytes: png('a') }))
+      .toEqual({ id, duplicate: true, personId: person, year: 2025 })
+  })
+
+  it('belongs to a taxpayer, and proves only that person’s claims', async () => {
+    const { id } = await save('a')
+    const other = (await addTaxpayer(db, { name: 'Ben', birthDate: null, gender: null })).id
+    const child = await addChild(db, { name: 'Mia', birthDate: '2020-01-01', claimedBy: person })
+    await expect(saveDetails(db, vault, id, { personId: child.id })).rejects.toThrow()
+    const claim = { year: 2026, code: 'LIFESTYLE', amountSen: RM(10), claimant: 'self', status: 'confirmed' } as const
+    await expect(addClaim(db, { ...claim, personId: other, documentIds: [id] })).rejects.toThrow()
+    await expect(addClaim(db, { ...claim, personId: child.id })).rejects.toThrow()
+    await expect(addClaim(db, { ...claim, personId: person, childId: other })).rejects.toThrow()
+    const theirs = await addClaim(db, { ...claim, personId: other })
+    await expect(linkToClaim(db, id, theirs.id)).rejects.toThrow()
+    expect((await listDocuments(db, vault, { personId: person }))[0]?.claims).toEqual([])
+  })
+
+  it('leaves its claims behind when it moves to someone else', async () => {
+    const { id } = await save('a')
+    const other = (await addTaxpayer(db, { name: 'Ben', birthDate: null, gender: null })).id
+    const claim = { personId: person, year: 2026, code: 'LIFESTYLE', amountSen: RM(10), claimant: 'self', documentIds: [id] } as const
+    await addClaim(db, { ...claim, status: 'confirmed', documentIds: [id] })
+    await addClaim(db, { ...claim, status: 'suggested', documentIds: [id] })
+    await saveDetails(db, vault, id, { personId: other })
+    expect((await listDocuments(db, vault, { personId: other }))[0]).toMatchObject({ id, claims: [] })
+    expect(await claimsIn(db, person, 2026)).toMatchObject([{ status: 'confirmed', documentIds: [] }])
+  })
+
+  it('is no proof while it is in the bin', async () => {
+    const { id } = await save('a')
+    await addClaim(db, { personId: person, year: 2026, code: 'LIFESTYLE', amountSen: RM(10), claimant: 'self', status: 'confirmed', documentIds: [id] })
+    expect((await claimsIn(db, person, 2026))[0]?.documentIds).toEqual([id])
+    await binDocument(db, id)
+    expect((await claimsIn(db, person, 2026))[0]?.documentIds).toEqual([])
+    await restoreDocument(db, id)
+    expect((await claimsIn(db, person, 2026))[0]?.documentIds).toEqual([id])
+  })
+
+  it('shows the day it arrived in Malaysia', async () => {
+    await save('a')
+    await db.update(documents).set({ receivedAt: new Date('2026-03-01T17:30:00Z') })
+    expect((await listDocuments(db, vault, { personId: person }))[0]?.receivedOn).toBe('2026-03-02')
+  })
+})
+
+describe('checking', () => {
+  it('reports damaged and missing files, and leaves unknown files alone', async () => {
+    const a = await save('a')
+    const b = await save('b')
+    await save('c')
+    const path = join(vault.dir, sha(png('a')))
+    const bytes = await readFile(path)
+    bytes[bytes.length - 1] = (bytes.at(-1) ?? 0) ^ 1
+    await writeFile(path, bytes)
+    await rm(join(vault.dir, sha(png('b'))))
+    await writeFile(join(vault.dir, 'f'.repeat(64)), 'unknown')
+    expect(await checkDocuments(db, vault)).toEqual({ checked: 3, damaged: 2, unknown: 1 })
+    expect((await listDocuments(db, vault, { personId: person })).filter(d => d.damaged).map(d => d.id).sort()).toEqual([a.id, b.id].sort())
+    expect(await readdir(vault.dir)).toContain('f'.repeat(64))
+  })
+
+  it('repairs a damaged document when the same file is added again', async () => {
+    const { id } = await save('a')
+    await rm(join(vault.dir, sha(png('a'))))
+    await checkDocuments(db, vault)
+    expect(await save('a')).toMatchObject({ id, duplicate: true })
+    expect(await checkDocuments(db, vault)).toMatchObject({ damaged: 0 })
+    expect((await openDocument(db, vault, id)).bytes.equals(png('a'))).toBe(true)
+  })
+
+  it('repairs damage the nightly check has not seen yet', async () => {
+    const { id } = await save('a')
+    await writeFile(join(vault.dir, sha(png('a'))), 'scrambled')
+    await save('a')
+    expect((await openDocument(db, vault, id)).bytes.equals(png('a'))).toBe(true)
+  })
+
+  it('says what to do about a damaged file', async () => {
+    const { id } = await save('a')
+    await rm(join(vault.dir, sha(png('a'))))
+    await expect(openDocument(db, vault, id)).rejects.toMatchObject({ statusCode: 409, statusMessage: expect.stringContaining('Add the same file again') })
+  })
+
+  it('deletes no file while a backup is copying', async () => {
+    await save('gone')
+    await db.delete(documents)
+    await db.insert(deletionLog).values({ sha256: sha(png('gone')) })
+    await writeFile(vault.backupRunningFile, '')
+    await checkDocuments(db, vault)
+    expect(await readdir(vault.dir)).toHaveLength(1)
+    await rm(vault.backupRunningFile)
+    await checkDocuments(db, vault)
+    expect(await readdir(vault.dir)).toEqual([])
+  })
+
+  it('removes a file whose document was purged before the file could be deleted', async () => {
+    await save('gone')
+    await db.delete(documents)
+    await db.insert(deletionLog).values({ sha256: sha(png('gone')) })
+    await checkDocuments(db, vault)
+    expect(await readdir(vault.dir)).toEqual([])
+  })
+})
+
+describe('how long documents are kept', () => {
+  it('has no date until the year is filed, then seven years after the filing year', async () => {
+    await save('a')
+    expect(await retentionOf(db, person)).toEqual([expect.objectContaining({ year: 2026, count: 1, filedOn: null, keepUntil: null })])
+    await filed(2026, '2027-04-20')
+    expect((await retentionOf(db, person))[0]?.keepUntil).toBe('2034-12-31')
+  })
+
+  it('counts from the later year when filed late or corrected', async () => {
+    await save('a', 2025)
+    await filed(2025, '2026-04-20')
+    await filed(2025, '2028-02-01')
+    expect((await retentionOf(db, person))[0]?.keepUntil).toBe('2035-12-31')
+  })
+
+  it('has no date while held, and gets it back afterwards', async () => {
+    await save('a')
+    await filed(2026, '2027-04-20')
+    const hold = await addHold(db, { personId: person, year: 2026, reason: 'audit', note: null })
+    expect((await retentionOf(db, person))[0]).toMatchObject({ keepUntil: null, holds: [{ id: hold.id, reason: 'audit' }] })
+    await releaseHold(db, hold.id)
+    expect((await retentionOf(db, person))[0]?.keepUntil).toBe('2034-12-31')
+  })
+
+  it('asks once a year, and only bins after a yes', async () => {
+    await save('old')
+    await filed(2026, '2027-04-20')
+    expect(await reviewDue(db, '2034-12-31')).toBeNull()
+    expect(await reviewDue(db, '2035-01-01')).toEqual({ count: 1, groups: [{ personId: person, name: 'Aina', year: 2026, count: 1 }] })
+    await answerReview(db, 'keep', '2035-01-01')
+    expect(await reviewDue(db, '2035-06-01')).toBeNull()
+    expect(await listDocuments(db, vault, { personId: person })).toHaveLength(1)
+    expect(await reviewDue(db, '2036-01-01')).not.toBeNull()
+    await answerReview(db, 'binned', '2036-01-01')
+    expect(await listDocuments(db, vault, { personId: person })).toHaveLength(0)
+    expect(await listDocuments(db, vault, { personId: person, binned: true })).toHaveLength(1)
+  })
+})
+
+describe('the bin', () => {
+  const later = (days: number): Date => new Date(Date.now() + days * DAY)
+
+  it('deletes for good only after 30 days', async () => {
+    const { id } = await save('a')
+    await binDocument(db, id)
+    expect(await purgeDocuments(db, vault, later(29))).toBe(0)
+    expect(await purgeDocuments(db, vault, later(31))).toBe(1)
+    expect(await readdir(vault.dir)).toEqual([])
+    expect(await db.select().from(documents)).toEqual([])
+    expect((await db.select().from(deletionLog)).map(d => d.sha256)).toEqual([sha(png('a'))])
+  })
+
+  it('never deletes held documents, or anything while a backup is copying', async () => {
+    const { id } = await save('a')
+    await binDocument(db, id)
+    const hold = await addHold(db, { personId: person, year: 2026, reason: 'other', note: null })
+    expect(await purgeDocuments(db, vault, later(31))).toBe(0)
+    await releaseHold(db, hold.id)
+    await writeFile(vault.backupRunningFile, '')
+    await utimes(vault.backupRunningFile, later(31), later(31))
+    expect(await purgeDocuments(db, vault, later(31))).toBe(0)
+    expect(await purgeDocuments(db, vault, later(32))).toBe(1)
+  })
+
+  it('comes back by choice, or when the same file is added again', async () => {
+    const { id } = await save('a')
+    await binDocument(db, id)
+    await restoreDocument(db, id)
+    expect(await listDocuments(db, vault, { personId: person })).toHaveLength(1)
+    await binDocument(db, id)
+    await save('a')
+    expect(await purgeDocuments(db, vault, later(31))).toBe(0)
+    await binDocument(db, id)
+    await purgeDocuments(db, vault, later(31))
+    await save('a')
+    expect(await db.select().from(deletionLog)).toEqual([])
+    expect(await checkDocuments(db, vault)).toEqual({ checked: 1, damaged: 0, unknown: 0 })
+  })
+})
+
+describe('export', () => {
+  it('holds every original unchanged, with an index a spreadsheet cannot run', async () => {
+    const { id } = await save('a')
+    await save('b')
+    await save('other year', 2025)
+    await updateDocument(db, vault, id, { vendor: '=HYPERLINK("http://x")', documentDate: '2026-03-01', totalSen: RM(120) })
+    await addSource(db, { personId: person, kind: 'job', name: 'Employer', startDate: '2026-01-01', monthlySen: RM(5000) })
+    await addClaim(db, { personId: person, year: 2026, code: 'LIFESTYLE', amountSen: RM(120), claimant: 'self', status: 'confirmed', documentIds: [id] })
+    await addClaim(db, { personId: person, year: 2026, code: 'LIFESTYLE_SPORTS', amountSen: RM(77), claimant: null, status: 'confirmed' })
+    const chunks: Uint8Array[] = []
+    for await (const chunk of exportYear(db, vault, person, 2026, '2026-12-25')) chunks.push(chunk)
+    const files = unzipSync(Buffer.concat(chunks))
+    const names = Object.keys(files).sort()
+    expect(names.filter(n => n.startsWith('originals/'))).toHaveLength(2)
+    const sums = strFromU8(files['SHA256SUMS'] ?? new Uint8Array()).trim().split('\n').map(l => l.split('  '))
+    expect(sums).toHaveLength(2)
+    for (const [hash, name] of sums) expect(sha(files[name ?? ''] ?? new Uint8Array())).toBe(hash)
+    const index = strFromU8(files['index.csv'] ?? new Uint8Array())
+    expect(index).toContain(`"'=HYPERLINK(""http://x"")"`)
+    expect(index).toContain('120.00')
+    expect(index).toContain('Lifestyle')
+    expect(strFromU8((files['summary.pdf'] ?? new Uint8Array()).slice(0, 5))).toBe('%PDF-')
+    const summary = await pdfText(files['summary.pdf'] ?? new Uint8Array())
+    expect(summary).toMatch(/Reliefs[\s\S]*Lifestyle[\s\S]*120\.00[\s\S]*Total reliefs/)
+    expect(summary).toMatch(/Recorded but not counted\s*Sport[^\n]*77\.00/)
+    expect(summary).not.toMatch(/not counted[\s\S]*Lifestyle/)
+  })
+
+  it('stops rather than leave out a damaged document quietly', async () => {
+    await save('a')
+    await rm(join(vault.dir, sha(png('a'))))
+    await expect((async () => { for await (const _ of exportYear(db, vault, person, 2026, '2026-12-25')); })()).rejects.toThrow(/damaged/)
+  })
+})

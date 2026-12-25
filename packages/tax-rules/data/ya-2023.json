@@ -1,0 +1,885 @@
+{
+  "year": 2023,
+  "revision": 1,
+  "status": "law",
+  "checkedOn": "2026-12-25",
+  "changes": [],
+  "sources": {
+    "list": {
+      "title": "LHDN list of reliefs",
+      "url": "https://www.hasil.gov.my/individu/pelepasan-cukai/"
+    },
+    "pr5": {
+      "title": "LHDN Public Ruling 5/2026",
+      "url": "https://www.hasil.gov.my/wp-content/uploads/20261104-PR-5_Taxation-Of-A-Resident-Individualpart-I-Gifts-Or-Contributions-And-Allowable-Deductions.pdf"
+    },
+    "pr3": {
+      "title": "LHDN Public Ruling 3/2023",
+      "url": "https://www.hasil.gov.my/wp-content/uploads/ku-3-2023-pencukaian-individu-bermastatutin-bahagian-iii-pengiraan-cukai-pendapatan-dan-cukai-kena-dibayar.pdf"
+    }
+  },
+  "bands": [
+    {
+      "fromSen": 0,
+      "rateBp": 0
+    },
+    {
+      "fromSen": 500000,
+      "rateBp": 100
+    },
+    {
+      "fromSen": 2000000,
+      "rateBp": 300
+    },
+    {
+      "fromSen": 3500000,
+      "rateBp": 600
+    },
+    {
+      "fromSen": 5000000,
+      "rateBp": 1100
+    },
+    {
+      "fromSen": 7000000,
+      "rateBp": 1900
+    },
+    {
+      "fromSen": 10000000,
+      "rateBp": 2500
+    },
+    {
+      "fromSen": 40000000,
+      "rateBp": 2600
+    },
+    {
+      "fromSen": 60000000,
+      "rateBp": 2800
+    },
+    {
+      "fromSen": 200000000,
+      "rateBp": 3000
+    }
+  ],
+  "reliefs": [
+    {
+      "code": "SELF_AND_DEPENDENTS",
+      "name": "Yourself and dependent relatives",
+      "cap": {
+        "kind": "fixed",
+        "sen": 900000
+      },
+      "automatic": true,
+      "notes": "Given to every resident individual. Nothing to claim.",
+      "source": "list"
+    },
+    {
+      "code": "PARENTS_MEDICAL",
+      "name": "Medical care for parents",
+      "covers": "Medical treatment, special needs and carer costs.",
+      "cap": {
+        "kind": "fixed",
+        "sen": 800000
+      },
+      "eligibility": {
+        "op": "claimant",
+        "in": [
+          "parent"
+        ]
+      },
+      "documents": [
+        "officialReceipt",
+        "medicalCertificate"
+      ],
+      "notes": "The parent must live in Malaysia and be treated or cared for here. A paid carer cannot be you, your spouse or your child.",
+      "source": "pr5"
+    },
+    {
+      "code": "DISABLED_EQUIPMENT",
+      "name": "Basic equipment for a disabled person",
+      "covers": "Equipment for you, your spouse, child or parent who is registered as disabled.",
+      "cap": {
+        "kind": "fixed",
+        "sen": 600000
+      },
+      "eligibility": {
+        "op": "claimant",
+        "in": [
+          "self",
+          "spouse",
+          "child",
+          "parent"
+        ]
+      },
+      "documents": [
+        "officialReceipt"
+      ],
+      "source": "list"
+    },
+    {
+      "code": "DISABLED_SELF",
+      "name": "You are registered as disabled",
+      "cap": {
+        "kind": "fixed",
+        "sen": 600000
+      },
+      "automatic": true,
+      "eligibility": {
+        "op": "fact",
+        "key": "selfIsDisabled",
+        "is": true
+      },
+      "notes": "Needs registration with the Department of Social Welfare (JKM).",
+      "source": "list"
+    },
+    {
+      "code": "EDUCATION_SELF",
+      "name": "Your education fees",
+      "cap": {
+        "kind": "fixed",
+        "sen": 700000
+      },
+      "eligibility": {
+        "op": "claimant",
+        "in": [
+          "self"
+        ]
+      },
+      "documents": [
+        "officialReceipt"
+      ],
+      "covers": "Law, accounting, Islamic finance, technical, vocational, industrial, scientific or technology courses below master’s level. Any field at master’s or doctorate level.",
+      "source": "list",
+      "children": [
+        {
+          "code": "EDUCATION_UPSKILL",
+          "name": "Upskilling courses",
+          "cap": {
+            "kind": "fixed",
+            "sen": 200000
+          },
+          "eligibility": {
+            "op": "claimant",
+            "in": [
+              "self"
+            ]
+          },
+          "documents": [
+            "officialReceipt"
+          ],
+          "source": "list"
+        }
+      ]
+    },
+    {
+      "code": "MEDICAL_SERIOUS",
+      "name": "Medical expenses",
+      "covers": "Treatment of serious illness for you, your spouse or child.",
+      "cap": {
+        "kind": "fixed",
+        "sen": 1000000
+      },
+      "eligibility": {
+        "op": "claimant",
+        "in": [
+          "self",
+          "spouse",
+          "child"
+        ]
+      },
+      "documents": [
+        "officialReceipt",
+        "medicalCertificate"
+      ],
+      "notes": "The name on the receipt decides who claims.",
+      "source": "pr5",
+      "children": [
+        {
+          "code": "MEDICAL_FERTILITY",
+          "name": "Fertility treatment",
+          "cap": {
+            "kind": "fixed",
+            "sen": 1000000
+          },
+          "eligibility": {
+            "op": "all",
+            "of": [
+              {
+                "op": "maritalStatus",
+                "in": [
+                  "married"
+                ]
+              },
+              {
+                "op": "claimant",
+                "in": [
+                  "self",
+                  "spouse"
+                ]
+              }
+            ]
+          },
+          "documents": [
+            "officialReceipt",
+            "medicalCertificate"
+          ],
+          "notes": "For you or your spouse only.",
+          "source": "pr5"
+        },
+        {
+          "code": "MEDICAL_VACCINATION",
+          "name": "Vaccination",
+          "cap": {
+            "kind": "fixed",
+            "sen": 100000
+          },
+          "eligibility": {
+            "op": "claimant",
+            "in": [
+              "self",
+              "spouse",
+              "child"
+            ]
+          },
+          "documents": [
+            "officialReceipt"
+          ],
+          "notes": "Only the vaccines LHDN lists count.",
+          "source": "list"
+        },
+        {
+          "code": "MEDICAL_CHECKUP",
+          "name": "Check-ups, tests and mental health",
+          "covers": "Full check-up, COVID-19 tests and kits, and mental health treatment.",
+          "cap": {
+            "kind": "fixed",
+            "sen": 100000
+          },
+          "eligibility": {
+            "op": "claimant",
+            "in": [
+              "self",
+              "spouse",
+              "child"
+            ]
+          },
+          "documents": [
+            "officialReceipt"
+          ],
+          "source": "list"
+        },
+        {
+          "code": "MEDICAL_LEARNDIS",
+          "name": "Learning disability support for a child",
+          "covers": "Assessment, diagnosis, early intervention and rehabilitation for a child aged 18 or under.",
+          "cap": {
+            "kind": "fixed",
+            "sen": 400000
+          },
+          "eligibility": {
+            "op": "all",
+            "of": [
+              {
+                "op": "claimant",
+                "in": [
+                  "child"
+                ]
+              },
+              {
+                "op": "dependentAge",
+                "max": 18
+              }
+            ]
+          },
+          "documents": [
+            "officialReceipt",
+            "medicalCertificate"
+          ],
+          "source": "list"
+        }
+      ]
+    },
+    {
+      "code": "LIFESTYLE",
+      "name": "Lifestyle",
+      "cap": {
+        "kind": "fixed",
+        "sen": 250000
+      },
+      "eligibility": {
+        "op": "claimant",
+        "in": [
+          "self",
+          "spouse",
+          "child"
+        ]
+      },
+      "documents": [
+        "officialReceipt"
+      ],
+      "covers": "Books, computer, phone, tablet and internet, and gym or sports equipment.",
+      "notes": "Personal use only. The internet bill must be in your name.",
+      "source": "list"
+    },
+    {
+      "code": "LIFESTYLE_SPORTS",
+      "name": "Sports and gym",
+      "covers": "Sports equipment, facility hire, competition fees.",
+      "cap": {
+        "kind": "fixed",
+        "sen": 50000
+      },
+      "eligibility": {
+        "op": "claimant",
+        "in": [
+          "self",
+          "spouse",
+          "child"
+        ]
+      },
+      "documents": [
+        "officialReceipt"
+      ],
+      "source": "list"
+    },
+    {
+      "code": "BREASTFEEDING",
+      "name": "Breastfeeding equipment",
+      "cap": {
+        "kind": "fixed",
+        "sen": 100000
+      },
+      "eligibility": {
+        "op": "all",
+        "of": [
+          {
+            "op": "gender",
+            "is": "female"
+          },
+          {
+            "op": "claimant",
+            "in": [
+              "child"
+            ]
+          },
+          {
+            "op": "dependentAge",
+            "max": 2
+          },
+          {
+            "op": "onceEveryYears",
+            "years": 2
+          }
+        ]
+      },
+      "documents": [
+        "officialReceipt"
+      ],
+      "notes": "For a working mother’s own use, with a child aged 2 or under. Once every two years.",
+      "source": "pr5"
+    },
+    {
+      "code": "CHILDCARE",
+      "name": "Nursery or kindergarten, to age 6",
+      "cap": {
+        "kind": "fixed",
+        "sen": 300000
+      },
+      "eligibility": {
+        "op": "all",
+        "of": [
+          {
+            "op": "claimant",
+            "in": [
+              "child"
+            ]
+          },
+          {
+            "op": "dependentAge",
+            "max": 6
+          }
+        ]
+      },
+      "documents": [
+        "officialReceipt",
+        "birthDocument"
+      ],
+      "oneSpouseOnly": true,
+      "notes": "The centre must be registered. The limit is the same however many children you have.",
+      "source": "pr5"
+    },
+    {
+      "code": "SSPN",
+      "name": "SSPN education savings",
+      "covers": "Money put in during the year, minus money taken out.",
+      "cap": {
+        "kind": "fixed",
+        "sen": 800000
+      },
+      "documents": [
+        "bankStatement"
+      ],
+      "oneSpouseOnly": true,
+      "notes": "Enter the net amount. The spouse who saves is the one who claims.",
+      "source": "pr5"
+    },
+    {
+      "code": "SPOUSE_ALIMONY",
+      "name": "Spouse or alimony",
+      "cap": {
+        "kind": "fixed",
+        "sen": 400000
+      },
+      "claimable": false,
+      "source": "pr5",
+      "children": [
+        {
+          "code": "SPOUSE",
+          "name": "Spouse without income",
+          "cap": {
+            "kind": "fixed",
+            "sen": 400000
+          },
+          "automatic": true,
+          "eligibility": {
+            "op": "all",
+            "of": [
+              {
+                "op": "maritalStatus",
+                "in": [
+                  "married"
+                ]
+              },
+              {
+                "op": "any",
+                "of": [
+                  {
+                    "op": "fact",
+                    "key": "spouseHasIncome",
+                    "is": false
+                  },
+                  {
+                    "op": "jointAssessment"
+                  }
+                ]
+              }
+            ]
+          },
+          "notes": "Also given under joint assessment. Not given if your spouse has foreign income above RM4,000.",
+          "source": "pr5"
+        },
+        {
+          "code": "ALIMONY",
+          "name": "Alimony to a former wife",
+          "cap": {
+            "kind": "fixed",
+            "sen": 400000
+          },
+          "eligibility": {
+            "op": "maritalStatus",
+            "in": [
+              "divorced",
+              "married"
+            ]
+          },
+          "documents": [
+            "courtOrder",
+            "bankStatement"
+          ],
+          "notes": "Needs a court order or formal agreement.",
+          "source": "pr5"
+        }
+      ]
+    },
+    {
+      "code": "DISABLED_SPOUSE",
+      "name": "Your spouse is registered as disabled",
+      "cap": {
+        "kind": "fixed",
+        "sen": 500000
+      },
+      "automatic": true,
+      "eligibility": {
+        "op": "all",
+        "of": [
+          {
+            "op": "fact",
+            "key": "spouseIsDisabled",
+            "is": true
+          },
+          {
+            "op": "all",
+            "of": [
+              {
+                "op": "maritalStatus",
+                "in": [
+                  "married"
+                ]
+              },
+              {
+                "op": "any",
+                "of": [
+                  {
+                    "op": "fact",
+                    "key": "spouseHasIncome",
+                    "is": false
+                  },
+                  {
+                    "op": "jointAssessment"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "notes": "Given on top of spouse relief.",
+      "source": "pr5"
+    },
+    {
+      "code": "CHILD_UNDER_18",
+      "name": "Child under 18",
+      "cap": {
+        "kind": "perDependent",
+        "sen": 200000
+      },
+      "automatic": true,
+      "exclusive": {
+        "group": "child",
+        "priority": 1
+      },
+      "eligibility": {
+        "op": "all",
+        "of": [
+          {
+            "op": "claimant",
+            "in": [
+              "child"
+            ]
+          },
+          {
+            "op": "dependentFact",
+            "key": "isMarried",
+            "is": false
+          },
+          {
+            "op": "dependentFact",
+            "key": "incomeExceedsRelief",
+            "is": false
+          },
+          {
+            "op": "dependentUnderAgeInYear",
+            "age": 18
+          }
+        ]
+      },
+      "oneSpouseOnly": true,
+      "notes": "One parent claims each child in full. A 50% share applies only when two people are entitled, such as divorced parents.",
+      "source": "pr5"
+    },
+    {
+      "code": "CHILD_PRE_TERTIARY",
+      "name": "Child 18 or over in A-Level, matriculation or similar",
+      "cap": {
+        "kind": "perDependent",
+        "sen": 200000
+      },
+      "automatic": true,
+      "exclusive": {
+        "group": "child",
+        "priority": 2
+      },
+      "eligibility": {
+        "op": "all",
+        "of": [
+          {
+            "op": "claimant",
+            "in": [
+              "child"
+            ]
+          },
+          {
+            "op": "dependentFact",
+            "key": "isMarried",
+            "is": false
+          },
+          {
+            "op": "dependentFact",
+            "key": "incomeExceedsRelief",
+            "is": false
+          },
+          {
+            "op": "dependentAge",
+            "min": 18
+          },
+          {
+            "op": "dependentEducation",
+            "in": [
+              "preTertiary"
+            ]
+          }
+        ]
+      },
+      "oneSpouseOnly": true,
+      "source": "pr5"
+    },
+    {
+      "code": "CHILD_TERTIARY",
+      "name": "Child 18 or over in higher education",
+      "cap": {
+        "kind": "perDependent",
+        "sen": 800000
+      },
+      "automatic": true,
+      "exclusive": {
+        "group": "child",
+        "priority": 3
+      },
+      "eligibility": {
+        "op": "all",
+        "of": [
+          {
+            "op": "claimant",
+            "in": [
+              "child"
+            ]
+          },
+          {
+            "op": "dependentFact",
+            "key": "isMarried",
+            "is": false
+          },
+          {
+            "op": "dependentFact",
+            "key": "incomeExceedsRelief",
+            "is": false
+          },
+          {
+            "op": "dependentAge",
+            "min": 18
+          },
+          {
+            "op": "dependentEducation",
+            "in": [
+              "tertiaryLocal",
+              "tertiaryOverseas"
+            ]
+          }
+        ]
+      },
+      "oneSpouseOnly": true,
+      "notes": "Full-time diploma or above in Malaysia, or degree or above overseas. Articles and indentures also count.",
+      "source": "pr5"
+    },
+    {
+      "code": "CHILD_DISABLED",
+      "name": "Child registered as disabled",
+      "cap": {
+        "kind": "perDependent",
+        "sen": 600000
+      },
+      "automatic": true,
+      "exclusive": {
+        "group": "child",
+        "priority": 4
+      },
+      "eligibility": {
+        "op": "all",
+        "of": [
+          {
+            "op": "claimant",
+            "in": [
+              "child"
+            ]
+          },
+          {
+            "op": "dependentFact",
+            "key": "isMarried",
+            "is": false
+          },
+          {
+            "op": "dependentFact",
+            "key": "incomeExceedsRelief",
+            "is": false
+          },
+          {
+            "op": "dependentFact",
+            "key": "isDisabled",
+            "is": true
+          }
+        ]
+      },
+      "oneSpouseOnly": true,
+      "source": "pr5"
+    },
+    {
+      "code": "CHILD_DISABLED_TERTIARY",
+      "name": "Disabled child in higher education",
+      "cap": {
+        "kind": "perDependent",
+        "sen": 800000
+      },
+      "automatic": true,
+      "eligibility": {
+        "op": "all",
+        "of": [
+          {
+            "op": "claimant",
+            "in": [
+              "child"
+            ]
+          },
+          {
+            "op": "dependentFact",
+            "key": "isMarried",
+            "is": false
+          },
+          {
+            "op": "dependentFact",
+            "key": "incomeExceedsRelief",
+            "is": false
+          },
+          {
+            "op": "dependentFact",
+            "key": "isDisabled",
+            "is": true
+          },
+          {
+            "op": "dependentAge",
+            "min": 18
+          },
+          {
+            "op": "dependentEducation",
+            "in": [
+              "tertiaryLocal",
+              "tertiaryOverseas"
+            ]
+          }
+        ]
+      },
+      "oneSpouseOnly": true,
+      "notes": "Given on top of the disabled child relief.",
+      "source": "pr5"
+    },
+    {
+      "code": "INSURANCE_LIFE_EPF",
+      "name": "EPF and life insurance",
+      "cap": {
+        "kind": "fixed",
+        "sen": 700000
+      },
+      "claimable": false,
+      "source": "list",
+      "children": [
+        {
+          "code": "EPF_CONTRIBUTION",
+          "name": "EPF taken from your pay",
+          "cap": {
+            "kind": "fixed",
+            "sen": 400000
+          },
+          "documents": [
+            "epfStatement"
+          ],
+          "notes": "Private retirement schemes do not count here.",
+          "source": "list"
+        },
+        {
+          "code": "LIFE_INSURANCE",
+          "name": "Life insurance or family takaful",
+          "covers": "Policies on your life or your spouse’s.",
+          "cap": {
+            "kind": "fixed",
+            "sen": 300000
+          },
+          "documents": [
+            "insuranceStatement"
+          ],
+          "source": "list"
+        },
+        {
+          "code": "EPF_VOLUNTARY",
+          "name": "Extra voluntary EPF",
+          "cap": {
+            "kind": "fixed",
+            "sen": 700000
+          },
+          "fillsInto": [
+            "EPF_CONTRIBUTION",
+            "LIFE_INSURANCE"
+          ],
+          "documents": [
+            "epfStatement"
+          ],
+          "notes": "Uses what is left of the EPF limit first, then the life insurance limit.",
+          "source": "pr5"
+        }
+      ]
+    },
+    {
+      "code": "PRS_ANNUITY",
+      "name": "Private retirement scheme or deferred annuity",
+      "cap": {
+        "kind": "fixed",
+        "sen": 300000
+      },
+      "documents": [
+        "insuranceStatement"
+      ],
+      "source": "list"
+    },
+    {
+      "code": "INSURANCE_EDU_MEDICAL",
+      "name": "Education and medical insurance",
+      "cap": {
+        "kind": "fixed",
+        "sen": 300000
+      },
+      "documents": [
+        "insuranceStatement"
+      ],
+      "source": "list"
+    },
+    {
+      "code": "SOCSO_EIS",
+      "name": "SOCSO and EIS",
+      "cap": {
+        "kind": "fixed",
+        "sen": 35000
+      },
+      "source": "list"
+    },
+    {
+      "code": "EV_CHARGING",
+      "name": "EV charger",
+      "covers": "Installation, rental, purchase or subscription, not for business.",
+      "cap": {
+        "kind": "fixed",
+        "sen": 250000
+      },
+      "documents": [
+        "officialReceipt"
+      ],
+      "source": "list"
+    }
+  ],
+  "donations": {
+    "capPercentOfIncome": 10,
+    "source": "pr5"
+  },
+  "rebates": {
+    "chargeableLimitSen": 3500000,
+    "selfSen": 40000,
+    "spouseSen": 40000,
+    "source": "pr3"
+  },
+  "filing": {
+    "BE": {
+      "due": "2024-04-30",
+      "online": null
+    },
+    "B": {
+      "due": "2024-06-30",
+      "online": null
+    }
+  }
+}

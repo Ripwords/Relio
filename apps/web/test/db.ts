@@ -1,0 +1,18 @@
+import { PGlite } from '@electric-sql/pglite'
+import { drizzle } from 'drizzle-orm/pglite'
+import { migrate } from 'drizzle-orm/pglite/migrator'
+import type { Db } from '../db/client'
+import * as schema from '../db/schema'
+
+export async function testDb(): Promise<Db> {
+  const db = drizzle(new PGlite(), { schema })
+  await migrate(db, { migrationsFolder: './db/migrations' })
+  return db
+}
+
+export async function emptyTables(db: Db): Promise<void> {
+  await db.execute(`truncate people, person_years, prior_claims, child_years, income_sources, income_events, source_years,
+    claims, documents, document_links, holds, filings, settings, deletion_log, retention_reviews, rule_notices, rule_drafts, ai_services cascade`)
+}
+
+export const RM = (n: number): number => Math.round(n * 100)
