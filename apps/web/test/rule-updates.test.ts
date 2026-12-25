@@ -11,7 +11,7 @@ import { robotsAllow, taxLinks } from '../server/lib/official-pages'
 import { addSource } from '../server/services/income'
 import { addTaxpayer } from '../server/services/people'
 import {
-  approveDraft, dismissNotice, draftFile, draftFromPdf, markLhdnChecked, markRulesSeen, removeDraft, ruleChanges, ruleUpdates, watchRules,
+  approveDraft, dismissNotice, draftFile, draftFromPdf, markLhdnChecked, markRulesSeen, removeDraft, ruleChanges, ruleUpdates, watchLhdn, watchRules,
   type GetPage, type Page,
 } from '../server/services/rule-updates'
 import { getSetting } from '../server/services/settings'
@@ -219,6 +219,58 @@ describe('the weekly look at mof.gov.my', () => {
   it('survives a connection that fails', async () => {
     expect(await run(async () => { throw new Error('offline') })).toEqual({ state: 'failed', added: 0 })
     expect((await ruleUpdates(db, TODAY)).watch?.state).toBe('failed')
+  })
+})
+
+describe('the weekly look at LHDN’s table of reliefs', () => {
+  type Row = [name: string, amount: string]
+  const table = (year: number, rows: Row[]) => `<summary><div> Year of Assessment ${year} </div></summary><table class="t"><thead><tr><th>No.</th><th>Type</th><th>Amount</th></tr></thead><tbody>${
+    rows.map(([name, amount], i) => `<tr><td>${i + 1}</td><td>${name}</td><td>${amount}</td></tr>`).join('')}</tbody></table>`
+  const base: Row[] = [['Individual and dependent relatives', '9,000'], ['Lifestyle<br /><br />Books &amp; internet', '2,500 (Restricted)'], ['Disabled individual', '7,000']]
+  const site = (html: string, status = 200): GetPage => async url =>
+    ({ status: url.endsWith('/robots.txt') ? 200 : status, location: null, text: url.endsWith('/robots.txt') ? 'User-agent: *\nDisallow:' : html })
+  const run = (get: GetPage, day = TODAY) => watchLhdn(db, get, async () => {}, new Date(`${day}T04:00:00Z`))
+  const shown = async () => (await ruleUpdates(db, TODAY)).notices.map(n => n.title)
+
+  it('keeps the first reading and says nothing while the table stays the same', async () => {
+    expect(await run(site(table(2025, base)))).toEqual({ state: 'ok', added: 0 })
+    const tidied = base.map(([n, a]): Row => [n.replace('Individual and', '<strong>Individual</strong>  AND'), a])
+    expect(await run(site(table(2025, tidied)))).toEqual({ state: 'ok', added: 0 })
+    expect(await shown()).toEqual([])
+  })
+
+  it('names each change, even when rows move', async () => {
+    await run(site(table(2025, base)))
+    const next: Row[] = [['Sports', '1,000'], ['Individual and dependent relatives', '9,000'], ['Lifestyle<br />Books &amp; internet', '3,000 (Restricted)']]
+    expect(await run(site(table(2026, base) + table(2025, next)))).toEqual({ state: 'ok', added: 4 })
+    expect((await shown()).sort()).toEqual([
+      'LHDN added a relief for 2025: Sports, 1,000',
+      'LHDN changed an amount for 2025: Lifestyle Books & internet, from 2,500 (Restricted) to 3,000 (Restricted)',
+      'LHDN has published its reliefs for 2026',
+      'LHDN removed a relief for 2025: Disabled individual',
+    ])
+    expect((await run(site(table(2026, base) + table(2025, next)))).added).toBe(0)
+  })
+
+  it('shows changed wording, and sums up many changes in one line', async () => {
+    await run(site(table(2025, base)))
+    await run(site(table(2025, base.map(([n, a]): Row => [n.replace('dependent relatives', 'dependent relatives (Restricted to RM1,000)'), a]))))
+    expect(await shown()).toEqual(['LHDN changed the wording for 2025: Individual and dependent relatives (Restricted to RM1,000)'])
+    await run(site(table(2025, Array.from({ length: 6 }, (_, i): Row => [`Other relief ${i}`, '1']))))
+    expect(await shown()).toContain('LHDN changed 9 reliefs for 2025')
+  })
+
+  it('never takes an unreadable page for "nothing changed", and then asks the owner', async () => {
+    await addTaxpayer(db, { name: 'Aina', birthDate: null, gender: null }).then(({ id }) =>
+      addSource(db, { personId: id, kind: 'employment', name: 'Job', startDate: '2026-01-01', isRegular: true }))
+    await run(site(table(2025, base)), '2026-01-01')
+    for (const bad of [site('<p>New design</p>'), site(table(2024, base)), site(table(2025, base), 500)]) expect(await run(bad, '2026-01-20')).toEqual({ state: 'failed', added: 0 })
+    expect((await run(site('', 403), '2026-01-20')).state).toBe('refused')
+    expect((await ruleUpdates(db, '2026-01-30')).lhdn).toEqual({ checkedOn: '2026-01-01', state: 'refused', due: false })
+    expect((await ruleChanges(db, YEAR, '2026-01-31')).reminder).toBe('lhdn')
+    // The table from before the trouble is still what the next reading is compared with.
+    expect((await run(site(table(2025, base.slice(1))), '2026-01-31')).added).toBe(1)
+    expect((await ruleUpdates(db, '2026-01-31')).lhdn).toEqual({ checkedOn: '2026-01-31', state: 'ok', due: false })
   })
 })
 

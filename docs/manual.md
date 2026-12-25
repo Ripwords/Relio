@@ -258,7 +258,7 @@ Relio watches for news, but it never changes a tax rule by itself. A person chec
 
 **Ministry of Finance.** Every Monday, Relio looks at the Ministry's site for new pages about income tax. New ones appear under **Settings**, **Tax rules**, and Home tells you. Press **Dismiss** once you have read one. The first check only notes what is already there.
 
-**LHDN.** LHDN does not allow automatic checks, so Home reminds you once a month. Under **Tax rules**, press **Open LHDN's site**, look for changes to the reliefs, then press **I've checked**.
+**LHDN.** Every Monday, Relio also reads LHDN's table of reliefs and compares it with the week before. A new year, a changed amount, new wording, or an added or removed relief appears in the same list. The first check only notes what is there. If Relio cannot read the table for a month, Home asks you to look yourself. Under **Tax rules**, open **LHDN's table of reliefs**, then press **I've checked**.
 
 **When the rules change,** Home lists what is different, once. Years you have not filed use the new rules. Filed years never change.
 

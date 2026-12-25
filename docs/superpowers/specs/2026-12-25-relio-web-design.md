@@ -169,8 +169,9 @@ pinned to each rule revision.
 
 ## Rule updates
 
-1. A scheduled task watches sources that permit automated access. LHDN's site refused automated
-   requests, so for LHDN the app sends a reminder to check by hand. It does not work around the block.
+1. A scheduled task watches sources that permit automated access: new pages at the
+   Ministry of Finance, and changes to LHDN's table of reliefs. It follows each site's robots.txt and
+   gives its own client name. If LHDN's table cannot be read for a month, the owner is asked to look.
 2. The owner uploads the official PDF. Its hash is stored.
 3. If AI reading is on, the model in use drafts changes with exact quotes. Code rejects any quote that is
    not in the document and any figure that is not in its quote.

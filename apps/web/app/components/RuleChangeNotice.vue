@@ -6,8 +6,8 @@ const { data } = useFetch('/api/rules/changes', { key: 'rule-changes', query: { 
 const { act, busy } = useAct()
 
 const reminder = computed(() => {
-  if (data.value?.reminder === 'pages') return { title: 'New income tax pages', description: 'The Ministry of Finance has published something that may change the rules.' }
-  if (data.value?.reminder === 'lhdn') return { title: 'Time to look at LHDN’s site', description: 'Once a month, check it for changes to the tax reliefs. Relio cannot check it for you.' }
+  if (data.value?.reminder === 'pages') return { title: 'Income tax news', description: 'The Ministry of Finance or LHDN has published something that may change the rules.' }
+  if (data.value?.reminder === 'lhdn') return { title: 'Time to look at LHDN’s site', description: 'Relio has not been able to check the tax reliefs there for a month.' }
   return null
 })
 </script>

@@ -8,11 +8,11 @@ import { z } from 'zod'
 import type { Db } from '../../db/client'
 import { claims, incomeSources, ruleDrafts, ruleNotices, settings } from '../../db/schema'
 import type { AskForChanges } from '../lib/ask-model'
-import { CLIENT_NAME, robotsAllow, taxLinks } from '../lib/official-pages'
+import { CLIENT_NAME, reliefNews, reliefYears, robotsAllow, taxLinks } from '../lib/official-pages'
 import { pdfText } from '../lib/pdf-text'
 import { sniff } from '../lib/sniff'
 import { decryptText, encryptText } from '../utils/encryption'
-import { found, refuse } from './common'
+import { found, refuse, todayInMalaysia } from './common'
 import { getSetting, setSetting } from './settings'
 import { rulesOrRefuse } from './year'
 
@@ -117,10 +117,11 @@ async function startFrom(db: Db, today: string, all: RuleSet[]): Promise<void> {
 }
 const everyRuleSet = (): RuleSet[] => ruleYears().map(rulesOrRefuse)
 
-async function lhdnCheck(db: Db, today: string): Promise<{ checkedOn: string | null, due: boolean }> {
-  const checkedOn = await getSetting(db, 'lhdnCheckedOn')
-  const from = checkedOn ?? await getSetting(db, 'rulesSince') ?? today
-  return { checkedOn, due: today >= daysAfter(from, LHDN_EVERY_DAYS) }
+/** The owner is asked to look only when Relio has not managed to for a month. */
+async function lhdnCheck(db: Db, today: string) {
+  const [byOwner, watch, since] = await Promise.all([getSetting(db, 'lhdnCheckedOn'), lhdnState(db), getSetting(db, 'rulesSince')])
+  const checkedOn = [byOwner, watch?.readOn ?? null].filter(d => d !== null).sort().at(-1) ?? null
+  return { checkedOn, state: watch?.state ?? null, due: today >= daysAfter(checkedOn ?? since ?? today, LHDN_EVERY_DAYS) }
 }
 export const markLhdnChecked = (db: Db, today: string): Promise<void> => setSetting(db, 'lhdnCheckedOn', today)
 
@@ -160,20 +161,35 @@ export async function markRulesSeen(db: Db, year: number, revision: number, all 
   await setSetting(db, seenKey(year), String(Math.max(seen, Math.min(revision, rules.revision))))
 }
 
-// ---- Weekly look at mof.gov.my
+// ---- Weekly look at mof.gov.my and hasil.gov.my
 
-/** hasil.gov.my refuses automated visits, so it is never on this list. The owner is reminded to look instead. */
 const HOST = 'https://www.mof.gov.my'
 const PAGES = ['/portal/en', '/portal/tax/policy-updates']
 const PAUSE_MS = 5_000
 const MAX_REDIRECTS = 3
 const MAX_PAGE = 5_000_000
 
-const watchSchema = z.object({ checkedAt: z.string(), state: z.enum(['ok', 'refused', 'failed']), known: z.array(z.string()) })
+const LHDN_HOST = 'https://www.hasil.gov.my'
+const LHDN_PAGE = '/en/individu/pelepasan-cukai/'
+
+const stateSchema = z.enum(['ok', 'refused', 'failed'])
+const watchSchema = z.object({ checkedAt: z.string(), state: stateSchema, known: z.array(z.string()) })
 type Watch = z.infer<typeof watchSchema>
 async function watchState(db: Db): Promise<Watch | null> {
   const stored = await getSetting(db, 'rulesWatch')
   return stored === null ? null : watchSchema.parse(JSON.parse(stored))
+}
+
+const lhdnSchema = z.object({
+  state: stateSchema,
+  /** The last day the table was read. */
+  readOn: z.string().nullable(),
+  years: z.array(z.object({ year: z.number(), rows: z.array(z.object({ name: z.string(), amount: z.string() })) })),
+})
+type LhdnWatch = z.infer<typeof lhdnSchema>
+async function lhdnState(db: Db): Promise<LhdnWatch | null> {
+  const stored = await getSetting(db, 'lhdnWatch')
+  return stored === null ? null : lhdnSchema.parse(JSON.parse(stored))
 }
 
 export interface Page { status: number, location: string | null, text: string }
@@ -199,42 +215,48 @@ class Refused extends Error {}
 const REFUSALS = new Set([401, 403, 429, 451])
 
 export interface WatchResult { state: Watch['state'], added: number }
+type Wait = (ms: number) => Promise<unknown>
 
-export async function watchRules(db: Db, get: GetPage, wait: (ms: number) => Promise<unknown>, now = new Date()): Promise<WatchResult> {
-  const before = await watchState(db)
-  const known = new Set(before?.known)
-  let state: Watch['state'] = 'ok'
-  let added = 0
-  let first = true
+/** Reads pages of one site slowly, and only those its robots.txt leaves open. */
+async function openSite(host: string, get: GetPage, wait: Wait): Promise<(path: string) => Promise<{ status: number, text: string, url: string }>> {
   const visit = async (url: string): Promise<Page> => {
-    if (!first) await wait(PAUSE_MS)
-    first = false
     const page = await get(url)
     if (REFUSALS.has(page.status)) throw new Refused()
     return page
   }
+  const robots = await visit(`${host}/robots.txt`)
+  // No robots.txt means no limits. A server error means we do not know, so nothing is read.
+  if (robots.status !== 200 && robots.status !== 404) throw new Error('robots.txt unavailable')
 
+  return async (path) => {
+    let url = new URL(path, host)
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+      if (url.origin !== host) throw new Error('page moved to another site')
+      if (robots.status === 200 && !robotsAllow(robots.text, url.pathname + url.search)) throw new Refused()
+      await wait(PAUSE_MS)
+      const reply = await visit(url.href)
+      if (reply.status < 300 || reply.status >= 400 || !reply.location) return { status: reply.status, text: reply.text, url: url.href }
+      url = new URL(reply.location, url)
+    }
+    throw new Error('too many redirects')
+  }
+}
+const stateAfter = (error: unknown): Watch['state'] => error instanceof Refused ? 'refused' : 'failed'
+
+export async function watchRules(db: Db, get: GetPage, wait: Wait, now = new Date()): Promise<WatchResult> {
+  const before = await watchState(db)
+  const known = new Set(before?.known)
+  let state: Watch['state'] = 'ok'
+  let added = 0
   try {
-    const robots = await visit(`${HOST}/robots.txt`)
-    // No robots.txt means no limits. A server error means we do not know, so nothing is read.
-    if (robots.status !== 200 && robots.status !== 404) throw new Error('robots.txt unavailable')
-    const allowed = (url: URL): boolean => robots.status === 404 || robotsAllow(robots.text, url.pathname + url.search)
-
+    const read = await openSite(HOST, get, wait)
     for (const path of PAGES) {
-      let url = new URL(path, HOST)
-      let page: Page | undefined
-      for (let hop = 0; hop <= MAX_REDIRECTS && !page; hop++) {
-        if (url.origin !== HOST) throw new Error('page moved to another site')
-        if (!allowed(url)) throw new Refused()
-        const reply = await visit(url.href)
-        if (reply.status >= 300 && reply.status < 400 && reply.location) url = new URL(reply.location, url)
-        else page = reply
-      }
-      if (page?.status !== 200) {
+      const page = await read(path)
+      if (page.status !== 200) {
         state = 'failed'
         continue
       }
-      const links = taxLinks(page.text, url.href)
+      const links = taxLinks(page.text, page.url)
       // Everything on a page read for the first time is old news.
       const dismissedAt = known.has(path) ? null : now
       if (links.length) {
@@ -244,8 +266,36 @@ export async function watchRules(db: Db, get: GetPage, wait: (ms: number) => Pro
       known.add(path)
     }
   }
-  catch (error) { state = error instanceof Refused ? 'refused' : 'failed' }
+  catch (error) { state = stateAfter(error) }
 
   await setSetting(db, 'rulesWatch', JSON.stringify({ checkedAt: now.toISOString(), state, known: [...known] } satisfies Watch))
   return { state, added }
+}
+
+/** Compares LHDN's table of reliefs with the one read last time. The first reading is only kept. */
+export async function watchLhdn(db: Db, get: GetPage, wait: Wait, now = new Date()): Promise<WatchResult> {
+  const before = await lhdnState(db)
+  const save = (to: Db, watch: LhdnWatch): Promise<void> => setSetting(to, 'lhdnWatch', JSON.stringify(watch))
+  try {
+    const page = await (await openSite(LHDN_HOST, get, wait))(LHDN_PAGE)
+    const years = page.status === 200 ? reliefYears(page.text) : []
+    const newest = before?.years[0]?.year
+    // A page we can no longer make sense of must not pass for "nothing changed".
+    if (!years.length || (newest !== undefined && !years.some(y => y.year === newest))) throw new Error('table not found')
+
+    const today = todayInMalaysia(now)
+    const news = before?.years.length ? reliefNews(before.years, years) : []
+    // The part after # makes each change its own notice. The page ignores it.
+    const mark = (title: string): string => createHash('sha256').update(title).digest('hex').slice(0, 12)
+    await db.transaction(async (tx) => {
+      if (news.length) await tx.insert(ruleNotices).values(news.map(title => ({ title, url: `${page.url}#${today}-${mark(title)}`, foundAt: now }))).onConflictDoNothing()
+      await save(tx, { state: 'ok', readOn: today, years })
+    })
+    return { state: 'ok', added: news.length }
+  }
+  catch (error) {
+    const state = stateAfter(error)
+    await save(db, { state, readOn: before?.readOn ?? null, years: before?.years ?? [] })
+    return { state, added: 0 }
+  }
 }

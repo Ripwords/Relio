@@ -69,7 +69,7 @@ describe('the address of a service', () => {
     expect(addressProblem('https://8.8.8.8/v1')).toBeNull()
   })
   it.each([
-    'nonsense', 'http://api.example.com', 'https://localhost', 'https://printer.lan', 'https://127.0.0.1', 'https://10.1.2.3', 'https://100.71.109.28',
+    'nonsense', 'http://api.example.com', 'https://localhost', 'https://printer.lan', 'https://127.0.0.1', 'https://10.1.2.3', 'https://100.64.0.9',
     'https://169.254.169.254', 'https://172.16.0.1', 'https://192.168.1.1', 'https://[::1]', 'https://postgres', 'https://a.internal.',
     'https://me:pw@api.example.com', 'https://api.example.com/v1?key=1', 'https://0x7f.1', 'https://2130706433',
   ])('refuses %s', address => expect(addressProblem(address)).not.toBeNull())

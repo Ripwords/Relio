@@ -6,7 +6,7 @@ const { act: compare, busy: comparing } = useAct()
 const confirm = useConfirm()
 
 const MOF = 'https://www.mof.gov.my/portal/en'
-const LHDN = 'https://www.hasil.gov.my/individu/pelepasan-cukai/'
+const LHDN = 'https://www.hasil.gov.my/en/individu/pelepasan-cukai/'
 const SHOWN = 5
 
 const chosenYear = ref<number>()
@@ -44,7 +44,7 @@ const copyHash = (hash: string) => act(() => navigator.clipboard.writeText(hash)
   <section id="rules" class="scroll-mt-6">
     <h2 class="font-medium text-highlighted">Tax rules</h2>
     <p class="mt-1 text-sm text-muted">
-      Relio looks for new income tax pages from the Ministry of Finance every week.
+      Every week, Relio looks for new income tax pages from the Ministry of Finance.
       <template v-if="rules?.watch?.state === 'ok'">Last checked {{ day(rules.watch.checkedAt) }}.</template>
       <template v-else-if="rules?.watch">The last check did not work, so <a :href="MOF" target="_blank" rel="noopener noreferrer" class="underline">look yourself</a>.</template>
     </p>
@@ -59,13 +59,12 @@ const copyHash = (hash: string) => act(() => navigator.clipboard.writeText(hash)
 
       <div class="mt-4 space-y-3" :class="{ 'rounded-xl bg-elevated p-4': rules.lhdn.due }">
         <p class="text-sm" :class="{ 'text-muted': !rules.lhdn.due }">
-          LHDN does not allow automatic checks, so look at its site once a month.
-          <template v-if="rules.lhdn.checkedOn">You last checked on {{ day(rules.lhdn.checkedOn) }}.</template>
+          It also compares <a :href="LHDN" target="_blank" rel="noopener noreferrer" class="underline">LHDN’s table of reliefs</a> with the week before.
+          <template v-if="rules.lhdn.state && rules.lhdn.state !== 'ok'">The last check did not work.</template>
+          <template v-if="rules.lhdn.checkedOn">Last checked {{ day(rules.lhdn.checkedOn) }}.</template>
+          <template v-if="rules.lhdn.due">Please look at the table yourself.</template>
         </p>
-        <div class="flex flex-wrap gap-2">
-          <UButton label="Open LHDN’s site" trailing-icon="i-lucide-external-link" color="neutral" variant="outline" :to="LHDN" target="_blank" />
-          <UButton label="I’ve checked" color="neutral" variant="ghost" @click="act(() => send('/api/rules/lhdn-checked', 'POST'), 'Noted. You’ll be reminded in a month.')" />
-        </div>
+        <UButton v-if="rules.lhdn.due" label="I’ve checked" color="neutral" variant="outline" @click="act(() => send('/api/rules/lhdn-checked', 'POST'), 'Noted')" />
       </div>
 
       <div class="mt-6 space-y-3">
