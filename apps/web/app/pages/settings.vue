@@ -72,7 +72,13 @@ async function signOut(): Promise<void> {
       <h2 class="font-medium text-highlighted">Keeping documents</h2>
       <p class="mt-1 text-sm text-muted">Documents are kept for 7 years after the year you file. Nothing is deleted without asking you.</p>
       <div v-if="retention?.review" class="mt-4 space-y-3 rounded-xl bg-elevated p-4">
-        <p>Some documents have been kept long enough.</p>
+        <p>Some documents have been kept long enough. Download a copy before you decide.</p>
+        <ul class="space-y-1">
+          <li v-for="g in retention.review.groups" :key="`${g.personId}${g.year}`" class="flex items-center justify-between gap-3">
+            <span class="min-w-0">{{ personName(g.personId) }}{{ g.year }}, {{ plural(g.count, 'document') }}</span>
+            <UButton :to="`/api/export?person=${g.personId}&year=${g.year}`" external label="Download" icon="i-lucide-download" color="neutral" variant="ghost" />
+          </li>
+        </ul>
         <div class="flex flex-wrap gap-2">
           <UButton label="Keep them another year" :loading="busy" @click="act(() => send('/api/retention/review', 'POST', { answer: 'keep' }), 'Kept')" />
           <UButton label="Move to bin" color="neutral" variant="outline" @click="binOld" />
@@ -102,6 +108,8 @@ async function signOut(): Promise<void> {
         <UButton type="submit" label="Turn on" color="neutral" variant="outline" :loading="busy" />
       </form>
     </section>
+
+    <RuleUpdates />
 
     <section id="backup" class="scroll-mt-6">
       <h2 class="font-medium text-highlighted">Backup</h2>

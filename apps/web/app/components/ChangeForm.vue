@@ -2,7 +2,7 @@
 import type { SourceInYear } from '~~/server/services/income'
 
 export type Change = 'newJob' | 'leftJob' | 'bonus' | 'pay' | 'side' | 'other'
-type Step = 'source' | 'type' | 'name' | 'start' | 'end' | 'date' | 'from' | 'monthly' | 'amount' | 'regular' | 'total'
+type Step = 'source' | 'type' | 'name' | 'start' | 'end' | 'date' | 'from' | 'monthly' | 'amount' | 'regular' | 'reason' | 'total'
 
 const { change, personId, year, sources, sourceId } = defineProps<{
   change: Change, personId: string, year: number, today: string, sources: SourceInYear[], sourceId?: string
@@ -20,14 +20,16 @@ const plans: Record<Change, Step[]> = {
   pay: ['source', 'from', 'amount'], side: ['name', 'start', 'regular', 'total'], other: ['type', 'name', 'start', 'total'],
 }
 const picked = ref<string | undefined>(sourceId ?? (jobs.value.length === 1 ? jobs.value[0]?.id : undefined))
-const steps = plans[change].filter(s => s !== 'source' || !picked.value)
+const askSource = !picked.value
 const at = ref(0)
-const step = computed(() => steps[at.value])
 const type = ref<keyof typeof notCovered | keyof typeof covered>()
 const name = ref('')
 const date = ref('')
 const sen = ref<number | null>(null)
 const regular = ref<'yes' | 'no'>()
+const reason = ref('')
+const steps = computed(() => plans[change].flatMap((s): Step[] => s === 'source' && !askSource ? [] : s === 'regular' && regular.value === 'no' ? [s, 'reason'] : [s]))
+const step = computed(() => steps.value[at.value])
 
 const job = computed(() => sources.find(s => s.id === picked.value))
 const outside = computed(() => type.value !== undefined && type.value in notCovered)
@@ -43,12 +45,13 @@ const label = computed(() => {
     case 'monthly': return 'What is your monthly pay before deductions?'
     case 'amount': return change === 'bonus' ? 'How much was the bonus, before deductions?' : 'What is your monthly pay now, before deductions?'
     case 'regular': return 'Do you do this regularly?'
+    case 'reason': return 'Why was it a one-off?'
     default: return `How much did you make in ${year}, after costs?`
   }
 })
 const isDate = computed(() => ['start', 'end', 'date', 'from'].includes(step.value ?? ''))
 const isMoney = computed(() => ['monthly', 'amount', 'total'].includes(step.value ?? ''))
-const optional = computed(() => step.value === 'monthly' || step.value === 'total')
+const optional = computed(() => step.value === 'monthly' || step.value === 'total' || step.value === 'reason')
 const ready = computed(() => {
   if (step.value === 'source') return !!picked.value
   if (step.value === 'type') return !!type.value && !outside.value
@@ -66,13 +69,13 @@ function save(): Promise<unknown> {
     case 'pay': return send(`/api/income/${picked.value}/events`, 'POST', { kind: 'rate', date: date.value, amountSen: sen.value })
     default: return send('/api/income', 'POST', {
       personId, kind: change, name: name.value, startDate: date.value,
-      ...(change === 'side' ? { isRegular: regular.value === 'yes' } : {}), ...(sen.value !== null ? { year, totalSen: sen.value } : {}),
+      ...(change === 'side' ? { isRegular: regular.value === 'yes', oneOffReason: regular.value === 'no' ? reason.value.trim() || null : null } : {}), ...(sen.value !== null ? { year, totalSen: sen.value } : {}),
     })
   }
 }
 async function next(): Promise<void> {
   if (!ready.value) return
-  if (at.value < steps.length - 1) {
+  if (at.value < steps.value.length - 1) {
     if (step.value === 'type' && type.value && type.value !== 'else' && type.value in covered) name.value = covered[type.value as keyof typeof covered]
     at.value++
     return
@@ -98,9 +101,13 @@ const back = (): void => { if (at.value) at.value--; else emit('back') }
         <URadioGroup v-model="regular" :items="[{ label: 'Yes, regularly', value: 'yes' }, { label: 'No, it was a one-off', value: 'no' }]" />
         <p class="text-sm text-muted">Regular paid work counts as a business for tax, even before you register one.</p>
       </template>
+      <template v-else-if="step === 'reason'">
+        <UInput v-model="reason" size="lg" class="w-full" maxlength="500" placeholder="A single job for a friend" autofocus :aria-label="label" />
+        <p class="text-sm text-muted">Optional. LHDN may see one-off work differently, so a short reason helps if they ask.</p>
+      </template>
       <template v-else-if="isMoney">
         <MoneyInput v-model="sen" size="lg" autofocus :aria-label="label" />
-        <p v-if="step === 'total'" class="text-sm text-muted">Take off what you spent to earn it. If you made a loss, enter 0. Leave it empty if you don’t know yet.</p>
+        <p v-if="step === 'total'" class="text-sm text-muted">Take off what you spent to earn it. Losses are not supported yet, so enter 0 for one. Leave it empty if you don’t know yet.</p>
         <p v-else-if="step === 'monthly'" class="text-sm text-muted">Leave it empty if you don’t know yet.</p>
       </template>
     </div>

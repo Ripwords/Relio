@@ -74,11 +74,11 @@ export async function* exportYear(db: Db, vault: Vault, personId: string, year: 
   const claimName = new Map(view.claims.map(c => [c.id, c.name]))
 
   const index = [
-    ['File', 'Type', 'From', 'Date', 'Total (RM)', 'Used for', 'Added on'],
+    ['File', 'Type', 'From', 'Date', 'Total (RM)', 'Used for', 'Added on', 'E-invoice'],
     ...items.map(i => [
       names.get(i.id) ?? '', i.kind ? kindName[i.kind] : '', i.vendor ?? '', i.documentDate ?? '',
       i.totalSen === null ? '' : (i.totalSen / 100).toFixed(2),
-      [...i.claims.map(c => claimName.get(c.id) ?? c.code), ...i.sources.map(s => s.name)].join('; '), i.receivedOn,
+      [...i.claims.map(c => claimName.get(c.id) ?? c.code), ...i.sources.map(s => s.name)].join('; '), i.receivedOn, i.invoiceUrl ?? '',
     ]),
   ].map(r => r.map(cell).join(',')).join('\r\n')
   const sums = items.map(i => `${hashes.get(i.id)}  ${names.get(i.id)}\n`).join('')

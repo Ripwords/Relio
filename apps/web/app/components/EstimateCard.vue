@@ -5,7 +5,13 @@ const { view } = defineProps<{ view: YearView }>()
 const high = computed(() => view.confirmed.taxSen)
 const low = computed(() => Math.min(high.value, view.possible.taxSen))
 const ranged = computed(() => rmAbout(low.value) !== rmAbout(high.value))
-const waiting = computed(() => view.claims.some(c => c.status === 'suggested'))
+const why = computed(() => {
+  const parts = [
+    ...(view.suggested.length ? ['the EPF and SOCSO expected from your pay'] : []),
+    ...(view.claims.some(c => c.status === 'suggested') ? ['claims you have not confirmed yet'] : []),
+  ]
+  return `The lower figure counts ${parts.join(' and ')}.`
+})
 /** A pay figure still missing means the total can only go up. */
 const partial = computed(() => view.sources.some(s => s.basis === 'unknown'))
 </script>
@@ -22,7 +28,7 @@ const partial = computed(() => view.sources.some(s => s.basis === 'unknown'))
         <span class="whitespace-nowrap">{{ rmAbout(low) }}</span>
         <template v-if="ranged"><span class="text-base font-normal text-muted">to</span><span class="whitespace-nowrap">{{ rmAbout(high) }}</span></template>
       </p>
-      <p v-if="ranged" class="mt-2 text-sm text-muted">{{ waiting ? 'The lower figure counts claims you have not confirmed yet.' : 'The lower figure counts the EPF and SOCSO expected from your pay.' }}</p>
+      <p v-if="ranged" class="mt-2 text-sm text-muted">{{ why }}</p>
       <p v-if="partial" class="mt-2 text-sm text-muted">Some income has no amount yet, so this will go up.</p>
       <p v-if="view.balanceSen !== null && !partial" class="mt-2 text-sm">
         <template v-if="view.balanceSen < 0">Your monthly tax deductions cover this. Refund of about <strong>{{ rmAbout(-view.balanceSen) }}</strong>.</template>

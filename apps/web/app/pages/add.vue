@@ -58,7 +58,7 @@ async function picked(event: Event): Promise<void> {
         <UButton label="Choose files" icon="i-lucide-upload" size="xl" block color="neutral" variant="outline" :disabled="!!uploading" @click="picker?.click()" />
         <p class="text-sm text-muted" aria-live="polite">{{ uploading ? `Adding ${uploading}` : 'Photos and PDFs. Keep the paper originals too.' }}</p>
         <input ref="camera" type="file" accept="image/*" capture="environment" class="hidden" aria-label="Take a photo" @change="picked">
-        <input ref="picker" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf,.heic,.heif" multiple class="hidden" aria-label="Choose files" @change="picked">
+        <input ref="picker" type="file" accept="image/jpeg,image/png,image/heic,image/heif,application/pdf,.heic,.heif" multiple class="hidden" aria-label="Choose files" @change="picked">
       </section>
       <section>
         <h2 class="text-sm font-medium text-muted">Something changed</h2>

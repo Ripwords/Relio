@@ -13,7 +13,7 @@ const share = computed(() => relief.capSen ? Math.min(100, relief.allowedSen / r
     </div>
     <UProgress v-if="!depth && relief.capSen && !relief.automatic" :model-value="share" size="sm" class="mt-2" :aria-label="`${relief.name} used`" />
     <p v-if="!depth && relief.leftSen > 0 && relief.couldSaveSen > 0" class="mt-1.5 text-sm text-muted">{{ rm(relief.leftSen) }} left, worth up to {{ rmAbout(relief.couldSaveSen) }} in tax</p>
-    <p v-else-if="relief.claimedSen > relief.allowedSen && relief.allowedSen > 0 && !depth" class="mt-1.5 text-sm text-muted">You added {{ rm(relief.claimedSen) }}. Only the limit counts.</p>
+    <p v-else-if="relief.claimedSen > relief.allowedSen && relief.allowedSen > 0 && !depth" class="mt-1.5 text-sm text-muted">{{ rm(relief.claimedSen) }} in total. Only the limit counts.</p>
     <ReliefLine v-for="child in relief.children.filter(c => c.allowedSen > 0)" :key="child.code" :relief="child" :depth="(depth ?? 0) + 1" />
   </div>
 </template>

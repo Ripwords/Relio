@@ -14,11 +14,12 @@ const socso = ref(source.figures.socsoSen)
 const name = ref(source.name)
 const endDate = ref(source.endDate ?? '')
 const regular = ref(source.isRegular === null ? undefined : source.isRegular ? 'yes' : 'no')
+const reason = ref(source.oneOffReason ?? '')
 
 async function save(): Promise<void> {
   const ok = await act(async () => {
     await send(`/api/income/${source.id}`, 'PATCH', {
-      name: name.value, endDate: endDate.value || null, ...(source.kind === 'side' && regular.value ? { isRegular: regular.value === 'yes' } : {}),
+      name: name.value, endDate: endDate.value || null, ...(source.kind === 'side' && regular.value ? { isRegular: regular.value === 'yes', oneOffReason: regular.value === 'no' ? reason.value.trim() || null : null } : {}),
     })
     await send(`/api/income/${source.id}/year/${year}`, 'PUT', source.kind === 'job'
       ? { totalSen: total.value, pcbSen: pcb.value, epfSen: epf.value, socsoSen: socso.value }
@@ -42,10 +43,11 @@ async function remove(): Promise<void> {
       <UFormField label="SOCSO and EIS you paid"><MoneyInput v-model="socso" /></UFormField>
     </template>
     <template v-else>
-      <UFormField :label="`Earned in ${year}, after costs`" help="Take off what you spent to earn it. If you made a loss, enter 0."><MoneyInput v-model="total" /></UFormField>
+      <UFormField :label="`Earned in ${year}, after costs`" help="Take off what you spent to earn it. Losses are not supported yet, so enter 0 for one."><MoneyInput v-model="total" /></UFormField>
       <UFormField v-if="source.kind === 'side'" label="Do you do this regularly?" help="Regular paid work counts as a business, even before you register one. It is reported on Form B.">
         <URadioGroup v-model="regular" :items="[{ label: 'Yes, regularly', value: 'yes' }, { label: 'No, it was a one-off', value: 'no' }]" />
       </UFormField>
+      <UFormField v-if="source.kind === 'side' && regular === 'no'" label="Why was it a one-off?" hint="Optional" help="LHDN may see it differently, so a short reason helps if they ask."><UInput v-model="reason" class="w-full" maxlength="500" /></UFormField>
     </template>
     <USeparator />
     <UFormField label="Name"><UInput v-model="name" class="w-full" required maxlength="120" /></UFormField>

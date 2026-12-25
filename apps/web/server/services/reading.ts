@@ -1,10 +1,11 @@
 import { eq } from 'drizzle-orm'
 import type { Db } from '../../db/client'
-import { documents } from '../../db/schema'
+import { documentLinks, documents } from '../../db/schema'
 import type { AskModel } from '../lib/ask-model'
 import { readFile, toJpeg, type FileContents } from '../lib/read-file'
 import { invoiceUrlIn, realDate, receiptDetails, senFrom } from '../lib/receipt-text'
-import { found } from './common'
+import { addClaim } from './claims'
+import { found, yearOf } from './common'
 import { openDocument, updateDocument, type DocumentPatch, type Vault } from './documents'
 import { claimChoices } from './year'
 
@@ -31,7 +32,7 @@ export async function readDocument(db: Db, vault: Vault, id: string, today: stri
   await updateDocument(db, vault, id, { ...patch, ...(text ? { readText: text } : {}), readBy: 'code' })
 }
 
-/** Sends one document to the provider, because the person asked. Suggests a relief; never claims it. */
+/** Sends one document to the provider, because the person asked. A relief it finds waits as a suggestion until it is confirmed. */
 export async function readWithProvider(db: Db, vault: Vault, id: string, ask: AskModel, today: string): Promise<{ code: string | null }> {
   const row = await rowOf(db, id)
   const { bytes, mime } = await openDocument(db, vault, id)
@@ -48,12 +49,19 @@ export async function readWithProvider(db: Db, vault: Vault, id: string, ask: As
   // Details read by a machine may be replaced. Details a person typed are only added to.
   const typed = row.readBy === null
   const pick = <T>(now: T | null, next: T | null): T | null => typed ? now ?? next : next ?? now
+  const documentDate = pick(row.documentDate, read.documentDate)
+  const totalSen = pick(row.totalSen, read.totalSen)
+  const kind = row.kind ?? answer.kind
   await updateDocument(db, vault, id, {
     vendor: pick(row.vendor, read.vendor),
-    documentDate: pick(row.documentDate, read.documentDate),
-    totalSen: pick(row.totalSen, read.totalSen),
-    kind: row.kind ?? answer.kind,
+    documentDate, totalSen, kind,
     readBy: 'provider',
   })
-  return { code: answer.kind === 'receipt' && reliefs.some(r => r.code === answer.reliefCode) ? answer.reliefCode : null }
+  const code = kind === 'receipt' ? reliefs.find(r => r.code === answer.reliefCode)?.code ?? null : null
+  const used = await db.select({ id: documentLinks.id }).from(documentLinks).where(eq(documentLinks.documentId, id)).limit(1)
+  const inYear = documentDate === null || yearOf(documentDate) === row.year
+  if (code && totalSen && inYear && !used.length) {
+    await addClaim(db, { personId: row.personId, year: row.year, code, amountSen: totalSen, claimant: null, status: 'suggested', documentIds: [id] })
+  }
+  return { code }
 }

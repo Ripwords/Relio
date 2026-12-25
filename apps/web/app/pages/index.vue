@@ -51,7 +51,8 @@ const notices = computed(() => {
       </ul>
       <UButton v-if="view.unsorted.length > 5" to="/records" label="See all in Records" color="neutral" variant="link" class="px-0" />
     </section>
-    <UAlert v-for="notice in notices" :key="notice.title" color="warning" variant="subtle" :title="notice.title" :description="notice.description" :actions="[{ label: notice.action, to: notice.to, color: 'neutral', variant: 'outline' }]" />
+    <RuleChangeNotice :view="view" />
+    <UAlert v-for="notice in notices" :key="notice.title" color="warning" variant="subtle" :title="notice.title" :description="notice.description" :actions="[{ label: notice.action, size: 'md', to: notice.to, color: 'neutral', variant: 'outline' }]" />
   </div>
   <p v-else-if="error" class="text-muted">{{ problemOf(error) }}</p>
 </template>

@@ -96,7 +96,7 @@ export interface HouseholdView {
   moveChildren: { childId: string, to: string }[]
   claimedByBoth: string[]
   /** Reliefs either spouse can claim, where claiming them would save the other one more. */
-  betterClaimedBy: { code: string, name: string, personId: string }[]
+  betterClaimedBy: { code: string, name: string, personId: string, savingSen: number }[]
 }
 
 export interface Prepared {
@@ -214,8 +214,7 @@ function questionsFor(result: Assessment): Missing[] {
 function householdView(rules: RuleSet, person: { id: string, spouseId: string }, spouseName: string, result: HouseholdResult, a: YearInput): HouseholdView {
   const idOf = { a: person.id, b: person.spouseId }
   const holder = (childId: string): string => ((a.dependents.find(d => d.id === childId)?.sharePercent ?? 0) > 0 ? person.id : person.spouseId)
-  const theirs = new Map(flat(result.separate.b.reliefs).map(r => [r.code, r]))
-  const oneOnly = flattenReliefs(rules.reliefs).filter(r => r.oneSpouseOnly && !r.automatic && r.claimable !== false)
+  const names = new Map(flattenReliefs(rules.reliefs).map(r => [r.code, r.name]))
   return {
     spouseName,
     best: result.best,
@@ -226,12 +225,9 @@ function householdView(rules: RuleSet, person: { id: string, spouseId: string },
     moveChildren: Object.entries(result.separate.children)
       .filter(([childId, to]) => idOf[to] !== holder(childId)).map(([childId, to]) => ({ childId, to: idOf[to] })),
     claimedByBoth: result.claimedByBoth,
-    betterClaimedBy: oneOnly.flatMap((relief) => {
-      const mine = flat(result.separate.a.reliefs).find(r => r.code === relief.code)
-      const other = theirs.get(relief.code)
-      if (!mine || !other || mine.status === 'notEligible' || mine.couldSaveSen === other.couldSaveSen) return []
-      return [{ code: relief.code, name: relief.name, personId: mine.couldSaveSen > other.couldSaveSen ? person.id : person.spouseId }]
-    }),
+    betterClaimedBy: result.betterClaims.map(({ code, to, savingSen }) => ({
+      code, name: names.get(code) ?? code, personId: idOf[to], savingSen,
+    })),
   }
 }
 

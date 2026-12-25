@@ -27,6 +27,8 @@ watch(() => item, (now) => {
 const isImage = computed(() => item.mime.startsWith('image/'))
 const file = computed(() => `/api/documents/${item.id}/file`)
 const linkable = computed(() => view.claims.filter(c => !item.claims.some(l => l.id === c.id)))
+const waiting = computed(() => view.claims.filter(c => c.status === 'suggested' && item.claims.some(l => l.id === c.id)))
+const settled = computed(() => item.claims.filter(c => c.status === 'confirmed'))
 const claimName = (id: string, code: string): string => view.claims.find(c => c.id === id)?.name ?? code
 const details = () => ({ ...(year.value !== item.year ? { year: year.value } : {}), kind: kind.value ?? null, vendor: vendor.value.trim() || null, documentDate: documentDate.value || null, totalSen: totalSen.value })
 const save = () => send(`/api/documents/${item.id}`, 'PATCH', details())
@@ -47,6 +49,7 @@ async function bin(): Promise<void> {
     <UAlert v-if="item.damaged" color="error" variant="subtle" title="This file no longer matches what you added" description="Add it again from the original, or restore it from a backup." />
     <a v-if="isImage" :href="file" target="_blank" class="block"><img :src="file" :alt="item.fileName" class="max-h-80 w-full rounded-lg bg-elevated object-contain"></a>
     <UButton v-else :to="file" target="_blank" external label="Open the PDF" icon="i-lucide-external-link" color="neutral" variant="outline" block />
+    <UButton v-if="item.invoiceUrl" :to="item.invoiceUrl" target="_blank" external label="Check the e-invoice with LHDN" icon="i-lucide-badge-check" color="neutral" variant="outline" block />
 
     <template v-if="item.binnedAt">
       <p class="text-sm text-muted">In the bin since {{ day(item.binnedAt) }}. It is deleted for good after 30 days.</p>
@@ -76,9 +79,14 @@ async function bin(): Promise<void> {
         </div>
       </form>
 
-      <section v-if="item.claims.length || item.sources.length" class="text-sm">
+      <section v-if="waiting.length">
+        <h3 class="text-sm font-medium text-highlighted">Suggested claim</h3>
+        <p class="text-sm text-muted">Check it, then confirm. It does not count until you do.</p>
+        <ClaimLine v-for="claim in waiting" :key="claim.id" :claim="claim" :view="view" />
+      </section>
+      <section v-if="settled.length || item.sources.length" class="text-sm">
         <h3 class="font-medium text-highlighted">Used for</h3>
-        <ul class="mt-1 space-y-1 text-muted"><li v-for="c in item.claims" :key="c.id">{{ claimName(c.id, c.code) }}</li><li v-for="s in item.sources" :key="s.id">{{ s.name }}</li></ul>
+        <ul class="mt-1 space-y-1 text-muted"><li v-for="c in settled" :key="c.id">{{ claimName(c.id, c.code) }}</li><li v-for="s in item.sources" :key="s.id">{{ s.name }}</li></ul>
       </section>
       <div v-if="kind === 'income' && view.sources.length" class="flex items-end gap-2">
         <UFormField label="Which income is it for?" class="min-w-0 grow"><USelect v-model="sourceId" :items="view.sources.map(s => ({ label: s.name, value: s.id }))" class="w-full" placeholder="Choose" /></UFormField>
