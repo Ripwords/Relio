@@ -67,7 +67,7 @@ function apply(path: string): void {
   console.log('\nBefore committing:')
   console.log('  1. Read the difference in Git.')
   console.log('  2. If the document is a new source, add it under "sources" and cite it. Then update the hash in test/golden.json.')
-  console.log('  3. Run all the tests. Worked examples in the tax engine that used an old figure need their expected results updated.')
+  console.log('  3. Run all the tests. The fixed result in the tax engine version test changes, and worked examples that used an old figure need new expected results.')
 }
 
 function ruleHashes(value: unknown): Record<string, unknown> {

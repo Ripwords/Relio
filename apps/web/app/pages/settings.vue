@@ -109,6 +109,8 @@ async function signOut(): Promise<void> {
       </form>
     </section>
 
+    <RuleUpdates />
+
     <section id="backup" class="scroll-mt-6">
       <h2 class="font-medium text-highlighted">Backup</h2>
       <p class="mt-1 text-sm text-muted">{{ backup }}</p>

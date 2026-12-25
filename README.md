@@ -24,7 +24,19 @@ One household, one password, one server. It keeps documents and income through t
 
 ### Update the tax rules
 
-<!-- rule-updates -->
+The app tells you when something may have changed, but the rules themselves are files in `packages/tax-rules/data/`, so every change goes through Git. The manual explains [how to draft and approve a change](docs/manual.md#keep-up-with-rule-changes) from an official PDF. To apply the file it gives you, in a copy of this repository:
+
+1. Run the command below. It checks every figure against the PDF's text again and runs the tests on a copy first. If anything is wrong, it changes nothing and says why.
+
+   ```bash
+   pnpm rules:apply path/to/relio-rules-2027-1a2b3c4d.json
+   ```
+
+2. Read the difference in Git. If the PDF is a new source, add it under `sources`, cite it, and update that revision's hash in `packages/tax-rules/test/golden.json`. The failing test shows the new hash.
+3. Run `pnpm test`. The fixed result in `packages/tax-engine/test/version.test.ts` changes with any rule revision, and worked examples that used an old figure need new expected results. Work those out by hand.
+4. Commit, then update the server.
+
+New reliefs, conditions, dates, a new year, and whether a Budget has become law are edited in the rule files by hand. Raise `revision` and describe the change in `changes`, or the tests fail.
 
 ### Develop it
 

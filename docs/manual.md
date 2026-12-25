@@ -17,6 +17,7 @@ To install Relio, back it up or update its tax rules, see the [README](../README
 - [File your tax](#file-your-tax)
 - [Keep documents for 7 years](#keep-documents-for-7-years)
 - [Let AI read a receipt](#let-ai-read-a-receipt)
+- [Keep up with rule changes](#keep-up-with-rule-changes)
 - [Settings](#settings)
 - [What the estimate leaves out](#what-the-estimate-leaves-out)
 
@@ -37,7 +38,7 @@ Home then asks for one thing at a time, such as your marital status and your inc
 | **Records** | Every document and income entry, by month |
 | **Year** | Reliefs, claims, income and filing figures for one tax year |
 | **Add** | New documents, income changes and claims |
-| **Settings** (the gear) | People, keeping documents, reading receipts, backup |
+| **Settings** (the gear) | People, keeping documents, reading receipts, tax rules, backup |
 
 If you have added your spouse, choose whose tax you are looking at. If there is more than one year, choose the year too.
 
@@ -240,6 +241,26 @@ To use it, open a document in **Records** and press **Read the details for me**.
 
 To stop, press **Turn off** in Settings.
 
+## Keep up with rule changes
+
+Relio watches for news, but it never changes a tax rule by itself. A person checks every change first.
+
+**Ministry of Finance.** Every Monday, Relio looks at the Ministry's site for new pages about income tax. New ones appear under **Settings**, **Tax rules**, and Home tells you. Press **Dismiss** once you have read one. The first check only notes what is already there.
+
+**LHDN.** LHDN does not allow automatic checks, so Home reminds you once a month. Under **Tax rules**, press **Open LHDN's site**, look for changes to the reliefs, then press **I've checked**.
+
+**When the rules change,** Home lists what is different, once. Years you have not filed use the new rules. Filed years never change.
+
+### Compare an official PDF with the rules
+
+Relio can use AI to look for changed limits and rates in an official document. [Reading receipts](#let-ai-read-a-receipt) must be on. The PDF's text is sent to Anthropic.
+
+1. Under **Tax rules**, choose the tax year and press **Add an official PDF**. You must be able to select its text, so a scan does not work. A whole Act is too long.
+2. Check each change against the words quoted from the PDF. Untick any you do not want. Changes that Relio could not confirm in the PDF are listed under **Not used**.
+3. Press **Approve**, then **Download the file**.
+
+Your estimates stay the same until whoever runs the server [applies the file](../README.md#update-the-tax-rules). This finds changed figures only. Read the PDF yourself for new reliefs and conditions.
+
 ## Settings
 
 ![The Settings page](images/settings.png)
@@ -247,6 +268,7 @@ To stop, press **Turn off** in Settings.
 - **People.** Press a name to correct it or the date of birth. You can remove anyone except yourself, but not someone who still has records.
 - **Keeping documents.** See [Keep documents for 7 years](#keep-documents-for-7-years).
 - **Reading receipts.** See [Let AI read a receipt](#let-ai-read-a-receipt).
+- **Tax rules.** See [Keep up with rule changes](#keep-up-with-rule-changes).
 - **Backup.** Shows when the last backup ran, whether it worked, and whether a copy is kept away from the server. Home also warns you if a backup fails or backups stop.
 - **Sign out.** Do this on a shared computer or phone.
 
