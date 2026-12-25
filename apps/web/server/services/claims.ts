@@ -1,9 +1,10 @@
 import { findRelief, otherClaimCodes, rulesFor, type Claimant, type Predicate } from '@relio/tax-rules'
-import { and, asc, eq } from 'drizzle-orm'
+import { and, asc, eq, isNull } from 'drizzle-orm'
 import type { Db } from '../../db/client'
-import { claims, documentLinks } from '../../db/schema'
-import { found, refuse } from './common'
+import { claims, documentLinks, documents, people } from '../../db/schema'
+import { found, refuse, type Tx } from './common'
 import { linkToClaim } from './documents'
+import { getTaxpayer } from './people'
 
 export type ClaimRow = typeof claims.$inferSelect
 
@@ -46,10 +47,18 @@ function onlyClaimant(year: number, code: string): Claimant | null {
   return allowed.length === 1 ? allowed[0] ?? null : null
 }
 
-export async function addClaim(db: Db, input: NewClaim): Promise<ClaimRow> {
+async function checkChild(db: Tx, childId: string | null | undefined): Promise<void> {
+  if (!childId) return
+  const [child] = await db.select({ id: people.id }).from(people).where(and(eq(people.id, childId), eq(people.role, 'child')))
+  found(child, 'child')
+}
+
+export async function addClaim(db: Tx, input: NewClaim): Promise<ClaimRow> {
   const { documentIds = [], ...claim } = input
   checkClaimable(claim.year, claim.code)
   if (!Number.isSafeInteger(claim.amountSen) || claim.amountSen <= 0) throw refuse('Enter an amount above zero.')
+  await getTaxpayer(db, claim.personId)
+  await checkChild(db, claim.childId)
   return db.transaction(async (tx) => {
     const [row] = await tx.insert(claims).values({ ...claim, claimant: claim.claimant ?? onlyClaimant(claim.year, claim.code) }).returning()
     const added = found(row, 'claim')
@@ -64,6 +73,7 @@ export async function updateClaim(db: Db, id: string, patch: ClaimPatch): Promis
   const [row] = await db.select().from(claims).where(eq(claims.id, id))
   const claim = found(row, 'claim')
   if (patch.code) checkClaimable(claim.year, patch.code)
+  await checkChild(db, patch.childId)
   const next = { ...claim, ...patch }
   await db.update(claims).set({ ...patch, claimant: next.claimant ?? onlyClaimant(claim.year, next.code) }).where(eq(claims.id, id))
 }
@@ -82,6 +92,8 @@ export async function claimsIn(db: Db, personId: string, year: number) {
     .orderBy(asc(claims.createdAt), asc(claims.id))
   const links = await db.select({ claimId: documentLinks.claimId, documentId: documentLinks.documentId }).from(documentLinks)
     .innerJoin(claims, eq(claims.id, documentLinks.claimId))
+    // A receipt in the bin proves nothing.
+    .innerJoin(documents, and(eq(documents.id, documentLinks.documentId), isNull(documents.binnedAt)))
     .where(and(eq(claims.personId, personId), eq(claims.year, year)))
   return rows.map(r => ({ ...r, documentIds: links.filter(l => l.claimId === r.id).map(l => l.documentId) }))
 }

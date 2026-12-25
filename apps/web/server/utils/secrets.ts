@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 
 const MIN_SECRET_LENGTH = 32
 const MIN_PASSWORD_LENGTH = 10
@@ -28,16 +28,12 @@ function secret(name: string): string {
 // Read from the environment, not from Nuxt's runtime config, which turns an all-digit value into a number.
 export const encryptionKey = (): string => secret('ENCRYPTION_KEY')
 export const appPassword = (): string => secret('NUXT_APP_PASSWORD')
-export const sessionSecret = (): string => secret('NUXT_SESSION_SECRET')
+/** Signs sessions. The password is part of it, so changing the password signs everyone out. */
+export const sessionKey = (): string => createHmac('sha256', secret('NUXT_SESSION_SECRET')).update(appPassword()).digest('hex')
 
 /** Hashing first gives both sides one length, so neither length nor content shows in the timing. */
 export function samePassword(given: string, expected: string): boolean {
   if (!expected) return false
   const digest = (s: string): Buffer => createHash('sha256').update(s).digest()
   return timingSafeEqual(digest(given), digest(expected))
-}
-
-/** Only a path on this site is a safe place to send someone after sign-in. */
-export function safeRedirect(target: unknown): string {
-  return typeof target === 'string' && /^\/(?![/\\])/.test(target) && !target.startsWith('/login') ? target : '/'
 }

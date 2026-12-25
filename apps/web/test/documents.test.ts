@@ -6,14 +6,14 @@ import { unzipSync, strFromU8 } from 'fflate'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Db } from '../db/client'
 import { deletionLog, documents } from '../db/schema'
-import { addClaim } from '../server/services/claims'
+import { addClaim, claimsIn } from '../server/services/claims'
 import {
-  binDocument, checkDocuments, listDocuments, openDocument, purgeDocuments, restoreDocument, saveDocument, updateDocument, type Vault,
+  binDocument, checkDocuments, linkToClaim, listDocuments, openDocument, purgeDocuments, restoreDocument, saveDetails, saveDocument, updateDocument, type Vault,
 } from '../server/services/documents'
 import { exportYear } from '../server/services/export'
 import { fileYear } from '../server/services/filing'
 import { addSource } from '../server/services/income'
-import { addTaxpayer, savePersonYear } from '../server/services/people'
+import { addChild, addTaxpayer, savePersonYear } from '../server/services/people'
 import { addHold, answerReview, releaseHold, retentionOf, reviewDue } from '../server/services/retention'
 import { RM, emptyTables, testDb } from './db'
 import { pdfText } from '../server/lib/pdf-text'
@@ -79,6 +79,56 @@ describe('storing', () => {
   })
 })
 
+describe('whose document it is', () => {
+  it('says where a copy is already filed', async () => {
+    const { id } = await save('a', 2025)
+    const other = (await addTaxpayer(db, { name: 'Ben', birthDate: null, gender: null })).id
+    expect(await saveDocument(db, vault, { personId: other, year: 2026, fileName: 'x.png', bytes: png('a') }))
+      .toEqual({ id, duplicate: true, personId: person, year: 2025 })
+  })
+
+  it('belongs to a taxpayer, and proves only that person’s claims', async () => {
+    const { id } = await save('a')
+    const other = (await addTaxpayer(db, { name: 'Ben', birthDate: null, gender: null })).id
+    const child = await addChild(db, { name: 'Mia', birthDate: '2020-01-01', claimedBy: person })
+    await expect(saveDetails(db, vault, id, { personId: child.id })).rejects.toThrow()
+    const claim = { year: 2026, code: 'LIFESTYLE', amountSen: RM(10), claimant: 'self', status: 'confirmed' } as const
+    await expect(addClaim(db, { ...claim, personId: other, documentIds: [id] })).rejects.toThrow()
+    await expect(addClaim(db, { ...claim, personId: child.id })).rejects.toThrow()
+    await expect(addClaim(db, { ...claim, personId: person, childId: other })).rejects.toThrow()
+    const theirs = await addClaim(db, { ...claim, personId: other })
+    await expect(linkToClaim(db, id, theirs.id)).rejects.toThrow()
+    expect((await listDocuments(db, vault, { personId: person }))[0]?.claims).toEqual([])
+  })
+
+  it('leaves its claims behind when it moves to someone else', async () => {
+    const { id } = await save('a')
+    const other = (await addTaxpayer(db, { name: 'Ben', birthDate: null, gender: null })).id
+    const claim = { personId: person, year: 2026, code: 'LIFESTYLE', amountSen: RM(10), claimant: 'self', documentIds: [id] } as const
+    await addClaim(db, { ...claim, status: 'confirmed', documentIds: [id] })
+    await addClaim(db, { ...claim, status: 'suggested', documentIds: [id] })
+    await saveDetails(db, vault, id, { personId: other })
+    expect((await listDocuments(db, vault, { personId: other }))[0]).toMatchObject({ id, claims: [] })
+    expect(await claimsIn(db, person, 2026)).toMatchObject([{ status: 'confirmed', documentIds: [] }])
+  })
+
+  it('is no proof while it is in the bin', async () => {
+    const { id } = await save('a')
+    await addClaim(db, { personId: person, year: 2026, code: 'LIFESTYLE', amountSen: RM(10), claimant: 'self', status: 'confirmed', documentIds: [id] })
+    expect((await claimsIn(db, person, 2026))[0]?.documentIds).toEqual([id])
+    await binDocument(db, id)
+    expect((await claimsIn(db, person, 2026))[0]?.documentIds).toEqual([])
+    await restoreDocument(db, id)
+    expect((await claimsIn(db, person, 2026))[0]?.documentIds).toEqual([id])
+  })
+
+  it('shows the day it arrived in Malaysia', async () => {
+    await save('a')
+    await db.update(documents).set({ receivedAt: new Date('2026-03-01T17:30:00Z') })
+    expect((await listDocuments(db, vault, { personId: person }))[0]?.receivedOn).toBe('2026-03-02')
+  })
+})
+
 describe('checking', () => {
   it('reports damaged and missing files, and leaves unknown files alone', async () => {
     const a = await save('a')
@@ -99,9 +149,34 @@ describe('checking', () => {
     const { id } = await save('a')
     await rm(join(vault.dir, sha(png('a'))))
     await checkDocuments(db, vault)
-    expect(await save('a')).toEqual({ id, duplicate: true })
+    expect(await save('a')).toMatchObject({ id, duplicate: true })
     expect(await checkDocuments(db, vault)).toMatchObject({ damaged: 0 })
     expect((await openDocument(db, vault, id)).bytes.equals(png('a'))).toBe(true)
+  })
+
+  it('repairs damage the nightly check has not seen yet', async () => {
+    const { id } = await save('a')
+    await writeFile(join(vault.dir, sha(png('a'))), 'scrambled')
+    await save('a')
+    expect((await openDocument(db, vault, id)).bytes.equals(png('a'))).toBe(true)
+  })
+
+  it('says what to do about a damaged file', async () => {
+    const { id } = await save('a')
+    await rm(join(vault.dir, sha(png('a'))))
+    await expect(openDocument(db, vault, id)).rejects.toMatchObject({ statusCode: 409, statusMessage: expect.stringContaining('Add the same file again') })
+  })
+
+  it('deletes no file while a backup is copying', async () => {
+    await save('gone')
+    await db.delete(documents)
+    await db.insert(deletionLog).values({ sha256: sha(png('gone')) })
+    await writeFile(vault.backupRunningFile, '')
+    await checkDocuments(db, vault)
+    expect(await readdir(vault.dir)).toHaveLength(1)
+    await rm(vault.backupRunningFile)
+    await checkDocuments(db, vault)
+    expect(await readdir(vault.dir)).toEqual([])
   })
 
   it('removes a file whose document was purged before the file could be deleted', async () => {

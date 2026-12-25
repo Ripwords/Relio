@@ -93,7 +93,7 @@ You need Node 22 or later, pnpm 10.30.3 and a Postgres 16 database.
    | Variable | Value |
    |---|---|
    | `DATABASE_URL` | Postgres address, such as `postgres://user:password@127.0.0.1:5432/relio` |
-   | `NUXT_APP_PASSWORD` | The password you sign in with, at least 10 characters |
+   | `NUXT_APP_PASSWORD` | The password you sign in with, at least 10 characters. Changing it signs out every device |
    | `NUXT_SESSION_SECRET` | Random text, at least 32 characters. `openssl rand -hex 32` makes one |
    | `ENCRYPTION_KEY` | Different random text, at least 32 characters. Documents saved with one key cannot be opened with another |
    | `DOCUMENTS_DIR` | Optional. The folder for the encrypted documents. The default is `apps/web/.data/documents` |

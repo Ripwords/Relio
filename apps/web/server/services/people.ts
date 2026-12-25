@@ -3,13 +3,13 @@ import { emptyFacts, type Dependent, type Facts, type Property } from '@relio/ta
 import { and, asc, eq, inArray, or } from 'drizzle-orm'
 import type { Db } from '../../db/client'
 import { childYears, claims, documents, filings, incomeSources, people, personYears, priorClaims } from '../../db/schema'
-import { found, refuse, yearOf } from './common'
+import { found, refuse, yearOf, type Tx } from './common'
 
 type Person = typeof people.$inferSelect
 
 export const listPeople = (db: Db): Promise<Person[]> => db.select().from(people).orderBy(asc(people.createdAt), asc(people.id))
 
-export async function getTaxpayer(db: Db, id: string): Promise<Person> {
+export async function getTaxpayer(db: Tx, id: string): Promise<Person> {
   const [row] = await db.select().from(people).where(and(eq(people.id, id), eq(people.role, 'taxpayer')))
   return found(row, 'person')
 }

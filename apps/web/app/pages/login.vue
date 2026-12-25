@@ -11,9 +11,8 @@ async function signIn(): Promise<void> {
   problem.value = ''
   try {
     await send('/api/login', 'POST', { password: password.value })
-    const target = route.query.redirect
     // A full load, so nothing from before sign-in stays on screen.
-    window.location.assign(typeof target === 'string' && /^\/(?![/\\])/.test(target) ? target : '/')
+    window.location.assign(safeRedirect(route.query.redirect, window.location.origin))
   }
   catch (error) {
     problem.value = problemOf(error)

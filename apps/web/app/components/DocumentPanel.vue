@@ -3,25 +3,26 @@ import type { DocumentItem } from '~~/server/services/documents'
 import type { YearView } from '~~/server/services/year'
 
 const { item, view, years, readingOn } = defineProps<{ item: DocumentItem, view: YearView, years: number[], readingOn: boolean }>()
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: [], moved: [year: number] }>()
 const { act, busy } = useAct()
 const reader = useAct()
 
-const kind = ref(item.kind ?? undefined)
-const vendor = ref(item.vendor ?? '')
-const documentDate = ref(item.documentDate ?? '')
-const totalSen = ref(item.totalSen)
-const year = ref(item.year)
+/** What is saved, in the shape the form edits it. */
+const saved = (from: DocumentItem) => ({ kind: from.kind ?? undefined, vendor: from.vendor ?? '', documentDate: from.documentDate ?? '', totalSen: from.totalSen, year: from.year })
+const form = reactive(saved(item))
 const suggestedCode = ref<string | null>(null)
 const claiming = ref(false)
 const claimId = ref<string>()
 const sourceId = ref<string>()
-watch(() => item, (now) => {
-  kind.value = now.kind ?? undefined
-  vendor.value = now.vendor ?? ''
-  documentDate.value = now.documentDate ?? ''
-  totalSen.value = now.totalSen
-  year.value = now.year
+watch(() => item, (now, before) => {
+  const [next, last] = [saved(now), saved(before)]
+  // A box with unsaved typing in it is left alone.
+  const take = <K extends keyof typeof form>(field: K): void => { if (form[field] === last[field]) form[field] = next[field] }
+  take('kind')
+  take('vendor')
+  take('documentDate')
+  take('totalSen')
+  take('year')
 })
 
 const isImage = computed(() => item.mime.startsWith('image/'))
@@ -30,13 +31,28 @@ const linkable = computed(() => view.claims.filter(c => !item.claims.some(l => l
 const waiting = computed(() => view.claims.filter(c => c.status === 'suggested' && item.claims.some(l => l.id === c.id)))
 const settled = computed(() => item.claims.filter(c => c.status === 'confirmed'))
 const claimName = (id: string, code: string): string => view.claims.find(c => c.id === id)?.name ?? code
-const details = () => ({ ...(year.value !== item.year ? { year: year.value } : {}), kind: kind.value ?? null, vendor: vendor.value.trim() || null, documentDate: documentDate.value || null, totalSen: totalSen.value })
-const save = () => send(`/api/documents/${item.id}`, 'PATCH', details())
+/** Only what was changed is sent, so a detail that was read for you is not taken as typed. */
+async function save(): Promise<void> {
+  form.vendor = form.vendor.trim()
+  const last = saved(item)
+  const changes = {
+    ...(form.kind !== last.kind ? { kind: form.kind ?? null } : {}),
+    ...(form.vendor !== last.vendor ? { vendor: form.vendor || null } : {}),
+    ...(form.documentDate !== last.documentDate ? { documentDate: form.documentDate || null } : {}),
+    ...(form.totalSen !== last.totalSen ? { totalSen: form.totalSen } : {}),
+    ...(form.year !== last.year ? { year: form.year } : {}),
+  }
+  if (!Object.keys(changes).length) return
+  await send(`/api/documents/${item.id}`, 'PATCH', changes)
+  if (changes.year) emit('moved', changes.year)
+}
 
 async function read(): Promise<void> {
   await reader.act(async () => { suggestedCode.value = (await send<{ code: string | null }>(`/api/documents/${item.id}/read`, 'POST')).code })
 }
+const fields = useTemplateRef('fields')
 async function claimIt(): Promise<void> {
+  if (!fields.value?.reportValidity()) return
   if (await act(save)) claiming.value = true
 }
 async function bin(): Promise<void> {
@@ -58,24 +74,24 @@ async function bin(): Promise<void> {
 
     <div v-else-if="claiming" class="space-y-4">
       <UButton label="Back" icon="i-lucide-arrow-left" color="neutral" variant="ghost" class="-ml-2" @click="claiming = false" />
-      <ClaimForm :person-id="view.person.id" :year="view.year" :code="suggestedCode" :amount-sen="totalSen" :document-ids="[item.id]" :children="view.children" @done="emit('close')" />
+      <ClaimForm :person-id="view.person.id" :year="view.year" :code="suggestedCode" :amount-sen="form.totalSen" :document-ids="[item.id]" :children="view.children" @done="emit('close')" />
     </div>
 
     <template v-else>
       <UButton v-if="readingOn" label="Read the details for me" icon="i-lucide-scan-text" color="neutral" variant="outline" block :loading="reader.busy.value" @click="read" />
-      <form class="space-y-4" @submit.prevent="act(save, 'Saved')">
+      <form ref="fields" class="space-y-4" @submit.prevent="act(save, 'Saved')">
         <UFormField label="What is it?">
-          <URadioGroup v-model="kind" orientation="horizontal" :items="[{ label: 'Receipt', value: 'receipt' }, { label: 'Income', value: 'income' }, { label: 'Other', value: 'other' }]" />
+          <URadioGroup v-model="form.kind" orientation="horizontal" :items="[{ label: 'Receipt', value: 'receipt' }, { label: 'Income', value: 'income' }, { label: 'Other', value: 'other' }]" />
         </UFormField>
-        <UFormField label="From"><UInput v-model="vendor" class="w-full" maxlength="200" placeholder="Shop, clinic or employer" /></UFormField>
+        <UFormField label="From"><UInput v-model="form.vendor" class="w-full" maxlength="120" placeholder="Shop, clinic or employer" /></UFormField>
         <div class="grid gap-4 sm:grid-cols-2">
-          <UFormField label="Date on it"><UInput v-model="documentDate" type="date" class="w-full" /></UFormField>
-          <UFormField label="Total"><MoneyInput v-model="totalSen" /></UFormField>
+          <UFormField label="Date on it"><UInput v-model="form.documentDate" type="date" class="w-full" /></UFormField>
+          <UFormField label="Total"><MoneyInput v-model="form.totalSen" /></UFormField>
         </div>
-        <UFormField v-if="years.length > 1" label="Tax year"><USelect v-model="year" :items="years.map(y => ({ label: String(y), value: y }))" class="w-full" /></UFormField>
+        <UFormField v-if="years.length > 1" label="Tax year"><USelect v-model="form.year" :items="years.map(y => ({ label: String(y), value: y }))" class="w-full" /></UFormField>
         <div class="flex flex-wrap gap-2">
-          <UButton v-if="kind === 'receipt' && !item.claims.length" type="button" label="Claim a relief with this" :loading="busy" @click="claimIt" />
-          <UButton type="submit" label="Save" :color="kind === 'receipt' && !item.claims.length ? 'neutral' : 'primary'" :variant="kind === 'receipt' && !item.claims.length ? 'outline' : 'solid'" :loading="busy" />
+          <UButton v-if="form.kind === 'receipt' && !item.claims.length" type="button" label="Claim a relief with this" :loading="busy" @click="claimIt" />
+          <UButton type="submit" label="Save" :color="form.kind === 'receipt' && !item.claims.length ? 'neutral' : 'primary'" :variant="form.kind === 'receipt' && !item.claims.length ? 'outline' : 'solid'" :loading="busy" />
         </div>
       </form>
 
@@ -88,11 +104,11 @@ async function bin(): Promise<void> {
         <h3 class="font-medium text-highlighted">Used for</h3>
         <ul class="mt-1 space-y-1 text-muted"><li v-for="c in settled" :key="c.id">{{ claimName(c.id, c.code) }}</li><li v-for="s in item.sources" :key="s.id">{{ s.name }}</li></ul>
       </section>
-      <div v-if="kind === 'income' && view.sources.length" class="flex items-end gap-2">
+      <div v-if="form.kind === 'income' && view.sources.length" class="flex items-end gap-2">
         <UFormField label="Which income is it for?" class="min-w-0 grow"><USelect v-model="sourceId" :items="view.sources.map(s => ({ label: s.name, value: s.id }))" class="w-full" placeholder="Choose" /></UFormField>
         <UButton label="Attach" color="neutral" variant="outline" :disabled="!sourceId" @click="act(() => send(`/api/documents/${item.id}/link`, 'POST', { sourceId }), 'Attached')" />
       </div>
-      <div v-else-if="kind !== 'income' && linkable.length" class="flex items-end gap-2">
+      <div v-else-if="form.kind !== 'income' && linkable.length" class="flex items-end gap-2">
         <UFormField label="Attach to a claim you already have" class="min-w-0 grow"><USelect v-model="claimId" :items="linkable.map(c => ({ label: `${c.name}, ${rm(c.amountSen)}`, value: c.id }))" class="w-full" placeholder="Choose" /></UFormField>
         <UButton label="Attach" color="neutral" variant="outline" :disabled="!claimId" @click="act(() => send(`/api/documents/${item.id}/link`, 'POST', { claimId }), 'Attached')" />
       </div>

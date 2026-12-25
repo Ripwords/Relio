@@ -61,7 +61,7 @@ After a year ends, Home keeps opening on that year until you mark it as filed or
 
 Relio accepts JPEG, PNG and HEIC photos and PDFs, up to 25 MB each. If a PDF contains text, your own server looks for the date and total and fills them in. Check them, because they can be wrong. If the document has a MyInvois QR code, **Check the e-invoice with LHDN** opens the official copy. For a photo or a scanned PDF, type the details yourself or [let AI read it](#let-ai-read-a-receipt).
 
-Adding the same file twice keeps one copy.
+Adding the same file twice keeps one copy. Relio opens the one you have, and says whose records and which year it is in.
 
 **Keep the paper originals too.** Relio's copy does not replace them.
 
@@ -73,7 +73,7 @@ Search in **Records** looks through every year. It checks file names, shop names
 
 ### Remove a document
 
-Open it and press **Move to bin**. It stays in the bin for 30 days and is then deleted for good. To get it back, press **Open the bin** in Records, open the document and press **Restore**.
+Open it and press **Move to bin**. It stays in the bin for 30 days and is then deleted for good. To get it back, press **Open the bin** in Records, open the document and press **Restore**. A claim does not count a receipt in the bin as its proof.
 
 ## Add your income
 
@@ -270,7 +270,7 @@ Your estimates stay the same until whoever runs the server [applies the file](..
 - **Reading receipts.** See [Let AI read a receipt](#let-ai-read-a-receipt).
 - **Tax rules.** See [Keep up with rule changes](#keep-up-with-rule-changes).
 - **Backup.** Shows when the last backup ran, whether it worked, and whether a copy is kept away from the server. Home also warns you if a backup fails or backups stop. To run or restore one, see [Back up](../README.md#back-up) and [Restore](../README.md#restore).
-- **Sign out.** Do this on a shared computer or phone.
+- **Sign out.** Do this on a shared computer or phone. Changing the password on the server signs out every device.
 
 ## What the estimate leaves out
 

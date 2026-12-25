@@ -4,7 +4,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { decryptBytes, decryptText, encryptBytes, encryptText } from '../server/utils/encryption'
 import { describeError } from '../server/utils/describe-error'
 import { createLoginLimiter } from '../server/utils/login-rate-limit'
-import { appPassword, safeRedirect, samePassword, secretProblems, sessionSecret } from '../server/utils/secrets'
+import { sameSite } from '../server/utils/same-site'
+import { signInGuard } from '../server/utils/sign-in'
+import { safeRedirect } from '../app/utils/safe-redirect'
+import { appPassword, samePassword, secretProblems, sessionKey } from '../server/utils/secrets'
 import { SESSION_TTL_S, cookieSecure, signSession, verifySession } from '../server/utils/session'
 
 const KEY = 'k'.repeat(44)
@@ -60,10 +63,31 @@ describe('sign-in', () => {
     expect(samePassword('', '')).toBe(false)
   })
   it('only returns to a page on this site', () => {
-    expect(safeRedirect('/year?y=2026')).toBe('/year?y=2026')
-    for (const bad of ['//evil.example', '/\\evil.example', 'https://evil.example', '/login', undefined, ['/a']]) {
-      expect(safeRedirect(bad)).toBe('/')
+    const site = 'https://relio.example'
+    expect(safeRedirect('/year?y=2026#a', site)).toBe(`${site}/year?y=2026#a`)
+    for (const bad of ['//evil.example', '/\\evil.example', '/\t/evil.example', '/\n\\evil.example', 'https://evil.example', 'javascript:alert(1)', '/login', undefined, ['/a']]) {
+      expect(safeRedirect(bad, site)).toBe(`${site}/`)
     }
+    expect(new URL(safeRedirect('/.//evil.example', site)).origin).toBe(site)
+  })
+  it('counts guesses sent all at once', async () => {
+    vi.stubEnv('NUXT_APP_PASSWORD', 'correct horse battery')
+    const guess = signInGuard()
+    const results = await Promise.all(Array.from({ length: 50 }, async () => guess('a', 'wrong')))
+    expect(results.filter(r => r.state === 'wrong')).toHaveLength(10)
+    expect(guess('a', 'correct horse battery').state).toBe('blocked')
+    expect(guess('b', 'correct horse battery').state).toBe('ok')
+    vi.unstubAllEnvs()
+  })
+  it('refuses changes sent from another site', () => {
+    const from = (headers: Record<string, string>) => sameSite({ host: 'relio.lan:3000', ...headers })
+    expect(from({ 'sec-fetch-site': 'same-origin' })).toBe(true)
+    expect(from({ 'sec-fetch-site': 'same-site', 'origin': 'https://relio.lan:3000' })).toBe(false)
+    expect(from({ origin: 'http://relio.lan:3000' })).toBe(true)
+    expect(from({ origin: 'http://relio.lan:8080' })).toBe(false)
+    expect(from({ origin: 'null' })).toBe(false)
+    expect(from({ 'origin': 'https://tax.example', 'x-forwarded-host': 'tax.example' })).toBe(true)
+    expect(from({})).toBe(true)
   })
   it('refuses missing, example and short secrets', () => {
     expect(secretProblems({})).toHaveLength(3)
@@ -78,13 +102,21 @@ describe('secrets from the environment', () => {
     vi.stubEnv('NUXT_APP_PASSWORD', '0123456789012345678901')
     vi.stubEnv('NUXT_SESSION_SECRET', '1'.repeat(40))
     expect(samePassword('0123456789012345678901', appPassword())).toBe(true)
-    expect(sessionSecret()).toBe('1'.repeat(40))
+    expect(() => sessionKey()).not.toThrow()
+  })
+  it('end every session when the password or the session secret changes', () => {
+    vi.stubEnv('NUXT_APP_PASSWORD', 'first password')
+    vi.stubEnv('NUXT_SESSION_SECRET', KEY)
+    const token = signSession({ user: 'owner' }, sessionKey())
+    expect(verifySession(token, sessionKey())).not.toBeNull()
+    vi.stubEnv('NUXT_APP_PASSWORD', 'second password')
+    expect(verifySession(token, sessionKey())).toBeNull()
   })
   it('are never empty', () => {
     vi.stubEnv('NUXT_APP_PASSWORD', '')
     vi.stubEnv('NUXT_SESSION_SECRET', '')
     expect(() => appPassword()).toThrow('not set')
-    expect(() => sessionSecret()).toThrow('not set')
+    expect(() => sessionKey()).toThrow('not set')
   })
 })
 

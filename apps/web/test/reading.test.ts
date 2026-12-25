@@ -1,14 +1,15 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { PDFDocument, loadImage } from '@napi-rs/canvas'
+import { Canvas, PDFDocument, loadImage } from '@napi-rs/canvas'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Db } from '../db/client'
 import { claims, documents, settings } from '../db/schema'
 import { readFile as readDocumentFile } from '../server/lib/read-file'
+import { pixelsIn } from '../server/lib/image-size'
 import { invoiceUrlIn, receiptDetails } from '../server/lib/receipt-text'
 import type { AskModel } from '../server/lib/ask-model'
-import { saveDocument, updateDocument, type Vault } from '../server/services/documents'
+import { saveDetails, saveDocument, type Vault } from '../server/services/documents'
 import { addTaxpayer } from '../server/services/people'
 import { readDocument, readWithProvider } from '../server/services/reading'
 import { yearView } from '../server/services/year'
@@ -19,12 +20,12 @@ import { qrPng } from './qr'
 const INVOICE = 'https://myinvois.hasil.gov.my/F9D425P6DS7D8IU/share/LIJAF97HJJKH8298KHADH0990990909909'
 const TODAY = '2026-12-25'
 
-async function pdf(lines: string[], qr?: string): Promise<Buffer> {
+async function pdf(lines: string[], qr?: string, side?: number): Promise<Buffer> {
   const doc = new PDFDocument()
-  const page = doc.beginPage(595, 842)
+  const page = doc.beginPage(side ?? 595, side ?? 842)
   page.font = '14px Helvetica'
   lines.forEach((line, i) => page.fillText(line, 40, 60 + i * 24))
-  if (qr) page.drawImage(await loadImage(await qrPng(qr)), 40, 400)
+  if (qr) page.drawImage(await loadImage(await qrPng(qr)), 40, 400, ...(side ? [side / 4, side / 4] as const : []))
   doc.endPage()
   return doc.close()
 }
@@ -78,6 +79,33 @@ describe('files', () => {
   })
 })
 
+describe('very large files', () => {
+  const pngOf = (width: number, height: number): Buffer => {
+    const header = Buffer.alloc(33)
+    Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13]).copy(header)
+    header.write('IHDR', 12)
+    header.writeUInt32BE(width, 16)
+    header.writeUInt32BE(height, 20)
+    return header
+  }
+  it('knows the size of a photo without opening it', async () => {
+    expect(pixelsIn(pngOf(12_000, 12_000), 'image/png')).toBe(144_000_000)
+    const jpeg = await new Canvas(640, 480).encode('jpeg')
+    expect(pixelsIn(jpeg, 'image/jpeg')).toBe(640 * 480)
+    const heic = await readFile(new URL('./fixtures/receipt.heic', import.meta.url))
+    expect(pixelsIn(heic, 'image/heic')).toBeGreaterThan(10_000)
+    expect(pixelsIn(Buffer.from('nothing'), 'image/jpeg')).toBeNull()
+  })
+  it('leaves an enormous photo unopened', async () => {
+    await expect(readDocumentFile(pngOf(12_000, 12_000), 'image/png')).rejects.toThrow('too large')
+  })
+  it('reads the text and code of a poster-sized page', async () => {
+    const read = await readDocumentFile(await pdf(['Klinik Pergigian Sentosa'], INVOICE, 6000), 'application/pdf')
+    expect(read.text).toContain('Klinik Pergigian Sentosa')
+    expect(read.codes).toEqual([INVOICE])
+  })
+})
+
 describe('reading a stored document', () => {
   let db: Db
   let vault: Vault
@@ -100,15 +128,39 @@ describe('reading a stored document', () => {
 
   it('fills in what it finds and leaves what the person typed alone', async () => {
     const id = await add(await receipt())
-    await updateDocument(db, vault, id, { totalSen: 200_00 })
+    await saveDetails(db, vault, id, { totalSen: 200_00 })
     await readDocument(db, vault, id, TODAY)
-    expect(await row()).toMatchObject({ totalSen: 200_00, documentDate: '2026-04-03', invoiceUrl: INVOICE, readBy: 'code' })
+    expect(await row()).toMatchObject({ totalSen: 200_00, documentDate: '2026-04-03', invoiceUrl: INVOICE })
+  })
+
+  it('never replaces typed details, however often a machine reads', async () => {
+    const id = await add(await receipt())
+    await saveDetails(db, vault, id, { totalSen: 200_00 })
+    await readWithProvider(db, vault, id, ask({ vendor: 'First' }), TODAY)
+    await readWithProvider(db, vault, id, ask({ vendor: 'Second' }), TODAY)
+    expect(await row()).toMatchObject({ totalSen: 200_00, vendor: 'Second' })
+  })
+
+  it('keeps what was typed while the machine was reading', async () => {
+    const id = await add(await receipt())
+    await readWithProvider(db, vault, id, async (input) => {
+      await saveDetails(db, vault, id, { vendor: 'Typed', year: 2025 })
+      return ask()(input)
+    }, TODAY)
+    expect(await row()).toMatchObject({ vendor: 'Typed', totalSen: 250_00, year: 2025 })
+    expect(await db.select().from(claims)).toHaveLength(0)
+  })
+
+  it('suggests one claim when it is read twice at once', async () => {
+    const id = await add(await receipt())
+    await Promise.all([readWithProvider(db, vault, id, ask(), TODAY), readWithProvider(db, vault, id, ask(), TODAY)])
+    expect(await db.select().from(claims)).toHaveLength(1)
   })
 
   it('keeps a file it cannot read', async () => {
     const id = await add(Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.from('broken')]))
     await readDocument(db, vault, id, TODAY)
-    expect(await row()).toMatchObject({ id, totalSen: null, readBy: null })
+    expect(await row()).toMatchObject({ id, totalSen: null })
   })
 
   const answer = { kind: 'receipt', vendor: 'Sentosa Dental', date: '2026-04-03', total: '250.00', currency: 'MYR', reliefCode: 'MEDICAL_DENTAL' } as const
@@ -117,7 +169,7 @@ describe('reading a stored document', () => {
   it('suggests a claim that does not count until it is confirmed', async () => {
     const id = await add(await receipt())
     const result = await readWithProvider(db, vault, id, ask(), TODAY)
-    expect(await row()).toMatchObject({ vendor: 'Sentosa Dental', totalSen: 250_00, readBy: 'provider' })
+    expect(await row()).toMatchObject({ vendor: 'Sentosa Dental', totalSen: 250_00 })
     expect(await db.select().from(claims)).toMatchObject([{ code: 'MEDICAL_DENTAL', amountSen: 250_00, status: 'suggested', year: 2026, personId: person }])
     expect(result.code).toBe('MEDICAL_DENTAL')
     expect((await yearView(db, person, 2026, TODAY)).questions).toMatchObject([{ key: 'claimant' }])

@@ -97,7 +97,7 @@ const untouched = computed(() => !typed.value && show.value === 'all' && !binned
     <UButton v-if="!binned && !untouched" label="Open the bin" color="neutral" variant="link" class="px-0" @click="binned = true; typed = ''; search = ''" />
 
     <USlideover :open="!!opened" :title="opened?.vendor ?? opened?.fileName" :description="opened ? `Added ${day(opened.receivedOn)}` : undefined" @update:open="(o: boolean) => { if (!o) open(null) }">
-      <template #body><DocumentPanel v-if="opened" :key="opened.id" :item="opened" :view="view" :years="scope.person.value?.years ?? []" :reading-on="settings?.readingOn ?? false" @close="open(null)" /></template>
+      <template #body><DocumentPanel v-if="opened" :key="opened.id" :item="opened" :view="view" :years="scope.person.value?.years ?? []" :reading-on="settings?.readingOn ?? false" @moved="(year: number) => { scope.year.value = year }" @close="open(null)" /></template>
     </USlideover>
     <UModal :open="!!source" :title="source?.name" :description="`Figures for ${view.year}`" @update:open="(o: boolean) => { if (!o) editing = null }">
       <template #body><SourceForm v-if="source" :source="source" :year="view.year" @done="editing = null" /></template>

@@ -5,7 +5,7 @@ useHead({ title: 'Add · Relio' })
 const route = useRoute()
 const scope = await useScope()
 const { view } = await useYear(scope)
-const { upload, uploading } = useUpload()
+const { upload, uploading } = useUpload(scope)
 if (!scope.person.value) await navigateTo('/')
 
 const changes: { change: Change, label: string, icon: string, needsJob?: boolean }[] = [
@@ -32,7 +32,13 @@ async function picked(event: Event): Promise<void> {
   input.value = ''
   if (!scope.person.value || !files.length) return
   const sent = await upload(files, scope.person.value.id, scope.year.value)
-  if (sent.length === 1) await navigateTo({ path: '/records', query: { document: sent[0]?.id } })
+  const [only] = sent
+  if (only && sent.length === 1) {
+    // A copy can already be filed under someone else or another year.
+    scope.choosePerson(only.personId)
+    scope.year.value = only.year
+    await navigateTo({ path: '/records', query: { document: only.id } })
+  }
   else if (sent.length) await navigateTo('/records')
 }
 </script>
