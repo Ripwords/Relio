@@ -58,7 +58,7 @@ The build needs about 4 GB of memory. For a small server, build on another compu
 
 Put it behind HTTPS on a private network such as Tailscale. Don't open it to the internet. If a reverse proxy such as nginx sits in front, set it to:
 
-- accept uploads of 30 MB (`client_max_body_size 30m`)
+- accept uploads of 110 MB (`client_max_body_size 110m`). One document is at most 25 MB, but an Android phone can share several at once. With a lower limit, larger shares fail before they reach Relio
 - wait 5 minutes for an answer (`proxy_read_timeout 300s`), because reading an official PDF is slow
 - pass on `Host` and `X-Forwarded-Proto`
 

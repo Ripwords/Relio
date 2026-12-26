@@ -223,6 +223,15 @@ export const retentionReviews = pgTable('retention_reviews', {
   answeredAt: at('answered_at').notNull().defaultNow(),
 })
 
+/** Lets someone's phone add documents for them, and nothing else. The key itself is never stored. */
+export const phoneKeys = pgTable('phone_keys', {
+  id: id(),
+  personId: uuid('person_id').notNull().references(() => people.id, { onDelete: 'cascade' }),
+  sha256: text('sha256').notNull(),
+  createdAt: createdAt(),
+  lastUsedAt: at('last_used_at'),
+}, t => [uniqueIndex('phone_keys_sha256').on(t.sha256)])
+
 export const ruleNotices = pgTable('rule_notices', {
   id: id(),
   url: text('url').notNull().unique(),

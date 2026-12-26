@@ -1,8 +1,8 @@
 import { z } from 'zod'
 import { getDb } from '../../../db/client'
 import { todayInMalaysia } from '../../services/common'
-import { MAX_BYTES, saveDocument } from '../../services/documents'
-import { readDocument } from '../../services/reading'
+import { MAX_BYTES } from '../../services/documents'
+import { addDocument } from '../../services/reading'
 
 const FORM_OVERHEAD = 16 * 1024
 
@@ -15,8 +15,5 @@ export default defineEventHandler(async (event) => {
 
   const file = (await readMultipartFormData(event))?.find(part => part.name === 'file' && part.filename)
   if (!file?.filename) throw createError({ statusCode: 400, statusMessage: 'Choose a file to add.' })
-  const db = getDb()
-  const saved = await saveDocument(db, vault(), { personId: person, year, fileName: file.filename.slice(0, 200), bytes: file.data })
-  if (!saved.duplicate) await readDocument(db, vault(), saved.id, todayInMalaysia())
-  return saved
+  return addDocument(getDb(), vault(), { personId: person, year, fileName: file.filename, bytes: file.data }, todayInMalaysia())
 })

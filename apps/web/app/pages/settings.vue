@@ -91,6 +91,8 @@ async function signOut(): Promise<void> {
       </ul>
     </section>
 
+    <PhoneAdding />
+
     <AiReading />
 
     <section id="rules" class="scroll-mt-6">
