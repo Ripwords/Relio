@@ -45,3 +45,23 @@ describe('a loss on a joint return', () => {
     expect(r.joint.underASen).toBe(compareHousehold(rules(2026), pair(60000, 0), pair(0, 0)).joint.underASen)
   })
 })
+
+describe('donations on a joint return', () => {
+  const donor = (salary: number, given: number, other = 0): YearInput => {
+    const p = person(2026, salary, { maritalStatus: 'married', claims: [
+      ...(given ? [claim('DONATION_APPROVED', given)] : []), ...(other ? [claim('GIFT_GOVERNMENT', other)] : []),
+    ] })
+    return { ...p, facts: { ...p.facts, spouseHasIncome: true, spouseIsDisabled: false, livedWithSpouseAllYear: true } }
+  }
+  it('are limited by the income of the spouse who gave', () => {
+    const { joint } = compareHousehold(rules(2026), donor(100000, 20000), donor(50000, 0))
+    expect(joint.underA.donations).toEqual({ claimedSen: RM(20000), allowedSen: RM(10000) })
+    expect(joint.underB.donations).toEqual(joint.underA.donations)
+  })
+  it('do not use up the income of the other spouse', () => {
+    const { joint } = compareHousehold(rules(2026), donor(100000, 0), donor(5000, 0, 30000))
+    expect(joint.underA.donations.allowedSen).toBe(RM(5000))
+    // Nothing is left to add to the other spouse's income.
+    expect(joint.available).toBe(false)
+  })
+})

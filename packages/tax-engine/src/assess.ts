@@ -3,14 +3,25 @@ import {
   type ReliefRule, type RuleSet,
 } from '@relio/tax-rules'
 import { couldQualify, evaluate, levyTripsLeft, uniqueMissing, type Verdict } from './eligibility'
-import type { Assessment, Claim, ClaimStatus, Missing, ReliefResult, YearInput } from './types'
+import type { Assessment, BeforeReliefs, Claim, ClaimStatus, Missing, ReliefResult, YearInput } from './types'
 
 const sum = (list: number[]): number => list.reduce((a, b) => a + b, 0)
 
-/** Income before any loss, and how much of this year's business loss it can absorb. */
-export function earned({ income, businessLossSen = 0 }: YearInput): { incomeSen: number, lossSen: number } {
+/** One person's own income, loss and donations. The donation limit is a share of income before the loss. */
+export function beforeReliefs(rules: RuleSet, { income, businessLossSen = 0, claims }: YearInput): BeforeReliefs {
+  const totalOf = (code: string): number => sum(claims.filter(c => c.code === code).map(c => c.amountSen))
   const incomeSen = sum(Object.values(income).map(n => Math.max(0, n)))
-  return { incomeSen, lossSen: Math.min(incomeSen, Math.max(0, businessLossSen)) }
+  const lossSen = Math.min(incomeSen, Math.max(0, businessLossSen))
+  const approved = totalOf(DONATION_APPROVED)
+  const gifts = totalOf(GIFT_GOVERNMENT)
+  return {
+    incomeSen,
+    lossSen,
+    donations: {
+      claimedSen: approved + gifts,
+      allowedSen: Math.min(incomeSen - lossSen, Math.min(approved, share(incomeSen, rules.donations.capPercentOfIncome)) + gifts),
+    },
+  }
 }
 const share = (sen: number, percent: number): number => Math.round((sen * percent) / 100)
 
@@ -195,14 +206,8 @@ export function calculate(
     for (const child of result.children) limitLeft(child, Math.min(own, aboveSen))
   }
 
-  const { incomeSen, lossSen } = earned(input)
+  const { incomeSen, lossSen, donations } = input.beforeReliefs ?? beforeReliefs(rules, input)
   const totalOf = (code: string): number => sum(input.claims.filter(c => c.code === code).map(c => c.amountSen))
-  const approved = totalOf(DONATION_APPROVED)
-  const gifts = totalOf(GIFT_GOVERNMENT)
-  const donations = {
-    claimedSen: approved + gifts,
-    allowedSen: Math.min(incomeSen - lossSen, Math.min(approved, share(incomeSen, rules.donations.capPercentOfIncome)) + gifts),
-  }
 
   const reliefs = rules.reliefs.map(compute)
   for (const relief of reliefs) limitLeft(relief, Infinity)

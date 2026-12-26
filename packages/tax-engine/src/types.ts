@@ -33,11 +33,22 @@ export interface Property {
   sharePercent: number
 }
 
+/** What comes off income before any relief. */
+export interface BeforeReliefs {
+  /** Before any loss. */
+  incomeSen: number
+  /** Business loss taken off this year's income, never more than it. */
+  lossSen: number
+  donations: { claimedSen: number, allowedSen: number }
+}
+
 export interface YearInput {
   year: number
   income: { employmentSen: number, businessSen: number, otherSen: number }
   /** This year's losses from businesses. They come off any income of the same year. Left out when there are none. */
   businessLossSen?: number
+  /** On a joint return only. Losses and donations count against the income of the spouse who made them. */
+  beforeReliefs?: BeforeReliefs
   maritalStatus: MaritalStatus | null
   gender: 'female' | 'male' | null
   joint: boolean

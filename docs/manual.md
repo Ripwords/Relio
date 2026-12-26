@@ -187,7 +187,7 @@ A claim marked **Not counted** says why: you do not meet the conditions, the rel
 ### Conditions to check yourself
 
 - **Parents' medical care.** Your parents must be resident in Malaysia and treated in Malaysia. Relio does not ask about this.
-- **Donations.** Approved donations are limited to 10% of your aggregate income. Relio applies this limit.
+- **Donations.** Approved donations are limited to 10% of your aggregate income. Relio applies this limit. On a joint return, each spouse's donations are limited by their own income.
 - **Departure levy for umrah or a pilgrimage.** The rebate is the levy you paid: RM8 or RM20 in economy class, RM50 or RM150 in other classes. Each person can claim it for two trips in their lifetime, even if you file together. Relio uses the amount you enter and does not check it against these rates, so copy it from your ticket. It asks about earlier trips to apply the two-trip limit. Trips in later years never affect an earlier year.
 - **Reliefs with a limit over several years**, such as breastfeeding equipment or a home camera. Relio asks which earlier years you claimed, unless your records already show that the limit is used up. A claim that was not counted does not use it up.
 

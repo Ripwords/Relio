@@ -1,5 +1,5 @@
 import { flattenReliefs, type RuleSet } from '@relio/tax-rules'
-import { assess, calculate, earned, levyClaims } from './assess'
+import { assess, beforeReliefs, calculate, levyClaims } from './assess'
 import type { Assessment, Claim, Dependent, Missing, ReliefResult, YearInput } from './types'
 
 export type Spouse = 'a' | 'b'
@@ -44,7 +44,8 @@ function withShares(input: YearInput, children: Dependent[], shares: Map<string,
   return { ...input, dependents: children.map(c => ({ ...c, sharePercent: shares.get(c.id) ?? 0 })) }
 }
 
-function combine(main: YearInput, other: YearInput, children: Dependent[]): YearInput {
+function combine(rules: RuleSet, main: YearInput, other: YearInput, children: Dependent[]): YearInput {
+  const [mine, theirs] = [beforeReliefs(rules, main), beforeReliefs(rules, other)]
   const swap = (c: Claim): Claim => ({
     ...c, claimant: c.claimant === 'self' ? 'spouse' : c.claimant === 'spouse' ? 'self' : c.claimant,
   })
@@ -65,8 +66,15 @@ function combine(main: YearInput, other: YearInput, children: Dependent[]): Year
       businessSen: Math.max(0, main.income.businessSen) + Math.max(0, other.income.businessSen),
       otherSen: main.income.otherSen + other.income.otherSen,
     },
-    // Each spouse's loss comes off their own income first. What is left of it does not move to the other.
-    businessLossSen: earned(main).lossSen + earned(other).lossSen,
+    // Each spouse's loss and donations stay with their own income. Only what remains is added together.
+    beforeReliefs: {
+      incomeSen: mine.incomeSen + theirs.incomeSen,
+      lossSen: mine.lossSen + theirs.lossSen,
+      donations: {
+        claimedSen: mine.donations.claimedSen + theirs.donations.claimedSen,
+        allowedSen: mine.donations.allowedSen + theirs.donations.allowedSen,
+      },
+    },
     facts: {
       ...main.facts,
       // What each says about themselves comes before what the other said about them.
@@ -127,9 +135,12 @@ export function compareHousehold(rules: RuleSet, a: YearInput, b: YearInput): Ho
   }
 
   const levies = [...levyClaims(a), ...levyClaims(b)]
-  const underA = assess(rules, combine(a, b, children), levies)
-  const underB = assess(rules, combine(b, a, children), levies)
-  const incomeOf = (x: YearInput): number => earned(x).incomeSen - earned(x).lossSen
+  const underA = assess(rules, combine(rules, a, b, children), levies)
+  const underB = assess(rules, combine(rules, b, a, children), levies)
+  const incomeOf = (x: YearInput): number => {
+    const { incomeSen, lossSen, donations } = beforeReliefs(rules, x)
+    return incomeSen - lossSen - donations.allowedSen
+  }
   const lived = a.facts.livedWithSpouseAllYear === false || b.facts.livedWithSpouseAllYear === false
     ? false
     : a.facts.livedWithSpouseAllYear ?? b.facts.livedWithSpouseAllYear
