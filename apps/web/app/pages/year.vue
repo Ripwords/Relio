@@ -1,8 +1,15 @@
 <script setup lang="ts">
+import type { YearTax } from '~~/server/services/year'
+import { yearBars } from '~~/shared/year-summary'
+
 useHead({ title: 'Year · Relio' })
 const scope = await useScope()
 const { view } = await useYear(scope)
 if (!scope.person.value) await navigateTo('/')
+
+/** Several years are worked out for this, so it is asked for after the page is up, and only here. */
+const { data: byYear } = useLazyAsyncData('tax-by-year', async () => scope.person.value ? $fetch<YearTax[]>('/api/tax-by-year', { query: { person: scope.person.value.id } }) : [], { server: false, watch: [() => scope.person.value?.id] })
+const bars = computed(() => yearBars(byYear.value ?? []))
 
 const reliefs = computed(() => view.value?.possible.reliefs ?? [])
 const inUse = computed(() => reliefs.value.filter(r => r.allowedSen > 0))
@@ -42,6 +49,7 @@ const household = computed(() => {
     </div>
 
     <YearSummary :view="view" :today="scope.today.value" />
+    <YearBars v-if="bars.length" v-model="scope.year.value" :bars="bars" />
 
     <section>
       <h2 class="font-medium text-highlighted">Reliefs</h2>

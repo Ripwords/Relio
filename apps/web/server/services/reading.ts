@@ -5,6 +5,7 @@ import { claims, documentLinks, documentPay, documents, type PayForm } from '../
 import type { AskModel, ModelAnswer } from '../lib/ask-model'
 import { photoForReader } from '../lib/photo'
 import { pdfLock } from '../lib/pdf-text'
+import { BY_PREMIUM } from '../../shared/repeat-bills'
 import { readFile, type FileContents } from '../lib/read-file'
 import { invoiceUrlIn, realDate, receiptDetails, senFrom } from '../lib/receipt-text'
 import { addClaim } from './claims'
@@ -98,8 +99,7 @@ export interface ReadResult {
   } | null
 }
 
-/** Insurance is filed by what each premium buys, so a model may not pick these for a whole document. */
-const BY_PREMIUM = ['LIFE_INSURANCE', 'INSURANCE_EDU_MEDICAL']
+/** A model may not pick the reliefs filed premium by premium for a whole document. */
 const reliefsFor = async (db: Tx, year: number) => (await claimChoices(db, year)).filter(r => !BY_PREMIUM.includes(r.code))
 
 const printedSen = (amount: string | null): number | null => amount === null ? null : senFrom(amount.replace(/^\s*(?:RM|MYR)/i, ''))

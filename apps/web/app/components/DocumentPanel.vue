@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { FetchError } from 'ofetch'
-import { filePremium } from '@relio/tax-rules'
+import { filePremium, type Claimant } from '@relio/tax-rules'
 import type { DocumentItem, TakenClaim } from '~~/server/services/documents'
 import type { ReadResult } from '~~/server/services/reading'
+import type { NamedHabit } from '~~/server/services/repeat-bills'
 import type { YearView } from '~~/server/services/year'
 
-const { item, view, years, readingOn, copies = [] } = defineProps<{
+const { item, view, years, readingOn, copies = [], habit = null } = defineProps<{
   item: DocumentItem, view: YearView, years: number[], readingOn: boolean
   /** The listed documents that look like this same bill kept twice. */
   copies?: DocumentItem[]
+  /** What the other bills from this issuer are claimed under, while this one waits for a relief. */
+  habit?: NamedHabit | null
 }>()
 const emit = defineEmits<{ close: [], moved: [year: number], open: [id: string] }>()
 const { act, busy } = useAct()
@@ -86,6 +89,8 @@ const checks = computed(() => {
 const payRows = computed(() => !item.pay ? [] : ([
   ['Gross pay', item.pay.grossSen], ['Tax deducted (PCB)', item.pay.pcbSen], ['EPF', item.pay.epfSen], ['SOCSO and EIS', item.pay.socsoSen],
 ] as const).flatMap(([name, sen]) => sen === null ? [] : [{ name, amount: rm(sen) }]))
+/** What the claim form starts with: what a reading found, or else what this issuer's other bills are under. */
+const start = computed<{ code?: string | null, claimant?: Claimant | null, childId?: string | null }>(() => result.value?.code || !habit ? { code: result.value?.code } : habit)
 const fields = useTemplateRef('fields')
 async function claimIt(): Promise<void> {
   if (!fields.value?.reportValidity()) return
@@ -179,7 +184,7 @@ async function different(other: DocumentItem): Promise<void> {
 
     <div v-else-if="claiming" class="space-y-4">
       <UButton label="Back" icon="i-lucide-arrow-left" color="neutral" variant="ghost" class="-ml-2" @click="claiming = false" />
-      <ClaimForm :person-id="view.person.id" :year="view.year" :code="result?.code" :amount-sen="result?.premiums.length || item.claims.length ? null : form.totalSen" :document-ids="[item.id]" :children="view.children" @done="emit('close')" />
+      <ClaimForm :person-id="view.person.id" :year="view.year" :code="start.code" :for-whom="start.claimant" :for-child-id="start.childId" :amount-sen="result?.premiums.length || item.claims.length ? null : form.totalSen" :document-ids="[item.id]" :children="view.children" @done="emit('close')" />
     </div>
 
     <template v-else>
@@ -211,6 +216,7 @@ async function different(other: DocumentItem): Promise<void> {
           <UFormField label="Total"><MoneyInput v-model="form.totalSen" /></UFormField>
         </div>
         <UFormField v-if="years.length > 1" label="Tax year"><USelect v-model="form.year" :items="years.map(y => ({ label: String(y), value: y }))" class="w-full" /></UFormField>
+        <p v-if="habit && form.kind === 'receipt' && item.issuer" class="text-sm text-muted">Your other {{ item.issuer.name }} bills are under {{ habit.name }}. The button below starts with that relief.</p>
         <div class="flex flex-wrap gap-2">
           <UButton v-if="form.kind === 'receipt'" type="button" :label="item.claims.length ? 'Claim another relief with this' : 'Claim a relief with this'" :color="item.claims.length ? 'neutral' : 'primary'" :variant="item.claims.length ? 'outline' : 'solid'" :loading="busy" @click="claimIt" />
           <UButton type="submit" label="Save" :color="form.kind === 'receipt' && !item.claims.length ? 'neutral' : 'primary'" :variant="form.kind === 'receipt' && !item.claims.length ? 'outline' : 'solid'" :loading="busy" />

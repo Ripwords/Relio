@@ -1,5 +1,5 @@
 import type { Assessment, BandTax, ReliefResult } from '@relio/tax-engine'
-import type { YearView } from '../server/services/year'
+import type { YearTax, YearView } from '../server/services/year'
 
 /** Both ends of the estimate. The lower one also counts what is expected and not confirmed yet, and is never above the higher. */
 export function estimateRange({ confirmed, possible }: { confirmed: Pick<Assessment, 'taxSen'>, possible: Pick<Assessment, 'taxSen'> }): { lowSen: number, highSen: number } {
@@ -109,4 +109,13 @@ export function yearSummary(view: Seen): YearSummary {
   // The reliefs listed on the page are the lower figure's, so the split is too, unless what is only expected would raise the tax.
   const end = view.possible.taxSen <= view.confirmed.taxSen ? 'possible' : 'confirmed'
   return split(view[end], estimateRange(view), view.taxBands[end], stillToUse(view[end].reliefs, view.claimable))
+}
+
+export type YearBar = YearTax & { /** How long its bar is, out of 100, against the year with the most tax. */ width: number }
+
+/** One bar for each year, to compare their tax. Empty until there are two years, because one has nothing to be compared with. */
+export function yearBars(rows: readonly YearTax[]): YearBar[] {
+  if (rows.length < 2) return []
+  const most = Math.max(...rows.map(r => r.taxSen ?? 0))
+  return rows.map(r => ({ ...r, width: r.taxSen && r.taxSen > 0 ? Math.max(MIN_SHARE, Math.round(r.taxSen / most * 100)) : 0 }))
 }

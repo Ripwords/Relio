@@ -1,5 +1,5 @@
 import type { BandTax } from '@relio/tax-engine'
-import type { YearView } from '~~/server/services/year'
+import type { YearTax, YearView } from '~~/server/services/year'
 import type { SummaryPart, YearSplit } from '../../shared/year-summary'
 import { rm, rmAbout } from './format'
 
@@ -75,4 +75,11 @@ export function summaryRows(s: YearSplit): SummaryRow[] {
     ...(rebates.length ? [{ label: 'Tax before rebates', amount: rm(s.bandTaxSen) }, ...rebates.map(([label, sen]) => ({ label, amount: rm(-sen) }))] : []),
     { label: 'Tax for the year', amount: money(s)(s.tax.lowSen), strong: true },
   ]
+}
+
+/** One year of the chart of tax by year, in words. What was filed is exact. An estimate with cents would claim too much. */
+export function yearBarLine({ taxSen, reliefSen, filed }: Pick<YearTax, 'taxSen' | 'reliefSen' | 'filed'>): string {
+  if (taxSen === null) return filed ? 'Filed on your spouse’s return' : 'Not worked out yet'
+  const tax = taxSen === 0 ? 'No tax' : filed ? `${rm(taxSen)} tax filed` : `${rmAbout(taxSen)} estimated tax`
+  return reliefSen === null ? tax : `${tax}, ${(filed ? rm : rmAbout)(reliefSen)} reliefs`
 }

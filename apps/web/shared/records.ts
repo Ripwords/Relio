@@ -36,6 +36,28 @@ interface Listed extends Omit<Facts, 'pay'> { role: RecordRole, reliefs: readonl
 /** Whether a document is under "Needs you": it asks for something itself, or it may be kept twice. */
 export const waitsForYou = ({ role, duplicateOf }: Pick<Listed, 'role' | 'duplicateOf'>): boolean => needsYou(role) || duplicateOf.length > 0
 
+/** What a listed document asks of the person. A copy that may be kept twice is settled before anything else, unless the file is damaged and cannot be compared. */
+export type RecordAsk = 'duplicate' | 'toConfirm' | 'unusedReceipt' | 'unsorted' | 'damaged'
+export function askOf({ role, duplicateOf }: Pick<Listed, 'role' | 'duplicateOf'>): RecordAsk | null {
+  if (role === 'damaged') return 'damaged'
+  if (duplicateOf.length) return 'duplicate'
+  return role === 'toConfirm' || role === 'unusedReceipt' || role === 'unsorted' ? role : null
+}
+
+/**
+ * What waits in Records that Home has no list of its own for: receipts no relief uses, and documents that may be kept twice.
+ * Each document is counted once, under what its row asks. One still to sort is on Home already, so it is in neither.
+ */
+export function waitingCounts(items: readonly Pick<Listed, 'role' | 'duplicateOf'>[]): { noRelief: number, duplicates: number } {
+  const counts = { noRelief: 0, duplicates: 0 }
+  for (const item of items) {
+    const ask = askOf(item)
+    if (ask === 'unusedReceipt') counts.noRelief++
+    else if (ask === 'duplicate' && item.role !== 'unsorted') counts.duplicates++
+  }
+  return counts
+}
+
 /** The kind of paper it is, which damage does not change. Null until someone says. */
 export function tabOf({ kind, claims, issuer }: Pick<Listed, 'kind' | 'claims' | 'issuer'>): Exclude<RecordTab, 'needs' | 'all'> | null {
   if (isTaxPayment({ kind, claims, issuer })) return 'tax'

@@ -9,8 +9,10 @@ import { and, desc, eq, lt, max, min } from 'drizzle-orm'
 import type { Db } from '../../db/client'
 import { claims, documents, filings, instalments, people, priorClaims } from '../../db/schema'
 import { claimantsIn, claimsIn } from './claims'
+import { isError } from 'h3'
+import { waitingCounts } from '../../shared/records'
 import { canonical, yearOf, type Tx } from './common'
-import { unsortedDocuments } from './documents'
+import { documentsIn, unsortedDocuments } from './documents'
 import type { FilingType } from './filing'
 import { deductedFrom, sourcesIn, sourcesOf, type SourceInYear } from './income'
 import { payslipMonths, unreadPayslips, type JobPayslips } from './payslips'
@@ -109,6 +111,8 @@ export interface YearView {
   missingEa: { id: string, name: string }[]
   /** Added, but nobody has said what they are. Who each is from and its amount are there to name it by. */
   unsorted: { id: string, fileName: string, vendor: string | null, totalSen: number | null, damaged: boolean }[]
+  /** What else waits in Records, counted as Records lists it: receipts no relief uses, and documents that may be kept twice. */
+  recordsWaiting: { noRelief: number, duplicates: number }
   children: ChildInYear[]
   /** Codes of the reliefs that are switched off, with everything inside them. */
   off: string[]
@@ -422,6 +426,7 @@ export async function yearView(db: Db, personId: string, year: number, today: st
     unfiledYear: await neverFiled(db, personId, year - 1, today) ? year - 1 : null,
     missingEa: today > `${year}-12-31` ? jobs.filter(s => s.basis !== 'ea' || awaited.some(key => s.figures[key] === null)).map(({ id, name }) => ({ id, name })) : [],
     unsorted: await unsortedDocuments(db, personId, year),
+    recordsWaiting: waitingCounts(await documentsIn(db, personId, year)),
     children,
     off: [...off],
     questions: questionsFor(possible),
@@ -448,6 +453,57 @@ export async function yearsFor(db: Db, personId: string, today: string): Promise
   const first = Math.min(now, ...sources.map(s => yearOf(s.startDate)), ...totals.map(t => t.year), c?.from ?? now, d?.from ?? now)
   const last = Math.max(now, ...events.map(e => yearOf(e.date)), c?.to ?? now)
   return ruleYears().filter(y => y >= first && y <= last).reverse()
+}
+
+export interface YearTax {
+  year: number
+  /** The tax filed, or else the lower figure of the estimate. Null when it cannot be worked out yet, or is on the spouse's return. */
+  taxSen: number | null
+  reliefSen: number | null
+  filed: boolean
+}
+
+/** How many years the Year page compares. */
+const YEARS_COMPARED = 5
+
+/**
+ * The tax and the reliefs of each of a person's last years with income recorded, oldest first.
+ * A filed year gives what was filed. Any other is worked out from its inputs alone, without the rest of what a year's page needs.
+ */
+export async function taxByYear(db: Db, personId: string, today: string): Promise<YearTax[]> {
+  const found: YearTax[] = []
+  const refused: Refused = new Map()
+  for (const year of await yearsFor(db, personId, today)) {
+    if (found.length === YEARS_COMPARED) break
+    const [filing] = await db.select({ snapshot: filings.snapshot }).from(filings).where(and(eq(filings.personId, personId), eq(filings.year, year)))
+      .orderBy(desc(filings.version)).limit(1)
+    if (filing) {
+      const { assessment } = filing.snapshot
+      found.push({ year, taxSen: assessment?.taxSen ?? null, reliefSen: assessment?.reliefSen ?? null, filed: true })
+      continue
+    }
+    if (!(await sourcesIn(db, personId, year)).length) continue
+    found.push({ year, filed: false, ...await estimateOf(db, personId, year, refused) })
+  }
+  return found.reverse()
+}
+
+async function estimateOf(db: Db, personId: string, year: number, refused: Refused): Promise<Pick<YearTax, 'taxSen' | 'reliefSen'>> {
+  const none = { taxSen: null, reliefSen: null }
+  try {
+    const rules = await rulesOrRefuse(db, year)
+    const { input, withSuggested, sources } = await prepare(db, personId, year, refused)
+    const [confirmed, possible] = [assess(rules, input), assess(rules, withSuggested)]
+    // Income with no amount yet gives no tax to show, which is not the same as no tax.
+    if (confirmed.incomeSen <= 0 && sources.some(s => s.basis === 'unknown')) return none
+    const { taxSen, reliefSen } = possible.taxSen <= confirmed.taxSen ? possible : confirmed
+    return { taxSen, reliefSen }
+  }
+  catch (error) {
+    // A year that cannot be worked out, such as one whose rules are missing, says so. It does not hide the other years.
+    if (isError(error) && error.statusCode < 500) return none
+    throw error
+  }
 }
 
 /** The last day any return for a year is accepted. */

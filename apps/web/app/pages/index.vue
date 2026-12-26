@@ -26,6 +26,8 @@ const { waiting: toSort, progress: sortingAt, stopping: sortingStops, readAll: s
   () => view.value?.year,
 )
 const waiting = computed(() => view.value?.claims.filter(c => c.status === 'suggested') ?? [])
+/** What else waits in Records, in one line. The documents to sort have a list of their own below. */
+const inRecords = computed(() => view.value ? waitingLine(view.value.recordsWaiting) : null)
 const notices = computed(() => {
   const list: { title: string, description: string, to: string, action: string }[] = []
   const backup = settings.value?.backup
@@ -92,6 +94,11 @@ const notices = computed(() => {
       </ul>
       <UButton v-if="view.unsorted.length > 5" to="/records" label="See all in Records" color="neutral" variant="link" class="px-0" />
     </section>
+    <NuxtLink v-if="inRecords" :to="{ path: '/records', query: { show: 'needs' } }" class="flex min-h-14 items-center gap-3 border-y border-default py-2">
+      <UIcon name="i-lucide-receipt" class="size-5 shrink-0 text-muted" />
+      <span class="min-w-0 grow"><span class="block text-highlighted">{{ inRecords }}</span><span class="block text-sm text-muted">Open them in Records to claim a relief or say which copy to keep.</span></span>
+      <UIcon name="i-lucide-chevron-right" class="size-5 shrink-0 text-dimmed" />
+    </NuxtLink>
     <section v-if="view.unfiledYear" class="space-y-4 rounded-xl border border-default p-5">
       <div><h2 class="font-medium text-highlighted">{{ view.unfiledYear }} is not marked as filed</h2><p class="mt-1 text-sm text-muted">If you have filed it, mark it so Relio can work out what is left to pay or refund. If not, file it soon, because LHDN can charge a penalty.</p></div>
       <UButton :label="`Open ${view.unfiledYear}`" color="neutral" variant="outline" @click="scope.year.value = view.unfiledYear" />

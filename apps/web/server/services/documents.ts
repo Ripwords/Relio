@@ -194,13 +194,18 @@ export interface DocumentItem {
 
 const plainMoney = new Intl.NumberFormat('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-export async function listDocuments(db: Db, vault: Vault, filter: DocumentFilter): Promise<DocumentItem[]> {
+export const listDocuments = (db: Tx, vault: Vault, filter: DocumentFilter): Promise<DocumentItem[]> => list(db, vault, filter)
+
+/** One year of a person's documents as Records lists them. Nothing is searched, so nothing is decrypted. */
+export const documentsIn = (db: Tx, personId: string, year: number): Promise<DocumentItem[]> => list(db, null, { personId, year })
+
+async function list(db: Tx, vault: Vault | null, filter: DocumentFilter): Promise<DocumentItem[]> {
   const rows = await db.select().from(documents).where(and(
     eq(documents.personId, filter.personId),
     filter.year === undefined ? undefined : eq(documents.year, filter.year),
     filter.binned ? isNotNull(documents.binnedAt) : isNull(documents.binnedAt),
   )).orderBy(desc(sql`coalesce(${documents.documentDate}, (${documents.receivedAt} at time zone 'Asia/Kuala_Lumpur')::date)`), desc(documents.receivedAt), desc(documents.id))
-  const words = filter.search?.toLowerCase().split(/\s+/).filter(Boolean) ?? []
+  const words = vault ? filter.search?.toLowerCase().split(/\s+/).filter(Boolean) ?? [] : []
   if (!rows.length) return []
   const links = await db.select({
     documentId: documentLinks.documentId, claimId: claims.id, code: claims.code, status: claims.status,
@@ -223,7 +228,7 @@ export async function listDocuments(db: Db, vault: Vault, filter: DocumentFilter
   ]
   const matching = rows.filter((r) => {
     if (!words.length) return true
-    const text = [r.fileName, r.vendor, ...shown(r), r.readText && decryptText(r.readText, vault.key)].join(' ').toLowerCase()
+    const text = [r.fileName, r.vendor, ...shown(r), vault && r.readText && decryptText(r.readText, vault.key)].join(' ').toLowerCase()
     return words.every(w => text.includes(w))
   })
   const listed = matching.map((r) => {

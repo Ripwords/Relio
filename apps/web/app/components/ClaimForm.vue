@@ -2,13 +2,16 @@
 import type { Claimant } from '@relio/tax-rules'
 import type { ClaimInYear } from '~~/server/services/year'
 
-const { personId, year, claim, code, amountSen, documentIds, children = [], quiet = false } = defineProps<{
+const { personId, year, claim, code, amountSen, forWhom, forChildId, documentIds, children = [], quiet = false } = defineProps<{
   personId: string
   year: number
   /** Set when changing a claim, not adding one. */
   claim?: ClaimInYear
   code?: string | null
   amountSen?: number | null
+  /** Who a new claim starts as being for, when the relief asks. The person can still change it. */
+  forWhom?: Claimant | null
+  forChildId?: string | null
   documentIds?: string[]
   children?: { id: string, name: string }[]
   /** Something above this form is the main thing to do, so its button stands back. */
@@ -21,8 +24,8 @@ const { data: choices } = await useFetch('/api/reliefs', { query: { year }, key:
 const suggested = claim?.status === 'suggested'
 const picked = ref<string | undefined>(claim?.code ?? code ?? undefined)
 const amount = ref<number | null>(claim?.amountSen ?? amountSen ?? null)
-const claimant = ref<Claimant | undefined>(claim?.claimant ?? undefined)
-const childId = ref<string | undefined>(claim?.childId ?? undefined)
+const claimant = ref<Claimant | undefined>(claim?.claimant ?? forWhom ?? undefined)
+const childId = ref<string | undefined>(claim?.childId ?? forChildId ?? undefined)
 const note = ref(claim?.note ?? '')
 
 /** Reliefs for parents say so, and searching also looks at what each one covers. */
