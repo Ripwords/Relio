@@ -63,7 +63,7 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
       <p class="text-sm text-muted">The total you entered is used. The payments and costs above are not counted.</p>
       <UButton :label="`Use payments and costs (${rm(Math.max(0, source.entriesSen ?? 0))})`" color="neutral" variant="outline" :loading="busy" @click="act(() => send(`/api/income/${source.id}/year/${year}`, 'PUT', { totalSen: null }), 'Saved')" />
     </div>
-    <p v-else-if="source.basis === 'entries' && (source.entriesSen ?? 0) < 0" class="text-sm text-muted">Costs are {{ rm(-(source.entriesSen ?? 0)) }} more than payments. {{ lossText }}</p>
+    <p v-else-if="source.basis === 'entries' && (source.entriesSen ?? 0) < 0" class="text-sm text-muted">Costs are {{ rm(-(source.entriesSen ?? 0)) }} more than payments. {{ lossText(source.kind === 'side' && source.isRegular === true) }}</p>
     <p v-else-if="source.basis === 'ea' && lines.length" class="text-sm text-muted">The EA form total is used, so the pay and bonuses above are not added to it.</p>
 
     <div class="flex flex-wrap gap-2">

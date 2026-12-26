@@ -24,7 +24,8 @@ const figures = computed(() => {
     { label: 'Employment income', sen: byKind(s => s.kind === 'job') },
     { label: 'Other income', sen: byKind(s => s.kind === 'other' || (s.kind === 'side' && s.isRegular !== true)) },
   ].filter(r => r.sen > 0)
-  rows.push({ label: 'Total income', sen: a.incomeSen, strong: true })
+  if (a.lossSen) rows.push({ label: 'Income before losses', sen: a.incomeSen }, { label: 'Business loss this year', sen: -a.lossSen })
+  rows.push({ label: 'Total income', sen: a.incomeSen - a.lossSen, strong: true })
   if (a.donations.allowedSen) rows.push({ label: 'Approved donations', sen: a.donations.allowedSen })
   for (const r of used(a.reliefs)) {
     rows.push({ label: r.name, sen: r.allowedSen })

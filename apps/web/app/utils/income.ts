@@ -25,6 +25,12 @@ export const paidDateHelp = (business: boolean): string => business
   ? 'Use the day you finished or billed the work, or the day you were paid if that came first.'
   : 'Use the day you were paid.'
 export const costDateHelp = 'Use the day you were charged. Count only what you spent to earn this income.'
-export const lossText = 'This counts as RM 0. Relio does not carry a loss to another year or take it off other income.'
+/** Only a business loss comes off other income. */
+export const lossText = (business: boolean): string => business
+  ? 'This loss comes off your other income this year. Do not count equipment such as a laptop as a cost.'
+  : 'This counts as RM 0. Only a loss from regular work comes off other income.'
+/** A typed total is never a loss, because costs are needed to show one. */
+export const totalHelp = (business: boolean): string =>
+  `Take off what you spent to earn it. If you made a loss, ${business ? 'enter each payment and cost instead' : 'enter 0'}.`
 
 export interface EaFigures { totalSen: number | null, pcbSen: number | null, epfSen: number | null, socsoSen: number | null }
