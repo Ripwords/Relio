@@ -55,12 +55,17 @@ async function checkChild(db: Tx, childId: string | null | undefined): Promise<v
   found(child, 'child')
 }
 
-export async function addClaim(db: Tx, input: NewClaim): Promise<ClaimRow> {
-  const { documentIds = [], ...claim } = input
+/** What every claim must pass before it is stored, however it arrives. */
+export async function checkClaim(db: Tx, claim: Pick<NewClaim, 'personId' | 'year' | 'code' | 'amountSen' | 'childId'>): Promise<void> {
   await checkClaimable(db, claim.year, claim.code)
   if (!Number.isSafeInteger(claim.amountSen) || claim.amountSen <= 0) throw refuse('Enter an amount above zero.')
   await getTaxpayer(db, claim.personId)
   await checkChild(db, claim.childId)
+}
+
+export async function addClaim(db: Tx, input: NewClaim): Promise<ClaimRow> {
+  const { documentIds = [], ...claim } = input
+  await checkClaim(db, claim)
   return db.transaction(async (tx) => {
     const [row] = await tx.insert(claims).values({ ...claim, claimant: claim.claimant ?? await onlyClaimant(tx, claim.year, claim.code) }).returning()
     const added = found(row, 'claim')

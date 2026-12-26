@@ -440,6 +440,47 @@ describe('the same bill kept twice', () => {
     await restoreDuplicate(db, photo, removed.claims)
     expect(await state()).toEqual(settled)
   })
+  it('undo never links a copy to a claim that was already there: someone else’s, or the person’s own confirmed one', async () => {
+    const { pdf, photo } = await copies()
+    const mine = await suggest([pdf], 'confirmed')
+    await suggest([photo])
+    const spouse = (await addTaxpayer(db, { name: 'Badrul', birthDate: '1988-01-01', gender: 'male' })).id
+    const theirDoc = (await saveDocument(db, vault, { personId: spouse, year: 2026, fileName: 'theirs.png', bytes: png('theirs') })).id
+    const theirs = await addClaim(db, { personId: spouse, year: 2026, code: 'LIFESTYLE', amountSen: RM(40), claimant: 'self', status: 'suggested', documentIds: [theirDoc] })
+    const before = await state()
+    const removed = sent(await binDuplicate(db, photo, pdf))
+    // The page hands back two more: the spouse's claim under this person's name, and this person's confirmed claim as a suggestion.
+    const forged = [theirs.id, mine.id].map(id => ({ ...removed.claims[0]!, id, amountSen: RM(1), note: 'forged' }))
+    await restoreDuplicate(db, photo, [...removed.claims, ...forged])
+    expect(await state()).toEqual(before)
+  })
+
+  it('undo checks a claim it puts back as it would a new one, and puts back nothing when one fails', async () => {
+    const { pdf, photo } = await copies()
+    await suggest([photo])
+    await suggest([photo], 'suggested', RM(7))
+    const before = await state()
+    const removed = sent(await binDuplicate(db, photo, pdf))
+    const [good, second] = removed.claims as [typeof removed.claims[number], typeof removed.claims[number]]
+    const binned = await state()
+    const refused = async (change: Partial<typeof second>, statusCode: number) => {
+      await expect(restoreDuplicate(db, photo, [good, { ...second, ...change }])).rejects.toMatchObject({ statusCode })
+      expect(await state()).toEqual(binned)
+    }
+    await refused({ code: 'MADE_UP_RELIEF' }, 422)
+    await refused({ childId: crypto.randomUUID() }, 404)
+    await refused({ amountSen: 0 }, 422)
+    await refused({ amountSen: -5 }, 422)
+    await refused({ year: 1999 }, 404)
+    const spouse = (await addTaxpayer(db, { name: 'Badrul', birthDate: '1988-01-01', gender: 'male' })).id
+    await refused({ personId: spouse }, 422)
+    expect((await db.select().from(claims)).map(c => c.personId)).toEqual([])
+    // A status the page typed is not taken: what comes back is a suggestion, under the document's owner.
+    const typed: typeof removed.claims = JSON.parse(JSON.stringify(removed.claims).replaceAll('"suggested"', '"confirmed"'))
+    await restoreDuplicate(db, photo, typed)
+    expect(await state()).toEqual(before)
+  })
+
   /** One bill kept four times: the same email forwarded, a photo and a download. */
   async function four(): Promise<string[]> {
     const ids: string[] = []
