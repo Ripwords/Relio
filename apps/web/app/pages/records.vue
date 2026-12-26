@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DocumentItem } from '~~/server/services/documents'
 import { payIn } from '~~/shared/pay'
-import { activeTab, filterRecords, reliefChips, tabChips, tabCounts, type RecordTab } from '~~/shared/records'
+import { activeTab, byMonth, filterRecords, monthIn, NO_RELIEF, reliefChips, tabChips, tabCounts, type RecordTab } from '~~/shared/records'
 
 useHead({ title: 'Records · Relio' })
 const route = useRoute()
@@ -25,8 +25,9 @@ const { data: documents } = await useAsyncData('documents', async () => scope.pe
 /** The chip the person pressed. Until then the page opens on what needs them. */
 const picked = ref<RecordTab | null>(null)
 const pickedRelief = ref<string | null>(null)
+const pickedMonth = ref<number | null>(null)
 // A search looks through every year, so it starts from everything it found. Another year or person starts afresh.
-watch([search, () => scope.person.value?.id, scope.year], () => { picked.value = search.value ? 'all' : null; pickedRelief.value = null })
+watch([search, () => scope.person.value?.id, scope.year], () => { picked.value = search.value ? 'all' : null; pickedRelief.value = null; pickedMonth.value = null })
 const counts = computed(() => tabCounts(documents.value ?? []))
 const tab = computed(() => binned.value ? 'all' : activeTab(picked.value, counts.value))
 const tabs = computed(() => tabChips(counts.value, tab.value))
@@ -36,6 +37,13 @@ function showAll(): void {
   picked.value = 'all'
   pickedRelief.value = null
 }
+/** What the receipts of each month add up to, for the relief chosen. */
+const spending = computed(() => byMonth(documents.value ?? [], scope.year.value, relief.value))
+/** Shown where receipts are listed, once there are enough of them to compare. A search finds documents from every year, which months cannot hold. */
+const charted = computed(() => !binned.value && !search.value && ['needs', 'all', 'receipts'].includes(tab.value)
+  && byMonth(documents.value ?? [], scope.year.value, null).reduce((n, m) => n + m.receipts, 0) >= 3 && spending.value.some(m => m.receipts > 0))
+const monthShown = computed(() => charted.value ? pickedMonth.value : null)
+const reliefName = computed(() => reliefs.value.find(c => c.value === relief.value && c.value !== NO_RELIEF)?.label ?? null)
 const nothing: Record<RecordTab, string> = { needs: 'Nothing needs you', all: 'Nothing', receipts: 'No receipts', payslips: 'No payslips', tax: 'No tax payments', other: 'No other documents' }
 
 const openId = computed(() => typeof route.query.document === 'string' ? route.query.document : null)
@@ -77,7 +85,8 @@ const income = computed<Entry[]>(() => {
   }
   return list
 })
-const entries = computed(() => [...listed.value, ...(tab.value === 'all' ? income.value : [])].sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
+const entries = computed(() => [...listed.value, ...(tab.value === 'all' ? income.value : [])]
+  .filter(e => monthShown.value === null || monthIn(e.date, scope.year.value) === monthShown.value).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
 const months = computed(() => {
   const groups: { label: string, entries: Entry[] }[] = []
   for (const entry of entries.value) {
@@ -88,6 +97,7 @@ const months = computed(() => {
   }
   return groups
 })
+const { waiting, progress, stopping, readAll, stop } = useReadPayslips(documents)
 const untouched = computed(() => !typed.value && !binned.value && !documents.value?.length && !income.value.length)
 </script>
 
@@ -103,9 +113,25 @@ const untouched = computed(() => !typed.value && !binned.value && !documents.val
       <RecordChips :model-value="tab" :chips="tabs" label="Show" @update:model-value="picked = $event; pickedRelief = null" />
       <RecordChips v-if="reliefs.length" :model-value="relief" :chips="reliefs" label="Receipts by relief" @update:model-value="pickedRelief = $event === relief ? null : $event" />
     </div>
+    <MonthBars v-if="charted" v-model="pickedMonth" :months="spending" :summary="spendLine(spending, view.year, relief === NO_RELIEF ? 'unused' : reliefName)" />
+    <!-- Nothing is sent to the AI service until this is pressed. -->
+    <div v-if="tab === 'payslips' && settings?.reader && (progress || waiting.length)" class="rounded-lg bg-elevated p-4">
+      <div v-if="progress" class="flex items-center justify-between gap-3">
+        <p role="status" class="min-w-0 text-highlighted">{{ stopping ? `Stopping after ${progress.at} of ${progress.of}` : `Reading ${progress.at} of ${progress.of}` }}</p>
+        <UButton label="Stop" color="neutral" variant="outline" :disabled="stopping" @click="stop" />
+      </div>
+      <div v-else class="flex flex-col items-start gap-2">
+        <UButton :label="`Read ${plural(waiting.length, 'payslip')}`" icon="i-lucide-scan-text" @click="readAll" />
+        <p class="text-sm text-muted">{{ waiting.length === 1 ? 'Its pay figures have not been read. This sends it' : 'Their pay figures have not been read. This sends them, one at a time,' }} to {{ settings.reader.name }} to read the pay, tax, EPF and SOCSO.</p>
+      </div>
+    </div>
     <div v-if="untouched" class="space-y-4 py-10 text-center">
       <p class="text-muted">Nothing for {{ view.year }} yet.</p>
       <UButton to="/add" label="Add a document or income" />
+    </div>
+    <div v-else-if="!entries.length && monthShown !== null" class="space-y-4 py-10 text-center">
+      <p class="text-muted">Nothing here in {{ monthName(monthShown) }} {{ view.year }}.</p>
+      <UButton label="Show all months" color="neutral" variant="outline" @click="pickedMonth = null" />
     </div>
     <p v-else-if="!entries.length && (binned || (tab === 'all' && !relief))" class="py-10 text-center text-muted">{{ binned ? 'The bin is empty.' : 'Nothing found.' }}</p>
     <div v-else-if="!entries.length" class="space-y-4 py-10 text-center">

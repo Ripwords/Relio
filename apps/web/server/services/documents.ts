@@ -181,7 +181,7 @@ export interface DocumentItem {
   claims: { id: string, code: string, status: 'suggested' | 'confirmed' }[]
   sources: { id: string, name: string }[]
   /** The figures last read from a payslip or EA form. Null for anything that is not income. */
-  pay: Omit<typeof documentPay.$inferSelect, 'documentId'> | null
+  pay: Omit<typeof documentPay.$inferSelect, 'documentId' | 'readAt'> | null
   /** What it is to the person: what it proves, or what it still needs from them. */
   role: RecordRole
   /** The reliefs its claims are under, each once, as the year's rules name them. */
@@ -208,7 +208,7 @@ export async function listDocuments(db: Db, vault: Vault, filter: DocumentFilter
   }).from(documentLinks).leftJoin(claims, eq(claims.id, documentLinks.claimId)).leftJoin(incomeSources, eq(incomeSources.id, documentLinks.sourceId))
     .where(inArray(documentLinks.documentId, rows.map(r => r.id)))
   const payOf = new Map((await db.select().from(documentPay).where(inArray(documentPay.documentId, rows.filter(r => r.kind === 'income').map(r => r.id))))
-    .map(({ documentId, ...figures }) => [documentId, figures]))
+    .map(({ documentId, readAt: _, ...figures }) => [documentId, figures]))
   const rulesOf = new Map(await Promise.all([...new Set(rows.map(r => r.year))].map(async year => [year, await rulesIn(db, year)] as const)))
   const reliefName = (year: number, code: string): string => {
     const rules = rulesOf.get(year)

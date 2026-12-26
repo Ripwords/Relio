@@ -151,6 +151,21 @@ Payslips, tax payments and documents under **Other** ask for nothing else. A pos
 
 A payslip or EA form that [AI has read](#let-ai-read-a-receipt) says what it is on its row, with the tax, EPF and SOCSO taken from that pay, such as "Payslip for December · tax RM 317.50 · EPF RM 770 · SOCSO RM 41.65". The amount on the right is the gross pay, and says so. When the gross pay could not be read, it is the total on the document, which on a payslip is usually what reached your bank.
 
+**Spending by month.** Once a year has three or more receipts with a date on them, a strip of twelve bars, January to December, sits between the chips and the list under **Needs you**, **All** and **Receipts**. Each bar is what that month's receipts add up to, and the line above says the year's total and the month with the most, such as "RM 6,420 on receipts in 2026, most in March". Only receipts count, whether a relief uses them or not: payslips, tax payments and documents under **Other** do not, so a month with only those has an empty bar. A receipt is in the month of the date on it, and one with no date is in no bar. A small month is drawn tall enough to see beside a large one, so compare amounts by pressing, not by height alone.
+
+- Press a bar to list only that month. The line above then gives that month's total and number of receipts. Press the bar again, or **Show all months**, to see the whole year.
+- Under **Receipts**, choosing a relief chip narrows the bars to that relief.
+- The strip is not shown during a search, which looks through every year, or in the bin.
+
+**Read every payslip at once.** With [AI reading](#let-ai-read-a-receipt) on, the **Payslips** chip shows **Read N payslips** above the list when N payslips or other income documents have no pay figures yet. Press it and Relio reads them one after another, the same way as **Read the details for me** on each one, and shows how far it is, such as "Reading 3 of 9". Keep the page open until it finishes. **Stop** ends it after the one being read. A file that fails does not stop the rest, and one summary at the end says what happened:
+
+- **Needs its password.** The file is locked. Open it and press **Read the details for me** to [type its password](#files-that-need-a-password).
+- **Had no pay figures.** The reading found none, so it is not offered again until you reload the page. Open it to check that it is a payslip.
+- **Could not be read.** The service gave an error. The button stays, so press it to try those again. After three errors in a row Relio stops and leaves the rest unsent.
+- **Was for another year.** It moved to [the year its pay is for](#add-a-document).
+
+Nothing is sent until you press the button, and damaged files and documents in the bin are never sent.
+
 ### Possible duplicates
 
 The same bill often arrives twice: attached to an email and as a photo from your phone, or downloaded twice. Counting both would claim one expense twice. Relio compares the documents listed and marks two as a **Possible duplicate** when:
@@ -215,7 +230,7 @@ If the same password opens other files, Relio opens those too and says how many.
 
 You can keep a locked file without its password, but Relio cannot read it. The file in Records stays locked, so you still need the password to open a download elsewhere.
 
-For a locked file already in Records, open it and press **Read the details for me**. Relio asks for the password there.
+For a locked file already in Records, open it and press **Read the details for me**. Relio asks for the password there. **Read N payslips** skips a locked payslip and tells you at the end, so that each password is asked for at its own file.
 
 **With or without AI.** Relio first picks likely emails by their sender, subject and file names, on your own server. With AI reading on, only those are sent to the service to sort, with their text and the text of their attachments. It drops receipts that fit no relief. Without it, every likely email is listed, so expect more that do not matter.
 
@@ -300,6 +315,22 @@ Relio takes them off the tax to keep aside, the estimate on Home and what is lef
 ### Monthly tax deductions (PCB)
 
 Your employer takes some tax from each month's pay. Press **Edit** on the job's card and enter the total for the whole year, added up from your payslips. Enter 0 if none was taken. Once every job has this figure, Home shows whether to expect a refund.
+
+### Which payslips you have
+
+Once [AI has read](#let-ai-read-a-receipt) at least one payslip for a job, its card on the Income page shows twelve boxes, January to December:
+
+| Box | Meaning |
+|---|---|
+| Filled, with a tick | A payslip for that month is kept and read. Press it to open the payslip in Records |
+| Dashed outline | A payslip is expected and none has been read |
+| Faint | None is expected: before you started, after you left, or this month and later, since a payslip comes at the end of its month |
+
+The line underneath counts them and adds up what was taken from your pay, such as "9 of 12 payslips · tax RM 2,857.50 · EPF RM 6,930 · SOCSO RM 374.85", and the next line names the gaps, such as "Missing: May, September". If a payslip you have is listed as missing, it has not been read yet: use [Read N payslips](#find-a-document) in Records.
+
+A payslip counts for the job it is attached to under **Which income is it for?**. One attached to nothing counts for the job you had that month, as long as you had only one. With two jobs in the same month, attach each payslip to its job. If two payslips are for the same month, only the one read last is counted. EA forms are not counted here.
+
+These figures are for checking only. They change nothing in your income, your tax paid or the estimate: still enter the year's totals under [Monthly tax deductions](#monthly-tax-deductions-pcb), or from [your EA form](#when-your-ea-form-arrives).
 
 ### When your EA form arrives
 
@@ -437,9 +468,9 @@ You can use Anthropic Claude, OpenAI, Google Gemini, DeepSeek, xAI Grok, OpenRou
 
 Relio first asks the model to read a made-up receipt. If it cannot, nothing is saved. Some models read text but not pictures. Relio says so, and those models work only for PDFs with text you can select.
 
-To use it, open a document in **Records** and press **Read the details for me**. Check what it fills in. If it recognises a relief, it adds a suggested claim. Press **Confirm** to count it. A receipt for tax paid to LHDN is marked **Tax payment** and gets no claim. An insurance statement is split by premium, so it can add several claims. Lines that do not count are listed with the reason. See [How insurance is split](#how-insurance-is-split). From a payslip or EA form, it also keeps the gross pay, the tax deducted (PCB), EPF, and SOCSO with EIS, in ringgit only. They show whenever you open the document and on its row in [Records](#find-a-document). Reading it again replaces them. They are for your reference: nothing is added to your income or your tax paid from them, so still enter the year's totals under [Income](#monthly-tax-deductions-pcb). If Relio cannot tell who the expense was for, it asks first. Open the claim to change or remove it. It does not replace details you typed yourself. If the date it reads is in another year, the document moves to [that year](#add-a-document) and Relio opens it there.
+To use it, open a document in **Records** and press **Read the details for me**. Check what it fills in. If it recognises a relief, it adds a suggested claim. Press **Confirm** to count it. A receipt for tax paid to LHDN is marked **Tax payment** and gets no claim. An insurance statement is split by premium, so it can add several claims. Lines that do not count are listed with the reason. See [How insurance is split](#how-insurance-is-split). From a payslip or EA form, it also keeps the gross pay, the tax deducted (PCB), EPF, and SOCSO with EIS, in ringgit only. They show whenever you open the document and on its row in [Records](#find-a-document). Reading it again replaces them. They are for your reference: nothing is added to your income or your tax paid from them, so still enter the year's totals under [Income](#monthly-tax-deductions-pcb). To read all your payslips in one go, use [Read N payslips](#find-a-document) in Records; the Income page then shows [which months you have](#which-payslips-you-have). If Relio cannot tell who the expense was for, it asks first. Open the claim to change or remove it. It does not replace details you typed yourself. If the date it reads is in another year, the document moves to [that year](#add-a-document) and Relio opens it there.
 
-**What leaves your server.** Only the documents you ask it to read, one at a time, [emails that look like tax documents](#find-documents-in-your-email) if you connect a mailbox, what you use in [Chat](#what-chat-sends), and any text, PDF or LHDN change you ask it to [compare with the rules](#update-rules-from-a-text-or-pdf). They go only to the service in use. The service's own terms decide how long it keeps them and whether it trains on them, so read those first. With some Claude models, if the model declines to read a document, another Anthropic model may read it instead.
+**What leaves your server.** Only the documents you ask it to read, one at a time (**Read N payslips** sends each of those N files, one after another, only after you press it), [emails that look like tax documents](#find-documents-in-your-email) if you connect a mailbox, what you use in [Chat](#what-chat-sends), and any text, PDF or LHDN change you ask it to [compare with the rules](#update-rules-from-a-text-or-pdf). They go only to the service in use. The service's own terms decide how long it keeps them and whether it trains on them, so read those first. With some Claude models, if the model declines to read a document, another Anthropic model may read it instead.
 
 **More than one service.** You can save several, but only one is in use. Press a service to change its model, use it, or remove it with its key. To replace a key, remove the service and add it again. **Turn off** stops AI reading and Chat, and keeps your saved services.
 

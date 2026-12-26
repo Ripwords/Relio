@@ -1,9 +1,14 @@
 <script setup lang="ts">
 import type { SourceInYear } from '~~/server/services/income'
+import type { JobPayslips } from '~~/server/services/payslips'
 import { payIn } from '~~/shared/pay'
 
 export type IncomeAction = 'pay' | 'bonus' | 'leftJob' | 'payment' | 'cost' | 'edit'
-const { source, year, today } = defineProps<{ source: SourceInYear, year: number, today: string }>()
+const { source, year, today, payslips } = defineProps<{
+  source: SourceInYear, year: number, today: string
+  /** The payslips kept for this job, month by month. Only a job has them. */
+  payslips?: JobPayslips
+}>()
 const emit = defineEmits<{ open: [action: IncomeAction, entryId?: string] }>()
 const { act, busy } = useAct()
 const all = ref(false)
@@ -22,6 +27,8 @@ const lines = computed((): Line[] => [
 // A job's pay lines come first and matter most, so only long lists of payments are shortened.
 const hidden = computed(() => source.kind === 'job' || all.value || lines.value.length <= 6 ? 0 : lines.value.length - 5)
 const overridden = computed(() => source.basis === 'entered' && source.entriesSen !== null)
+const slipState = { found: 'payslip kept', missing: 'payslip missing', outside: 'none expected' } as const
+const missing = computed(() => payslips && missingMonths(payslips))
 const actions = computed((): { action: IncomeAction, label: string }[] => source.kind !== 'job'
   ? [{ action: 'payment', label: 'Add payment' }, { action: 'cost', label: 'Add cost' }]
   : [
@@ -58,6 +65,27 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
         </li>
       </ul>
     </div>
+
+    <!-- Shown once at least one payslip has been read, so nobody who keeps none is asked for twelve. -->
+    <section v-if="payslips?.found" class="space-y-2" :aria-label="`Payslips for ${year}`">
+      <h3 class="text-sm font-medium text-highlighted">Payslips</h3>
+      <ol class="grid grid-cols-12 gap-1">
+        <li v-for="(m, i) in payslips.months" :key="i" class="min-w-0 text-center text-sm" :class="m.state === 'outside' ? 'text-dimmed' : 'text-muted'">
+          <NuxtLink v-if="m.documentId" :to="{ path: '/records', query: { document: m.documentId } }" :aria-label="`${monthName(i + 1)}: ${slipState[m.state]}. Open it`" :title="`${monthName(i + 1)}: ${slipState[m.state]}`" class="block rounded-sm outline-primary focus-visible:outline-2 focus-visible:outline-offset-2">
+            <span class="flex h-7 items-center justify-center rounded-sm bg-primary text-inverted"><UIcon name="i-lucide-check" class="size-4" /></span>
+            <span aria-hidden="true">{{ monthName(i + 1).slice(0, 1) }}</span>
+          </NuxtLink>
+          <div v-else :title="`${monthName(i + 1)}: ${slipState[m.state]}`">
+            <span class="flex h-7 items-center justify-center rounded-sm" :class="m.state === 'found' ? 'bg-primary text-inverted' : m.state === 'missing' ? 'border border-dashed border-inverted' : 'bg-elevated/60'"><UIcon v-if="m.state === 'found'" name="i-lucide-check" class="size-4" /></span>
+            <span aria-hidden="true">{{ monthName(i + 1).slice(0, 1) }}</span>
+            <span class="sr-only">{{ monthName(i + 1) }}: {{ slipState[m.state] }}</span>
+          </div>
+        </li>
+      </ol>
+      <p class="text-sm text-default">{{ payslipLine(payslips) }}</p>
+      <p v-if="missing" class="text-sm text-default">{{ missing }}</p>
+      <p class="text-sm text-muted">From the payslips AI has read, for checking. Nothing here is counted: enter the year's totals under Edit.</p>
+    </section>
 
     <div v-if="overridden" class="flex flex-col items-start gap-2">
       <p class="text-sm text-muted">The total you entered is used. The payments and costs above are not counted.</p>

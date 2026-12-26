@@ -82,9 +82,7 @@ export function reliefChips(items: readonly Listed[]): Chip[] {
 
 /** What is under a chip. A relief narrows the receipts, and nothing else. */
 export function filterRecords<T extends Listed>(items: readonly T[], tab: RecordTab, relief: string | null): T[] {
-  const narrowed = (item: T): boolean => tab !== 'receipts' || relief === null
-    || (relief === NO_RELIEF ? !item.reliefs.length : item.reliefs.some(r => r.code === relief))
-  return items.filter(item => under(item, tab) && narrowed(item))
+  return items.filter(item => under(item, tab) && (tab !== 'receipts' || underRelief(item, relief)))
 }
 
 /** What a document is called when nobody is named on it. */
@@ -92,3 +90,40 @@ export function whatOf({ kind, pay }: Pick<Facts, 'kind' | 'pay'>): string {
   if (kind === 'income') return pay?.form === 'EA' ? 'EA form' : pay?.form === 'other' ? 'Pay statement' : 'Payslip'
   return kind === null ? 'Document to sort' : { receipt: 'Receipt', tax: 'Tax payment', other: 'Document' }[kind]
 }
+
+const SPENT: readonly RecordRole[] = ['claimed', 'toConfirm', 'unusedReceipt']
+/** A document that shows money spent: a receipt, used for a relief or not. */
+export const isSpending = (role: RecordRole): boolean => SPENT.includes(role)
+
+/** The share of the full height that the smallest month with any spending still gets, so one large month cannot hide it. */
+export const MIN_BAR = 8
+
+export interface MonthSpend {
+  /** 1 for January. */
+  month: number
+  sen: number
+  receipts: number
+  /** Out of 100, against the month with the most. Zero only when nothing was spent. */
+  height: number
+}
+
+type Spent = Pick<Listed, 'role' | 'reliefs'> & { documentDate: string | null, totalSen: number | null }
+const underRelief = ({ reliefs }: Pick<Listed, 'reliefs'>, relief: string | null): boolean =>
+  relief === null || (relief === NO_RELIEF ? !reliefs.length : reliefs.some(r => r.code === relief))
+
+/** What the receipts of a year add up to in each month, by the date on them. One with no date, or dated in another year, is in no month. */
+export function byMonth(items: readonly Spent[], year: number, relief: string | null): MonthSpend[] {
+  const months = Array.from({ length: 12 }, (_, i) => ({ month: i + 1, sen: 0, receipts: 0 }))
+  for (const item of items) {
+    const [, dated, month] = /^(\d{4})-(\d{2})/.exec(item.documentDate ?? '') ?? []
+    const bucket = Number(dated) === year ? months[Number(month) - 1] : undefined
+    if (!bucket || !isSpending(item.role) || !underRelief(item, relief)) continue
+    bucket.sen += item.totalSen ?? 0
+    bucket.receipts++
+  }
+  const most = Math.max(...months.map(m => m.sen))
+  return months.map(m => ({ ...m, height: m.sen > 0 ? Math.max(MIN_BAR, Math.round(m.sen / most * 100)) : 0 }))
+}
+
+/** The month a date is in, 1 for January, or null when it is in another year. */
+export const monthIn = (date: string, year: number): number | null => date.startsWith(`${year}-`) ? Number(date.slice(5, 7)) : null
