@@ -214,7 +214,7 @@ The same bill often arrives twice: attached to an email and as a photo from your
 
 Two documents are never marked when either has no total (or a total of RM 0) or no date, or when their dates are more than 7 days apart. A monthly bill of the same amount is therefore never marked against last month's.
 
-**A regular bill is not a duplicate.** When the same amount from the same issuer is on three or more different dates within 7 days, such as RM 5 parking every day or a class twice a week, Relio takes it as a bill that comes again. Its receipts are then marked only when two of them have the same date. With two dates only, such as a bill and a photo of it dated a day later, the two are still marked, also when the same bill comes every month. A document that names no issuer is not part of this, and is compared as before.
+**A regular bill is not a duplicate.** When the same amount from the same issuer is on four or more different dates within 7 days, such as RM 5 parking every working day, Relio takes it as a bill that comes again. Two of its receipts with different dates are then not marked, as long as both fall inside one such stretch of 7 days: the four dates count the two receipts' own. Two receipts with the same date are always marked. Fewer than four dates in a week stay marked, because that is also what one bill kept several times looks like: a bill, its payment slip and a photo dated the 1st, the 4th and the 7th, a bill with a photo dated a day later and a second bill that week, or a weekly fee with a copy dated a day late. A class twice a week is marked for the same reason. Press **They are different** once for such a pair and it is not asked again. A document that names no issuer is not part of this, and is compared as before.
 
 Documents in the bin are not compared, and one person's documents are never compared with another's. A bill kept three or more times, such as one email forwarded several times, is listed together, and you choose in one notice which copies go to the bin.
 
@@ -229,12 +229,12 @@ Open any of the copies. A notice at the top names the other copy by who it is fr
 
 If the other copy is already used for a claim you confirmed and this one is not, Relio does not offer to bin the claimed copy. The notice names the relief and offers **Move this one to the bin** instead. If both copies are used for confirmed claims, nothing can be binned in one press: the notice names both reliefs, so you can open each copy and remove the claim that should not be there. You can still press **They are different**.
 
-**Which documents are copies of one bill.** Copies can be tied through another copy: a bill dated the 1st, a photo of it that names no issuer dated the 4th and its receipt dated the 7th are three copies, though the first and the last are more than three days apart. The notice on any of the three lists the other two. A document is never listed as a copy of the one you have open when:
+**Which documents are copies of one bill.** Copies can be tied through another copy: a bill dated the 1st, a photo of it dated the 4th and its receipt dated the 7th are three copies, though the first and the last are more than three days apart. The notice on any of the three lists the other two. A document is never listed as a copy of the one you have open when:
 
 - you said the two are different, even if a third document looks like both,
 - their dates are more than 7 days apart, however many copies lie between them, or
 - they name two different issuers. A photo that names nobody can be a copy of either, and does not make the two copies of each other, or
-- they are receipts of a [regular bill](#possible-duplicates) with different dates.
+- they are receipts of a [regular bill](#possible-duplicates) with different dates: the same amount from the same issuer on four or more dates within 7 days that include both.
 
 So each document has its own list. With a month of RM 5 parking photos that name no issuer, one for every day, the photo of the 10th lists the ones from the 3rd to the 17th and no others, and the month is never one group. When the receipts name the operator, none of them is marked.
 

@@ -524,8 +524,7 @@ describe('the same bill kept twice', () => {
     const ids: string[] = []
     for (const [seed, documentDate] of [['issued', '2026-03-01'], ['paid', '2026-03-04'], ['photo', '2026-03-07']] as const) {
       const { id } = await save(seed)
-      // Only the middle one names the issuer. Named on all three dates, it would be a regular bill and no chain.
-      await updateDocument(db, vault, id, { kind: 'receipt', ...bill, vendor: seed === 'paid' ? bill.vendor : null, documentDate })
+      await updateDocument(db, vault, id, { kind: 'receipt', ...bill, documentDate })
       ids.push(id)
     }
     const [a, b, c] = ids
@@ -602,7 +601,7 @@ describe('the same bill kept twice', () => {
     const ids: string[] = []
     for (let n = 1; n <= 30; n++) {
       const { id } = await save(`parking ${n}`)
-      // Photos that name nobody. With the operator named these are a regular bill, and none is marked.
+      // Photos that name nobody. With the operator named, four or more dates in a week are a regular bill, and none is marked.
       await updateDocument(db, vault, id, { kind: 'receipt', totalSen: RM(5), documentDate: `2026-04-${String(n).padStart(2, '0')}` })
       ids.push(id)
     }
