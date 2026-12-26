@@ -30,6 +30,7 @@ const form = computed(() => {
     const title = { add: 'Add income', newJob: 'Add a job', side: 'Add freelance or side work', other: 'Add other income' }[change as Adding]
     return { is: change as Adding, title, description: change === 'add' ? 'What sort of income is it?' : `For ${scope.year.value}` }
   }
+  if (change === 'instalments') return { is: 'instalments' as const, title: 'Instalments paid to LHDN', description: 'Tax you paid yourself after LHDN sent you a CP500 notice.' }
   const source = sources.value.find(s => s.id === asked('source'))
   if (!source) return null
   if (change === 'edit') return { is: 'edit' as const, source, title: source.name, description: `Details and figures for ${scope.year.value}` }
@@ -61,6 +62,9 @@ watch(form, (now) => { if (!now && asked('change')) void close() })
 
 const total = computed(() => sources.value.reduce((n, s) => n + s.sen, 0))
 const jobs = computed(() => sources.value.filter(s => s.kind === 'job').length)
+/** LHDN only asks for instalments on income that is not from a job. */
+const mayPayInstalments = computed(() => !!view.value?.instalmentsSen || sources.value.some(s => s.kind !== 'job'))
+const keepSen = computed(() => (view.value?.asideSen ?? 0) - (view.value?.instalmentsSen ?? 0))
 const partial = computed(() => sources.value.some(s => s.basis === 'unknown'))
 </script>
 
@@ -84,10 +88,16 @@ const partial = computed(() => sources.value.some(s => s.basis === 'unknown'))
         <span class="min-w-0">{{ partial ? 'Total so far' : 'Total' }}</span><span class="whitespace-nowrap tabular-nums">{{ rm(total) }}</span>
       </p>
       <!-- With pay still missing, the rate this income is taxed at is not known. -->
-      <div v-if="!partial && !view.filed && rmAbout(view.asideSen) !== rmAbout(0)" class="rounded-lg bg-elevated p-4">
-        <p class="font-medium text-highlighted">Keep about {{ rmAbout(view.asideSen) }} aside for tax</p>
-        <p class="mt-1 text-sm text-muted">{{ jobs ? 'Your employer takes tax only from your pay, not from your other income here.' : 'No tax is taken from this income as you earn it.' }} It is due when you file, by {{ day(view.due) }}.</p>
+      <div v-if="!partial && !view.filed && keepSen > 0 && rmAbout(keepSen) !== rmAbout(0)" class="rounded-lg bg-elevated p-4">
+        <p class="font-medium text-highlighted">Keep about {{ rmAbout(keepSen) }} aside for tax</p>
+        <p class="mt-1 text-sm text-muted">{{ jobs ? 'Your employer takes tax only from your pay, not from your other income here.' : 'No tax is taken from this income as you earn it.' }} <template v-if="view.instalmentsSen">This is after your instalments. </template>It is due when you file, by {{ day(view.due) }}.</p>
       </div>
+      <button v-if="mayPayInstalments" type="button" class="flex min-h-14 w-full items-center gap-3 border-y border-default px-4 py-2 text-left" @click="go({ change: 'instalments' })">
+        <span class="min-w-0 grow"><span class="block text-highlighted">Instalments paid to LHDN</span><span class="block text-sm text-muted">Only if you got a CP500 notice</span></span>
+        <span v-if="view.instalmentsSen" class="shrink-0 whitespace-nowrap tabular-nums">{{ rm(view.instalmentsSen) }}</span>
+        <span v-else class="shrink-0 font-medium text-primary">Add</span>
+        <UIcon v-if="view.instalmentsSen" name="i-lucide-pencil" class="size-4 shrink-0 text-dimmed" />
+      </button>
     </template>
 
     <!-- A press outside must not throw away a half-filled form. Esc and the close button ask first once something is typed. -->
@@ -105,6 +115,7 @@ const partial = computed(() => sources.value.some(s => s.basis === 'unknown'))
           </ul>
           <JobForm v-else-if="form.is === 'newJob'" :person-id="scope.person.value.id" :year="view.year" :today="scope.today.value" @done="close" />
           <WorkForm v-else-if="form.is === 'side' || form.is === 'other'" :kind="form.is" :person-id="scope.person.value.id" :year="view.year" @done="close" />
+          <InstalmentsForm v-else-if="form.is === 'instalments'" :person-id="scope.person.value.id" :year="view.year" :paid-sen="view.instalmentsSen" @done="close" />
           <LastDayForm v-else-if="form.is === 'leftJob'" :source="form.source" @done="close" />
           <EntryForm v-else-if="form.is === 'entry'" :source="form.source" :kind="form.kind" :entry="form.entry" :year="view.year" @done="close" />
           <SourceForm v-else-if="form.is === 'edit'" :source="form.source" :year="view.year" :ea-open="scope.today.value > `${view.year}-12-31`" @done="close" />

@@ -250,7 +250,7 @@ async function yearTold({ db, personId, today }: ToolContext, year: number) {
         roomLeft: ringgit(r.leftSen), roomLeftOnceConfirmed: ringgit(later?.leftSen ?? null),
       }
     }),
-    tax: { now: ringgit(view.confirmed.taxSen), onceConfirmed: ringgit(view.possible.taxSen), paidFromPay: ringgit(view.pcbSen) },
+    tax: { now: ringgit(view.confirmed.taxSen), onceConfirmed: ringgit(view.possible.taxSen), paidFromPay: ringgit(view.pcbSen), paidInInstalments: ringgit(view.instalmentsSen) },
     returnDue: view.dueOnline ?? view.due,
   }
 }

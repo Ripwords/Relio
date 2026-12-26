@@ -7,7 +7,7 @@ import {
 } from '@relio/tax-engine'
 import { and, desc, eq, lt, max, min } from 'drizzle-orm'
 import type { Db } from '../../db/client'
-import { claims, documents, filings, people, priorClaims } from '../../db/schema'
+import { claims, documents, filings, instalments, people, priorClaims } from '../../db/schema'
 import { claimantsIn, claimsIn } from './claims'
 import { canonical, yearOf, type Tx } from './common'
 import { unsortedDocuments } from './documents'
@@ -79,9 +79,11 @@ export interface YearView {
   /** Confirmed claims plus everything still waiting to be confirmed. */
   possible: Assessment
   pcbSen: number | null
+  /** Tax paid to LHDN directly during the year (CP500). Null when none was entered. */
+  instalmentsSen: number | null
   /**
-   * Tax left after monthly deductions, at both ends of the estimate. Positive: still to pay. Negative: refund.
-   * Null until every job has its figure for monthly tax deductions.
+   * Tax left after monthly deductions and instalments, at both ends of the estimate. Positive: still to pay. Negative: refund.
+   * Null until every job has its figure for monthly tax deductions, or when nothing was paid yet.
    */
   balance: { lowSen: number, highSen: number } | null
   missingPcb: { id: string, name: string }[]
@@ -364,6 +366,10 @@ export async function yearView(db: Db, personId: string, year: number, today: st
     .orderBy(desc(filings.version)).limit(1)
   const jobs = sources.filter(s => s.kind === 'job')
   const pcbSen = jobs.length ? deductedFrom(sources) : null
+  const [paid] = await db.select().from(instalments).where(and(eq(instalments.personId, personId), eq(instalments.year, year)))
+  const instalmentsSen = paid?.paidSen ?? null
+  const deductedSen = jobs.length || instalmentsSen ? deductedFrom(sources) : null
+  const paidSen = deductedSen === null ? null : deductedSen + (instalmentsSen ?? 0)
   const form = formFor(sources)
   // Figures from the EA form still replaced by an estimate. A confirmed claim stands in for them.
   const off = offCodes(rules)
@@ -374,8 +380,8 @@ export async function yearView(db: Db, personId: string, year: number, today: st
     person: { id: person.id, name: person.name, birthDate: person.birthDate, gender: person.gender, spouseId: person.spouseId, ...answers, facts: input.facts, fromSpouse },
     carriedFrom: answers.carriedFrom,
     rules: { status: rules.status, revision: rules.revision, checkedOn: rules.checkedOn, changes: rules.changes },
-    sources, claims: own, suggested, confirmed, possible, pcbSen,
-    balance: pcbSen === null ? null : { lowSen: Math.min(possible.taxSen, confirmed.taxSen) - pcbSen, highSen: confirmed.taxSen - pcbSen },
+    sources, claims: own, suggested, confirmed, possible, pcbSen, instalmentsSen,
+    balance: paidSen === null ? null : { lowSen: Math.min(possible.taxSen, confirmed.taxSen) - paidSen, highSen: confirmed.taxSen - paidSen },
     missingPcb: jobs.filter(s => s.figures.pcbSen === null).map(({ id, name }) => ({ id, name })),
     asideSen: Math.max(0, confirmed.taxSen - assess(rules, { ...input, businessLossSen: 0, income: { ...input.income, businessSen: 0, otherSen: 0 } }).taxSen),
     form, due: rules.filing[form].due, dueOnline: rules.filing[form].online,
