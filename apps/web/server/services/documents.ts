@@ -340,6 +340,27 @@ export async function markDistinct(db: Db, id: string, otherId: string): Promise
   })
 }
 
+/**
+ * Remembers, or forgets again, that each of these pairs of documents is two different ones, all in one step: every pair or none.
+ * It settles a month with several payslips that may be one read twice, and its undo forgets exactly the pairs it was given.
+ */
+export async function setDistinct(db: Db, pairs: readonly { a: string, b: string }[], different: boolean): Promise<void> {
+  const named = pairs.map(({ a, b }) => pairOf(a, b))
+  if (named.some(({ a, b }) => a === b)) throw refuse('A document cannot be compared with itself.')
+  if (!named.length) return
+  await db.transaction(async (tx) => {
+    if (!different) {
+      for (const { a, b } of named) await tx.delete(documentDistinct).where(and(eq(documentDistinct.a, a), eq(documentDistinct.b, b)))
+      return
+    }
+    // Held in one order, so two windows cannot wait on each other.
+    const owners = new Set<string>()
+    for (const id of [...new Set(named.flatMap(({ a, b }) => [a, b]))].sort()) owners.add((await lockDocument(tx, id)).personId)
+    if (owners.size > 1) throw refuse('This document belongs to someone else in your household.')
+    await tx.insert(documentDistinct).values(named).onConflictDoNothing()
+  })
+}
+
 /** Undoes `markDistinct`. */
 export async function forgetDistinct(db: Db, id: string, otherId: string): Promise<void> {
   const { a, b } = pairOf(id, otherId)

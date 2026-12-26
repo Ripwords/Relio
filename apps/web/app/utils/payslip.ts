@@ -1,5 +1,5 @@
 import type { DocumentItem } from '~~/server/services/documents'
-import type { JobPayslips } from '~~/server/services/payslips'
+import type { JobPayslips, PayslipMonth } from '~~/server/services/payslips'
 import type { YearView } from '~~/server/services/year'
 import type { PayMismatch } from '../../shared/pay-mismatch'
 import { PAY_FIGURES, disagreeWhat, type PayFigure, type TotalsOffer } from '../../shared/payslip-totals'
@@ -29,6 +29,19 @@ export const payslipLine = (job: Pick<JobPayslips, 'found' | 'expected' | PayFig
 /** The months with more than one payslip counted, such as pay and a bonus paid apart, so the person can see they were added. Null when there are none. */
 export function addedLine({ months }: Pick<JobPayslips, 'months'>): string | null {
   return months.flatMap((m, i) => m.state === 'found' && m.slips > 1 ? [`${monthName(i + 1)}: ${m.slips} payslips added together.`] : []).join(' ') || null
+}
+
+/** What the person presses to say a month's payslips are not one read twice. */
+export const separateLabel = (slips: number): string => slips === 2 ? 'They are two payslips' : 'They are separate payslips'
+
+/**
+ * The months whose payslips are added together only because the person said they are separate, each with the pairs that Undo forgets.
+ * It stays on the card for as long as that holds: it changes a tax figure, so the way back must not vanish with a message.
+ */
+export function apartLines({ months }: Pick<JobPayslips, 'months'>): { month: number, text: string, pairs: PayslipMonth['apart'] }[] {
+  return months.flatMap((m, i) => m.apart.length && m.state === 'found'
+    ? [{ month: i + 1, text: `${monthName(i + 1)}: counted as ${m.slips} separate payslips, because you said so.`, pairs: m.apart }]
+    : [])
 }
 
 /** The months a payslip is due for and not kept, or null when there are none. */

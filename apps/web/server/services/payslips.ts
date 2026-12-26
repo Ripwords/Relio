@@ -22,7 +22,14 @@ export interface PayslipMonth {
   slips: number
   /** The pay before anything was taken off, over the payslips counted. Null without one, or when one of them shows none. */
   grossSen: number | null
+  /** The pairs of payslips that may be one read twice, which is why the month disagrees. Saying these are different settles it. Empty otherwise. */
+  unclear: DocumentPair[]
+  /** The pairs counted as separate payslips only because the person said so. Forgetting these undoes it. */
+  apart: DocumentPair[]
 }
+
+/** Two documents, written one way round whichever is named first. */
+export type DocumentPair = ReturnType<typeof pairOf>
 
 /** The payslips kept for one job in one year. Nothing here is counted as income or as tax paid until the person accepts the totals. */
 export interface JobPayslips {
@@ -58,16 +65,25 @@ function tie(a: Slip, b: Slip, saidDifferent: boolean): 'apart' | 'copy' | 'uncl
   return a.grossSen === b.grossSen && PAY_FIGURES.every(key => a[key] === b[key]) && !paidOutDiffers(a, b) ? 'copy' : 'unclear'
 }
 
-/** Which of a month's payslips are counted, newest reading first. A copy is counted once. When any two are unclear, none can be. */
-function settle(own: readonly Slip[], saidDifferent: (a: Slip, b: Slip) => boolean): { counted: Slip[], disagree: boolean } {
+/**
+ * Which of a month's payslips are counted, newest reading first. A copy is counted once. When any two are unclear, none can be.
+ * `unclear` names those pairs, and `apart` the pairs that would be in doubt, or one counted once, had the person not said they are different.
+ */
+function settle(own: readonly Slip[], saidDifferent: (a: Slip, b: Slip) => boolean): { counted: Slip[], unclear: DocumentPair[], apart: DocumentPair[] } {
   const counted: Slip[] = []
-  let disagree = false
+  const unclear: DocumentPair[] = []
+  const apart: DocumentPair[] = []
   for (const slip of own) {
-    const ties = counted.map(kept => tie(slip, kept, saidDifferent(slip, kept)))
-    if (ties.includes('unclear')) disagree = true
+    const ties = counted.map((kept) => {
+      const said = saidDifferent(slip, kept)
+      const found = tie(slip, kept, said)
+      if (found === 'unclear') unclear.push(pairOf(slip.id, kept.id))
+      else if (said && tie(slip, kept, false) !== 'apart') apart.push(pairOf(slip.id, kept.id))
+      return found
+    })
     if (!ties.includes('copy')) counted.push(slip)
   }
-  return { counted, disagree }
+  return { counted, unclear, apart }
 }
 
 /**
@@ -113,14 +129,14 @@ export async function payslipMonths(db: Tx, personId: string, year: number, toda
       return { own, ...settle(own, saidDifferent) }
     })
     const months = periods.map((period, i): PayslipMonth => {
-      const { own, counted, disagree } = kept[i] ?? { own: [], counted: [], disagree: false }
-      if (disagree) return { state: 'disagree', documentIds: here(own), slips: own.length, grossSen: null }
-      if (counted.length) return { state: 'found', documentIds: here(counted), slips: counted.length, grossSen: sum(counted.map(s => s.grossSen)) }
+      const { own, counted, unclear, apart } = kept[i] ?? { own: [], counted: [], unclear: [], apart: [] }
+      if (unclear.length) return { state: 'disagree', documentIds: here(own), slips: own.length, grossSen: null, unclear, apart }
+      if (counted.length) return { state: 'found', documentIds: here(counted), slips: counted.length, grossSen: sum(counted.map(s => s.grossSen)), unclear, apart }
       // This month's payslip comes at the end of it, so it is not missing yet.
-      return { state: heldIn(job, period) && period < today.slice(0, 7) ? 'missing' : 'outside', documentIds: [], slips: 0, grossSen: null }
+      return { state: heldIn(job, period) && period < today.slice(0, 7) ? 'missing' : 'outside', documentIds: [], slips: 0, grossSen: null, unclear, apart }
     })
     // What is in doubt is not added up: the totals are of the payslips that are counted, as the months show them.
-    const read = kept.flatMap(({ counted, disagree }, i) => disagree ? [] : counted.map(slip => ({ slip, month: i + 1 })))
+    const read = kept.flatMap(({ counted, unclear }, i) => unclear.length ? [] : counted.map(slip => ({ slip, month: i + 1 })))
     const lacking = (key: PayFigure): number[] => [...new Set(read.filter(r => r.slip[key] === null).map(r => r.month))]
     const found = months.filter(m => m.state === 'found').length
     // A year still running is never the year's figure, even with a payslip for every month so far.

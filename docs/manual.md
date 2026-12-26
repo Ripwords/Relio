@@ -400,9 +400,11 @@ A month can have more than one payslip for the same job: a bonus paid on its own
 - **Different pay, or a different amount paid out together with different tax, EPF or SOCSO**: two payslips. Both are part of that month's pay, so their figures are **added together**. The card says so, such as "December: 2 payslips added together", and the month's box opens the one read last.
 - **The same pay with different figures**, such as one that shows tax and one that does not, or two with the same pay, tax, EPF and SOCSO and only a different amount paid out: this may be one payslip read twice, such as its PDF and a photo of it, and Relio cannot tell which reading is right. The month's box turns into a warning, the card says "December has two payslips that disagree. Open them to check.", and **that month is not counted** and the totals are not offered until you settle it:
   - If one is a copy, open it with **Open payslip 1** or **Open payslip 2** and move it to the bin, or press **Keep this one** on the duplicate notice.
-  - If they really are two payslips, press **They are two payslips** on the card, or **They are different** on the duplicate notice. Both are then added. **Undo** is offered straight after.
+  - If they really are two payslips, press **They are two payslips** on the card, or **They are different** on the duplicate notice. Both are then added.
+  - With three or more payslips in the month, such as pay in three parts, the button is **They are separate payslips**. One press settles all of them. An exact copy among them is still counted once.
+  - After either, the card keeps a line under the months, such as "March: counted as 3 separate payslips, because you said so.", with **Undo**. It stays for as long as that holds, because it changes the tax counted. **Undo** forgets exactly what you said, and the month is in doubt again.
 
-What you say about two documents in Records holds here too: two payslips you marked **They are different** are always added together.
+What you say about two documents in Records holds here too: two payslips you marked **They are different** are always added together, and the same line with **Undo** shows on the card.
 
 Until you use them, these figures change nothing in your income, your tax paid or the estimate.
 
