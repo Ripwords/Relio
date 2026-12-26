@@ -104,6 +104,80 @@ describe('two different bills', () => {
   })
 })
 
+describe('a regular bill, the same amount from the same issuer on three or more dates within seven days', () => {
+  const parking = { key: 'parkir sentral' }
+  const ticket = (day: number, over: Partial<Copy> = {}): Copy => doc({ totalSen: 5_00, issuer: parking, documentDate: `2026-04-${String(day).padStart(2, '0')}`, ...over })
+  const none = (items: Copy[]): number[][] => items.map(() => [])
+
+  it('is not marked at all when every receipt has its own date', () => {
+    const days = Array.from({ length: 12 }, (_, i) => ticket(i + 1))
+    expect(pairs(days)).toEqual(none(days))
+    expect(copiesOf(days).size).toBe(0)
+  })
+
+  it('is marked only between the receipts that share a date', () => {
+    const days = Array.from({ length: 12 }, (_, i) => ticket(i + 1))
+    const again = ticket(5)
+    const items = [...days, again]
+    expect([...likelyDuplicates(items)]).toEqual([[days[4]!.id, [again.id]], [again.id, [days[4]!.id]]])
+    // The notice on either lists only the other, not the days around it.
+    expect([...copiesOf(items)]).toEqual([[days[4]!.id, [again.id]], [again.id, [days[4]!.id]]])
+  })
+
+  it('is seen on three dates no more than seven days apart, whatever lies between them', () => {
+    expect(pairs([ticket(1), ticket(3), ticket(5)])).toEqual([[], [], []])
+    // A class on Monday and Wednesday, every week.
+    const classes = [ticket(6), ticket(8), ticket(13), ticket(15), ticket(20), ticket(22)]
+    expect(pairs(classes)).toEqual(none(classes))
+    // The first and the last of three are seven days apart.
+    expect(pairs([ticket(1), ticket(6), ticket(8)])).toEqual([[], [], []])
+  })
+
+  it('is not seen in dates further apart: a monthly bill and a photo of it dated a day late are still marked', () => {
+    const months = [doc({ totalSen: 5_00, issuer: parking, documentDate: '2026-03-12' }), ticket(12), ticket(13), doc({ totalSen: 5_00, issuer: parking, documentDate: '2026-05-12' })]
+    expect(pairs(months)).toEqual([[], [2], [1], []])
+    // A fee paid every week was never marked, and one receipt of it dated a day late still is.
+    expect(pairs([ticket(1), ticket(8), ticket(15), ticket(16)])).toEqual([[], [], [3], [2]])
+    // Eight days from the first to the last.
+    expect(pairs([ticket(1), ticket(6), ticket(9)])).toEqual([[], [2], [1]])
+  })
+
+  it('needs three dates: a bill and its photo dated a day off are still marked', () => {
+    expect(pairs([ticket(1), ticket(2)])).toEqual([[1], [0]])
+    // Three documents, two dates.
+    expect(pairs([ticket(1), ticket(2), ticket(2)])).toEqual([[1, 2], [0, 2], [0, 1]])
+    // Another amount, or another issuer, on the third date does not make it regular.
+    expect(pairs([ticket(1), ticket(2), ticket(3, { totalSen: 6_00 })])).toEqual([[1], [0], []])
+    expect(pairs([ticket(1), ticket(2), ticket(3, { issuer: clinic })])).toEqual([[1], [0], []])
+  })
+
+  it('leaves documents that name no issuer to the rules they had', () => {
+    const bare = [1, 2, 3, 4].map(day => ticket(day, { issuer: null }))
+    expect(pairs(bare)).toEqual([[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]])
+    // Unnamed photos do not count towards the three dates either.
+    expect(pairs([ticket(1), ticket(2), ticket(3, { issuer: null })])).toEqual([[1, 2], [0, 2], [0, 1]])
+    // A photo that names nobody is still held against the regular bills near it, and they are not tied to each other through it.
+    const [a, b, c, photo] = [ticket(1), ticket(2), ticket(3), ticket(2, { issuer: null })]
+    expect(pairs([a, b, c, photo])).toEqual([[3], [3], [3], [0, 1, 2]])
+    expect([...copiesOf([a, b, c, photo])]).toEqual([[a.id, [photo.id]], [b.id, [photo.id]], [c.id, [photo.id]], [photo.id, [a.id, b.id, c.id]]])
+  })
+
+  it('leaves payslips to their own rule', () => {
+    const pay = (documentDate: string): Copy => doc({ kind: 'income', documentDate, totalSen: 5870_85, pay: slip() })
+    // One month's payslip kept three times, each read with another date.
+    expect(pairs([pay('2026-03-26'), pay('2026-03-28'), pay('2026-03-30')])).toEqual([[1, 2], [0, 2], [0, 1]])
+  })
+
+  it('still goes by what the person said is different', () => {
+    const days = [ticket(1), ticket(2), ticket(3)]
+    const [again, third] = [ticket(2), ticket(2)]
+    const items = [...days, again, third]
+    expect(pairs(items, [[again.id, days[1]!.id]])).toEqual([[], [4], [], [4], [1, 3]])
+    expect([...copiesOf(items, [[again.id, days[1]!.id]])]).toEqual([[days[1]!.id, [third.id]], [again.id, [third.id]], [third.id, [days[1]!.id, again.id]]])
+    expect(copiesOf(items, [[again.id, days[1]!.id], [third.id, days[1]!.id], [third.id, again.id]]).size).toBe(0)
+  })
+})
+
 describe('a year with thousands of documents', () => {
   const contoso = { key: 'contoso' }
 
@@ -164,7 +238,8 @@ describe('the copies of one bill, as one group', () => {
   })
 
   it('names on each document every other copy of its bill, in the order given, and leaves out what the person said is different', () => {
-    const [a, b, c, x] = [doc({ documentDate: '2026-03-01' }), doc({ documentDate: '2026-03-04' }), doc({ documentDate: '2026-03-07' }), doc({ totalSen: 99_00 })]
+    // The middle one is a photo that names nobody, so the issuer's bill is seen on two dates only.
+    const [a, b, c, x] = [doc({ documentDate: '2026-03-01' }), doc({ documentDate: '2026-03-04', issuer: null }), doc({ documentDate: '2026-03-07' }), doc({ totalSen: 99_00 })]
     // The first and the third are six days apart: never matched with each other, and still one bill through the second.
     expect([...likelyDuplicates([a, b, c, x])]).toEqual([[a.id, [b.id]], [b.id, [a.id, c.id]], [c.id, [b.id]]])
     expect([...copiesOf([a, b, c, x])]).toEqual([[a.id, [b.id, c.id]], [b.id, [a.id, c.id]], [c.id, [a.id, b.id]]])
@@ -183,8 +258,8 @@ describe('the copies of one bill, as one group', () => {
   })
 
   it('names only what is within seven days of the document itself, so a bill paid every day is never one group', () => {
-    // RM 5 parking from the same operator, every day of a month.
-    const days = Array.from({ length: 30 }, (_, i) => doc({ totalSen: 5_00, documentDate: `2026-04-${String(i + 1).padStart(2, '0')}` }))
+    // RM 5 parking every day of a month, on photos that name nobody: nothing says it is a regular bill.
+    const days = Array.from({ length: 30 }, (_, i) => doc({ totalSen: 5_00, issuer: null, documentDate: `2026-04-${String(i + 1).padStart(2, '0')}` }))
     const found = copiesOf(days)
     expect(found.size).toBe(30)
     for (const [at, day] of days.entries()) {
