@@ -84,6 +84,8 @@ All your income for a year is on one page, **Income**. Open it from Home, the Ye
 
 Press **Add income** and choose **A job**, **Freelance or side gigs** or **Other income**. You stay on the page after saving, so you can add the next one straight away.
 
+![The Income page](images/income.png)
+
 ### Your job
 
 1. Enter the employer.
@@ -275,6 +277,8 @@ To use it, open a document in **Records** and press **Read the details for me**.
 ## Chat
 
 Say what happened in your own words, and Chat works out what to record. It needs an AI service, the same one that [reads receipts](#let-ai-read-a-receipt).
+
+![An insurance statement split into its parts in Chat](images/chat.png)
 
 1. Open **Chat**. If you have a spouse in Relio or more than one year, choose the person and the year.
 2. Type a message, such as "I was promoted in July, from RM5,500 to RM6,500 a month" or "I bought a laptop for RM3,500". Press Enter to send, or Shift and Enter for a new line.
