@@ -21,21 +21,16 @@ function submit(): void {
   emit('send')
 }
 
-const box = useTemplateRef('box')
-async function focus(): Promise<void> {
-  await nextTick()
-  box.value?.textareaRef?.focus()
-}
 const paperclip = useTemplateRef('paperclip')
 /** Opens the file picker. A browser allows that only during a press, so nothing may come before it. */
 const pick = (): void => { (paperclip.value?.$el as HTMLElement | undefined)?.click() }
-defineExpose({ focus, pick })
+defineExpose({ pick })
 </script>
 
 <template>
   <div class="space-y-2" @drop.capture="check($event.dataTransfer?.files)" @paste.capture="check($event.clipboardData?.files)">
     <UChatPrompt
-      ref="box" v-model="text" :files="files" accept="image/jpeg,image/png,image/heic,image/heif,application/pdf,.heic,.heif" :status="busy ? 'streaming' : 'ready'"
+      v-model="text" :files="files" accept="image/jpeg,image/png,image/heic,image/heif,application/pdf,.heic,.heif" :status="busy ? 'streaming' : 'ready'"
       placeholder="Say what you earned or paid" aria-label="Message" :maxrows="8" :autofocus="false" class="rounded-[14px] bg-default p-2" :ui="{ body: 'px-1' }"
       @update:files="attach" @submit="submit"
     >
