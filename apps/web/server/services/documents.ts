@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { findRelief, rulesFor } from '@relio/tax-rules'
+import { findRelief } from '@relio/tax-rules'
 import { and, desc, eq, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm'
 import type { Db } from '../../db/client'
 import { claims, deletionLog, documentLinks, documents, holds, incomeSources, type TypedField } from '../../db/schema'
@@ -9,6 +9,7 @@ import { sniff, type DocumentMime } from '../lib/sniff'
 import { decryptBytes, decryptText, encryptBytes, encryptText } from '../utils/encryption'
 import { found, refuse, todayInMalaysia, type Tx } from './common'
 import { getTaxpayer } from './people'
+import { rulesIn } from './rules'
 
 export const MAX_BYTES = 25 * 1024 * 1024
 export const BIN_DAYS = 30
@@ -193,9 +194,10 @@ export async function listDocuments(db: Db, vault: Vault, filter: DocumentFilter
     sourceId: incomeSources.id, sourceName: incomeSources.name,
   }).from(documentLinks).leftJoin(claims, eq(claims.id, documentLinks.claimId)).leftJoin(incomeSources, eq(incomeSources.id, documentLinks.sourceId))
     .where(inArray(documentLinks.documentId, rows.map(r => r.id)))
+  const rulesOf = new Map(await Promise.all([...new Set(words.length ? rows.map(r => r.year) : [])].map(async year => [year, await rulesIn(db, year)] as const)))
   /** What a row shows besides its own text: the reliefs and income it proves, and its amount with and without commas. */
   const shown = (r: Row): (string | null)[] => {
-    const rules = rulesFor(r.year)
+    const rules = rulesOf.get(r.year)
     return [
       ...links.filter(l => l.documentId === r.id).flatMap(l => [l.sourceName, (rules && l.code && findRelief(rules, l.code)?.name) || null]),
       ...(r.totalSen === null ? [] : [plainMoney.format(r.totalSen / 100), (r.totalSen / 100).toFixed(2)]),
