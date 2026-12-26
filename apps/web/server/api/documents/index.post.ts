@@ -3,6 +3,7 @@ import { getDb } from '../../../db/client'
 import { todayInMalaysia } from '../../services/common'
 import { MAX_BYTES } from '../../services/documents'
 import { addDocument } from '../../services/reading'
+import { formFile } from '../../utils/form-file'
 
 const FORM_OVERHEAD = 16 * 1024
 
@@ -13,7 +14,7 @@ export default defineEventHandler(async (event) => {
   if (!length.success) throw createError({ statusCode: 411, statusMessage: 'The file did not arrive whole. Try again.' })
   if (length.data > MAX_BYTES + FORM_OVERHEAD) throw createError({ statusCode: 413, statusMessage: 'This file is larger than 25 MB.' })
 
-  const file = (await readMultipartFormData(event))?.find(part => part.name === 'file' && part.filename)
-  if (!file?.filename) throw createError({ statusCode: 400, statusMessage: 'Choose a file to add.' })
-  return addDocument(getDb(), vault(), { personId: person, year, fileName: file.filename, bytes: file.data }, todayInMalaysia())
+  const file = await formFile(event, MAX_BYTES)
+  if (!file) throw createError({ statusCode: 400, statusMessage: 'Choose a file to add.' })
+  return addDocument(getDb(), vault(), { personId: person, year, fileName: file.name, bytes: file.bytes }, todayInMalaysia())
 })
