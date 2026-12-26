@@ -12,9 +12,27 @@ export interface ClaimSuggestion {
 }
 export interface NotCounted { label: string, amountSen: number | null, reason: string, ask: string | null }
 
+/** Money in or a cost, for side work and other income. */
+export interface IncomeEntry { kind: 'paid' | 'cost', date: string, amountSen: number, label: string | null }
+export interface NewIncome {
+  kind: 'source'
+  source: 'job' | 'side' | 'other'
+  name: string
+  startDate: string
+  endDate: string | null
+  /** Side work only. Null when the person has not said. */
+  isRegular: boolean | null
+  /** Jobs: monthly pay from each date, so a promotion is a second line. */
+  pay: { from: string, monthlySen: number }[]
+  bonuses: { date: string, amountSen: number }[]
+  /** Anything but a job: separate payments and costs, or one total after costs. */
+  entries: IncomeEntry[]
+  total: { year: number, totalSen: number } | null
+}
 export type IncomeChange =
-  | { kind: 'source', source: 'job' | 'side' | 'other', name: string, startDate: string, monthlySen: number | null }
+  | NewIncome
   | { kind: 'rate' | 'bonus', sourceId: string, date: string, amountSen: number }
+  | { kind: 'entry', sourceId: string, entry: IncomeEntry }
   | { kind: 'end', sourceId: string, date: string }
   | { kind: 'year', sourceId: string, year: number, totalSen: number | null, pcbSen: number | null, epfSen: number | null, socsoSen: number | null }
 
