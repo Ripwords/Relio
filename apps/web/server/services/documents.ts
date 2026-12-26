@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { findRelief } from '@relio/tax-rules'
-import { and, desc, eq, inArray, isNotNull, isNull, lt, ne, notExists, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNotNull, isNull, lt, notExists, notInArray, sql } from 'drizzle-orm'
 import type { Db } from '../../db/client'
 import { claims, deletionLog, documentDistinct, documentLinks, documentPay, documents, holds, incomeSources, type TypedField } from '../../db/schema'
 import { likelyDuplicates, pairOf } from '../../shared/duplicates'
@@ -321,57 +321,72 @@ export async function takeBackDocuments(tx: Tx, ids: string[]): Promise<void> {
   await tx.update(documents).set({ binnedAt: new Date() }).where(inArray(documents.id, ids))
 }
 
-/** Both rows, held in one order so two windows cannot wait on each other. Refuses a pair that is not one person's. */
-async function lockPair(tx: Tx, id: string, otherId: string): Promise<{ row: Row, other: Row }> {
-  if (id === otherId) throw refuse('A document cannot be compared with itself.')
-  const { a, b } = pairOf(id, otherId)
-  const first = await lockDocument(tx, a)
-  const second = await lockDocument(tx, b)
-  if (first.personId !== second.personId) throw refuse('This document belongs to someone else in your household.')
-  return first.id === id ? { row: first, other: second } : { row: second, other: first }
+/** These rows, held in one order so two windows cannot wait on each other. Refuses documents that are not all one person's. */
+async function lockAll(tx: Tx, ids: readonly string[]): Promise<Map<string, Row>> {
+  const rows = new Map<string, Row>()
+  for (const id of [...new Set(ids)].sort()) rows.set(id, await lockDocument(tx, id))
+  if (new Set([...rows.values()].map(row => row.personId)).size > 1) throw refuse('This document belongs to someone else in your household.')
+  return rows
 }
 
-/** A suggested claim as the page holds it, to hand back if the person changes their mind. */
-export type TakenClaim = Omit<typeof claims.$inferSelect, 'createdAt' | 'status'> & { status: 'suggested', createdAt: string }
+/**
+ * A suggested claim as the page holds it, to hand back if the person changes their mind. `documentIds` is the binned copies it was on.
+ * Left out, it was on the one copy being restored.
+ */
+export type TakenClaim = Omit<typeof claims.$inferSelect, 'createdAt' | 'status'> & { status: 'suggested', createdAt: string, documentIds?: string[] }
+
+/** What settling a possible duplicate moved to the bin, to hand back if the person changes their mind. */
+export interface BinnedCopies { claims: TakenClaim[], binned: string[] }
 
 /**
- * Settles a possible duplicate: this copy goes to the bin, because the other one is kept.
- * The claims only suggested because of this copy go with it, and are returned so that it can be undone. A claim the kept copy also proves stays.
+ * Settles a possible duplicate: these copies go to the bin, all or none, because the other one is kept.
+ * The claims only suggested because of these copies go with them, and are returned so that it can be undone. A claim the kept copy,
+ * or any other document, also proves stays. `binned` is the copies this moved: one already in the bin is not this step's to bring back.
  */
-export async function binDuplicate(db: Db, id: string, keptId: string): Promise<{ claims: TakenClaim[] }> {
+export async function binDuplicate(db: Db, id: string | readonly string[], keptId: string): Promise<BinnedCopies> {
+  const ids = [...new Set(typeof id === 'string' ? [id] : id)]
+  if (ids.includes(keptId)) throw refuse('A document cannot be compared with itself.')
   return db.transaction(async (tx) => {
-    const { row, other } = await lockPair(tx, id, keptId)
-    if (row.binnedAt) return { claims: [] }
-    if (other.binnedAt) throw refuse('The other copy is in the bin, so this one stays. Restore the other copy first if it is the one to keep.', 409)
-    const linked = await tx.select({ id: claims.id, status: claims.status }).from(documentLinks).innerJoin(claims, eq(claims.id, documentLinks.claimId))
-      .where(eq(documentLinks.documentId, id))
+    const rows = await lockAll(tx, [...ids, keptId])
+    const going = ids.filter(one => !rows.get(one)?.binnedAt)
+    if (!going.length) return { claims: [], binned: [] }
+    if (rows.get(keptId)?.binnedAt) throw refuse('The other copy is in the bin, so this one stays. Restore the other copy first if it is the one to keep.', 409)
+    const linked = await tx.select({ id: claims.id, status: claims.status, documentId: documentLinks.documentId }).from(documentLinks).innerJoin(claims, eq(claims.id, documentLinks.claimId))
+      .where(inArray(documentLinks.documentId, going))
     if (linked.some(c => c.status === 'confirmed')) throw refuse('This copy is used for a claim you confirmed, so it stays. Remove the claim first, or keep both copies.', 409)
     const elsewhere = tx.select({ id: documentLinks.id }).from(documentLinks)
-      .where(and(eq(documentLinks.claimId, claims.id), ne(documentLinks.documentId, id)))
-    const gone = await tx.delete(claims).where(and(inArray(claims.id, linked.map(c => c.id)), eq(claims.status, 'suggested'), notExists(elsewhere))).returning()
-    await tx.update(documents).set({ binnedAt: new Date() }).where(eq(documents.id, id))
-    return { claims: gone.map(c => ({ ...c, status: 'suggested' as const, createdAt: c.createdAt.toISOString() })) }
+      .where(and(eq(documentLinks.claimId, claims.id), notInArray(documentLinks.documentId, going)))
+    const gone = linked.length
+      ? await tx.delete(claims).where(and(inArray(claims.id, linked.map(c => c.id)), eq(claims.status, 'suggested'), notExists(elsewhere))).returning()
+      : []
+    await tx.update(documents).set({ binnedAt: new Date() }).where(inArray(documents.id, going))
+    return {
+      claims: gone.map(c => ({ ...c, status: 'suggested' as const, createdAt: c.createdAt.toISOString(), documentIds: linked.filter(l => l.id === c.id).map(l => l.documentId) })),
+      binned: going,
+    }
   })
 }
 
-/** Undoes `binDuplicate`: the copy comes back from the bin with the suggestions that went with it. Doing it twice changes nothing more. */
-export async function restoreDuplicate(db: Db, id: string, taken: TakenClaim[]): Promise<void> {
+/** Undoes `binDuplicate`: the copies come back from the bin with the suggestions that went with them. Doing it twice changes nothing more. */
+export async function restoreDuplicate(db: Db, id: string | readonly string[], taken: TakenClaim[]): Promise<void> {
+  const ids = [...new Set(typeof id === 'string' ? [id] : id)]
+  const [first] = ids
+  if (!first) return
+  const links = taken.flatMap(c => (c.documentIds ?? [first]).map(documentId => ({ documentId, claimId: c.id })))
+  if (links.some(link => !ids.includes(link.documentId))) throw refuse('That claim was not on a copy being restored.')
   await db.transaction(async (tx) => {
-    const row = await lockDocument(tx, id)
-    if (taken.some(c => c.personId !== row.personId)) throw refuse('This document belongs to someone else in your household.')
-    await tx.update(documents).set({ binnedAt: null }).where(eq(documents.id, id))
+    const rows = await lockAll(tx, ids)
+    if (taken.some(c => c.personId !== rows.get(first)?.personId)) throw refuse('This document belongs to someone else in your household.')
+    await tx.update(documents).set({ binnedAt: null }).where(inArray(documents.id, ids))
     if (!taken.length) return
-    await tx.insert(claims).values(taken.map(c => ({ ...c, createdAt: new Date(c.createdAt) }))).onConflictDoNothing()
-    await tx.insert(documentLinks).values(taken.map(c => ({ documentId: id, claimId: c.id }))).onConflictDoNothing()
+    await tx.insert(claims).values(taken.map(c => ({ ...c, documentIds: undefined, createdAt: new Date(c.createdAt) }))).onConflictDoNothing()
+    if (links.length) await tx.insert(documentLinks).values(links).onConflictDoNothing()
   })
 }
 
 /** Remembers that two documents which look alike are different bills, so they are not asked about again. */
 export async function markDistinct(db: Db, id: string, otherId: string): Promise<void> {
-  await db.transaction(async (tx) => {
-    await lockPair(tx, id, otherId)
-    await tx.insert(documentDistinct).values(pairOf(id, otherId)).onConflictDoNothing()
-  })
+  await setDistinct(db, [{ a: id, b: otherId }], true)
 }
 
 /**
@@ -388,18 +403,14 @@ export async function setDistinct(db: Db, pairs: readonly { a: string, b: string
       for (const { a, b } of named) await tx.delete(documentDistinct).where(and(eq(documentDistinct.a, a), eq(documentDistinct.b, b)))
       return []
     }
-    // Held in one order, so two windows cannot wait on each other.
-    const owners = new Set<string>()
-    for (const id of [...new Set(named.flatMap(({ a, b }) => [a, b]))].sort()) owners.add((await lockDocument(tx, id)).personId)
-    if (owners.size > 1) throw refuse('This document belongs to someone else in your household.')
+    await lockAll(tx, named.flatMap(({ a, b }) => [a, b]))
     return tx.insert(documentDistinct).values(named).onConflictDoNothing().returning()
   })
 }
 
 /** Undoes `markDistinct`. */
 export async function forgetDistinct(db: Db, id: string, otherId: string): Promise<void> {
-  const { a, b } = pairOf(id, otherId)
-  await db.delete(documentDistinct).where(and(eq(documentDistinct.a, a), eq(documentDistinct.b, b)))
+  await setDistinct(db, [{ a: id, b: otherId }], false)
 }
 
 export async function restoreDocument(db: Db, id: string): Promise<void> {

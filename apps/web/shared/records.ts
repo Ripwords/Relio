@@ -152,3 +152,38 @@ export function byMonth(items: readonly Spent[], year: number, relief: string | 
 
 /** The month a date is in, 1 for January, or null when it is in another year. */
 export const monthIn = (date: string, year: number): number | null => date.startsWith(`${year}-`) ? Number(date.slice(5, 7)) : null
+
+/** Where a row stands among the copies of one bill. */
+export interface CopyMark {
+  /** It is listed straight under another copy of the same bill. */
+  follows: boolean
+  /** How many copies the bill has, on the one row that asks about all of them. */
+  copies: number | null
+  /** Another row already asks about this bill. */
+  copy: boolean
+}
+
+/**
+ * Lists the copies of one bill together, where the first of them is, so one bill is asked about once however many times it is kept.
+ * `groups` is from `copyGroups`. `asks` says whether a row asks which copy to keep: a damaged file asks for something else.
+ */
+export function besideCopies<T extends { key: string }>(rows: readonly T[], groups: ReadonlyMap<string, readonly string[]>, asks: (row: T) => boolean): { row: T, mark: CopyMark | null }[] {
+  const listed: { row: T, mark: CopyMark | null }[] = []
+  const done = new Set<readonly string[]>()
+  for (const row of rows) {
+    const group = groups.get(row.key)
+    if (!group) {
+      listed.push({ row, mark: null })
+      continue
+    }
+    if (done.has(group)) continue
+    done.add(group)
+    let asked = false
+    for (const [at, copy] of rows.filter(r => groups.get(r.key) === group).entries()) {
+      const asking = asks(copy)
+      listed.push({ row: copy, mark: { follows: at > 0, copies: asking && !asked ? group.length : null, copy: asking && asked } })
+      if (asking) asked = true
+    }
+  }
+  return listed
+}

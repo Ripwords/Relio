@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { confirmStep, copyLine, duplicateChoice, noSuchDocument, openStep, monthLabel, personNotice, receiptsFor, recordLine, recordTitle, spendLine } from '../app/utils/records'
+import { confirmStep, copyLine, duplicateChoice, listBadge, noSuchDocument, openStep, monthLabel, personNotice, receiptsFor, recordLine, recordTitle, spendLine } from '../app/utils/records'
 import type { DocumentItem } from '../server/services/documents'
-import { MIN_BAR, NO_RELIEF, activeTab, byMonth, filterRecords, needsYou, reliefChips, roleOf, tabChips, tabCounts, tabOf, waitsForYou } from '../shared/records'
+import { copyGroups } from '../shared/duplicates'
+import { MIN_BAR, NO_RELIEF, activeTab, besideCopies, byMonth, filterRecords, needsYou, reliefChips, roleOf, tabChips, tabCounts, tabOf, waitsForYou } from '../shared/records'
 
 type Facts = Parameters<typeof roleOf>[0]
 const facts = (over: Partial<Facts> = {}): Facts => ({ kind: 'receipt', damaged: false, claims: [], pay: null, issuer: null, ...over })
@@ -208,15 +209,31 @@ describe('the other copy of a possible duplicate', () => {
   it('offers to keep the open one, unless the other is the one a confirmed claim uses', () => {
     const used = { claims: [claim('LIFESTYLE')], reliefs: [lifestyle] }
     const waiting = { claims: [claim('MEDICAL_DENTAL', 'suggested')], reliefs: [medical] }
-    expect(duplicateChoice(doc(), doc())).toEqual({ action: 'keepThis' })
-    expect(duplicateChoice(doc(used), doc(waiting))).toEqual({ action: 'keepThis' })
-    expect(duplicateChoice(doc(waiting), doc(waiting))).toEqual({ action: 'keepThis' })
+    const [bare, claimed, suggestedOnly] = [doc(), doc(used), doc(waiting)]
+    expect(duplicateChoice(doc(), [bare])).toEqual({ action: 'keepThis', bin: [bare] })
+    expect(duplicateChoice(doc(used), [suggestedOnly])).toEqual({ action: 'keepThis', bin: [suggestedOnly] })
+    expect(duplicateChoice(doc(waiting), [suggestedOnly])).toEqual({ action: 'keepThis', bin: [suggestedOnly] })
     // The claimed copy is never the one offered for the bin.
-    expect(duplicateChoice(doc(), doc(used))).toEqual({ action: 'binThis', otherUsedFor: 'Lifestyle' })
-    expect(duplicateChoice(doc(waiting), doc({ claims: [claim('LIFESTYLE'), claim('MEDICAL_DENTAL'), claim('MEDICAL_DENTAL', 'suggested')], reliefs: [lifestyle, medical] })))
-      .toEqual({ action: 'binThis', otherUsedFor: 'Lifestyle and Medical and dental' })
+    expect(duplicateChoice(doc(), [claimed])).toEqual({ action: 'binThis', keep: claimed, bin: [], otherUsedFor: 'Lifestyle' })
+    const twice = doc({ claims: [claim('LIFESTYLE'), claim('MEDICAL_DENTAL'), claim('MEDICAL_DENTAL', 'suggested')], reliefs: [lifestyle, medical] })
+    expect(duplicateChoice(doc(waiting), [twice])).toMatchObject({ action: 'binThis', otherUsedFor: 'Lifestyle and Medical and dental' })
     // Both claimed: nothing goes to the bin in one tap.
-    expect(duplicateChoice(doc(used), doc({ claims: [claim('MEDICAL_DENTAL')], reliefs: [medical] }))).toEqual({ action: 'none', usedFor: 'Lifestyle', otherUsedFor: 'Medical and dental' })
+    const other = doc({ claims: [claim('MEDICAL_DENTAL')], reliefs: [medical] })
+    expect(duplicateChoice(doc(used), [other])).toEqual({ action: 'none', usedFor: 'Lifestyle', claimed: [{ copy: other, usedFor: 'Medical and dental' }] })
+  })
+
+  it('settles three or more copies in one choice, and never offers a claimed copy for the bin', () => {
+    const used = { claims: [claim('LIFESTYLE')], reliefs: [lifestyle] }
+    const [a, b, c] = [doc(), doc({ claims: [claim('MEDICAL_DENTAL', 'suggested')], reliefs: [medical] }), doc()]
+    const [claimed, alsoClaimed] = [doc(used), doc({ claims: [claim('MEDICAL_DENTAL')], reliefs: [medical] })]
+    // Nothing else is claimed: every other copy goes, whether the open one is claimed or not.
+    expect(duplicateChoice(doc(), [a, b, c])).toEqual({ action: 'keepThis', bin: [a, b, c] })
+    expect(duplicateChoice(doc(used), [a, b, c])).toEqual({ action: 'keepThis', bin: [a, b, c] })
+    // One other copy is claimed: it is kept, and the unclaimed ones go with the open one.
+    expect(duplicateChoice(doc(), [a, claimed, c])).toEqual({ action: 'binThis', keep: claimed, bin: [a, c], otherUsedFor: 'Lifestyle' })
+    // Two or more are claimed, the open one or not: no one press.
+    expect(duplicateChoice(doc(), [claimed, a, alsoClaimed])).toEqual({ action: 'none', usedFor: '', claimed: [{ copy: claimed, usedFor: 'Lifestyle' }, { copy: alsoClaimed, usedFor: 'Medical and dental' }] })
+    expect(duplicateChoice(doc(used), [a, alsoClaimed, c])).toEqual({ action: 'none', usedFor: 'Lifestyle', claimed: [{ copy: alsoClaimed, usedFor: 'Medical and dental' }] })
   })
 })
 
@@ -376,5 +393,51 @@ describe('opening a document by its link', () => {
   it('leaves the page alone when a document that was open is no longer listed, such as one just restored from the bin', () => {
     expect(openStep('d9', listed, null, { ...now, seen: true })).toEqual({ do: 'nothing' })
     expect(openStep('d9', listed, at('d9', 'p1', 2024), { ...now, binned: true, seen: true })).toEqual({ do: 'nothing' })
+  })
+})
+
+describe('copies of one bill in the list', () => {
+  const row = (key: string, badge: string | null = 'Possible duplicate') => ({ key, badge })
+  const asks = (r: { badge: string | null }): boolean => r.badge === 'Possible duplicate'
+  const linked = (id: string, ...duplicateOf: string[]) => ({ id, duplicateOf })
+
+  it('sit together where the first of them is, and only that one is counted', () => {
+    const groups = copyGroups([linked('a', 'b'), linked('b', 'a', 'c'), linked('c', 'b'), linked('p', 'q'), linked('q', 'p')])
+    // By date: a, x, p, b, y, c, q.
+    const rows = [row('a'), row('x', 'No relief yet'), row('p'), row('b'), row('y', null), row('c'), row('q')]
+    const listed = besideCopies(rows, groups, asks)
+    expect(listed.map(l => l.row.key)).toEqual(['a', 'b', 'c', 'x', 'p', 'q', 'y'])
+    expect(listed.map(l => l.mark)).toEqual([
+      { follows: false, copies: 3, copy: false }, { follows: true, copies: null, copy: true }, { follows: true, copies: null, copy: true }, null,
+      { follows: false, copies: 2, copy: false }, { follows: true, copies: null, copy: true }, null,
+    ])
+  })
+
+  it('count the copies that are not listed, and leave a damaged file its own badge', () => {
+    const groups = copyGroups([linked('a', 'b', 'old'), linked('b', 'a', 'old')])
+    expect(besideCopies([row('b')], groups, asks)).toEqual([{ row: row('b'), mark: { follows: false, copies: 3, copy: false } }])
+    // The first row is damaged and asks for something else, so the count is on the next one.
+    expect(besideCopies([row('a', 'File damaged'), row('z', null), row('b')], groups, asks).map(l => [l.row.key, l.mark])).toEqual([
+      ['a', { follows: false, copies: null, copy: false }], ['b', { follows: true, copies: 3, copy: false }], ['z', null],
+    ])
+    expect(besideCopies([row('z', null)], new Map(), asks)).toEqual([{ row: row('z', null), mark: null }])
+  })
+
+  it('show the badge once for a group, with how many, and mark the rest as copies', () => {
+    const line = { badge: 'Possible duplicate', detail: 'bill.pdf' }
+    expect(listBadge(line, { follows: false, copies: 4, copy: false }, false)).toEqual({ badge: 'Possible duplicate · 4 copies', detail: 'bill.pdf' })
+    expect(listBadge(line, { follows: true, copies: null, copy: true }, false)).toEqual({ badge: null, detail: 'Another copy · bill.pdf' })
+    expect(listBadge({ badge: 'Possible duplicate', detail: '' }, { follows: true, copies: null, copy: true }, false)).toEqual({ badge: null, detail: 'Another copy' })
+    // Not grouped here, such as in a list that leaves the marks out.
+    expect(listBadge(line, null, false)).toEqual(line)
+    expect(listBadge({ badge: 'File damaged', detail: '' }, { follows: false, copies: null, copy: false }, false)).toEqual({ badge: 'File damaged', detail: '' })
+  })
+
+  it('drop "No relief yet" on the rows the repeat-bill offer covers, and nowhere else', () => {
+    const waiting = { badge: 'No relief yet', detail: 'bill.pdf' }
+    expect(listBadge(waiting, null, true)).toEqual({ badge: null, detail: 'bill.pdf' })
+    expect(listBadge(waiting, null, false)).toEqual(waiting)
+    expect(listBadge({ badge: 'Confirm claim', detail: 'Lifestyle' }, null, true).badge).toBe('Confirm claim')
+    expect(listBadge({ badge: 'Possible duplicate', detail: '' }, { follows: false, copies: 2, copy: false }, true).badge).toBe('Possible duplicate · 2 copies')
   })
 })

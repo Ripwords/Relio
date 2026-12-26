@@ -50,7 +50,7 @@ If you have added your spouse, choose whose tax you are looking at. If there is 
 
 In December, Home also shows **Before 31 December**. It asks about common spending you have not claimed yet, and shows how much tax you would save by putting money into retirement or education savings. The figures come from your own estimate. Each saving is worked out on its own, so two together can save slightly less than the sum. The list appears once every income has an amount and there is tax to save. Press **Hide** if you don't need it.
 
-Home lists the documents you still have to sort. When Records has other things waiting, Home says so in one line under that list, such as "3 receipts have no relief yet, and 2 documents may be copies of the same bill". Press it to open Records on **Needs you**. The numbers are the rows marked **No relief yet** and **Possible duplicate** there. A document that is still to sort is counted in neither, because Home already lists it. The line is not shown when there is nothing to count.
+Home lists the documents you still have to sort. When Records has other things waiting, Home says so in one line under that list, such as "3 receipts have no relief yet, and 2 documents may be copies of the same bill". Press it to open Records on **Needs you**. The numbers are the receipts with no relief yet and the documents that may be copies of another there, each copy counted. A document that is still to sort is counted in neither, because Home already lists it. The line is not shown when there is nothing to count.
 
 After a year ends, Home keeps opening on that year until you mark it as filed or its filing season is over.
 
@@ -141,7 +141,7 @@ A chip with nothing under it is left out. Under **Receipts**, a second row has o
 | **No relief yet** | A receipt no claim uses. Open it and press **Claim a relief with this**, or mark it as **Other** if it is not for a relief. Bills you get every month can be [claimed together](#bills-you-claim-the-same-way) |
 | **Confirm claim** | A suggested claim is waiting. Open it, check the claim and press **Confirm** |
 | **File damaged** | Add the same file again from the original, or restore a backup |
-| **Possible duplicate** | It looks like another document you have. Open it and say which to keep. See [Possible duplicates](#possible-duplicates) |
+| **Possible duplicate · 2 copies** | It looks like another document you have. Open it and say which to keep. The copies of one bill are listed together and only the first carries this mark, with how many there are. The others say **Another copy**. See [Possible duplicates](#possible-duplicates) |
 
 Payslips, tax payments and documents under **Other** ask for nothing else. A possible duplicate is listed under **Needs you** and also stays under its own chip.
 
@@ -181,18 +181,18 @@ Home shows the same button above its list of documents to sort. With one documen
 
 ### Bills you claim the same way
 
-A phone bill or a gym fee arrives every month and goes under the same relief each time. Once you have claimed one, Relio offers the rest in one press. Under **Needs you**, above the list, it says for example "5 more bills from Telco Mobile. Your others are under Lifestyle.", with the button **Claim all 5 under Lifestyle (RM 125)**.
+A phone bill or a gym fee arrives every month and goes under the same relief each time. Once you have claimed one, Relio offers the rest in one press. Under **Needs you**, above the list, it says for example "5 more bills from Telco Mobile. Your others are under Lifestyle.", with the button **Claim all 5 under Lifestyle (RM 125)**. The receipts it covers are still in the list below, without the **No relief yet** mark: the offer is the one thing asking about them.
 
 Relio offers this for an issuer when:
 
-- receipts from it are marked **No relief yet** in the year you have open, with a total and a date in that year, and
+- receipts from it have no relief yet in the year you have open, with a total and a date in that year, and
 - every claim you have **confirmed** with a document from that issuer this year is under the same relief and for the same person. If you have none this year, last year's claims are used instead.
 
 Pressing the button adds one claim for each receipt: the same relief, for the same person, for the total on that receipt, with the receipt attached. The claims count at once, like a claim you add yourself. A message then says how many were added, with **Undo** for about 15 seconds. Undo removes exactly the claims that press added and leaves the receipts waiting as before. After that, remove a claim on the Year page as usual.
 
 What is left out:
 
-- **Possible duplicates.** A receipt marked **Possible duplicate** is not in the group or its count. [Say which copy to keep](#possible-duplicates) first.
+- **Possible duplicates.** A receipt that is a **Possible duplicate**, or another copy of one, is not in the group or its count. [Say which copy to keep](#possible-duplicates) first.
 - **Receipts with no total.** The offer says how many there are. Open each one and type its total, and it joins the group.
 - **Receipts dated in another year, or with no date.** A bill is claimed in the year it is dated, so one press never claims a bill whose **Date on it** is in another year than its **Tax year**, such as a December bill filed under the next year, or a bill with no date. The offer says how many there are, for example "1 other is dated in another year, so it is left out". Open it and correct **Date on it** or **Tax year**, whichever is wrong, and it joins the group of the year it belongs to. You can still claim it yourself with **Claim a relief with this**.
 - **A receipt that changed in the meantime**, such as one you moved to another year or claimed in another window. It is skipped, the rest are claimed, and the message names it and says why.
@@ -212,16 +212,25 @@ The same bill often arrives twice: attached to an email and as a photo from your
 - they have the same total and dates no more than 3 days apart, and are from the same issuer or one of them names no issuer, or
 - they are two payslips from the same employer for the same month, unless their pay differs, or the amount paid out differs along with the tax, EPF or SOCSO. Those are two payslips, such as pay and a bonus, and the Income page [adds them together](#two-payslips-for-one-month). Two that differ only in the amount paid out are marked: that is more likely one payslip read twice.
 
-Two documents are never marked when either has no total (or a total of RM 0) or no date, or when their dates are more than 7 days apart. A monthly bill of the same amount is therefore never marked against last month's. Documents in the bin are not compared, and one person's documents are never compared with another's. Three copies of one bill are each marked, and you settle them one pair at a time.
+Two documents are never marked when either has no total (or a total of RM 0) or no date, or when their dates are more than 7 days apart. A monthly bill of the same amount is therefore never marked against last month's. Documents in the bin are not compared, and one person's documents are never compared with another's. A bill kept three or more times, such as one email forwarded several times, is one group, and you settle the whole group in one press.
 
 The same bill filed under two different years is marked too, such as a December bill filed under last year and its photo added in January under this year: claiming it in both years would also count it twice. A search does not change this. A document you found by searching shows its notice even when the search did not find the other copy.
 
-Open either document. A notice at the top names the other copy by who it is from, its date and its amount, and says whether it is a photo or a PDF and when it was added. If the other copy is filed under another year, it says which, such as "filed under 2025". Press the name to open the other copy and compare. Records goes to its year, and leaves the search, if that is needed to show it. Then choose:
+**In the list.** Under every chip, the copies of one bill are listed together, where the newest of them is by date. Only the first row carries the mark, with the number of copies: **Possible duplicate · 4 copies**. The rows under it are set in a little and say **Another copy**. The number counts every copy, also one filed under another year, which is not in the list you are looking at.
+
+Open any of the copies. A notice at the top names the other copy by who it is from, its date and its amount, and says whether it is a photo or a PDF and when it was added. If the other copy is filed under another year, it says which, such as "filed under 2025". Press the name to open the other copy and compare. Records goes to its year, and leaves the search, if that is needed to show it. Then choose:
 
 - **Keep this one** moves the other copy to the [bin](#remove-a-document). A claim that was only suggested because of the other copy is removed with it. Claims you confirmed and claims the copy you keep also proves are not touched.
 - **They are different** keeps both, and Relio does not ask about these two again.
 
 If the other copy is already used for a claim you confirmed and this one is not, Relio does not offer to bin the claimed copy. The notice names the relief and offers **Move this one to the bin** instead. If both copies are used for confirmed claims, nothing can be binned in one press: the notice names both reliefs, so you can open each copy and remove the claim that should not be there. You can still press **They are different**.
+
+**Three or more copies.** The notice says how many times the bill may be kept, such as "This may be kept 4 times", and lists the other copies that look like the one you have open. Each is a link that opens that copy. Past three, press **and 2 more** to see the rest. One press settles all of them:
+
+- **Keep this one** moves every other copy to the bin, each with the claims that were only suggested for it. Either all of them move or none does.
+- If exactly one other copy is used for a claim you confirmed, it is the one kept. The notice lists it first with its relief, and the button is **Move this and 2 other copies to the bin**: the copy you have open and the other unclaimed copies go, and the claimed one stays.
+- If two or more copies are used for confirmed claims, nothing is binned in one press. The claimed copies are listed first, each with its relief. Open each and remove the claim that should not be there.
+- **This one is different** says the document you have open is a different bill from every copy listed, in one press. The other copies are still compared with each other.
 
 **Suggested claims on a possible duplicate.** When both copies were read, each may carry the same suggested claim, and confirming both would count one bill twice. Such a claim **cannot be confirmed anywhere** until you have said which copy to keep, or that the two are different:
 
@@ -232,7 +241,7 @@ If the other copy is already used for a claim you confirmed and this one is not,
 
 Once it is settled, **Confirm** is back everywhere, and a claim that was only suggested for the binned copy is gone. A claim you add yourself to such a document still counts straight away: only confirming a suggestion waits.
 
-Each action is followed by a message with **Undo**. While the document stays open, the message is at the top of its panel and stays until you close the panel, so it can be reached with the keyboard and a screen reader. After **Move this one to the bin**, which closes the panel, it is a notice at the top of the page for about 10 seconds. Undo brings the copy back from the bin with its suggested claims, or forgets that you said the two are different. After that, a binned copy can still be [restored from the bin](#remove-a-document) for 30 days, without its suggested claims.
+Each action is followed by a message with **Undo**. While the document stays open, the message is at the top of its panel and stays until you close the panel, so it can be reached with the keyboard and a screen reader. After **Move this one to the bin**, which closes the panel, it is a notice at the top of the page for about 10 seconds. Undo brings the copy back from the bin with its suggested claims, or forgets that you said the two are different. After a press that settled several copies, one Undo puts back exactly what that press did: every copy it moved to the bin, with their suggested claims, or every pair it marked as different. After that, a binned copy can still be [restored from the bin](#remove-a-document) for 30 days, without its suggested claims.
 
 ### Remove a document
 

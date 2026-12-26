@@ -2,9 +2,10 @@
 import { FetchError } from 'ofetch'
 import type { DocumentFound, DocumentItem } from '~~/server/services/documents'
 import type { NamedHabit, RepeatResult } from '~~/server/services/repeat-bills'
+import { copyGroups } from '~~/shared/duplicates'
 import { payIn } from '~~/shared/pay'
 import { habitFor, reliefFull, repeatOffer } from '~~/shared/repeat-bills'
-import { activeTab, byMonth, filterRecords, monthIn, NO_RELIEF, reliefChips, tabChips, tabCounts, type RecordTab } from '~~/shared/records'
+import { activeTab, besideCopies, byMonth, filterRecords, monthIn, NO_RELIEF, reliefChips, tabChips, tabCounts, type RecordTab } from '~~/shared/records'
 
 useHead({ title: 'Records · Relio' })
 const route = useRoute()
@@ -126,7 +127,13 @@ function openCopy(id: string): unknown {
   return open(id)
 }
 
-interface Entry extends RecordLine { key: string, date: string, go: () => unknown }
+interface Entry extends RecordLine {
+  key: string
+  date: string
+  go: () => unknown
+  /** Listed straight under another copy of the same bill. */
+  follows?: boolean
+}
 const listed = computed<Entry[]>(() => filterRecords(documents.value ?? [], tab.value, relief.value).map(d => ({
   ...recordLine(d), key: d.id, date: d.documentDate ?? d.receivedOn, go: () => { if (d.year !== scope.year.value) scope.year.value = d.year; return open(d.id) },
 })))
@@ -154,14 +161,21 @@ const income = computed<Entry[]>(() => {
   }
   return list
 })
-const entries = computed(() => [...listed.value, ...(tab.value === 'all' ? income.value : [])]
+const byDate = computed(() => [...listed.value, ...(tab.value === 'all' ? income.value : [])]
   .filter(e => monthShown.value === null || monthIn(e.date, scope.year.value) === monthShown.value).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
+/** The copies of one bill are listed together and asked about once, and a receipt the offer above already asks about is not asked about again. */
+const entries = computed<Entry[]>(() => {
+  const covered = new Set(repeats.value?.documentIds)
+  return besideCopies(byDate.value, copyGroups(documents.value ?? []), asksWhichCopy)
+    .map(({ row, mark }) => ({ ...row, ...listBadge(row, mark, covered.has(row.key)), follows: !!mark?.follows }))
+})
 const months = computed(() => {
   const groups: { label: string, entries: Entry[] }[] = []
   for (const entry of entries.value) {
     const label = month(entry.date)
     const last = groups.at(-1)
-    if (last?.label === label) last.entries.push(entry)
+    // A copy stays under the copy above it, even when the two are dated either side of a month's end.
+    if (last && (last.label === label || entry.follows)) last.entries.push(entry)
     else groups.push({ label, entries: [entry] })
   }
   return groups
@@ -250,7 +264,7 @@ const untouched = computed(() => !typed.value && !binned.value && !documents.val
       <h2 class="text-sm font-medium text-muted">{{ group.label }}</h2>
       <ul class="divide-y divide-default">
         <li v-for="entry in group.entries" :key="entry.key">
-          <button type="button" class="flex min-h-14 w-full items-center gap-3 py-2 text-left" @click="entry.go()">
+          <button type="button" class="flex min-h-14 w-full items-center gap-3 py-2 text-left" :class="entry.follows ? 'pl-8' : ''" @click="entry.go()">
             <UIcon :name="entry.icon" class="size-5 shrink-0 text-muted" />
             <span class="min-w-0 grow sm:flex sm:items-center sm:gap-3">
               <span class="block min-w-0 grow"><span class="block truncate text-highlighted">{{ entry.title }}</span><span class="block text-sm text-muted [overflow-wrap:anywhere]">{{ day(entry.date) }}<template v-if="entry.detail">, {{ entry.detail }}</template></span></span>

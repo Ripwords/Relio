@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { candidatePairs, likelyDuplicates, pairOf } from '../shared/duplicates'
+import { candidatePairs, copyGroups, likelyDuplicates, pairOf } from '../shared/duplicates'
 
 type Copy = Parameters<typeof likelyDuplicates>[0][number]
 const telco = { key: 'telco mobile' }
@@ -140,5 +140,26 @@ describe('a pair of documents', () => {
   it('is stored one way round, whichever was named first', () => {
     expect(pairOf('b', 'a')).toEqual({ a: 'a', b: 'b' })
     expect(pairOf('a', 'b')).toEqual({ a: 'a', b: 'b' })
+  })
+})
+
+describe('the copies of one bill, as one group', () => {
+  const linked = (id: string, ...duplicateOf: string[]) => ({ id, duplicateOf })
+
+  it('is every document tied to another, directly or through a copy between them', () => {
+    // a looks like b, and b like c: all three are one bill, though a and c were never matched.
+    const groups = copyGroups([linked('a', 'b'), linked('x'), linked('b', 'a', 'c'), linked('c', 'b'), linked('p', 'q'), linked('q', 'p')])
+    expect(groups.get('a')).toEqual(['a', 'b', 'c'])
+    expect(groups.get('c')).toBe(groups.get('a'))
+    expect(groups.get('p')).toEqual(['p', 'q'])
+    expect(groups.has('x')).toBe(false)
+    expect(new Set(groups.values()).size).toBe(2)
+  })
+
+  it('counts a copy that is not listed, such as one filed under another year', () => {
+    const groups = copyGroups([linked('a', 'elsewhere', 'b'), linked('b', 'a', 'elsewhere')])
+    expect(groups.get('a')).toEqual(['a', 'elsewhere', 'b'])
+    expect(groups.get('elsewhere')).toBe(groups.get('a'))
+    expect(copyGroups([]).size).toBe(0)
   })
 })

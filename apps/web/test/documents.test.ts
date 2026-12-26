@@ -14,7 +14,7 @@ import { claims, deletionLog, documentDistinct, documentLinks, documentPay, docu
 import { addClaim, claimsIn, confirmClaim } from '../server/services/claims'
 import {
   binDocument, binDuplicate, checkDocuments, findDocument, forgetDistinct, linkToClaim, listDocuments, markDistinct, openDocument, purgeDocuments, restoreDocument, restoreDuplicate,
-  saveDetails, saveDocument, updateDocument, type Vault,
+  saveDetails, setDistinct, saveDocument, updateDocument, type Vault,
 } from '../server/services/documents'
 import { exportYear } from '../server/services/export'
 import { fileYear } from '../server/services/filing'
@@ -23,6 +23,7 @@ import { addChild, addTaxpayer, savePersonYear } from '../server/services/people
 import { saveChange } from '../server/services/rule-edits'
 import { addHold, answerReview, releaseHold, retentionOf, reviewDue } from '../server/services/retention'
 import { claimNames, yearView } from '../server/services/year'
+import { pairOf } from '../shared/duplicates'
 import { RM, emptyTables, testDb } from './db'
 import { pdfText } from '../server/lib/pdf-text'
 
@@ -385,7 +386,7 @@ describe('the same bill kept twice', () => {
     expect((await db.select().from(documents).where(eq(documents.id, photo)))[0]?.binnedAt).not.toBeNull()
     expect(await pairs()).toEqual({ [pdf]: [], [other]: [] })
     // Pressed twice, or in two windows: nothing more happens.
-    expect(await binDuplicate(db, photo, pdf)).toEqual({ claims: [] })
+    expect(await binDuplicate(db, photo, pdf)).toEqual({ claims: [], binned: [] })
   })
 
   it('undoes it without losing anything', async () => {
@@ -437,6 +438,84 @@ describe('the same bill kept twice', () => {
     await expect(restoreDuplicate(db, theirs, [{ ...before.claims[0]!, id: crypto.randomUUID(), status: 'suggested', createdAt: new Date().toISOString() }])).rejects.toThrow()
     await restoreDuplicate(db, photo, removed.claims)
     expect(await state()).toEqual(settled)
+  })
+  /** One bill kept four times: the same email forwarded, a photo and a download. */
+  async function four(): Promise<string[]> {
+    const ids: string[] = []
+    for (const seed of ['first forward', 'second forward', 'photo', 'download']) {
+      const { id } = await save(seed)
+      await updateDocument(db, vault, id, { kind: 'receipt', ...bill })
+      ids.push(id)
+    }
+    return ids
+  }
+  const binnedIds = async () => (await db.select().from(documents)).filter(d => d.binnedAt).map(d => d.id).sort()
+
+  it('keeps one of several in one step: every other copy goes to the bin with only the suggestions that rest on them alone', async () => {
+    const [kept, ...rest] = await four() as [string, string, string, string]
+    const [b, c, d] = rest as [string, string, string]
+    const stays = await suggest([kept, b])
+    const own = await suggest([b], 'suggested', RM(7))
+    // Suggested for two copies that both go: it goes, and comes back on both.
+    const both = await suggest([c, d], 'suggested', RM(5))
+    await db.update(claims).set({ note: 'March bill' })
+    const before = await state()
+    const removed = sent(await binDuplicate(db, rest, kept))
+    expect(removed.binned.sort()).toEqual([...rest].sort())
+    expect(removed.claims.map(x => x.id).sort()).toEqual([own.id, both.id].sort())
+    expect(removed.claims.find(x => x.id === both.id)?.documentIds?.sort()).toEqual([c, d].sort())
+    expect(await binnedIds()).toEqual([...rest].sort())
+    expect((await db.select().from(claims)).map(x => x.id)).toEqual([stays.id])
+    expect(await pairs()).toEqual({ [kept]: [] })
+    // One Undo puts all of it back, and pressed twice puts nothing back twice.
+    await restoreDuplicate(db, removed.binned, removed.claims)
+    expect(await state()).toEqual(before)
+    await restoreDuplicate(db, removed.binned, removed.claims)
+    expect(await state()).toEqual(before)
+    expect((await pairs())[kept]?.sort()).toEqual([...rest].sort())
+  })
+
+  it('undoes only what the press binned: a copy already in the bin stays there', async () => {
+    const [kept, b, c] = await four() as [string, string, string, string]
+    await binDocument(db, b)
+    const before = await state()
+    const removed = sent(await binDuplicate(db, [b, c], kept))
+    expect(removed.binned).toEqual([c])
+    await restoreDuplicate(db, removed.binned, removed.claims)
+    expect(await state()).toEqual(before)
+  })
+
+  it('bins none of several when one of them has a confirmed claim, is the kept one, or is someone else’s', async () => {
+    const [kept, b, c, d] = await four() as [string, string, string, string]
+    await suggest([c], 'confirmed')
+    await suggest([b])
+    const spouse = (await addTaxpayer(db, { name: 'Badrul', birthDate: '1988-01-01', gender: 'male' })).id
+    const theirs = (await saveDocument(db, vault, { personId: spouse, year: 2026, fileName: 'theirs.png', bytes: png('theirs') })).id
+    const before = await state()
+    await expect(binDuplicate(db, [b, c, d], kept)).rejects.toThrow(/confirmed/)
+    await expect(binDuplicate(db, [b, kept], kept)).rejects.toThrow()
+    await expect(binDuplicate(db, [b, theirs], kept)).rejects.toThrow(/someone else/)
+    expect(await state()).toEqual(before)
+    // Keeping the claimed one: the unclaimed ones go, the open one among them.
+    const removed = sent(await binDuplicate(db, [kept, b, d], c))
+    expect(removed.binned.sort()).toEqual([kept, b, d].sort())
+    expect(removed.claims).toHaveLength(1)
+    // A suggestion handed back for a copy that was not part of the press is refused.
+    await expect(restoreDuplicate(db, [b], [{ ...removed.claims[0]!, documentIds: [theirs] }])).rejects.toThrow()
+    await restoreDuplicate(db, removed.binned, removed.claims)
+    expect(await state()).toEqual(before)
+  })
+
+  it('calls one document different from several in one step, and undoing forgets only the pairs that step made', async () => {
+    const [open, b, c, d] = await four() as [string, string, string, string]
+    await markDistinct(db, open, d)
+    const before = await state()
+    const created = await setDistinct(db, [b, c, d].map(other => pairOf(open, other)), true)
+    expect(created).toHaveLength(2)
+    expect((await pairs())[open]).toEqual([])
+    expect((await pairs())[b]?.sort()).toEqual([c, d].sort())
+    await setDistinct(db, created, false)
+    expect(await state()).toEqual(before)
   })
 })
 
