@@ -4,7 +4,7 @@ import type { ReadResult } from '~~/server/services/reading'
 /**
  * Reads several documents one after another, because the person pressed for it: the payslips that have no figures yet,
  * or the documents nobody has sorted. Each file goes to the AI service by the same route as "Read the details for me".
- * One that fails does not stop the rest.
+ * One that fails does not stop the rest. Leaving the page stops it, as Stop does.
  * @param ids What one press would read now, less what is settled.
  * @param yearOf The year a document is filed under, to tell when reading moved it.
  */
@@ -15,6 +15,9 @@ export function useReadMany(job: ReadJob, ids: (settled: ReadonlySet<string>) =>
   const waiting = computed(() => ids(settled.value))
   const progress = ref<{ at: number, of: number }>()
   const stopping = ref(false)
+  /** The page this was started from is gone, and with it the progress and the Stop button. The one being read finishes, and no other is sent. */
+  let left = false
+  onScopeDispose(() => { left = true })
 
   async function readAll(): Promise<void> {
     if (progress.value) return
@@ -25,7 +28,7 @@ export function useReadMany(job: ReadJob, ids: (settled: ReadonlySet<string>) =>
     let problem: string | undefined
     stopping.value = false
     for (const [i, id] of sending.entries()) {
-      if (stopping.value || failures >= GIVE_UP_AFTER) {
+      if (!sendsNext({ stopped: stopping.value, left, failures })) {
         counts = { ...counts, left: sending.length - i }
         break
       }

@@ -28,6 +28,13 @@ export const failureOf = (status: number | undefined): ReadOutcome => status ===
 /** This many failures one after another mean the service is not answering, so the rest are not sent. */
 export const GIVE_UP_AFTER = 3
 
+/**
+ * Whether the next document goes to the AI service. Nothing more is sent once the person pressed Stop, once they left the page
+ * that showed the progress and the Stop button, or once the service has stopped answering.
+ */
+export const sendsNext = ({ stopped, left, failures }: { stopped: boolean, left: boolean, failures: number }): boolean =>
+  !stopped && !left && failures < GIVE_UP_AFTER
+
 export interface ReadTally {
   read: number
   empty: number

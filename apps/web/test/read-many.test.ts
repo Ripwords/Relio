@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GIVE_UP_AFTER, SORT_AT_LEAST, documentsToSort, failureOf, noneRead, outcomeOf, payslipsToRead, readSummary, sortedAs, tally, type ReadTally } from '../app/utils/read-many'
+import { GIVE_UP_AFTER, SORT_AT_LEAST, documentsToSort, failureOf, noneRead, outcomeOf, payslipsToRead, readSummary, sendsNext, sortedAs, tally, type ReadTally } from '../app/utils/read-many'
 import type { DocumentItem } from '../server/services/documents'
 import { roleOf } from '../shared/records'
 
@@ -56,6 +56,24 @@ describe('how one reading went', () => {
 
   it('gives up after a few failures in a row, not after one', () => {
     expect(GIVE_UP_AFTER).toBe(3)
+  })
+})
+
+describe('whether the next document is sent', () => {
+  const going = { stopped: false, left: false, failures: 0 }
+
+  it('sends it while the page is open, nobody pressed Stop and the service answers', () => {
+    expect(sendsNext(going)).toBe(true)
+    expect(sendsNext({ ...going, failures: GIVE_UP_AFTER - 1 })).toBe(true)
+  })
+
+  it('sends nothing more once the person has left the page, where the progress and the Stop button were', () => {
+    expect(sendsNext({ ...going, left: true })).toBe(false)
+  })
+
+  it('sends nothing more after Stop, or after failures in a row', () => {
+    expect(sendsNext({ ...going, stopped: true })).toBe(false)
+    expect(sendsNext({ ...going, failures: GIVE_UP_AFTER })).toBe(false)
   })
 })
 
