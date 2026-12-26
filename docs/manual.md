@@ -350,7 +350,7 @@ Every condition must be met. A few conditions say that one thing *or* another is
 - **Use Relio's version** takes back all your changes to that rule.
 - **Add a relief** makes a new one. It can stand alone or share the limit of an existing heading. You can **Remove** it once it has no claims.
 
-If Relio later updates a rule you changed, yours stays in use and the page shows both. Press **Keep mine** or **Use Relio's**. If one of your changes stops working after an update, it is not used and the page says why.
+If Relio later updates a rule you changed, yours stays in use and the page shows both. Press **Keep mine** or **Use Relio's**. If one of your changes stops working after an update, it is not used and the page says why. Press **Remove** to clear it.
 
 If you have filed a year, its filed figures stay as filed, whatever you change.
 
