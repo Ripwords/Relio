@@ -3,6 +3,7 @@ import { getDb } from '../../../../db/client'
 import { askForProposalsWith } from '../../../lib/ask-model'
 import { MAX_BYTES } from '../../../services/documents'
 import { draftFromNotice, draftFromPdf, draftFromText } from '../../../services/rule-drafts'
+import { formFile } from '../../../utils/form-file'
 
 const FORM_OVERHEAD = 16 * 1024
 const Body = z.union([
@@ -20,9 +21,9 @@ export default explainingFailures(async (event) => {
 
   if (getHeader(event, 'content-type')?.startsWith('multipart/form-data')) {
     const { year } = queryOf(event, z.object({ year: zYear }))
-    const file = (await readMultipartFormData(event))?.find(part => part.name === 'file' && part.filename)
-    if (!file?.filename) throw createError({ statusCode: 400, statusMessage: 'Choose a PDF to add.' })
-    return { id: await draftFromPdf(db, encryptionKey(), { year, fileName: file.filename.slice(0, 200), bytes: file.data }, ask) }
+    const file = await formFile(event, MAX_BYTES)
+    if (!file) throw createError({ statusCode: 400, statusMessage: 'Choose a PDF to add.' })
+    return { id: await draftFromPdf(db, encryptionKey(), { year, fileName: file.name.slice(0, 200), bytes: file.bytes }, ask) }
   }
   const body = await bodyOf(event, Body)
   return { id: 'noticeId' in body ? await draftFromNotice(db, encryptionKey(), body.noticeId, ask) : await draftFromText(db, encryptionKey(), body, ask) }

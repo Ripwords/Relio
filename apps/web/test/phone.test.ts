@@ -308,3 +308,28 @@ describe('installing', () => {
     for (const path of ['/manifest.webmanifest', ...icons.map(i => i.src)]) expect((await fetch(origin + path)).status).toBe(200)
   })
 })
+
+describe('adding a file in the browser', () => {
+  const add = (body: BodyInit, headers: Record<string, string> = {}) =>
+    fetch(`${origin}/api/documents?person=${me}&year=2026`, { method: 'POST', body, headers: { 'cookie': session(), 'sec-fetch-site': 'same-origin', ...headers } })
+  const form = (name: string, bytes: Buffer<ArrayBuffer>, field = 'file') => {
+    const body = new FormData()
+    body.append(field, new Blob([bytes]), name)
+    return body
+  }
+  it('keeps the name and every byte', async () => {
+    const bytes = png('Resit\r\n--', 300_000)
+    expect((await add(form('Resit gym “Mac” 健身.png', bytes))).status).toBe(200)
+    expect(await stored()).toMatchObject([{ fileName: 'Resit gym “Mac” 健身.png', sizeBytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') }])
+  })
+  it('refuses a form with no file, or one that is broken', async () => {
+    expect((await add(form('a.png', png('a'), 'other'))).status).toBe(400)
+    expect((await add('--x\r\nnonsense', { 'content-type': 'multipart/form-data; boundary=x' })).status).toBe(400)
+    expect(await stored()).toEqual([])
+  })
+  it('never uses the framework’s form reader, which can use up the server’s memory on one large file', () => {
+    const server = new URL('../server/', import.meta.url)
+    const using = readdirSync(server, { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.ts') && /read(Multipart)?FormData\(/.test(readFileSync(new URL(f, server), 'utf8')))
+    expect(using).toEqual([])
+  })
+})
