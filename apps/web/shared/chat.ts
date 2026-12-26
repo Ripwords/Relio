@@ -1,0 +1,68 @@
+import type { UIMessage } from 'ai'
+
+export const CHAT_LIMITS = { characters: 4000, files: 10 } as const
+
+/** A claim waiting for the person to confirm it. Its live state comes from `ChatView.claims`. */
+export interface ClaimSuggestion {
+  claimId: string
+  /** What was paid for, in a few words. */
+  label: string
+  /** Something only the person can check, such as how long the policy runs. */
+  check: string | null
+}
+export interface NotCounted { label: string, amountSen: number | null, reason: string, ask: string | null }
+
+export type IncomeChange =
+  | { kind: 'source', source: 'job' | 'side' | 'other', name: string, startDate: string, monthlySen: number | null }
+  | { kind: 'rate' | 'bonus', sourceId: string, date: string, amountSen: number }
+  | { kind: 'end', sourceId: string, date: string }
+  | { kind: 'year', sourceId: string, year: number, totalSen: number | null, pcbSen: number | null, epfSen: number | null, socsoSen: number | null }
+
+/** A tool that could not do what was asked says why, in words the person may see. */
+export interface ToolProblem { problem: string }
+export interface ClaimsResult { suggested: ClaimSuggestion[], notCounted: NotCounted[] }
+export interface DocumentResult extends ClaimsResult { documentId: string, fileName: string }
+export interface IncomeResult { suggestionId: string }
+export interface Done { done: true }
+
+/** What each tool shows the page. A tool may give the model more than this. */
+export type ChatTools = {
+  look_at_year: { input: { year: number }, output: Done | ToolProblem }
+  read_document: { input: { documentId: string }, output: DocumentResult | ToolProblem }
+  suggest_claims: { input: Record<string, unknown>, output: ClaimsResult | ToolProblem }
+  suggest_premiums: { input: Record<string, unknown>, output: ClaimsResult | ToolProblem }
+  suggest_income: { input: Record<string, unknown>, output: IncomeResult | ToolProblem }
+  withdraw_suggestion: { input: { claimId: string }, output: Done | ToolProblem }
+}
+
+export interface ChatMetadata {
+  documents?: { id: string, fileName: string }[]
+  /** The person pressed Stop. */
+  stopped?: true
+  /** Why the reply ended early, in words for the person. */
+  problem?: string
+}
+export type ChatMessage = UIMessage<ChatMetadata, never, ChatTools>
+
+export interface ChatSummary { id: string, title: string, updatedAt: string }
+export interface ClaimState {
+  id: string, year: number, code: string, name: string, amountSen: number
+  status: 'suggested' | 'confirmed'
+}
+export interface IncomeState {
+  id: string
+  status: 'open' | 'added' | 'dismissed'
+  /** The name of the job or side income it changes. */
+  sourceName: string
+  change: IncomeChange
+}
+export interface ChatView {
+  id: string
+  messages: ChatMessage[]
+  /** A reply is still being written, perhaps for another tab. */
+  replying: boolean
+  /** Only claims that still exist. One that is missing was removed. */
+  claims: ClaimState[]
+  incomes: IncomeState[]
+}
+export interface SendMessage { person: string, year: number, text: string, documentIds: string[] }
