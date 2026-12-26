@@ -139,6 +139,12 @@ What to know:
 
 Choose **Other income** for rent, royalties, taxable interest or something else. Enter payments and costs, or one total, as for side work. Some kinds show "The estimate does not cover this" and cannot be added. See [What the estimate leaves out](#what-the-estimate-leaves-out).
 
+### Tax to keep aside
+
+Your employer takes tax from your pay each month. Nothing is taken from side work, rent or other income. If that income adds to your tax, the Income page says **Keep about** how much **aside for tax**, and when it is due. The figure is the difference between your tax with this income and without it, and it changes with each payment you add. It uses the higher end of the estimate. It is not shown while a job or other income has no amount yet, or after you file.
+
+If LHDN has told you to pay instalments (CP500), take off what you have paid already. Relio does not track instalments.
+
 ### Monthly tax deductions (PCB)
 
 Your employer takes some tax from each month's pay. Press **Edit** on the job's card and enter the total for the whole year, added up from your payslips. Enter 0 if none was taken. Once every job has this figure, Home shows whether to expect a refund.
