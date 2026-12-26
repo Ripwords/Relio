@@ -487,7 +487,7 @@ describe('reading a stored document', () => {
     it('are kept with the document', async () => {
       const id = await add(await receipt())
       const result = await readWithProvider(db, vault, id, payslip(), TODAY)
-      expect(await kept()).toEqual([{ documentId: id, form: 'payslip', period: '2025-12', year: 2025, employer: 'Contoso Sdn Bhd', grossSen: 7000_00, pcbSen: 317_50, epfSen: 770_00, socsoSen: 41_65 }])
+      expect(await kept()).toEqual([{ documentId: id, form: 'payslip', period: '2025-12', year: 2025, employer: 'Contoso Sdn Bhd', grossSen: 7000_00, pcbSen: 317_50, epfSen: 770_00, socsoSen: 41_65, readAt: expect.any(Date) }])
       expect(result.pay).toMatchObject({ period: '2025-12', totalSen: 7000_00 })
       // The total on a payslip is what was paid out, which is not the pay.
       expect(await row()).toMatchObject({ totalSen: 5870_85 })
@@ -496,8 +496,12 @@ describe('reading a stored document', () => {
     it('are replaced by a newer reading', async () => {
       const id = await add(await receipt())
       await readWithProvider(db, vault, id, payslip(), TODAY)
+      // As if the first reading was a while ago.
+      await db.update(documentPay).set({ readAt: new Date('2026-01-01T00:00:00Z') })
       await readWithProvider(db, vault, id, payslip({ pay: { ...slip, pcb: '320.00', socso: null } }), TODAY)
       expect(await kept()).toMatchObject([{ documentId: id, pcbSen: 320_00, epfSen: 770_00, socsoSen: null }])
+      // Of two payslips for one month, the one read last is the one counted.
+      expect((await kept())[0]?.readAt.getTime()).toBeGreaterThan(new Date('2026-01-01T00:00:00Z').getTime())
     })
 
     it('stay when a later reading finds none, until the document is no longer income', async () => {

@@ -83,7 +83,7 @@ const partial = computed(() => sources.value.some(s => s.basis === 'unknown'))
       <UButton label="Add income" size="lg" @click="openAdd('add')" />
     </div>
     <template v-else>
-      <IncomeCard v-for="s in sources" :key="`${s.id}:${view.year}`" :source="s" :year="view.year" :today="scope.today.value" @open="(action: IncomeAction, entry?: string) => openCard(s.id, action, entry)" />
+      <IncomeCard v-for="s in sources" :key="`${s.id}:${view.year}`" :source="s" :year="view.year" :today="scope.today.value" :payslips="view.payslips.find(p => p.sourceId === s.id)" @open="(action: IncomeAction, entry?: string) => openCard(s.id, action, entry)" />
       <p v-if="sources.length > 1" class="flex items-baseline justify-between gap-4 px-4 font-medium text-highlighted">
         <span class="min-w-0">{{ partial ? 'Total so far' : 'Total' }}</span><span class="whitespace-nowrap tabular-nums">{{ rm(total) }}</span>
       </p>

@@ -364,7 +364,7 @@ describe('a connected mailbox', () => {
     })
     await readKept(db, vault, id, hr, TODAY)
     const [document] = await db.select().from(documents)
-    expect(await db.select().from(documentPay)).toEqual([{ documentId: document?.id, form: 'payslip', period: '2025-12', year: 2025, employer: 'Contoso Sdn Bhd', grossSen: RM(7000), pcbSen: RM(317.5), epfSen: RM(770), socsoSen: RM(41.65) }])
+    expect(await db.select().from(documentPay)).toEqual([{ documentId: document?.id, form: 'payslip', period: '2025-12', year: 2025, employer: 'Contoso Sdn Bhd', grossSen: RM(7000), pcbSen: RM(317.5), epfSen: RM(770), socsoSen: RM(41.65), readAt: expect.any(Date) }])
   })
 
   it('says so when reading moves a file to another year', async () => {

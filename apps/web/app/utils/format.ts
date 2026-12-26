@@ -22,4 +22,7 @@ const monthFormat = new Intl.DateTimeFormat('en-MY', { month: 'long', year: 'num
 export const day = (date: string): string => dayFormat.format(new Date(date.slice(0, 10)))
 export const shortDay = (date: string): string => shortDayFormat.format(new Date(date.slice(0, 10)))
 export const month = (date: string): string => monthFormat.format(new Date(date.slice(0, 10)))
+const monthNames = Array.from({ length: 12 }, (_, i) => new Intl.DateTimeFormat('en-MY', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2000, i, 1))))
+/** "March", for 3. */
+export const monthName = (month: number): string => monthNames[month - 1] ?? ''
 export const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`

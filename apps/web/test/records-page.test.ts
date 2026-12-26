@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { copyLine, duplicateChoice, recordLine, recordTitle } from '../app/utils/records'
+import { copyLine, duplicateChoice, monthLabel, recordLine, recordTitle, spendLine } from '../app/utils/records'
 import type { DocumentItem } from '../server/services/documents'
-import { NO_RELIEF, activeTab, filterRecords, needsYou, reliefChips, roleOf, tabChips, tabCounts, tabOf, waitsForYou } from '../shared/records'
+import { MIN_BAR, NO_RELIEF, activeTab, byMonth, filterRecords, needsYou, reliefChips, roleOf, tabChips, tabCounts, tabOf, waitsForYou } from '../shared/records'
 
 type Facts = Parameters<typeof roleOf>[0]
 const facts = (over: Partial<Facts> = {}): Facts => ({ kind: 'receipt', damaged: false, claims: [], pay: null, issuer: null, ...over })
@@ -209,5 +209,71 @@ describe('the other copy of a possible duplicate', () => {
       .toEqual({ action: 'binThis', otherUsedFor: 'Lifestyle and Medical and dental' })
     // Both claimed: nothing goes to the bin in one tap.
     expect(duplicateChoice(doc(used), doc({ claims: [claim('MEDICAL_DENTAL')], reliefs: [medical] }))).toEqual({ action: 'none', usedFor: 'Lifestyle', otherUsedFor: 'Medical and dental' })
+  })
+})
+
+describe('spending on receipts by month', () => {
+  const used = { claims: [claim('LIFESTYLE')], reliefs: [lifestyle] }
+  const year = [
+    doc({ documentDate: '2026-01-05', totalSen: 120_00 }), doc({ documentDate: '2026-03-02', totalSen: 4000_00, ...used }), doc({ documentDate: '2026-03-30', totalSen: 245_00, claims: [claim('MEDICAL_DENTAL', 'suggested')], reliefs: [medical] }),
+    doc({ documentDate: '2026-12-31', totalSen: 55_50, ...used }),
+    // Not spending: pay, tax paid, something else kept, something nobody sorted, a damaged file.
+    doc({ documentDate: '2026-03-25', kind: 'income', pay: slip, totalSen: 5870_85 }), doc({ documentDate: '2026-05-10', kind: 'tax', totalSen: 317_50 }),
+    doc({ documentDate: '2026-05-11', kind: 'other', totalSen: 90_00 }), doc({ documentDate: '2026-05-12', kind: null, totalSen: 90_00 }), doc({ documentDate: '2026-05-13', damaged: true, totalSen: 90_00 }),
+  ]
+  const spent = (items: DocumentItem[], relief: string | null = null) => byMonth(items, 2026, relief).map(m => m.sen)
+
+  it('always has the twelve months, empty for a year with nothing in it', () => {
+    const empty = byMonth([], 2026, null)
+    expect(empty.map(m => m.month)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+    expect(empty.every(m => m.sen === 0 && m.receipts === 0 && m.height === 0)).toBe(true)
+  })
+
+  it('adds up receipts in the month they are dated, and nothing that is not a receipt', () => {
+    expect(spent(year)).toEqual([120_00, 0, 4245_00, 0, 0, 0, 0, 0, 0, 0, 0, 55_50])
+    expect(byMonth(year, 2026, null).map(m => m.receipts)).toEqual([1, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1])
+    // May has documents but no receipts: an empty bar.
+    expect(byMonth(year, 2026, null)[4]).toEqual({ month: 5, sen: 0, receipts: 0, height: 0 })
+  })
+
+  it('leaves out a receipt with no date on it, or one dated in another year', () => {
+    expect(spent([doc({ documentDate: null, receivedOn: '2026-04-02', totalSen: 80_00 }), doc({ documentDate: '2025-12-30', totalSen: 80_00 }), doc({ documentDate: '2026-04-09', totalSen: 10_00 })]))
+      .toEqual([0, 0, 0, 10_00, 0, 0, 0, 0, 0, 0, 0, 0])
+  })
+
+  it('counts a receipt with no total, without adding anything for it', () => {
+    expect(byMonth([doc({ documentDate: '2026-02-01', totalSen: null })], 2026, null)[1]).toEqual({ month: 2, sen: 0, receipts: 1, height: 0 })
+  })
+
+  it('keeps a small month visible beside one very large one, and the largest full height', () => {
+    const heights = byMonth(year, 2026, null).map(m => m.height)
+    expect(heights[2]).toBe(100)
+    // RM 55.50 beside RM 4,245 would be 1% tall.
+    expect(heights[11]).toBe(MIN_BAR)
+    expect(heights[0]).toBe(MIN_BAR)
+    expect(heights[1]).toBe(0)
+    const even = byMonth([doc({ documentDate: '2026-01-05', totalSen: 100_00 }), doc({ documentDate: '2026-02-05', totalSen: 50_00 })], 2026, null).map(m => m.height)
+    expect(even.slice(0, 2)).toEqual([100, 50])
+  })
+
+  it('narrows to the chosen relief, or to the receipts no relief uses', () => {
+    expect(spent(year, 'LIFESTYLE')).toEqual([0, 0, 4000_00, 0, 0, 0, 0, 0, 0, 0, 0, 55_50])
+    expect(spent(year, 'MEDICAL_DENTAL')).toEqual([0, 0, 245_00, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+    expect(spent(year, NO_RELIEF)).toEqual([120_00, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+    expect(byMonth(year, 2026, 'MEDICAL_DENTAL')[2]?.height).toBe(100)
+  })
+
+  it('says what was spent and when most of it was, in words', () => {
+    expect(spendLine(byMonth(year, 2026, null), 2026, null)).toBe('RM 4,420.50 on receipts in 2026, most in March')
+    expect(spendLine(byMonth(year, 2026, 'LIFESTYLE'), 2026, 'Lifestyle')).toBe('RM 4,055.50 on Lifestyle receipts in 2026, most in March')
+    expect(spendLine(byMonth(year, 2026, 'MEDICAL_DENTAL'), 2026, 'Medical and dental')).toBe('RM 245 on Medical and dental receipts in 2026, all in March')
+    expect(spendLine(byMonth([doc({ totalSen: null }), doc({ totalSen: null })], 2026, null), 2026, null)).toBe('2 receipts in 2026, none with a total yet')
+  })
+
+  it('names each bar for someone who cannot see it', () => {
+    const months = byMonth(year, 2026, null)
+    expect(monthLabel(months[2]!)).toBe('March: RM 4,245 on 2 receipts')
+    expect(monthLabel(months[0]!)).toBe('January: RM 120 on 1 receipt')
+    expect(monthLabel(months[4]!)).toBe('May: no receipts')
   })
 })

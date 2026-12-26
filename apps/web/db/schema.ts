@@ -151,6 +151,8 @@ export const documentPay = pgTable('document_pay', {
   pcbSen: sen('pcb_sen'),
   epfSen: sen('epf_sen'),
   socsoSen: sen('socso_sen'),
+  /** When these figures were last read. Of two payslips for one month, the one read last is the one counted. */
+  readAt: at('read_at').notNull().defaultNow(),
 })
 
 /** Two documents that look like the same bill, which the person said are different. Stored once, with the lower ID first. */

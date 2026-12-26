@@ -1,6 +1,6 @@
 import type { DocumentItem } from '~~/server/services/documents'
-import { whatOf, type RecordRole } from '../../shared/records'
-import { day, rm } from './format'
+import { whatOf, type MonthSpend, type RecordRole } from '../../shared/records'
+import { day, monthName, plural, rm } from './format'
 import { payFigures, payWhat } from './payslip'
 
 type Named = Pick<DocumentItem, 'kind' | 'totalSen'> & { issuer: { name: string } | null, pay: { form: string } | null }
@@ -70,4 +70,18 @@ export function duplicateChoice(open: Claimed, other: Claimed): DuplicateChoice 
   const [usedHere, usedThere] = [usedFor(open), usedFor(other)]
   if (!usedThere) return { action: 'keepThis' }
   return usedHere ? { action: 'none', usedFor: usedHere, otherUsedFor: usedThere } : { action: 'binThis', otherUsedFor: usedThere }
+}
+
+/** One bar of the month strip, for someone who cannot see it. */
+export const monthLabel = ({ month, sen, receipts }: MonthSpend): string =>
+  `${monthName(month)}: ${receipts ? `${rm(sen)} on ${plural(receipts, 'receipt')}` : 'no receipts'}`
+
+/** What the month strip shows, in one line: how much, on what, and when most of it was. */
+export function spendLine(months: readonly MonthSpend[], year: number, relief: string | null): string {
+  const total = months.reduce((n, m) => n + m.sen, 0)
+  const count = months.reduce((n, m) => n + m.receipts, 0)
+  const receipts = (n: number): string => `${relief ? `${relief} ` : ''}${n === 1 ? 'receipt' : 'receipts'} in ${year}`
+  if (!total) return `${count} ${receipts(count)}, none with a total yet`
+  const most = months.reduce((top, m) => m.sen > top.sen ? m : top)
+  return `${rm(total)} on ${receipts(2)}, ${months.filter(m => m.sen > 0).length > 1 ? 'most' : 'all'} in ${monthName(most.month)}`
 }

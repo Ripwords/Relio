@@ -145,7 +145,8 @@ async function keepPay(tx: Tx, row: Row, kind: Row['kind'], pay: ReadResult['pay
   const { employer, form, period, totalSen: grossSen, pcbSen, epfSen, socsoSen } = pay
   if ([grossSen, pcbSen, epfSen, socsoSen].every(sen => sen === null)) return
   const figures = { form, period, year: pay.year ?? (period ? Number(period.slice(0, 4)) : row.year), employer, grossSen, pcbSen, epfSen, socsoSen }
-  await tx.insert(documentPay).values({ documentId: row.id, ...figures }).onConflictDoUpdate({ target: documentPay.documentId, set: figures })
+  const read = { ...figures, readAt: new Date() }
+  await tx.insert(documentPay).values({ documentId: row.id, ...read }).onConflictDoUpdate({ target: documentPay.documentId, set: read })
 }
 
 const yearIn = (db: Tx, row: Row, answer: ModelAnswer, today: string): Promise<number> => yearFor(db, row, {
