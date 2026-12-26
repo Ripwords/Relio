@@ -11,6 +11,7 @@ import { roleOf, type RecordRole } from '../../shared/records'
 import { sniff, type DocumentMime } from '../lib/sniff'
 import { decryptBytes, decryptText, encryptBytes, encryptText } from '../utils/encryption'
 import { found, refuse, todayInMalaysia, type Tx } from './common'
+import { checkClaim } from './claims'
 import { getTaxpayer } from './people'
 import { otherClaimNames, rulesIn } from './rules'
 
@@ -376,7 +377,12 @@ export async function binDuplicate(db: Db, id: string | readonly string[], keptI
   })
 }
 
-/** Undoes `binDuplicate`: the copies come back from the bin with the suggestions that went with them. Doing it twice changes nothing more. */
+/**
+ * Undoes `binDuplicate`: the copies come back from the bin with the suggestions that went with them. Doing it twice changes nothing more.
+ * The list comes back from the page, so nothing in it is taken on trust. Each claim passes what a new claim must, or nothing is put back.
+ * It is stored as a suggestion of the documents' owner, and a copy is linked only to a claim this step made: the bin removed no link of
+ * a claim that stayed, so one that is already there, this person's or anyone's, is left exactly as it is.
+ */
 export async function restoreDuplicate(db: Db, id: string | readonly string[], taken: TakenClaim[]): Promise<void> {
   const ids = [...new Set(typeof id === 'string' ? [id] : id)]
   const [first] = ids
@@ -385,11 +391,15 @@ export async function restoreDuplicate(db: Db, id: string | readonly string[], t
   if (links.some(link => !ids.includes(link.documentId))) throw refuse('That claim was not on a copy being restored.')
   await db.transaction(async (tx) => {
     const rows = await lockAll(tx, ids)
-    if (taken.some(c => c.personId !== rows.get(first)?.personId)) throw refuse('This document belongs to someone else in your household.')
+    const { personId } = found(rows.get(first), 'document')
+    if (taken.some(c => c.personId !== personId)) throw refuse('This document belongs to someone else in your household.')
+    const back = taken.map(({ documentIds: _, ...c }) => ({ ...c, personId, status: 'suggested' as const, createdAt: new Date(c.createdAt) }))
+    for (const claim of back) await checkClaim(tx, claim)
     await tx.update(documents).set({ binnedAt: null }).where(inArray(documents.id, ids))
-    if (!taken.length) return
-    await tx.insert(claims).values(taken.map(c => ({ ...c, documentIds: undefined, createdAt: new Date(c.createdAt) }))).onConflictDoNothing()
-    if (links.length) await tx.insert(documentLinks).values(links).onConflictDoNothing()
+    if (!back.length) return
+    const made = new Set((await tx.insert(claims).values(back).onConflictDoNothing().returning({ id: claims.id })).map(c => c.id))
+    const mine = links.filter(link => made.has(link.claimId))
+    if (mine.length) await tx.insert(documentLinks).values(mine).onConflictDoNothing()
   })
 }
 
