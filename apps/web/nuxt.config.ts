@@ -56,6 +56,7 @@ export default defineNuxtConfig({
       '15 3 * * *': ['documents:check'],
       '45 3 * * *': ['documents:purge'],
       '20 7 * * 1': ['rules:watch'],
+      '5 * * * *': ['mail:check'],
     },
   },
 })

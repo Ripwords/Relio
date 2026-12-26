@@ -13,12 +13,17 @@ async function addPcb(year: number, job: { id: string, personId: string }): Prom
 const { data: settings } = await useFetch('/api/settings', { key: 'settings' })
 const { data: retention } = await useFetch('/api/retention', { key: 'retention' })
 
+const { data: mailboxes } = await useFetch('/api/mailboxes', { key: 'mailboxes' })
+const { data: emails } = await useEmails(scope.person)
+
 const waiting = computed(() => view.value?.claims.filter(c => c.status === 'suggested') ?? [])
 const notices = computed(() => {
   const list: { title: string, description: string, to: string, action: string }[] = []
   const backup = settings.value?.backup
   if (backup?.state === 'failed') list.push({ title: 'The last backup failed', description: 'Your records are safe here, but there is no fresh copy.', to: '/settings#backup', action: 'See backups' })
   else if (backup?.state === 'late') list.push({ title: 'Backups have stopped', description: 'No backup has finished recently.', to: '/settings#backup', action: 'See backups' })
+  const locked = mailboxes.value?.find(m => m.problem === 'signIn')
+  if (locked) list.push({ title: 'Relio can no longer read your email', description: `Enter the password for ${locked.address} again.`, to: '/settings#email', action: 'See email' })
   if (retention.value?.review) list.push({ title: 'Some documents have been kept long enough', description: 'Decide whether to keep them longer.', to: '/settings#keeping', action: 'Review' })
   return list
 })
@@ -43,6 +48,11 @@ const notices = computed(() => {
     </div>
     <EstimateCard v-if="view.sources.length" :view="view" />
     <OwedCard v-for="owed in view.owed" :key="`${view.person.id}:${owed.year}:${owed.version}`" :owed="owed" :person-id="view.person.id" :today="scope.today.value" @add-pcb="job => addPcb(owed.year, job)" />
+    <NuxtLink v-if="emails?.length" to="/emails" class="flex min-h-14 items-center gap-3 border-y border-default py-2">
+      <UIcon name="i-lucide-mail" class="size-5 shrink-0 text-muted" />
+      <span class="min-w-0 grow"><span class="block text-highlighted">{{ plural(emails.length, 'email') }} to look at</span><span class="block text-sm text-muted">Found in your mailbox. Choose which to keep.</span></span>
+      <UIcon name="i-lucide-chevron-right" class="size-5 shrink-0 text-dimmed" />
+    </NuxtLink>
     <NextCard v-if="!lastChance || view.next.kind !== 'nothing'" :view="view" />
     <YearEndCard v-if="lastChance" :found="lastChance" :year="view.year" @hide="hide" />
     <NuxtLink v-if="view.sources.length" to="/income" class="flex min-h-14 items-center gap-3 border-y border-default py-2">

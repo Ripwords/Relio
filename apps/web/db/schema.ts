@@ -6,6 +6,7 @@ import {
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core'
 import type { AiServiceKind } from '../shared/ai-services'
+import type { MailProblem } from '../shared/mail'
 import type { FiledSnapshot } from '../server/services/filing'
 
 const id = () => uuid('id').primaryKey().defaultRandom()
@@ -274,3 +275,50 @@ export const ruleProposals = pgTable('rule_proposals', {
   sha256: text('sha256').notNull(),
   createdAt: createdAt(),
 }, t => [uniqueIndex('rule_proposals_sha256').on(t.sha256)])
+
+/** Email accounts Relio looks through. It only ever reads them. */
+export const mailboxes = pgTable('mailboxes', {
+  id: id(),
+  personId: uuid('person_id').notNull().references(() => people.id, { onDelete: 'cascade' }),
+  address: text('address').notNull(),
+  host: text('host').notNull(),
+  encryptedPassword: text('encrypted_password').notNull(),
+  /** Mail from before this day is never looked at. */
+  since: date('since', { mode: 'string' }).notNull(),
+  /** Why the last check stopped early. Null when it finished. */
+  problem: text('problem').$type<MailProblem>(),
+  checkedAt: at('checked_at'),
+  /** Held while a check runs. A check that died lets go when this passes. */
+  busyUntil: at('busy_until'),
+  createdAt: createdAt(),
+}, t => [uniqueIndex('mailboxes_address').on(t.address)])
+
+/** How far each folder has been read. */
+export const mailFolders = pgTable('mail_folders', {
+  mailboxId: uuid('mailbox_id').notNull().references(() => mailboxes.id, { onDelete: 'cascade' }),
+  path: text('path').notNull(),
+  /** When the mail server changes this, its message numbers have started again. */
+  uidValidity: text('uid_validity').notNull(),
+  lastUid: bigint('last_uid', { mode: 'number' }).notNull(),
+}, t => [primaryKey({ columns: [t.mailboxId, t.path] })])
+
+/** An email that may matter for tax. The email itself stays in the mailbox until someone presses Keep. */
+export const mailFinds = pgTable('mail_finds', {
+  id: id(),
+  mailboxId: uuid('mailbox_id').notNull().references(() => mailboxes.id, { onDelete: 'cascade' }),
+  personId: uuid('person_id').notNull().references(() => people.id, { onDelete: 'cascade' }),
+  /** Hash of the message's own ID, so a copy in another folder or mailbox is found once. */
+  messageKey: text('message_key').notNull(),
+  sentOn: date('sent_on', { mode: 'string' }).notNull(),
+  status: text('status').$type<'waiting' | 'kept' | 'dismissed'>().notNull().default('waiting'),
+  /** Encrypted summary. Null once it is dismissed. */
+  content: text('content'),
+  createdAt: createdAt(),
+}, t => [uniqueIndex('mail_finds_message').on(t.personId, t.messageKey), index('mail_finds_waiting').on(t.personId, t.status)])
+
+/** Senders someone never wants to see again. */
+export const mailSkips = pgTable('mail_skips', {
+  id: id(),
+  mailboxId: uuid('mailbox_id').notNull().references(() => mailboxes.id, { onDelete: 'cascade' }),
+  sender: text('sender').notNull(),
+}, t => [uniqueIndex('mail_skips_sender').on(t.mailboxId, t.sender)])

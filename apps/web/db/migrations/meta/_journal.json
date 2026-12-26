@@ -57,6 +57,13 @@
       "when": 1798253446797,
       "tag": "0007_instalments",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798265862616,
+      "tag": "0008_mailboxes",
+      "breakpoints": true
     }
   ]
 }
