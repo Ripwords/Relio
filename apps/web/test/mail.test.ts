@@ -285,13 +285,13 @@ describe('a connected mailbox', () => {
     inbox(receipt('Your receipt'))
     await check()
     const [id = ''] = await waiting()
-    expect(await keepFinds(db, vault, [id], deps())).toEqual({ kept: [id], gone: 0, locked: 0, toRead: [id] })
+    expect(await keepFinds(db, vault, [id], deps())).toEqual({ kept: [id], gone: 0, locked: 0, toRead: [id], elsewhere: [] })
     expect(await db.select().from(documents)).toMatchObject([{ personId: me, fileName: 'Your receipt.pdf', year: 2026 }])
     expect(await finds()).toEqual([])
-    expect(await readKept(db, vault, id, laptop, TODAY)).toEqual({ claims: 1, unread: 0 })
+    expect(await readKept(db, vault, id, laptop, TODAY)).toEqual({ claims: 1, unread: 0, elsewhere: [] })
     expect(await suggested()).toMatchObject([{ status: 'suggested' }])
     // Whoever reads it second, an open page or the hourly check, has nothing left to do.
-    expect(await readKept(db, vault, id, laptop, TODAY)).toEqual({ claims: 0, unread: 0 })
+    expect(await readKept(db, vault, id, laptop, TODAY)).toEqual({ claims: 0, unread: 0, elsewhere: [] })
     // Going over the mailbox again must not bring back what was already decided.
     await db.delete(mailFolders)
     expect((await check())?.found).toBe(0)
@@ -322,6 +322,22 @@ describe('a connected mailbox', () => {
     expect(await keptToRead(db, new Date(Date.now() + 3_600_000))).toEqual([])
   })
 
+  it('files a payslip that came in January under the year it is for', async () => {
+    const late = { ...receipt('Payslip', 'Payslip 31 Dec 2025'), date: '2026-01-15' }
+    inbox(late)
+    await check()
+    expect(await keepFinds(db, vault, await waiting(), deps(false))).toMatchObject({ elsewhere: [2025] })
+    expect(await db.select().from(documents)).toMatchObject([{ year: 2025, documentDate: '2025-12-31' }])
+  })
+
+  it('says so when reading moves a file to another year', async () => {
+    inbox(receipt('Your receipt'))
+    await check()
+    const [id = ''] = await waiting()
+    expect(await keepFinds(db, vault, [id], deps())).toMatchObject({ elsewhere: [] })
+    expect(await readKept(db, vault, id, async q => ({ ...await laptop(q), date: '2025-03-04' }), TODAY)).toEqual({ claims: 1, unread: 0, elsewhere: [2025] })
+  })
+
   it('has nothing to read without an AI service', async () => {
     inbox(receipt('Your receipt'))
     await check()
@@ -341,7 +357,7 @@ describe('a connected mailbox', () => {
     await check()
     const [id = ''] = await waiting()
     await keepFinds(db, vault, [id], deps())
-    expect(await readKept(db, vault, id, async () => { throw new ReadingFailed('busy') }, TODAY)).toEqual({ claims: 0, unread: 1 })
+    expect(await readKept(db, vault, id, async () => { throw new ReadingFailed('busy') }, TODAY)).toEqual({ claims: 0, unread: 1, elsewhere: [] })
     expect(await db.select().from(documents)).toHaveLength(1)
   })
 
@@ -354,7 +370,7 @@ describe('a connected mailbox', () => {
     await expect(viewFind(db, KEY, ids[0]!, mail.with)).rejects.toThrow('could not be reached')
     mail.fails = null
     mail.folders.INBOX!.mail = []
-    expect(await keepFinds(db, vault, ids, deps())).toEqual({ kept: [], gone: 1, locked: 0, toRead: [] })
+    expect(await keepFinds(db, vault, ids, deps())).toEqual({ kept: [], gone: 1, locked: 0, toRead: [], elsewhere: [] })
     await expect(viewFind(db, KEY, ids[0]!, mail.with)).rejects.toThrow('no longer in the mailbox')
     expect(await waiting()).toEqual(ids)
   })
@@ -425,7 +441,7 @@ describe('a connected mailbox', () => {
     expect((await db.select().from(documents))[0]?.binnedAt).not.toBeNull()
     expect(await db.select().from(claims)).toEqual([])
     expect(await keepFinds(db, vault, [id], deps())).toMatchObject({ toRead: [id] })
-    expect(await readKept(db, vault, id, laptop, TODAY)).toEqual({ claims: 1, unread: 0 })
+    expect(await readKept(db, vault, id, laptop, TODAY)).toEqual({ claims: 1, unread: 0, elsewhere: [] })
     expect((await db.select().from(documents))[0]?.binnedAt).toBeNull()
   })
 
@@ -445,7 +461,7 @@ describe('a connected mailbox', () => {
     await check()
     const ids = await waiting()
     await keepFinds(db, vault, ids, deps(false))
-    expect(await keepFinds(db, vault, ids, deps(false))).toEqual({ kept: [], gone: 0, locked: 0, toRead: [] })
+    expect(await keepFinds(db, vault, ids, deps(false))).toEqual({ kept: [], gone: 0, locked: 0, toRead: [], elsewhere: [] })
     expect(await dismissFinds(db, KEY, ids, false)).toEqual([])
     await restoreFinds(db, KEY, ids)
     expect((await db.select().from(documents))[0]?.binnedAt).not.toBeNull()
@@ -535,7 +551,7 @@ describe('a connected mailbox', () => {
       inbox(slip('May'))
       await check(judged(pay).judge)
       const ids = await waiting()
-      expect(await keepFinds(db, vault, ids, deps())).toEqual({ kept: ids, gone: 0, locked: 1, toRead: [] })
+      expect(await keepFinds(db, vault, ids, deps())).toEqual({ kept: ids, gone: 0, locked: 1, toRead: [], elsewhere: [] })
     })
   })
 

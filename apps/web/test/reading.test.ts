@@ -4,13 +4,13 @@ import { join } from 'node:path'
 import { Canvas, PDFDocument, loadImage } from '@napi-rs/canvas'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Db } from '../db/client'
-import { claims, documents } from '../db/schema'
+import { claims, documents, incomeSources } from '../db/schema'
 import { photoForReader, shrink, toJpeg } from '../server/lib/photo'
 import { readFile as readDocumentFile } from '../server/lib/read-file'
 import { pixelsIn } from '../server/lib/image-size'
 import { invoiceUrlIn, receiptDetails } from '../server/lib/receipt-text'
 import type { AskModel } from '../server/lib/ask-model'
-import { saveDetails, saveDocument, type Vault } from '../server/services/documents'
+import { linkToSource, saveDetails, saveDocument, type Vault } from '../server/services/documents'
 import { addTaxpayer } from '../server/services/people'
 import { addDocument, readDocument, readWithProvider, unlockDocument } from '../server/services/reading'
 import { saveChange } from '../server/services/rule-edits'
@@ -240,11 +240,72 @@ describe('reading a stored document', () => {
     expect(await db.select().from(claims)).toHaveLength(1)
   })
 
-  it('suggests no claim without an amount, or for a receipt from another year', async () => {
+  it('suggests no claim without an amount, or when the person chose another year than its date', async () => {
     const id = await add(await pdf(['Sentosa Dental']))
     await readWithProvider(db, vault, id, ask({ total: null }), TODAY)
+    await saveDetails(db, vault, id, { year: 2026 })
     await readWithProvider(db, vault, id, ask({ date: '2025-04-03' }), TODAY)
+    expect(await row()).toMatchObject({ year: 2026 })
     expect(await db.select().from(claims)).toHaveLength(0)
+  })
+
+  describe('the year it is filed under', () => {
+    const dated = async (line: string) => ({ personId: person, year: 2026, fileName: 'a.pdf', bytes: await pdf([line, 'Total RM 250.00']) })
+    const pay = (year: string | null, form: 'EA' | 'payslip' = 'payslip') => ({ employer: 'Contoh Sdn Bhd', form, year, gross: '5000.00', pcb: null, epf: null, socso: null })
+
+    it('is the year of the date on it, not the year it was added to', async () => {
+      const saved = await addDocument(db, vault, await dated('Payslip 31 Dec 2025'), TODAY)
+      expect(saved.year).toBe(2025)
+      expect(await row()).toMatchObject({ year: 2025, documentDate: '2025-12-31' })
+    })
+
+    it('stays when there are no rules for the year of its date', async () => {
+      expect((await addDocument(db, vault, await dated('Member since 01/02/2015'), TODAY)).year).toBe(2026)
+    })
+
+    it('is the year a payslip or EA form is for, not the day it was printed', async () => {
+      const id = await add(await receipt())
+      const result = await readWithProvider(db, vault, id, ask({ kind: 'income', date: '2026-02-20', reliefCode: null, pay: pay('2025', 'EA') }), TODAY)
+      expect(result.year).toBe(2025)
+      expect(await row()).toMatchObject({ year: 2025, documentDate: '2026-02-20' })
+    })
+
+    it('moves though it is attached to an income, and never to a year still to come', async () => {
+      const id = await add(await receipt())
+      const income = { kind: 'income', reliefCode: null } as const
+      await readWithProvider(db, vault, id, ask({ ...income, date: '2026-01-31', pay: pay('2027') }), TODAY)
+      expect(await row()).toMatchObject({ year: 2026 })
+      const [source] = await db.insert(incomeSources).values({ personId: person, kind: 'job', name: 'Contoh', startDate: '2025-01-01' }).returning()
+      await linkToSource(db, id, source!.id)
+      await readWithProvider(db, vault, id, ask({ ...income, date: '2025-12-31', pay: pay(null) }), TODAY)
+      expect(await row()).toMatchObject({ year: 2025 })
+    })
+
+    it('stays where a person put it', async () => {
+      const id = await add(await receipt())
+      await saveDetails(db, vault, id, { year: 2024 })
+      await readWithProvider(db, vault, id, ask(), TODAY)
+      expect(await row()).toMatchObject({ year: 2024 })
+    })
+
+    it('stays once a claim uses it', async () => {
+      const id = await add(await receipt())
+      await readWithProvider(db, vault, id, ask(), TODAY)
+      await readWithProvider(db, vault, id, ask({ date: '2025-04-03' }), TODAY)
+      expect(await row()).toMatchObject({ year: 2026 })
+    })
+
+    it('decides which year the receipt is read for, and where its claim goes', async () => {
+      const id = await add(await receipt())
+      const asked: number[] = []
+      const result = await readWithProvider(db, vault, id, async (question) => {
+        asked.push(question.year)
+        return ask({ date: '2025-04-03' })(question)
+      }, TODAY)
+      expect(asked).toEqual([2026, 2025])
+      expect(result).toMatchObject({ year: 2025, code: 'MEDICAL_DENTAL' })
+      expect(await db.select().from(claims)).toMatchObject([{ year: 2025, status: 'suggested' }])
+    })
   })
 
   it('neither offers nor files a relief that is switched off', async () => {
@@ -330,16 +391,23 @@ describe('reading a stored document', () => {
       expect(foreign).toMatchObject({ premiums: [], claimIds: [], unfiled: [{ amountSen: null }] })
     })
 
-    it('files nothing from another year, and says so', async () => {
-      const result = await read(statement([life], { date: '2025-12-31' }))
+    it('is filed in its own year', async () => {
+      expect(await read(statement([life], { date: '2025-12-31' }))).toMatchObject({ year: 2025, code: 'LIFE_INSURANCE', unfiled: [] })
+      expect(await db.select().from(claims)).toMatchObject([{ year: 2025 }])
+    })
+
+    it('files nothing when the person chose another year, and says so', async () => {
+      const id = await add(await receipt())
+      await saveDetails(db, vault, id, { year: 2026 })
+      const result = await read(statement([life], { date: '2025-12-31' }), id)
       expect(result).toMatchObject({ code: null, claimIds: [], unfiled: [{ label: 'Life cover', reason: expect.stringContaining('2025') }] })
       expect(await filed()).toEqual([])
     })
 
-    it('files nothing when the year is changed while it is read', async () => {
+    it('is read again for the year it was changed to, and files nothing if that changes too', async () => {
       const id = await add(await receipt())
       const result = await read(async (question) => {
-        await saveDetails(db, vault, id, { year: 2025 })
+        await saveDetails(db, vault, id, { year: question.year - 1 })
         return statement([life], { date: null })(question)
       }, id)
       expect(result).toMatchObject({ claimIds: [], unfiled: [{ label: 'Life cover' }] })
@@ -390,7 +458,7 @@ describe('reading a stored document', () => {
     const income = ask({ kind: 'income', total: null, reliefCode: null, pay })
     const id = await add(await receipt())
     expect(await readWithProvider(db, vault, id, income, TODAY)).toEqual({
-      code: null, claimIds: [], unfiled: [], premiums: [],
+      year: 2025, code: null, claimIds: [], unfiled: [], premiums: [],
       pay: { employer: 'Contoh Sdn Bhd', form: 'EA', year: 2025, totalSen: 72_000_00, pcbSen: 2310_40, epfSen: 7920_00, socsoSen: null },
     })
     const empty = ask({ pay: { employer: null, form: 'other', year: null, gross: null, pcb: null, epf: null, socso: null } })

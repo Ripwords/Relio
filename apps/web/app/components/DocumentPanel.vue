@@ -51,14 +51,24 @@ async function save(): Promise<void> {
 }
 
 const askPassword = usePassword()
-const readIt = async (): Promise<void> => { result.value = await send<ReadResult>(`/api/documents/${item.id}/read`, 'POST') }
+const toast = useToast()
+/** Reading can find that it belongs to another year. The page goes there with it. */
+function follow(year: number): void {
+  if (year === item.year) return
+  toast.add({ title: `This is from ${year}, so it is now in your ${year} records.`, color: 'info', icon: 'i-lucide-calendar', duration: 10_000 })
+  emit('moved', year)
+}
+const readIt = async (): Promise<void> => {
+  result.value = await send<ReadResult>(`/api/documents/${item.id}/read`, 'POST')
+  follow(result.value.year)
+}
 async function read(): Promise<void> {
   let locked = false
   await reader.act(() => readIt().catch((error: unknown) => {
     if (!(error instanceof FetchError) || error.statusCode !== 423) throw error
     locked = true
   }))
-  if (locked && await askPassword(password => send(`/api/documents/${item.id}/unlock`, 'POST', { password }))) await reader.act(readIt)
+  if (locked && await askPassword(async (password) => { follow((await send<{ year: number }>(`/api/documents/${item.id}/unlock`, 'POST', { password })).year) })) await reader.act(readIt)
 }
 /** What to know before confirming the claims this reading made. */
 const checks = computed(() => {

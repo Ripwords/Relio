@@ -1,4 +1,5 @@
-import type { KeepResult } from '~~/server/services/mailboxes'
+import type { KeepResult, KeptReading } from '~~/server/services/mailboxes'
+import { filedElsewhere } from '~~/shared/filed'
 
 const AT_ONCE = 10
 
@@ -13,7 +14,7 @@ export function useEmailDecisions() {
   }
 
   async function keepAll(ids: string[]): Promise<KeepResult & { problem?: string }> {
-    const all: KeepResult & { problem?: string } = { kept: [], gone: 0, locked: 0, toRead: [] }
+    const all: KeepResult & { problem?: string } = { kept: [], gone: 0, locked: 0, toRead: [], elsewhere: [] }
     for (let i = 0; i < ids.length; i += AT_ONCE) {
       if (ids.length > AT_ONCE) progress.value = `Keeping ${i} of ${ids.length}`
       try {
@@ -22,6 +23,7 @@ export function useEmailDecisions() {
         all.gone += part.gone
         all.locked += part.locked
         all.toRead.push(...part.toRead)
+        all.elsewhere.push(...part.elsewhere)
       }
       // What was kept so far still has to be read, and can still be undone.
       catch (error) { return { ...all, problem: problemOf(error) } }
@@ -30,7 +32,7 @@ export function useEmailDecisions() {
   }
 
   async function decide(keep: string[], aside: string[]): Promise<void> {
-    let result: Awaited<ReturnType<typeof keepAll>> = { kept: [], gone: 0, locked: 0, toRead: [] }
+    let result: Awaited<ReturnType<typeof keepAll>> = { kept: [], gone: 0, locked: 0, toRead: [], elsewhere: [] }
     let dismissed: string[] = []
     const ok = await act(async () => {
       if (aside.length) dismissed = (await send<{ ids: string[] }>('/api/emails/dismiss', 'POST', { ids: aside, skipSender: false })).ids
@@ -40,7 +42,7 @@ export function useEmailDecisions() {
     if (ok) await report(result, dismissed)
   }
 
-  async function report({ kept, gone, locked, toRead, problem }: Awaited<ReturnType<typeof keepAll>>, dismissed: string[]): Promise<void> {
+  async function report({ kept, gone, locked, toRead, elsewhere, problem }: Awaited<ReturnType<typeof keepAll>>, dismissed: string[]): Promise<void> {
     const handled = [...kept, ...dismissed]
     if (problem) toast.add({ title: problem, color: 'error', icon: 'i-lucide-circle-alert' })
     const left = gone ? `${plural(gone, 'email is', 'emails are')} no longer in the mailbox. If you have the file, add it in Records.` : ''
@@ -57,19 +59,21 @@ export function useEmailDecisions() {
     } }
     const title = [kept.length ? `${kept.length} kept in Records` : '', dismissed.length ? `${dismissed.length} set aside` : ''].filter(Boolean).join(', ')
     const reading = (n: number): string => `Reading ${n} of ${toRead.length} for reliefs. You can leave this page.`
-    toast.add({ id, title, description: toRead.length ? reading(1) : [shut, left].filter(Boolean).join(' ') || undefined, color: 'success', icon: 'i-lucide-check', duration: toRead.length ? 0 : 10_000, actions: [undoIt] })
+    toast.add({ id, title, description: toRead.length ? reading(1) : [filedElsewhere(elsewhere), shut, left].filter(Boolean).join(' ') || undefined, color: 'success', icon: 'i-lucide-check', duration: toRead.length ? 0 : 10_000, actions: [undoIt] })
     if (!toRead.length) return
 
     let claims = 0
     let unread = 0
+    const years = [...elsewhere]
     for (const [i, find] of toRead.entries()) {
       if (undone) return
       // An update without a duration goes back to closing after a few seconds.
       if (i) toast.update(id, { description: reading(i + 1), duration: 0 })
       try {
-        const read = await send<{ claims: number, unread: number }>(`/api/emails/${find}/read`, 'POST')
+        const read = await send<KeptReading>(`/api/emails/${find}/read`, 'POST')
         claims += read.claims
         unread += read.unread
+        years.push(...read.elsewhere)
       }
       catch { unread++ }
     }
@@ -78,7 +82,7 @@ export function useEmailDecisions() {
     const found = claims ? `${plural(claims, 'claim')} to confirm on Home.` : 'No new claims to confirm.'
     const failed = unread ? `${plural(unread, 'file')} could not be read. Open ${unread === 1 ? 'it' : 'them'} in Records.` : ''
     toast.update(id, {
-      description: [found, failed, shut, left].filter(Boolean).join(' '), duration: 15_000,
+      description: [found, filedElsewhere(years), failed, shut, left].filter(Boolean).join(' '), duration: 15_000,
       actions: [...(claims ? [{ label: 'Confirm claims', size: 'md' as const, color: 'primary' as const, onClick: () => { void navigateTo('/') } }] : []), undoIt],
     })
   }

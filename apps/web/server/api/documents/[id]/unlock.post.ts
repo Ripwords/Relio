@@ -6,6 +6,5 @@ import { unlockDocument } from '../../../services/reading'
 const Body = z.object({ password: zFilePassword })
 
 export default defineEventHandler(async (event) => {
-  await unlockDocument(getDb(), vault(), idOf(event), (await bodyOf(event, Body)).password, todayInMalaysia())
-  return { ok: true }
+  return { year: await unlockDocument(getDb(), vault(), idOf(event), (await bodyOf(event, Body)).password, todayInMalaysia()) }
 })

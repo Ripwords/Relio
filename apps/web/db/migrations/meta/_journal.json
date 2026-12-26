@@ -71,6 +71,13 @@
       "when": 1798288712460,
       "tag": "0009_undo_emails",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798292565248,
+      "tag": "0010_year_of_kept_mail",
+      "breakpoints": true
     }
   ]
 }

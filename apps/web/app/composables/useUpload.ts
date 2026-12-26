@@ -1,4 +1,5 @@
 import type { SavedDocument } from '~~/server/services/documents'
+import { filedElsewhere } from '~~/shared/filed'
 
 /** Sends files one after another, so a slow connection never has to carry several at once. */
 export function useUpload({ people }: Pick<Scope, 'people'>) {
@@ -22,6 +23,8 @@ export function useUpload({ people }: Pick<Scope, 'people'>) {
       catch (error) { toast.add({ title: `${file.name}: ${problemOf(error)}`, color: 'error', icon: 'i-lucide-circle-alert', duration: 10_000 }) }
     }
     uploading.value = null
+    const moved = filedElsewhere(sent.filter(d => !d.duplicate && d.year !== year).map(d => d.year))
+    if (moved) toast.add({ title: moved, color: 'info', icon: 'i-lucide-calendar', duration: 10_000 })
     if (sent.length) await refreshNuxtData()
     return sent
   }
