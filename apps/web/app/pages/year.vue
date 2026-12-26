@@ -10,6 +10,8 @@ const available = computed(() => reliefs.value.filter(r => r.allowedSen === 0 &&
 const closed = computed(() => reliefs.value.filter(r => r.status === 'notEligible' && !view.value?.off.includes(r.code)))
 const nameOf = (id: string): string => scope.people.value.find(p => p.id === id)?.name ?? 'your spouse'
 const childName = (id: string): string => view.value?.children.find(c => c.id === id)?.name ?? 'your child'
+/** Relio opens on the new year once this one is filed. The page someone filed from should not change under them. */
+const stay = (): void => { if (view.value) scope.year.value = view.value.year }
 const following = computed(() => (scope.person.value?.years ?? []).includes(scope.year.value + 1) ? scope.year.value + 1 : null)
 
 const household = computed(() => {
@@ -87,7 +89,7 @@ const household = computed(() => {
         <DetailsList :view="view" :people="scope.people.value" />
       </FoldSection>
       <FoldSection v-if="view.sources.length" id="file" title="Figures to file" :hint="view.filed ? `Filed on ${day(view.filed.filedOn)}` : `Form ${view.form}, due ${day(view.due)}`">
-        <FilingSection :key="view.year" :view="view" :today="scope.today.value" />
+        <FilingSection :key="view.year" :view="view" :today="scope.today.value" @filing="stay" />
       </FoldSection>
       <FoldSection title="Technical details">
         <p class="text-sm text-muted">Tax rules for {{ view.year }}, revision {{ view.rules.revision }}, last checked {{ day(view.rules.checkedOn) }}.</p>

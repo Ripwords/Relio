@@ -3,6 +3,7 @@ import type { YearView } from '~~/server/services/year'
 import type { FigureRow } from '~/utils/figures'
 
 const { view, today } = defineProps<{ view: YearView, today: string }>()
+const emit = defineEmits<{ filing: [] }>()
 const { act, busy } = useAct()
 const filing = ref(false)
 const filedOn = ref(today)
@@ -28,6 +29,7 @@ async function copy(group: string, row: FigureRow): Promise<void> {
   catch { toast.add({ title: 'Could not copy. Select the amount and copy it yourself.', color: 'error' }) }
 }
 async function markFiled(): Promise<void> {
+  emit('filing')
   if (await act(() => send('/api/filings', 'POST', { personId: view.person.id, year: view.year, filedOn: filedOn.value, type: type.value }), 'Marked as filed')) filing.value = false
 }
 </script>

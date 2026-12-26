@@ -10,12 +10,8 @@ const gender = ref<'female' | 'male'>()
 async function save(): Promise<void> {
   const body = role === 'child'
     ? { role, name: name.value, birthDate: birthDate.value, claimedBy }
-    : { role, name: name.value, birthDate: birthDate.value || null, gender: gender.value ?? null, spouseOf }
-  const ok = await act(async () => {
-    await send('/api/people', 'POST', body)
-    if (spouseOf && year && married.value) await send(`/api/people/${spouseOf}/year/${year}`, 'PUT', { maritalStatus: 'married' })
-  })
-  if (ok) emit('done')
+    : { role, name: name.value, birthDate: birthDate.value || null, gender: gender.value ?? null, spouseOf, marriedIn: spouseOf && married.value ? year : undefined }
+  if (await act(() => send('/api/people', 'POST', body))) emit('done')
 }
 </script>
 
