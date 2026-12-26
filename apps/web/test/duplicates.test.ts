@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { likelyDuplicates, pairOf } from '../shared/duplicates'
+import { candidatePairs, likelyDuplicates, pairOf } from '../shared/duplicates'
 
 type Copy = Parameters<typeof likelyDuplicates>[0][number]
 const telco = { key: 'telco mobile' }
@@ -93,6 +93,38 @@ describe('two different bills', () => {
   it('has nothing to say about one document, or none', () => {
     expect(likelyDuplicates([doc()]).size).toBe(0)
     expect(likelyDuplicates([]).size).toBe(0)
+  })
+})
+
+describe('a year with thousands of documents', () => {
+  const contoso = { key: 'contoso' }
+
+  it('compares only documents that share a total, or a payslip month from one employer', () => {
+    const many = Array.from({ length: 3000 }, (_, i) => doc({ totalSen: 1_00 + i, documentDate: `2026-${String(i % 12 + 1).padStart(2, '0')}-${String(i % 28 + 1).padStart(2, '0')}` }))
+    expect([...candidatePairs(many)]).toEqual([])
+    const started = performance.now()
+    expect(likelyDuplicates(many).size).toBe(0)
+    // Every pair would be four and a half million comparisons. This bound is generous: it only has to catch that.
+    expect(performance.now() - started).toBeLessThan(1000)
+  })
+
+  it('still finds the copies among them, each pair looked at once', () => {
+    const many = Array.from({ length: 3000 }, (_, i) => doc({ totalSen: 1_00 + i, documentDate: '2026-03-12' }))
+    const pay = (over: Partial<Copy> = {}): Copy => doc({ kind: 'income', issuer: contoso, totalSen: null, documentDate: null, pay: slip(), ...over })
+    // The same bill twice, and a payslip twice that also carries the same total.
+    const [a, b, c, d] = [many[10]!, doc({ totalSen: many[10]!.totalSen, issuer: null }), pay({ totalSen: 5870_85 }), pay({ totalSen: 5870_85 })]
+    const items = [c, ...many.slice(0, 1500), b, ...many.slice(1500), d]
+    const index = (copy: Copy): number => items.indexOf(copy)
+    expect([...candidatePairs(items)]).toEqual([[index(c), index(d)], [index(a), index(b)]])
+    expect([...likelyDuplicates(items)]).toEqual([[c.id, [d.id]], [a.id, [b.id]], [b.id, [a.id]], [d.id, [c.id]]])
+  })
+
+  it('lists the others in the order given, however they were found', () => {
+    const pay = (over: Partial<Copy> = {}): Copy => doc({ kind: 'income', issuer: contoso, totalSen: null, documentDate: null, pay: slip(), ...over })
+    // The first is like the second by its total and like the third by its month.
+    const items = [pay({ totalSen: 5870_85, documentDate: '2026-03-28' }), pay({ kind: 'receipt', totalSen: 5870_85, documentDate: '2026-03-28' }), pay()]
+    expect(pairs(items)).toEqual([[1, 2], [0], [0]])
+    expect(pairs([...items].reverse())).toEqual([[2], [2], [0, 1]])
   })
 })
 
