@@ -7,7 +7,7 @@ interface Copy {
   documentDate: string | null
   totalSen: number | null
   issuer: { key: string } | null
-  pay: { form: string, period: string | null, grossSen: number | null } | null
+  pay: { form: string, period: string | null } & Record<PaidFigure, number | null> | null
 }
 
 /** A bill and its photo can carry dates this far apart: the day it was issued and the day it was paid. */
@@ -19,12 +19,25 @@ const DAY = 86_400_000
 /** Two amounts that are both known and not the same. */
 const differ = (a: number | null, b: number | null): boolean => a !== null && b !== null && a !== b
 
+/** The amounts printed on a payslip that a reading keeps: the pay, and what was taken from it. */
+const PAID_FIGURES = ['grossSen', 'pcbSen', 'epfSen', 'socsoSen'] as const
+type PaidFigure = typeof PAID_FIGURES[number]
+/** The amounts of one pay document: its pay figures, and what was paid out, which is the document's total. */
+export type Paid = Record<PaidFigure, number | null> & { totalSen: number | null }
+
+/** Whether two pay documents show different amounts paid out. A total of nothing says no more than a missing one. */
+export const paidOutDiffers = (a: Pick<Paid, 'totalSen'>, b: Pick<Paid, 'totalSen'>): boolean => differ(a.totalSen || null, b.totalSen || null)
+
+/** The pay, tax, EPF and SOCSO are the same on both, each one read alike or missing on both, and at least one was read. */
+const samePay = (a: Paid, b: Paid): boolean => PAID_FIGURES.every(key => a[key] === b[key]) && PAID_FIGURES.some(key => a[key] !== null)
+
 /**
- * Whether two pay documents for one month show different amounts, in the pay or in what was paid out. Then they are two payslips,
- * such as pay and a bonus paid apart, and never two copies of one. Adding up a job's payslips goes by this too, so the two never disagree.
+ * Whether two pay documents for one month are two payslips, such as pay and a bonus paid apart, and never two copies of one:
+ * their pay differs, or what was paid out differs along with something else on them. A different amount paid out under the same
+ * pay, tax, EPF and SOCSO is more likely one payslip read twice, so that is left for the person to say.
+ * Adding up a job's payslips goes by this too, so the two never disagree.
  */
-export const paidApart = (a: { grossSen: number | null, totalSen: number | null }, b: { grossSen: number | null, totalSen: number | null }): boolean =>
-  differ(a.grossSen, b.grossSen) || differ(a.totalSen || null, b.totalSen || null)
+export const paidApart = (a: Paid, b: Paid): boolean => differ(a.grossSen, b.grossSen) || (paidOutDiffers(a, b) && !samePay(a, b))
 
 /** What is compared of one document, worked out once however many others it is held against. */
 interface Keyed {
@@ -51,7 +64,7 @@ function alike(a: Keyed, b: Keyed): boolean {
   const apart = a.day === null || b.day === null ? null : Math.abs(a.day - b.day)
   if (apart !== null && apart > FAR_DAYS) return false
   // A bonus paid in the same month has a payslip of its own.
-  if (a.pay !== null && a.pay === b.pay && !paidApart({ grossSen: a.copy.pay?.grossSen ?? null, totalSen: a.total }, { grossSen: b.copy.pay?.grossSen ?? null, totalSen: b.total })) return true
+  if (a.pay !== null && a.pay === b.pay && a.copy.pay && b.copy.pay && !paidApart({ ...a.copy.pay, totalSen: a.total }, { ...b.copy.pay, totalSen: b.total })) return true
   if (a.total === null || a.total !== b.total || apart === null || apart > NEAR_DAYS) return false
   return a.copy.issuer === null || b.copy.issuer === null || a.copy.issuer.key === b.copy.issuer.key
 }

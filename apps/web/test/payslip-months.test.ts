@@ -193,12 +193,33 @@ describe('the payslips kept for a job, month by month', () => {
     expect((await months())[0]?.months[4]).toMatchObject({ state: 'found', slips: 2, grossSen: RM(7000) })
   })
 
+  it('withholds a month whose two payslips show the same pay, tax, EPF and SOCSO and a different amount paid out: one payslip read twice', async () => {
+    const acme = await job()
+    for (const month of ALL.slice(0, 11)) await slip(`2026-${month}`, { sourceId: acme })
+    // The PDF and a photo of it. One reading took the pay itself as the amount paid out.
+    const pdf = await slip('2026-12', { sourceId: acme, readAt: '2027-01-02T00:00:00Z', net: 5870.85 })
+    const photo = await slip('2026-12', { sourceId: acme, readAt: '2027-01-05T00:00:00Z', net: 7000 })
+    const [found] = await months()
+    // Added as two, December's tax, EPF and SOCSO would count twice.
+    expect(found).toMatchObject({ found: 11, complete: false, pcbSen: RM(3492.5), epfSen: RM(8470), socsoSen: RM(458.15) })
+    expect(found?.months[11]).toMatchObject({ state: 'disagree', documentIds: [photo, pdf], slips: 2 })
+    expect(disagreeLine(found!.months)).toBe('December has two payslips that disagree. Open them to check.')
+    expect(totalsOffer(found!, { pcbSen: null, epfSen: null, socsoSen: null }, false)).toEqual({ state: 'incomplete' })
+    // Records asks about them, so the copy can go to the bin there.
+    expect((await documentsIn(db, personId, 2026)).filter(d => d.duplicateOf.length).map(d => d.id).sort()).toEqual([pdf, photo].sort())
+    // A real second payslip is still one press away.
+    await markDistinct(db, pdf, photo)
+    expect((await months())[0]?.months[11]).toMatchObject({ state: 'found', slips: 2, grossSen: RM(14_000) })
+  })
+
   it('never adds together two payslips that Records calls a possible duplicate, and never calls two that it adds a duplicate', async () => {
     const acme = await job()
     const pairs: [string, Slip, Slip, string][] = [
       ['2026-01', {}, {}, 'once'], ['2026-02', {}, { gross: 20_000, pcb: 3000 }, 'added'], ['2026-03', {}, { pcb: null }, 'disagree'],
       ['2026-04', { net: 5870.85 }, { net: 5870.85, epf: 700 }, 'disagree'], ['2026-05', { net: 5870.85 }, { net: 5000, epf: 700 }, 'added'],
-      ['2026-06', { gross: null }, { pcb: 100 }, 'disagree'], ['2026-07', { net: 5870.85 }, { net: 5000 }, 'added'],
+      ['2026-06', { gross: null }, { pcb: 100 }, 'disagree'],
+      // One payslip read twice, where one reading took another amount as what was paid out: every pay figure is the same.
+      ['2026-07', { net: 5870.85 }, { net: 5000 }, 'disagree'], ['2026-08', { net: 5870.85, socso: null }, { net: 7000, socso: null }, 'disagree'],
     ]
     const ids: string[][] = []
     for (const [period, a, b] of pairs) ids.push([await slip(period, { sourceId: acme, ...a }), await slip(period, { sourceId: acme, ...b })])

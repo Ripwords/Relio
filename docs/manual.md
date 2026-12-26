@@ -208,7 +208,7 @@ When you open a single receipt from such an issuer, a line above the buttons say
 The same bill often arrives twice: attached to an email and as a photo from your phone, or downloaded twice. Counting both would claim one expense twice. Relio compares the documents listed and marks two as a **Possible duplicate** when:
 
 - they have the same total and dates no more than 3 days apart, and are from the same issuer or one of them names no issuer, or
-- they are two payslips from the same employer for the same month, unless their pay or the amount paid out differs. Those are two payslips, such as pay and a bonus, and the Income page [adds them together](#two-payslips-for-one-month).
+- they are two payslips from the same employer for the same month, unless their pay differs, or the amount paid out differs along with the tax, EPF or SOCSO. Those are two payslips, such as pay and a bonus, and the Income page [adds them together](#two-payslips-for-one-month). Two that differ only in the amount paid out are marked: that is more likely one payslip read twice.
 
 Two documents are never marked when either has no total (or a total of RM 0) or no date, or when their dates are more than 7 days apart. A monthly bill of the same amount is therefore never marked against last month's. Documents in the bin are not compared. Three copies of one bill are each marked, and you settle them one pair at a time.
 
@@ -397,8 +397,8 @@ A payslip counts for the job it is attached to under **Which income is it for?**
 A month can have more than one payslip for the same job: a bonus paid on its own payslip, pay in two parts, or the same payslip kept twice. Relio tells them apart by their figures:
 
 - **The same figures throughout** (pay, tax, EPF and SOCSO): one payslip kept twice. It is counted once. Records also marks the two as a [possible duplicate](#possible-duplicates).
-- **Different pay, or a different amount paid out**: two payslips. Both are part of that month's pay, so their figures are **added together**. The card says so, such as "December: 2 payslips added together", and the month's box opens the one read last.
-- **The same pay with different figures**, such as one that shows tax and one that does not: this may be one payslip read twice, and Relio cannot tell which reading is right. The month's box turns into a warning, the card says "December has two payslips that disagree. Open them to check.", and **that month is not counted** and the totals are not offered until you settle it:
+- **Different pay, or a different amount paid out together with different tax, EPF or SOCSO**: two payslips. Both are part of that month's pay, so their figures are **added together**. The card says so, such as "December: 2 payslips added together", and the month's box opens the one read last.
+- **The same pay with different figures**, such as one that shows tax and one that does not, or two with the same pay, tax, EPF and SOCSO and only a different amount paid out: this may be one payslip read twice, such as its PDF and a photo of it, and Relio cannot tell which reading is right. The month's box turns into a warning, the card says "December has two payslips that disagree. Open them to check.", and **that month is not counted** and the totals are not offered until you settle it:
   - If one is a copy, open it with **Open payslip 1** or **Open payslip 2** and move it to the bin, or press **Keep this one** on the duplicate notice.
   - If they really are two payslips, press **They are two payslips** on the card, or **They are different** on the duplicate notice. Both are then added. **Undo** is offered straight after.
 

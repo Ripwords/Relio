@@ -1,7 +1,7 @@
 import { and, count, eq, inArray, isNotNull, isNull, like } from 'drizzle-orm'
 import type { Db } from '../../db/client'
 import { documentDistinct, documentLinks, documentPay, documents, incomeSources } from '../../db/schema'
-import { paidApart, pairOf } from '../../shared/duplicates'
+import { paidApart, paidOutDiffers, pairOf } from '../../shared/duplicates'
 import { PAY_FIGURES, disagreeLine, totalsOffer, type PayFigure, type PayFigures } from '../../shared/payslip-totals'
 import { canonical, found, refuse, type Tx } from './common'
 import { lockSource, setSourceYear, sourcesIn } from './income'
@@ -50,11 +50,12 @@ type Slip = Pick<typeof documentPay.$inferSelect, 'period' | 'readAt' | 'grossSe
 /**
  * How two payslips for one job and month stand to each other. `apart`: two payslips, both part of the month's pay, because the
  * person said so or their amounts differ. `copy`: the same figures throughout, so one payslip kept twice. `unclear`: the same pay
- * with different figures, such as one reading that lacks what the other has, which may be one payslip read twice.
+ * with different figures, such as one reading that lacks what the other has, or only a different amount paid out, which may be
+ * one payslip read twice.
  */
 function tie(a: Slip, b: Slip, saidDifferent: boolean): 'apart' | 'copy' | 'unclear' {
   if (saidDifferent || paidApart(a, b)) return 'apart'
-  return a.grossSen === b.grossSen && PAY_FIGURES.every(key => a[key] === b[key]) ? 'copy' : 'unclear'
+  return a.grossSen === b.grossSen && PAY_FIGURES.every(key => a[key] === b[key]) && !paidOutDiffers(a, b) ? 'copy' : 'unclear'
 }
 
 /** Which of a month's payslips are counted, newest reading first. A copy is counted once. When any two are unclear, none can be. */
