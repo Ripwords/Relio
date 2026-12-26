@@ -31,6 +31,8 @@ const items = computed(() => (choices.value ?? []).map((c) => {
 const choice = computed(() => choices.value?.find(c => c.code === picked.value))
 const who = computed(() => (choice.value?.claimants?.length ?? 0) > 1 ? claimantItems(choice.value?.claimants ?? []) : [])
 const forChild = computed(() => claimant.value === 'child' || (choice.value?.claimants?.length === 1 && choice.value.claimants[0] === 'child'))
+// A saved answer the relief does not cover cannot be seen here, so it is asked for again.
+if (claimant.value && choice.value?.claimants && !choice.value.claimants.includes(claimant.value)) claimant.value = undefined
 watch(picked, () => { if (!who.value.some(w => w.value === claimant.value)) claimant.value = undefined })
 
 async function save(): Promise<void> {
