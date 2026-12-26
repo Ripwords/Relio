@@ -16,8 +16,11 @@ const shown = (label: string, sen: number, strong = false): FigureRow => ({ labe
 const some = (rows: FigureRow[]): FigureRow[] => rows.filter(r => r.sen > 0)
 const total = (list: { sen: number }[]): number => list.reduce((n, s) => n + s.sen, 0)
 
-/** The figures for MyTax: what you type, grouped by its screens, then what it should show at the end. */
-export function figuresToFile({ sources, confirmed: a, pcbSen, instalmentsSen, balance }: Pick<YearView, 'sources' | 'pcbSen' | 'instalmentsSen' | 'balance'> & { confirmed: Assessment }): FigureGroup[] {
+/**
+ * The figures for MyTax: what you type, grouped by its screens, then what it should show at the end.
+ * One person's totals are left out when both spouses are on one return, because MyTax shows other ones.
+ */
+export function figuresToFile({ sources, confirmed: a, pcbSen, instalmentsSen, balance }: Pick<YearView, 'sources' | 'pcbSen' | 'instalmentsSen' | 'balance'> & { confirmed: Assessment }, { together = false } = {}): FigureGroup[] {
   const businesses = sources.filter(s => s.kind === 'side' && s.isRegular === true)
   const jobs = sources.filter(s => s.kind === 'job')
   const others = sources.filter(s => !businesses.includes(s) && !jobs.includes(s))
@@ -57,7 +60,7 @@ export function figuresToFile({ sources, confirmed: a, pcbSen, instalmentsSen, b
     { title: 'Rebates', rows: some([typed('Zakat', a.rebates.zakatSen), typed('Departure levy', a.rebates.levySen)]) },
     {
       title: 'MyTax should then show',
-      rows: [
+      rows: together ? [] : [
         shown('Total income', a.incomeSen - a.lossSen - a.donations.allowedSen),
         shown('Total reliefs', a.reliefSen),
         shown('Chargeable income', a.chargeableSen),

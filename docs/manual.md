@@ -292,7 +292,7 @@ Once the year ends, Home shows which form to use and when it is due, even if the
 1. Open the Year page and find **Figures to file**. The amounts you type come first, in the order MyTax asks for them.
 2. Check them against your EA forms and documents.
 3. File on [MyTax](https://mytax.hasil.gov.my). Press an amount in Relio to copy it as a plain number. It keeps a tick until you leave the page, so you can see where you were. Relio does not send anything to LHDN.
-4. Compare the summary in MyTax with **MyTax should then show**. If they differ, check what you typed before you submit.
+4. Compare the summary in MyTax with **MyTax should then show**. If they differ, check what you typed before you submit. If filing together saves tax, Relio shows the tax for both of you instead, because each person’s own totals are not what MyTax will show.
 5. Press **Mark as filed** and enter the date. If you have a spouse in Relio, say whether you filed separately or together, and whose return you used.
 
 Each regular side business has its own group. If you recorded its payments and costs, they are added up as **Sales** and **Costs**. MyTax also asks for costs by type and for what the business owns and owes, which Relio does not track.
@@ -301,7 +301,7 @@ Each regular side business has its own group. If you recorded its payments and c
 
 If you change something that affects that year's return afterwards, Relio tells you that your figures now differ. Changes to later years do not count. If you correct your return with LHDN, press **Mark as filed again**. Relio keeps every version.
 
-Home then shows the tax left to pay and its date, or the refund to expect. Press **I paid it** or **I received it** once the money has moved. To take that back, open **Figures to file** for that year and press **Undo**. If you file the year again, Home shows only the difference. The amount needs the PCB figure from every job. If you paid [instalments](#instalments-paid-to-lhdn-cp500), add them too.
+Home then shows the tax left to pay and its date, or the refund to expect. Press **I paid it** or **I received it** once the money has moved. To take that back, open **Figures to file** for that year and press **Undo**. If you file the year again, Home shows only the difference. The amount needs the PCB figure from every job, and from both of you if you filed together. If one is missing, Home asks for it. You can add it after filing. If you paid [instalments](#instalments-paid-to-lhdn-cp500), add them too.
 
 **Download everything** gives you a ZIP file with your original documents, a list of them, a summary PDF and `income.csv`, which lists your pay, bonuses, payments, costs and totals. Chats are not included. If you filed together, the summary shows the joint return as you filed it, with both incomes, whichever of you downloads it. Until you file, the summary also lists claims that are recorded but not counted, such as one you have not confirmed. Keep a copy somewhere safe.
 

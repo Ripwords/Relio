@@ -12,7 +12,7 @@ import { claimantsIn, claimsIn } from './claims'
 import { canonical, yearOf, type Tx } from './common'
 import { unsortedDocuments } from './documents'
 import type { FilingType } from './filing'
-import { sourcesIn, sourcesOf, type SourceInYear } from './income'
+import { deductedFrom, sourcesIn, sourcesOf, type SourceInYear } from './income'
 import { childrenIn, getTaxpayer, personYear, type ChildInYear, type PersonYear } from './people'
 import { rulesIn, rulesOrRefuse } from './rules'
 import { owedBy, type Owed } from './settling'
@@ -144,12 +144,6 @@ export const formFor = (sources: SourceInYear[]): 'B' | 'BE' => sources.some(isB
 /** Businesses whose costs came to more than their payments. A total typed by hand is never a loss. */
 const lossOf = (sources: SourceInYear[]): number =>
   sources.filter(s => isBusiness(s) && s.basis === 'entries').reduce((n, s) => n + Math.max(0, -(s.entriesSen ?? 0)), 0)
-
-/** Tax employers took from pay. Null while any job's figure is missing. */
-export function deductedFrom(sources: SourceInYear[]): number | null {
-  const jobs = sources.filter(s => s.kind === 'job')
-  return jobs.every(s => s.figures.pcbSen !== null) ? jobs.reduce((n, s) => n + (s.figures.pcbSen ?? 0), 0) : null
-}
 
 const totalOf = (sources: SourceInYear[], pick: (s: SourceInYear) => boolean): number =>
   sources.filter(pick).reduce((n, s) => n + s.sen, 0)
