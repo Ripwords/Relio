@@ -5,7 +5,7 @@ import { findRelief } from '@relio/tax-rules'
 import { and, desc, eq, inArray, isNotNull, isNull, lt, notExists, notInArray, sql } from 'drizzle-orm'
 import type { Db } from '../../db/client'
 import { claims, deletionLog, documentDistinct, documentLinks, documentPay, documents, holds, incomeSources, type TypedField } from '../../db/schema'
-import { copiesOf, pairOf } from '../../shared/duplicates'
+import { BIN_AT_ONCE, copiesOf, pairOf } from '../../shared/duplicates'
 import { TAX_OFFICE, issuerKey, issuerNames } from '../../shared/issuer'
 import { roleOf, type RecordRole } from '../../shared/records'
 import { sniff, type DocumentMime } from '../lib/sniff'
@@ -193,8 +193,9 @@ export interface DocumentItem {
   /** Who it is from. One key however the name is spelled, shown the way most of the listed documents spell it. */
   issuer: { key: string, name: string } | null
   /**
-   * Every other copy of the same bill among the person's documents: the ones this looks like, and the ones those look like in turn,
-   * less the pairs the person said are different. Empty in the bin.
+   * Every other copy of the same bill among the person's documents: the ones this looks like, and the ones tied to it through those
+   * that can still be this bill. Never one the person said is different from this, one dated more than seven days from it, or one
+   * from another issuer. Each document has its own list. Empty in the bin.
    * They are looked for among everything the person keeps: one filed under another year, or one a search left out of the list, is named too.
    */
   duplicateOf: string[]
@@ -341,13 +342,16 @@ export interface BinnedCopies { claims: TakenClaim[], binned: string[] }
 
 /**
  * Settles a possible duplicate: these copies go to the bin, all or none, because the other one is kept. Each must still be a copy of
- * the kept one as Records lists it, whatever the page that asked was showing.
+ * the kept one as Records lists it, whatever the page that asked was showing, and no more go in one press than the notice lets anyone tick.
+ * Only the copies named go: the kept one's other copies stay as they are.
  * The claims only suggested because of these copies go with them, and are returned so that it can be undone. A claim the kept copy,
  * or any other document, also proves stays. `binned` is the copies this moved: one already in the bin is not this step's to bring back.
  */
 export async function binDuplicate(db: Db, id: string | readonly string[], keptId: string): Promise<BinnedCopies> {
   const ids = [...new Set(typeof id === 'string' ? [id] : id)]
   if (ids.includes(keptId)) throw refuse('A document cannot be compared with itself.')
+  // The notice lets no more be ticked. Anything larger was not chosen there.
+  if (ids.length > BIN_AT_ONCE) throw refuse(`At most ${BIN_AT_ONCE} copies go to the bin in one press. Choose fewer, then do the rest.`)
   return db.transaction(async (tx) => {
     const rows = await lockAll(tx, [...ids, keptId])
     const going = ids.filter(one => !rows.get(one)?.binnedAt)

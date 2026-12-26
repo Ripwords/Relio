@@ -15,6 +15,8 @@ const NEAR_DAYS = 3
 /** Past this, two documents are two bills, whatever else matches. */
 const FAR_DAYS = 7
 const DAY = 86_400_000
+/** The most copies one press moves to the bin. The notice lets no more be ticked, and the server takes no more. */
+export const BIN_AT_ONCE = 20
 
 /** Two amounts that are both known and not the same. */
 const differ = (a: number | null, b: number | null): boolean => a !== null && b !== null && a !== b
@@ -60,8 +62,21 @@ function keyed(copy: Copy): Keyed {
   }
 }
 
+/** How many days lie between the dates of two documents. Null when either has none. */
+const daysApart = (a: Keyed, b: Keyed): number | null => a.day === null || b.day === null ? null : Math.abs(a.day - b.day)
+
+/**
+ * Whether two documents tied only through other copies can still be one bill: their own dates are not too far apart,
+ * and they do not name two different issuers. Two that look alike themselves always can.
+ */
+function canBeOne(a: Keyed, b: Keyed): boolean {
+  const apart = daysApart(a, b)
+  if (apart !== null && apart > FAR_DAYS) return false
+  return a.copy.issuer === null || b.copy.issuer === null || a.copy.issuer.key === b.copy.issuer.key
+}
+
 function alike(a: Keyed, b: Keyed): boolean {
-  const apart = a.day === null || b.day === null ? null : Math.abs(a.day - b.day)
+  const apart = daysApart(a, b)
   if (apart !== null && apart > FAR_DAYS) return false
   // A bonus paid in the same month has a payslip of its own.
   if (a.pay !== null && a.pay === b.pay && a.copy.pay && b.copy.pay && !paidApart({ ...a.copy.pay, totalSen: a.total }, { ...b.copy.pay, totalSen: b.total })) return true
@@ -136,8 +151,8 @@ export function likelyDuplicates(items: readonly Copy[], distinct: Iterable<read
 }
 
 /**
- * The copies of one bill as one group: each document with every other it is tied to, directly or through a copy between them.
- * Every document of a group is given the same list, by its id. A copy that is not listed, such as one filed under another year, is counted in.
+ * Documents tied to each other, directly or through a copy between them. Every document of a group is given the same list, by its id.
+ * This is only how far looking alike reaches. What is shown and settled for one document is its own list, from `copiesOf`.
  */
 export function copyGroups(items: readonly { id: string, duplicateOf: readonly string[] }[]): Map<string, string[]> {
   const groups = new Map<string, string[]>()
@@ -148,7 +163,7 @@ export function copyGroups(items: readonly { id: string, duplicateOf: readonly s
     for (const other of duplicateOf) {
       const theirs = groups.get(other)
       if (theirs === group) continue
-      // Two groups that turn out to be one bill become one.
+      // Two groups that turn out to be tied become one.
       for (const member of theirs ?? [other]) {
         group.push(member)
         groups.set(member, group)
@@ -159,24 +174,34 @@ export function copyGroups(items: readonly { id: string, duplicateOf: readonly s
 }
 
 /**
- * Every copy of each document's bill: the others it looks like, and the ones they look like in turn, in the order given.
- * Three copies dated a few days apart are one bill though the first and the last were never matched with each other, so the badge,
- * the notice, what one press settles and what holds a claim back all go by this one list. A document that is nobody's copy is left out.
+ * The copies of each document's bill, in the order given: the others it looks like, and the ones tied to it through those, as long as
+ * the document itself can be the same bill as each. Three copies dated the 1st, the 4th and the 7th name each other, though the first
+ * and the last were never matched. A document is never named when the person said the two are different, when its date is more than
+ * seven days from this one's, or when the two name different issuers, however many copies lie between them: a bill paid every day is
+ * not one bill, and a photo that names nobody does not make one bill of two issuers'.
+ * So each document has a list of its own, and two lists can overlap without being the same. A names B exactly when B names A.
+ * The badge, the notice, what a press may settle and what holds a claim back all go by this one list. A document that is nobody's copy is left out.
  */
 export function copiesOf(items: readonly Copy[], distinct: Iterable<readonly [string, string]> = []): Map<string, string[]> {
-  const alike = likelyDuplicates(items, distinct)
-  const groups = copyGroups([...alike].map(([id, duplicateOf]) => ({ id, duplicateOf })))
+  const said = [...distinct]
+  const apart = new Set(said.map(([one, other]) => nameOf(one, other)))
+  const tied = likelyDuplicates(items, said)
+  const groups = copyGroups([...tied].map(([id, duplicateOf]) => ({ id, duplicateOf })))
+  const facts = new Map(items.map(item => [item.id, keyed(item)]))
   const found = new Map<string, string[]>()
   const members = new Map<string[], string[]>()
   for (const { id } of items) {
-    const group = groups.get(id)
-    if (!group || found.has(id)) continue
+    const [group, mine] = [groups.get(id), facts.get(id)]
+    if (!group || !mine || found.has(id)) continue
     let inOrder = members.get(group)
     if (!inOrder) {
       const within = new Set(group)
       members.set(group, inOrder = [...new Set(items.flatMap(item => within.has(item.id) ? [item.id] : []))])
     }
-    found.set(id, inOrder.filter(other => other !== id))
+    found.set(id, inOrder.filter((other) => {
+      const theirs = facts.get(other)
+      return other !== id && theirs !== undefined && !apart.has(nameOf(id, other)) && canBeOne(mine, theirs)
+    }))
   }
   return found
 }

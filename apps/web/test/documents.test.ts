@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { mkdtemp, readFile, readdir, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -23,7 +23,8 @@ import { addChild, addTaxpayer, savePersonYear } from '../server/services/people
 import { saveChange } from '../server/services/rule-edits'
 import { addHold, answerReview, releaseHold, retentionOf, reviewDue } from '../server/services/retention'
 import { claimNames, yearView } from '../server/services/year'
-import { pairOf } from '../shared/duplicates'
+import { copyPicks } from '../app/utils/records'
+import { BIN_AT_ONCE, pairOf } from '../shared/duplicates'
 import { RM, emptyTables, testDb } from './db'
 import { pdfText } from '../server/lib/pdf-text'
 
@@ -564,6 +565,80 @@ describe('the same bill kept twice', () => {
     const ofB = (await findDocument(db, b))?.item.duplicateOf ?? []
     await setDistinct(db, ofB.map(other => pairOf(b, other)), true)
     expect(await pairs()).toEqual({ [a]: [], [b]: [], [c]: [] })
+  })
+
+  it('never lists, and never bins, a document the person said is different, though a third copy looks like both', async () => {
+    const [a, c, b, d] = await four() as [string, string, string, string]
+    await markDistinct(db, a, c)
+    // b and d look like both of them.
+    expect(sorted(await pairs())).toEqual({ [a]: [b, d].sort(), [c]: [b, d].sort(), [b]: [a, c, d].sort(), [d]: [a, b, c].sort() })
+    expect((await findDocument(db, a))?.item.duplicateOf).not.toContain(c)
+    const before = await state()
+    const stale = { statusCode: 409, statusMessage: expect.stringMatching(/no longer copies of each other/) }
+    await expect(binDuplicate(db, c, a)).rejects.toMatchObject(stale)
+    await expect(binDuplicate(db, [b, c], a)).rejects.toMatchObject(stale)
+    expect(await state()).toEqual(before)
+    // Only what was chosen goes, and Undo brings back exactly that.
+    const removed = sent(await binDuplicate(db, [b], a))
+    expect(removed.binned).toEqual([b])
+    expect(await binnedIds()).toEqual([b])
+    await restoreDuplicate(db, removed.binned, removed.claims)
+    expect(await state()).toEqual(before)
+  })
+
+  it('moves only the copies named, leaves the rest listed, and Undo brings back exactly those', async () => {
+    const [kept, b, c, d] = await four() as [string, string, string, string]
+    const before = await state()
+    const removed = sent(await binDuplicate(db, [c], kept))
+    expect(removed.binned).toEqual([c])
+    expect(await binnedIds()).toEqual([c])
+    expect((await pairs())[kept]?.sort()).toEqual([b, d].sort())
+    await restoreDuplicate(db, removed.binned, removed.claims)
+    expect(await state()).toEqual(before)
+  })
+
+  it('keeps a bill paid every day apart: each lists only what is within seven days, nothing is ticked, and a far one cannot be binned', async () => {
+    const ids: string[] = []
+    for (let n = 1; n <= 30; n++) {
+      const { id } = await save(`parking ${n}`)
+      await updateDocument(db, vault, id, { kind: 'receipt', vendor: 'Parking Operator Sdn Bhd', totalSen: RM(5), documentDate: `2026-04-${String(n).padStart(2, '0')}` })
+      ids.push(id)
+    }
+    const listed = await listDocuments(db, vault, { personId: person, year: 2026 })
+    const byId = new Map(listed.map(d => [d.id, d]))
+    for (const [at, id] of ids.entries()) {
+      const near = ids.filter((_, n) => n !== at && Math.abs(n - at) <= 7)
+      const item = byId.get(id)!
+      expect([...item.duplicateOf].sort()).toEqual([...near].sort())
+      expect(item.duplicateOf.length).toBeLessThanOrEqual(14)
+      // What the notice ticks before anyone chooses: nothing, because every date differs.
+      expect(copyPicks(item, item.duplicateOf.flatMap(other => byId.get(other) ?? [])).filter(p => p.ticked)).toEqual([])
+    }
+    const [first, second, ninth, last] = [ids[0]!, ids[1]!, ids[8]!, ids[29]!]
+    for (const far of [ninth, last]) await expect(binDuplicate(db, far, first)).rejects.toMatchObject({ statusCode: 409 })
+    await expect(binDuplicate(db, [second, ninth], first)).rejects.toMatchObject({ statusCode: 409 })
+    expect(await binnedIds()).toEqual([])
+    // One the person ticked themselves does go.
+    expect((await binDuplicate(db, second, first)).binned).toEqual([second])
+  })
+
+  it('never ties two issuers through a copy that names nobody', async () => {
+    const [x, bare, y] = [(await save('telco')).id, (await save('nobody named')).id, (await save('clinic')).id]
+    await updateDocument(db, vault, x, { kind: 'receipt', ...bill })
+    await updateDocument(db, vault, bare, { kind: 'receipt', documentDate: bill.documentDate, totalSen: bill.totalSen })
+    await updateDocument(db, vault, y, { kind: 'receipt', ...bill, vendor: 'Klinik Seri' })
+    expect(sorted(await pairs())).toEqual({ [x]: [bare], [bare]: [x, y].sort(), [y]: [bare] })
+    await expect(binDuplicate(db, y, x)).rejects.toMatchObject({ statusCode: 409 })
+    await expect(binDuplicate(db, [bare, y], x)).rejects.toMatchObject({ statusCode: 409 })
+    expect(await binnedIds()).toEqual([])
+  })
+
+  it('refuses more in one press than the notice lets anyone tick', async () => {
+    const [kept, ...rest] = await four() as [string, string, string, string]
+    const before = await state()
+    const made = Array.from({ length: BIN_AT_ONCE + 1 - rest.length }, () => randomUUID())
+    await expect(binDuplicate(db, [...rest, ...made], kept)).rejects.toMatchObject({ statusCode: 422, statusMessage: expect.stringMatching(/At most 20/) })
+    expect(await state()).toEqual(before)
   })
 
   it('bins nothing that is no longer a copy of the kept one: a window left open, or a list made up', async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { candidatePairs, copiesOf, copyGroups, likelyDuplicates, pairOf } from '../shared/duplicates'
+import { BIN_AT_ONCE, candidatePairs, copiesOf, copyGroups, likelyDuplicates, pairOf } from '../shared/duplicates'
 
 type Copy = Parameters<typeof likelyDuplicates>[0][number]
 const telco = { key: 'telco mobile' }
@@ -172,5 +172,50 @@ describe('the copies of one bill, as one group', () => {
     expect([...copiesOf([a, b, c], [[c.id, b.id]])]).toEqual([[a.id, [b.id]], [b.id, [a.id]]])
     expect([...copiesOf([a, b, c], [[a.id, b.id], [b.id, c.id]])]).toEqual([])
     expect(copiesOf([]).size).toBe(0)
+  })
+
+  it('never names a document the person said is different, though a third copy looks like both', () => {
+    const [a, c] = [doc(), doc()]
+    expect([...copiesOf([a, c], [[a.id, c.id]])]).toEqual([])
+    // Added later, and like both of them.
+    const b = doc()
+    expect([...copiesOf([a, c, b], [[c.id, a.id]])]).toEqual([[a.id, [b.id]], [c.id, [b.id]], [b.id, [a.id, c.id]]])
+  })
+
+  it('names only what is within seven days of the document itself, so a bill paid every day is never one group', () => {
+    // RM 5 parking from the same operator, every day of a month.
+    const days = Array.from({ length: 30 }, (_, i) => doc({ totalSen: 5_00, documentDate: `2026-04-${String(i + 1).padStart(2, '0')}` }))
+    const found = copiesOf(days)
+    expect(found.size).toBe(30)
+    for (const [at, day] of days.entries()) {
+      const near = days.filter((other, n) => n !== at && Math.abs(n - at) <= 7).map(other => other.id)
+      expect(found.get(day.id)).toEqual(near)
+    }
+    expect(Math.max(...[...found.values()].map(list => list.length))).toBe(14)
+    expect(found.get(days[0]!.id)).toHaveLength(7)
+  })
+
+  it('never ties two known issuers through a copy that names none', () => {
+    const [x, bare, y] = [doc(), doc({ issuer: null }), doc({ issuer: clinic })]
+    expect([...copiesOf([x, bare, y])]).toEqual([[x.id, [bare.id]], [bare.id, [x.id, y.id]], [y.id, [bare.id]]])
+  })
+
+  it('names the same copies on both sides, whatever the mix', () => {
+    const mixed = [
+      doc({ documentDate: '2026-03-01' }), doc({ documentDate: '2026-03-03', issuer: null }), doc({ documentDate: '2026-03-05', issuer: clinic }),
+      doc({ documentDate: '2026-03-08', issuer: null }), doc({ documentDate: '2026-03-10' }), doc({ documentDate: '2026-03-12', issuer: clinic }),
+    ]
+    const found = copiesOf(mixed, [[mixed[1]!.id, mixed[3]!.id]])
+    for (const [id, others] of found) {
+      expect(others.length).toBeGreaterThan(0)
+      for (const other of others) expect(found.get(other)).toContain(id)
+    }
+    expect(found.get(mixed[1]!.id)).not.toContain(mixed[3]!.id)
+    expect(found.get(mixed[0]!.id)).not.toContain(mixed[2]!.id)
+    expect(found.get(mixed[0]!.id)).not.toContain(mixed[4]!.id)
+  })
+
+  it('caps what one press may move', () => {
+    expect(BIN_AT_ONCE).toBe(20)
   })
 })

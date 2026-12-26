@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { confirmStep, copyLine, duplicateChoice, listBadge, noSuchDocument, openStep, monthLabel, personNotice, receiptsFor, recordLine, recordTitle, spendLine } from '../app/utils/records'
+import { confirmStep, copyLine, copyPicks, dateApart, duplicateChoice, listBadge, noSuchDocument, openStep, monthLabel, personNotice, receiptsFor, recordLine, recordTitle, spendLine } from '../app/utils/records'
 import type { DocumentItem } from '../server/services/documents'
-import { copyGroups } from '../shared/duplicates'
+import { copiesOf } from '../shared/duplicates'
 import { MIN_BAR, NO_RELIEF, activeTab, besideCopies, byMonth, filterRecords, needsYou, reliefChips, roleOf, tabChips, tabCounts, tabOf, waitsForYou } from '../shared/records'
 
 type Facts = Parameters<typeof roleOf>[0]
@@ -235,6 +235,36 @@ describe('the other copy of a possible duplicate', () => {
     expect(duplicateChoice(doc(), [claimed, a, alsoClaimed])).toEqual({ action: 'none', usedFor: '', claimed: [{ copy: claimed, usedFor: 'Lifestyle' }, { copy: alsoClaimed, usedFor: 'Medical and dental' }] })
     expect(duplicateChoice(doc(used), [a, alsoClaimed, c])).toEqual({ action: 'none', usedFor: 'Lifestyle', claimed: [{ copy: alsoClaimed, usedFor: 'Medical and dental' }] })
   })
+
+  it('ticks for the bin only the copies dated the same as the one kept, and says why the others are left', () => {
+    const kept = doc({ issuer: telco, documentDate: '2026-10-01' })
+    const [same, undated, later, lastYear, elsewhere] = [
+      doc({ issuer: telco, documentDate: '2026-10-01' }), doc({ issuer: null, documentDate: null }), doc({ issuer: telco, documentDate: '2026-10-04' }),
+      doc({ issuer: telco, documentDate: '2025-12-30' }), doc({ issuer: { key: 'klinik seri', name: 'Klinik Seri' }, documentDate: '2026-10-01' }),
+    ]
+    expect(copyPicks(kept, [same, undated, later, lastYear, elsewhere])).toEqual([
+      { copy: same, ticked: true, why: null }, { copy: undated, ticked: true, why: null },
+      { copy: later, ticked: false, why: 'dated 4 Oct, may be a separate bill' },
+      { copy: lastYear, ticked: false, why: 'dated 30 Dec 2025, may be a separate bill' },
+      { copy: elsewhere, ticked: false, why: 'from Klinik Seri, may be a separate bill' },
+    ])
+    expect(copyPicks(doc({ documentDate: null }), [later]).map(p => p.ticked)).toEqual([true])
+    expect(copyPicks(doc({ kind: 'income', documentDate: '2026-10-01' }), [later], 'payslip')[0]?.why).toBe('dated 4 Oct, may be a separate payslip')
+    expect(copyPicks(kept, [])).toEqual([])
+    // A bill paid every day: nothing is ticked on any of them, so nothing goes to the bin without being chosen.
+    const daily = Array.from({ length: 30 }, (_, i) => doc({ issuer: telco, totalSen: 5_00, documentDate: `2026-04-${String(i + 1).padStart(2, '0')}` }))
+    for (const one of daily) expect(copyPicks(one, daily.filter(other => other !== one)).filter(p => p.ticked)).toEqual([])
+    // Five copies of one bill, all dated the same: all ticked, so one press still settles it.
+    expect(copyPicks(kept, [same, same, same, same]).every(p => p.ticked)).toBe(true)
+  })
+
+  it('says both dates when the only other copy is dated another day', () => {
+    const open = doc({ documentDate: '2026-10-01' })
+    expect(dateApart(open, doc({ documentDate: '2026-10-04' }))).toBe('dated 4 Oct; this one is dated 1 Oct')
+    expect(dateApart(doc({ documentDate: '2026-01-01' }), doc({ documentDate: '2025-12-31' }))).toBe('dated 31 Dec 2025; this one is dated 1 Jan 2026')
+    expect(dateApart(open, doc({ documentDate: '2026-10-01' }))).toBeNull()
+    expect(dateApart(open, doc({ documentDate: null }))).toBeNull()
+  })
 })
 
 describe('spending on receipts by month', () => {
@@ -399,13 +429,34 @@ describe('opening a document by its link', () => {
 describe('copies of one bill in the list', () => {
   const row = (key: string, badge: string | null = 'Possible duplicate') => ({ key, badge })
   const asks = (r: { badge: string | null }): boolean => r.badge === 'Possible duplicate'
-  const linked = (id: string, ...duplicateOf: string[]) => ({ id, duplicateOf })
+  /** What each document's own notice lists. */
+  const lists = (...of: [string, ...string[]][]) => new Map(of.map(([id, ...others]) => [id, others]))
+  type Bill = Parameters<typeof copiesOf>[0][number]
+  const bill = (id: string, documentDate: string, issuer: Bill['issuer'] = { key: 'parking' }): Bill => ({ id, kind: 'receipt', documentDate, totalSen: 5_00, issuer, pay: null })
+  /** Every row is listed once, a count is what that row's own notice lists and itself, and a row marked as a copy is one the row with the count names. */
+  function check(rows: { key: string, badge: string | null }[], own: ReadonlyMap<string, readonly string[]>): ReturnType<typeof besideCopies<{ key: string, badge: string | null }>> {
+    const listed = besideCopies(rows, own, asks)
+    expect(listed.map(l => l.row.key).sort()).toEqual(rows.map(r => r.key).sort())
+    let head: string | null = null
+    for (const { row: { key }, mark } of listed) {
+      if (!own.get(key)?.length) expect(mark).toBeNull()
+      if (!mark) continue
+      if (!mark.follows) head = null
+      if (mark.copies !== null) {
+        expect(mark.copies).toBe((own.get(key)?.length ?? 0) + 1)
+        head = key
+      }
+      if (mark.copy) expect(own.get(head ?? '')).toContain(key)
+      expect(mark.copy && mark.copies !== null).toBe(false)
+    }
+    return listed
+  }
 
   it('sit together where the first of them is, and only that one is counted', () => {
-    const groups = copyGroups([linked('a', 'b'), linked('b', 'a', 'c'), linked('c', 'b'), linked('p', 'q'), linked('q', 'p')])
+    const own = lists(['a', 'b', 'c'], ['b', 'a', 'c'], ['c', 'a', 'b'], ['p', 'q'], ['q', 'p'])
     // By date: a, x, p, b, y, c, q.
     const rows = [row('a'), row('x', 'No relief yet'), row('p'), row('b'), row('y', null), row('c'), row('q')]
-    const listed = besideCopies(rows, groups, asks)
+    const listed = check(rows, own)
     expect(listed.map(l => l.row.key)).toEqual(['a', 'b', 'c', 'x', 'p', 'q', 'y'])
     expect(listed.map(l => l.mark)).toEqual([
       { follows: false, copies: 3, copy: false }, { follows: true, copies: null, copy: true }, { follows: true, copies: null, copy: true }, null,
@@ -414,13 +465,46 @@ describe('copies of one bill in the list', () => {
   })
 
   it('count the copies that are not listed, and leave a damaged file its own badge', () => {
-    const groups = copyGroups([linked('a', 'b', 'old'), linked('b', 'a', 'old')])
-    expect(besideCopies([row('b')], groups, asks)).toEqual([{ row: row('b'), mark: { follows: false, copies: 3, copy: false } }])
+    const own = lists(['a', 'b', 'old'], ['b', 'a', 'old'])
+    expect(besideCopies([row('b')], own, asks)).toEqual([{ row: row('b'), mark: { follows: false, copies: 3, copy: false } }])
     // The first row is damaged and asks for something else, so the count is on the next one.
-    expect(besideCopies([row('a', 'File damaged'), row('z', null), row('b')], groups, asks).map(l => [l.row.key, l.mark])).toEqual([
+    expect(check([row('a', 'File damaged'), row('z', null), row('b')], own).map(l => [l.row.key, l.mark])).toEqual([
       ['a', { follows: false, copies: null, copy: false }], ['b', { follows: true, copies: 3, copy: false }], ['z', null],
     ])
     expect(besideCopies([row('z', null)], new Map(), asks)).toEqual([{ row: row('z', null), mark: null }])
+  })
+
+  it('count on each row what its own notice lists: a bill paid every day is never one group of thirty', () => {
+    const days = Array.from({ length: 30 }, (_, i) => bill(`day${i + 1}`, `2026-04-${String(i + 1).padStart(2, '0')}`))
+    const own = copiesOf(days)
+    // Newest first, as Records lists them.
+    const listed = check([...days].reverse().map(d => row(d.id)), own)
+    const counted = listed.filter(l => l.mark?.copies)
+    expect(counted.map(l => [l.row.key, l.mark?.copies])).toEqual([['day30', 8], ['day22', 15], ['day14', 15], ['day6', 13]])
+    expect(Math.max(...counted.map(l => l.mark?.copies ?? 0))).toBeLessThanOrEqual(15)
+    // Under a chip that leaves most of them out, and in another order.
+    check(days.filter((_, i) => i % 3 === 0).map(d => row(d.id)), own)
+    check([...days.slice(10), ...days.slice(0, 10)].map((d, i) => row(d.id, i % 7 ? 'Possible duplicate' : 'File damaged')), own)
+  })
+
+  it('count the same as the notice when a choice or an issuer splits what looks alike', () => {
+    // a and c were said to be different, and b is like both.
+    const [a, b, c] = [bill('a', '2026-04-01'), bill('b', '2026-04-01'), bill('c', '2026-04-01')]
+    const apart = copiesOf([a, b, c], [['a', 'c']])
+    expect(check([row('a'), row('b'), row('c')], apart).map(l => [l.row.key, l.mark?.copies ?? null, !!l.mark?.copy])).toEqual([['a', 2, false], ['b', null, true], ['c', 2, false]])
+    expect(check([row('b'), row('a'), row('c')], apart).map(l => [l.row.key, l.mark?.copies ?? null, !!l.mark?.copy])).toEqual([['b', 3, false], ['a', null, true], ['c', null, true]])
+    // A copy that names nobody, between two issuers.
+    const bridge = copiesOf([bill('x', '2026-04-01'), bill('bare', '2026-04-01', null), bill('y', '2026-04-01', { key: 'clinic' })])
+    expect(check([row('x'), row('bare'), row('y')], bridge).map(l => [l.row.key, l.mark?.copies ?? null])).toEqual([['x', 2], ['bare', null], ['y', 2]])
+    // The 1st, the 4th and the 7th are still one bill on every row.
+    const chain = copiesOf([bill('one', '2026-04-01'), bill('four', '2026-04-04'), bill('seven', '2026-04-07')])
+    expect(check([row('seven'), row('four'), row('one')], chain).map(l => l.mark?.copies ?? null)).toEqual([3, null, null])
+    // A damaged file first: the count goes to the next row, and only its own copies sit under it.
+    const far = copiesOf([bill('d1', '2026-04-01'), bill('d4', '2026-04-04'), bill('d7', '2026-04-07'), bill('d10', '2026-04-10')])
+    expect(check([row('d4', 'File damaged'), row('d10'), row('d7'), row('d1')], far).map(l => [l.row.key, l.mark])).toEqual([
+      ['d4', { follows: false, copies: null, copy: false }], ['d10', { follows: true, copies: 3, copy: false }], ['d7', { follows: true, copies: null, copy: true }],
+      ['d1', { follows: false, copies: 3, copy: false }],
+    ])
   })
 
   it('show the badge once for a group, with how many, and mark the rest as copies', () => {

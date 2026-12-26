@@ -2,7 +2,6 @@
 import { FetchError } from 'ofetch'
 import type { DocumentFound, DocumentItem } from '~~/server/services/documents'
 import type { NamedHabit, RepeatResult } from '~~/server/services/repeat-bills'
-import { copyGroups } from '~~/shared/duplicates'
 import { payIn } from '~~/shared/pay'
 import { habitFor, reliefFull, repeatOffer } from '~~/shared/repeat-bills'
 import { activeTab, besideCopies, byMonth, filterRecords, monthIn, NO_RELIEF, reliefChips, tabChips, tabCounts, type RecordTab } from '~~/shared/records'
@@ -113,7 +112,7 @@ const cannotOpen = computed(() => {
   return null
 })
 
-/** Every other copy of the open document's bill, as the server groups them, so the notice names and settles the same copies the list counts. One can be filed under another year, or left out by a search, so it is not always listed. */
+/** Every other copy of the open document's bill, as the server lists them for it, so the notice names and settles the same copies the list counts. One can be filed under another year, or left out by a search, so it is not always listed. */
 const copyIds = computed(() => opened.value?.duplicateOf ?? [])
 const notListed = computed(() => copyIds.value.filter(id => !documents.value?.some(d => d.id === id)))
 const { data: fetched } = await useAsyncData('document-copies', async () =>
@@ -166,7 +165,7 @@ const byDate = computed(() => [...listed.value, ...(tab.value === 'all' ? income
 /** The copies of one bill are listed together and asked about once, and a receipt the offer above already asks about is not asked about again. */
 const entries = computed<Entry[]>(() => {
   const covered = new Set(repeats.value?.documentIds)
-  return besideCopies(byDate.value, copyGroups(documents.value ?? []), asksWhichCopy)
+  return besideCopies(byDate.value, new Map((documents.value ?? []).map(d => [d.id, d.duplicateOf])), asksWhichCopy)
     .map(({ row, mark }) => ({ ...row, ...listBadge(row, mark, covered.has(row.key)), follows: !!mark?.follows }))
 })
 const months = computed(() => {

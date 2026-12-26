@@ -5,6 +5,7 @@ import type { BinnedCopies, DocumentItem } from '~~/server/services/documents'
 import type { ReadResult } from '~~/server/services/reading'
 import type { NamedHabit } from '~~/server/services/repeat-bills'
 import type { YearView } from '~~/server/services/year'
+import { BIN_AT_ONCE } from '~~/shared/duplicates'
 
 const { item, view, years, readingOn, copies = [], habit = null } = defineProps<{
   item: DocumentItem, view: YearView, years: number[], readingOn: boolean
@@ -100,19 +101,44 @@ async function bin(): Promise<void> {
   if (await act(() => send(`/api/documents/${item.id}`, 'DELETE'), 'Moved to the bin for 30 days')) emit('close')
 }
 
-/** Every likely copy of this bill is settled in one choice, however many times it is kept. */
+/** What to offer for the copies of this bill. With three or more, the person ticks which ones go: nothing goes that is not ticked. */
 const choice = computed(() => copies.length ? duplicateChoice(item, copies) : null)
 const several = computed(() => copies.length > 1)
+const what = computed(() => item.kind === 'income' ? 'pay document' : 'bill')
 /** The copies a confirmed claim uses, with what for. They are the ones that stay, so they are named first. */
 const claimedFor = computed(() => {
   const to = choice.value
   const used: [string, string][] = to?.action === 'none' ? to.claimed.map(c => [c.copy.id, c.usedFor]) : to?.action === 'binThis' ? [[to.keep.id, to.otherUsedFor]] : []
   return new Map(used)
 })
-const allShown = ref(false)
 const ordered = computed(() => [...copies.filter(c => claimedFor.value.has(c.id)), ...copies.filter(c => !claimedFor.value.has(c.id))])
-/** A long list is cut to three, and never hides a claimed copy. */
-const shown = computed(() => allShown.value ? ordered.value : ordered.value.slice(0, Math.max(3, claimedFor.value.size)))
+/** The copy that stays: the one a confirmed claim uses when there is one, else the open document. */
+const kept = computed(() => choice.value?.action === 'binThis' ? choice.value.keep : item)
+/** The copies that can be ticked for the bin. Each must be a copy of the one that stays, by that one's own list, or the press would be refused. */
+const pickable = computed(() => {
+  const to = choice.value
+  if (!to || to.action === 'none') return []
+  const theirs = new Set(kept.value.duplicateOf)
+  return to.bin.filter(c => to.action === 'keepThis' || theirs.has(c.id))
+})
+/** What is ticked before the person chooses: only a copy dated the same as the one that stays. */
+const picks = computed(() => new Map(copyPicks(kept.value, pickable.value, what.value).map(pick => [pick.copy.id, pick])))
+/** What the person ticked or unticked themselves. */
+const chosen = reactive(new Map<string, boolean>())
+const isTicked = (id: string): boolean => chosen.get(id) ?? picks.value.get(id)?.ticked ?? false
+const ticked = computed(() => pickable.value.filter(c => isTicked(c.id)))
+function tick(id: string, event: Event): void {
+  if (event.target instanceof HTMLInputElement) chosen.set(id, event.target.checked)
+}
+/** The server takes no more than this in one press, the open document counted when it goes too. */
+const tooMany = computed(() => ticked.value.length + (choice.value?.action === 'binThis' ? 1 : 0) > BIN_AT_ONCE)
+/** The dates of the open document and the copy it is settled against, when they differ. */
+const datesApart = computed(() => {
+  const to = choice.value
+  if (to?.action === 'binThis') return dateApart(item, to.keep)
+  const [only] = copies
+  return !several.value && only ? dateApart(item, only) : null
+})
 /**
  * What was just done about a possible duplicate, with a way back. It is said here while the panel stays open:
  * an open panel hides the rest of the page, toasts included, from the keyboard and from screen readers.
@@ -147,7 +173,7 @@ async function settle(binned: DocumentItem[], kept: DocumentItem): Promise<boole
   done(
     self
       ? many ? `This and ${plural(also.length, 'other copy', 'other copies')} moved to the bin` : 'This copy moved to the bin'
-      : many ? `The other ${also.length + 1} copies moved to the bin` : 'The other copy moved to the bin',
+      : several.value ? `${plural(also.length + 1, 'copy', 'copies')} moved to the bin` : 'The other copy moved to the bin',
     [
       taken.length ? many ? `${plural(taken.length, 'suggested claim')} went with them.` : `${taken.length > 1 ? 'Its suggested claims' : 'Its suggested claim'} went with it.` : '',
       many ? 'They are deleted for good after 30 days.' : 'It is deleted for good after 30 days.',
@@ -157,8 +183,9 @@ async function settle(binned: DocumentItem[], kept: DocumentItem): Promise<boole
   )
   return true
 }
+/** Only the copies handed in go: with three or more, the ones the person ticked. */
 const keepThis = (others: DocumentItem[]) => settle(others, item)
-/** The claimed copy is the one kept. This one goes, and the other unclaimed copies with it. */
+/** The claimed copy is the one kept. This one goes, and the ticked copies with it. */
 async function binThis(kept: DocumentItem, others: DocumentItem[]): Promise<void> {
   if (await settle([item, ...others], kept)) emit('close')
 }
@@ -188,28 +215,55 @@ async function different(others: DocumentItem[]): Promise<void> {
     <section v-if="choice && !item.binnedAt && !claiming" class="space-y-3 rounded-lg border border-warning/25 bg-warning/10 p-4 text-sm" aria-label="Possible duplicate">
       <h3 class="flex items-center gap-2 text-base font-medium text-highlighted"><UIcon name="i-lucide-copy" class="size-5 shrink-0 text-warning" />{{ several ? `This may be kept ${copies.length + 1} times` : 'This may be kept twice' }}</h3>
       <div class="min-w-0">
-        <p class="text-muted">It looks like the same {{ item.kind === 'income' ? 'pay document' : 'bill' }} as:</p>
-        <ul :class="several ? 'space-y-1' : ''">
-          <li v-for="copy in shown" :key="copy.id">
-            <button type="button" class="min-h-10 text-left font-medium text-highlighted underline decoration-muted underline-offset-4 [overflow-wrap:anywhere] hover:decoration-inherit" @click="emit('open', copy.id)">{{ copyLine(copy).name }}</button>
-            <p class="text-muted">{{ copyLine(copy, item.year).how }}.<template v-if="several && claimedFor.has(copy.id)"> Used for {{ claimedFor.get(copy.id) }}.</template><template v-if="!several"> Press it to compare.</template></p>
+        <p class="text-muted">It looks like the same {{ what }} as:</p>
+        <ul v-if="several" class="max-h-96 space-y-1 overflow-y-auto" aria-label="The other copies">
+          <li v-for="copy in ordered" :key="copy.id" class="flex items-start gap-2">
+            <label v-if="picks.has(copy.id)" class="flex min-h-10 min-w-0 flex-1 cursor-pointer items-start gap-3 py-1">
+              <input type="checkbox" class="mt-0.5 size-5 shrink-0 accent-primary" :checked="isTicked(copy.id)" :disabled="busy" @change="tick(copy.id, $event)">
+              <span class="min-w-0 [overflow-wrap:anywhere]">
+                <span class="block font-medium text-highlighted">{{ copyLine(copy).name }}</span>
+                <span class="block text-muted">{{ copyLine(copy, item.year).how }}.</span>
+                <span v-if="picks.get(copy.id)?.why" class="block text-default">Not ticked at first: {{ picks.get(copy.id)?.why }}.</span>
+              </span>
+            </label>
+            <div v-else class="min-w-0 flex-1 py-1 pl-8 [overflow-wrap:anywhere]">
+              <p class="font-medium text-highlighted">{{ copyLine(copy).name }}</p>
+              <p class="text-muted">{{ copyLine(copy, item.year).how }}.</p>
+              <p v-if="claimedFor.has(copy.id)" class="text-default">Used for {{ claimedFor.get(copy.id) }}, so it stays.</p>
+              <p v-else-if="choice.action === 'binThis'" class="text-default">Not a copy of the one that stays, so it is left as it is.</p>
+            </div>
+            <button type="button" class="min-h-10 shrink-0 px-1 text-default underline decoration-muted underline-offset-4 hover:decoration-inherit" :aria-label="`Open ${copyLine(copy).name}`" @click="emit('open', copy.id)">Open</button>
           </li>
         </ul>
-        <button v-if="shown.length < copies.length" type="button" class="min-h-10 text-left text-default underline decoration-muted underline-offset-4 hover:decoration-inherit" @click="allShown = true">and {{ copies.length - shown.length }} more</button>
-        <p v-if="several" class="text-muted">Press one to compare.</p>
+        <template v-else>
+          <div v-for="copy in ordered" :key="copy.id">
+            <button type="button" class="min-h-10 text-left font-medium text-highlighted underline decoration-muted underline-offset-4 [overflow-wrap:anywhere] hover:decoration-inherit" @click="emit('open', copy.id)">{{ copyLine(copy).name }}</button>
+            <p class="text-muted">{{ copyLine(copy, item.year).how }}. Press it to compare.</p>
+          </div>
+        </template>
       </div>
       <template v-if="choice.action === 'binThis'">
-        <p v-if="several" class="text-default">One copy is already used for {{ choice.otherUsedFor }}, so it stays. Moving this one to the bin also moves {{ choice.bin.length === 1 ? 'the other unclaimed copy' : `the other ${choice.bin.length} unclaimed copies` }}, with any claim that was only suggested for them.</p>
+        <p v-if="several" class="text-default">One copy is already used for {{ choice.otherUsedFor }}, so it stays. This one moves to the bin, and the ticked copies with it, with any claim that was only suggested for them. The rest stay.</p>
         <p v-else class="text-default">The other copy is already used for {{ choice.otherUsedFor }}, so it stays.</p>
+        <p v-if="datesApart" class="text-default">The copy that stays is {{ datesApart }}. If they are two {{ what }}s, press {{ several ? 'This one is different' : 'They are different' }}.</p>
+        <p v-if="tooMany" class="text-default">At most {{ BIN_AT_ONCE }} go to the bin in one press. Untick some, then do the rest.</p>
       </template>
       <template v-else-if="choice.action === 'none'">
         <p v-if="several" class="text-default">{{ choice.usedFor ? `This one is used for ${choice.usedFor}, and ${plural(choice.claimed.length, 'other copy is', 'other copies are')} claimed too` : `${choice.claimed.length} of the copies are claimed` }}, so nothing goes to the bin in one press. Counting one bill twice claims too much. Open each claimed copy and remove the claim that should not be there.</p>
         <p v-else class="text-default">Both are claimed: this one for {{ choice.usedFor }}, the other for {{ choice.claimed[0]?.usedFor }}. Counting one bill twice claims too much. Open each and remove the claim that should not be there.</p>
       </template>
-      <p v-else class="text-muted">{{ several ? `Keeping this one moves the other ${copies.length} copies to the bin, with any claim that was only suggested for them.` : 'Keeping this one moves the other copy to the bin, with any claim that was only suggested for it.' }}</p>
+      <template v-else-if="several">
+        <p class="text-muted">Only the ticked copies move to the bin, with any claim that was only suggested for them. The rest stay.</p>
+        <p v-if="!ticked.length" class="text-default">Nothing is ticked, so nothing would move. Tick the copies that are this same {{ what }}, or press This one is different.</p>
+        <p v-else-if="tooMany" class="text-default">At most {{ BIN_AT_ONCE }} go to the bin in one press. Untick some, then do the rest.</p>
+      </template>
+      <template v-else>
+        <p v-if="datesApart" class="text-default">The other copy is {{ datesApart }}. It may be a separate {{ what }}.</p>
+        <p class="text-muted">Keeping this one moves the other copy to the bin, with any claim that was only suggested for it.</p>
+      </template>
       <div class="flex flex-wrap gap-2">
-        <UButton v-if="choice.action === 'keepThis'" label="Keep this one" :loading="busy" @click="keepThis(choice.bin)" />
-        <UButton v-else-if="choice.action === 'binThis'" :label="several ? `Move this and ${plural(choice.bin.length, 'other copy', 'other copies')} to the bin` : 'Move this one to the bin'" :loading="busy" class="max-w-full text-left" :ui="{ label: 'text-clip whitespace-normal' }" @click="binThis(choice.keep, choice.bin)" />
+        <UButton v-if="choice.action === 'keepThis'" :label="several ? `Keep this one and move ${ticked.length} to the bin` : 'Keep this one'" :loading="busy" :disabled="several && (!ticked.length || tooMany)" class="max-w-full text-left" :ui="{ label: 'text-clip whitespace-normal' }" @click="keepThis(several ? ticked : choice.bin)" />
+        <UButton v-else-if="choice.action === 'binThis'" :label="ticked.length ? `Move this and ${plural(ticked.length, 'other copy', 'other copies')} to the bin` : 'Move this one to the bin'" :loading="busy" :disabled="tooMany" class="max-w-full text-left" :ui="{ label: 'text-clip whitespace-normal' }" @click="binThis(choice.keep, ticked)" />
         <UButton :label="several ? 'This one is different' : 'They are different'" color="neutral" variant="outline" :loading="busy" @click="different(copies)" />
       </div>
     </section>
