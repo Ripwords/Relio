@@ -13,7 +13,7 @@ const MAX_PAGE_PIXELS = 8_000_000
 
 type Pdf = Awaited<ReturnType<typeof getDocumentProxy>>
 // PDF.js takes ownership of what it is given, so it gets a copy.
-const openPdf = (bytes: Uint8Array): Promise<Pdf> => getDocumentProxy(new Uint8Array(bytes), { maxImageSize: MAX_PIXELS })
+const openPdf = (bytes: Uint8Array, password?: string): Promise<Pdf> => getDocumentProxy(new Uint8Array(bytes), { maxImageSize: MAX_PIXELS, password })
 
 /** The first two pages and the last, as PNGs. A page that cannot be drawn is left out. */
 async function* drawnPages(pdf: Pdf): AsyncGenerator<Uint8Array> {
@@ -30,9 +30,9 @@ async function* drawnPages(pdf: Pdf): AsyncGenerator<Uint8Array> {
 }
 
 /** Pictures of a PDF for a model that cannot open one. */
-export async function pagePhotos(bytes: Uint8Array): Promise<Uint8Array[]> {
+export async function pagePhotos(bytes: Uint8Array, password?: string): Promise<Uint8Array[]> {
   const pages = await inTurn(async () => {
-    const pdf = await openPdf(bytes)
+    const pdf = await openPdf(bytes, password)
     try { return await Array.fromAsync(drawnPages(pdf)) }
     finally { await pdf.loadingTask.destroy() }
   })
@@ -54,14 +54,14 @@ async function codesIn(image: Uint8Array | ImageData): Promise<string[]> {
 
 export interface FileContents { text: string, codes: string[] }
 
-export const readFile = (bytes: Uint8Array, mime: DocumentMime): Promise<FileContents> => inTurn(() => read(bytes, mime))
+export const readFile = (bytes: Uint8Array, mime: DocumentMime, password?: string): Promise<FileContents> => inTurn(() => read(bytes, mime, password))
 
-async function read(bytes: Uint8Array, mime: DocumentMime): Promise<FileContents> {
+async function read(bytes: Uint8Array, mime: DocumentMime, password?: string): Promise<FileContents> {
   if (mime !== 'application/pdf') {
     checkSize(bytes, mime)
     return { text: '', codes: await codesIn(mime === 'image/heic' ? { ...await openHeic(bytes), colorSpace: 'srgb' } : bytes) }
   }
-  const pdf = await openPdf(bytes)
+  const pdf = await openPdf(bytes, password)
   try {
     const { text } = await extractText(pdf, { mergePages: false })
     const codes: string[] = []

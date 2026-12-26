@@ -48,9 +48,9 @@ const notices = computed(() => {
     </div>
     <EstimateCard v-if="view.sources.length" :view="view" />
     <OwedCard v-for="owed in view.owed" :key="`${view.person.id}:${owed.year}:${owed.version}`" :owed="owed" :person-id="view.person.id" :today="scope.today.value" @add-pcb="job => addPcb(owed.year, job)" />
-    <NuxtLink v-if="emails?.length" to="/emails" class="flex min-h-14 items-center gap-3 border-y border-default py-2">
+    <NuxtLink v-if="emails?.waiting.length" to="/emails" class="flex min-h-14 items-center gap-3 border-y border-default py-2">
       <UIcon name="i-lucide-mail" class="size-5 shrink-0 text-muted" />
-      <span class="min-w-0 grow"><span class="block text-highlighted">{{ plural(emails.length, 'email') }} to look at</span><span class="block text-sm text-muted">Found in your mailbox. Choose which to keep.</span></span>
+      <span class="min-w-0 grow"><span class="block text-highlighted">{{ plural(emails.waiting.length, 'email') }} to look at</span><span class="block text-sm text-muted">Found in your mailbox. Choose which to keep.</span></span>
       <UIcon name="i-lucide-chevron-right" class="size-5 shrink-0 text-dimmed" />
     </NuxtLink>
     <NextCard v-if="!lastChance || view.next.kind !== 'nothing'" :view="view" />

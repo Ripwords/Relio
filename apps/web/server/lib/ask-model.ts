@@ -56,6 +56,8 @@ export type ModelAnswer = z.infer<typeof Answer>
 export interface Question {
   bytes: Uint8Array
   mime: 'image/jpeg' | 'application/pdf'
+  /** Opens a locked PDF. The provider gets what the file says, never the password. */
+  password?: string
   year: number
   reliefs: { code: string, name: string, covers: string | null }[]
 }
@@ -68,16 +70,16 @@ const MAX_TEXT = 100_000
 const textPart = (text: string): Part => ({ type: 'text', text: `<document>\n${text}\n</document>` })
 const photoPart = (data: Uint8Array): Part => ({ type: 'file', mediaType: 'image/jpeg', data })
 
-async function partsOf({ kind, readsPhotos }: ServiceModel, { bytes, mime }: Question): Promise<Part[]> {
+async function partsOf({ kind, readsPhotos }: ServiceModel, { bytes, mime, password }: Question): Promise<Part[]> {
   if (mime === 'image/jpeg') {
     if (!readsPhotos) throw new ReadingFailed('textOnly')
     return [photoPart(bytes)]
   }
-  if (readsPhotos && takesFiles(kind)) return [{ type: 'file', mediaType: mime, data: bytes }]
-  const text = await pdfText(bytes)
+  if (readsPhotos && takesFiles(kind) && password === undefined) return [{ type: 'file', mediaType: mime, data: bytes }]
+  const text = await pdfText(bytes, password)
   if (text && text.replace(/\s/g, '').length >= MIN_TEXT) return [textPart(text.slice(0, MAX_TEXT))]
   if (!readsPhotos) throw new ReadingFailed('textOnly')
-  const photos = await pagePhotos(bytes).catch(() => [])
+  const photos = await pagePhotos(bytes, password).catch(() => [])
   if (!photos.length) throw new ReadingFailed('unreadable')
   return photos.map(photoPart)
 }

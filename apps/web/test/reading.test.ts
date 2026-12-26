@@ -12,10 +12,11 @@ import { invoiceUrlIn, receiptDetails } from '../server/lib/receipt-text'
 import type { AskModel } from '../server/lib/ask-model'
 import { saveDetails, saveDocument, type Vault } from '../server/services/documents'
 import { addTaxpayer } from '../server/services/people'
-import { readDocument, readWithProvider } from '../server/services/reading'
+import { addDocument, readDocument, readWithProvider, unlockDocument } from '../server/services/reading'
 import { saveChange } from '../server/services/rule-edits'
 import { yearView } from '../server/services/year'
 import { emptyTables, testDb } from './db'
+import { lockedPdf } from './locked-pdf'
 import { qrPng } from './qr'
 
 const INVOICE = 'https://myinvois.hasil.gov.my/F9D425P6DS7D8IU/share/LIJAF97HJJKH8298KHADH0990990909909'
@@ -170,6 +171,21 @@ describe('reading a stored document', () => {
     await saveDetails(db, vault, id, { totalSen: 200_00 })
     await readDocument(db, vault, id, TODAY)
     expect(await row()).toMatchObject({ totalSen: 200_00, documentDate: '2026-04-03', invoiceUrl: INVOICE })
+  })
+
+  it('reads a locked file once its password is typed, and later ones with the same password by itself', async () => {
+    const input = (line: string) => ({ personId: person, year: 2026, fileName: 'a.pdf', bytes: lockedPdf([line, 'Total RM 250.00'], 'S1234') })
+    const { id } = await addDocument(db, vault, input('First'), TODAY)
+    expect((await row())?.totalSen).toBeNull()
+    await expect(readWithProvider(db, vault, id, ask(), TODAY)).rejects.toMatchObject({ statusCode: 423 })
+    await expect(unlockDocument(db, vault, id, 'wrong', TODAY)).rejects.toThrow('does not open')
+    await unlockDocument(db, vault, id, 'S1234', TODAY)
+    expect((await row())?.totalSen).toBe(250_00)
+    let given: string | undefined
+    await readWithProvider(db, vault, id, async (question) => { given = question.password; return ask()(question) }, TODAY)
+    expect(given).toBe('S1234')
+    const second = await addDocument(db, vault, input('Second'), TODAY)
+    expect((await db.select().from(documents)).find(d => d.id === second.id)?.totalSen).toBe(250_00)
   })
 
   it('never replaces typed details, however often a machine reads', async () => {

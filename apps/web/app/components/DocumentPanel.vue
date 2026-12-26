@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { FetchError } from 'ofetch'
 import { filePremium } from '@relio/tax-rules'
 import type { DocumentItem } from '~~/server/services/documents'
 import type { ReadResult } from '~~/server/services/reading'
@@ -49,8 +50,15 @@ async function save(): Promise<void> {
   if (changes.year) emit('moved', changes.year)
 }
 
+const askPassword = usePassword()
+const readIt = async (): Promise<void> => { result.value = await send<ReadResult>(`/api/documents/${item.id}/read`, 'POST') }
 async function read(): Promise<void> {
-  await reader.act(async () => { result.value = await send<ReadResult>(`/api/documents/${item.id}/read`, 'POST') })
+  let locked = false
+  await reader.act(() => readIt().catch((error: unknown) => {
+    if (!(error instanceof FetchError) || error.statusCode !== 423) throw error
+    locked = true
+  }))
+  if (locked && await askPassword(password => send(`/api/documents/${item.id}/unlock`, 'POST', { password }))) await reader.act(readIt)
 }
 /** What to know before confirming the claims this reading made. */
 const checks = computed(() => {

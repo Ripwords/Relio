@@ -12,6 +12,7 @@ export default defineTask({
       found += checked?.found ?? 0
       if (checked?.problem) problems.push(checked.problem)
     }
+    await withSafeErrors(readKeptMail).catch(() => problems.push('reading'))
     if (found || problems.length) console.info(`mail: found ${found}, problems ${problems.join(', ') || 'none'}`)
     return { result: { found, problems } }
   }),

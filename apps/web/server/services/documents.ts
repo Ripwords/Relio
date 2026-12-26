@@ -34,7 +34,7 @@ const lockFile = (tx: Tx, sha256: string) => tx.execute(sql`select pg_advisory_x
 export interface NewDocument { personId: string, year: number, fileName: string, bytes: Buffer }
 
 /** A copy may already be filed under another person or year, so this says where the document is. */
-export interface SavedDocument { id: string, duplicate: boolean, personId: string, year: number }
+export interface SavedDocument { id: string, duplicate: boolean, personId: string, year: number, fromBin: boolean }
 
 export async function saveDocument(db: Db, vault: Vault, input: NewDocument): Promise<SavedDocument> {
   const mime = sniff(input.bytes)
@@ -55,13 +55,13 @@ export async function saveDocument(db: Db, vault: Vault, input: NewDocument): Pr
       await tx.delete(deletionLog).where(eq(deletionLog.sha256, sha256))
       if (known) {
         await tx.update(documents).set({ binnedAt: null, damagedAt: null }).where(eq(documents.id, known.id))
-        return { id: known.id, duplicate: true, personId: known.personId, year: known.year }
+        return { id: known.id, duplicate: true, personId: known.personId, year: known.year, fromBin: known.binnedAt !== null }
       }
       const [row] = await tx.insert(documents).values({
         personId: input.personId, year: input.year, sha256, mime, sizeBytes: input.bytes.length,
         fileName: input.fileName.slice(0, 200) || 'Document',
       }).returning({ id: documents.id })
-      return { id: found(row, 'document').id, duplicate: false, personId: input.personId, year: input.year }
+      return { id: found(row, 'document').id, duplicate: false, personId: input.personId, year: input.year, fromBin: false }
     })
   }
   finally {
@@ -229,6 +229,14 @@ export const unsortedDocuments = (db: Db, personId: string, year: number) =>
 export async function binDocument(db: Db, id: string): Promise<void> {
   const rows = await db.update(documents).set({ binnedAt: new Date() }).where(eq(documents.id, id)).returning({ id: documents.id })
   found(rows[0], 'document')
+}
+
+/** Undoes adding documents: into the bin, along with what was only suggested because of them. */
+export async function takeBackDocuments(tx: Tx, ids: string[]): Promise<void> {
+  if (!ids.length) return
+  const linked = tx.select({ id: documentLinks.claimId }).from(documentLinks).where(inArray(documentLinks.documentId, ids))
+  await tx.delete(claims).where(and(eq(claims.status, 'suggested'), inArray(claims.id, linked)))
+  await tx.update(documents).set({ binnedAt: new Date() }).where(inArray(documents.id, ids))
 }
 
 export async function restoreDocument(db: Db, id: string): Promise<void> {

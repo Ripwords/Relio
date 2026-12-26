@@ -4,21 +4,43 @@ import type { Db } from '../../db/client'
 import { claims, documentLinks, documents, type TypedField } from '../../db/schema'
 import type { AskModel, ModelAnswer } from '../lib/ask-model'
 import { photoForReader } from '../lib/photo'
+import { pdfLock } from '../lib/pdf-text'
 import { readFile, type FileContents } from '../lib/read-file'
 import { invoiceUrlIn, realDate, receiptDetails, senFrom } from '../lib/receipt-text'
 import { addClaim } from './claims'
-import { found, yearOf, type Tx } from './common'
+import { found, refuse, yearOf, type Tx } from './common'
 import { lockDocument, openDocument, saveDocument, updateDocument, type NewDocument, type SavedDocument, type Vault } from './documents'
+import { passwordsFor, rememberPassword } from './file-passwords'
 import { offReason, rulesIn } from './rules'
 import { claimChoices } from './year'
 
 const rowOf = async (db: Db, id: string) => found((await db.select().from(documents).where(eq(documents.id, id)))[0], 'document')
 
+/** The document, and the password that opens it when it has one that is known. */
+async function openForReading(db: Db, vault: Vault, id: string) {
+  const { bytes, mime } = await openDocument(db, vault, id)
+  const { personId, year } = await rowOf(db, id)
+  const lock = mime === 'application/pdf' ? await pdfLock(bytes, await passwordsFor(db, vault.key, personId)) : 'open'
+  return { bytes, mime, year, locked: lock === 'locked', ...(typeof lock === 'object' ? { password: lock.password } : {}) }
+}
+
+export const WRONG_PASSWORD = 'That password does not open this file.'
+
+/** Remembers the password that opens a document, then reads what this server can read by itself. */
+export async function unlockDocument(db: Db, vault: Vault, id: string, password: string, today: string): Promise<void> {
+  const { bytes } = await openDocument(db, vault, id)
+  const lock = await pdfLock(bytes, [password])
+  if (lock === 'locked') throw refuse(WRONG_PASSWORD)
+  if (lock !== 'open') await rememberPassword(db, vault.key, (await rowOf(db, id)).personId, password)
+  await readDocument(db, vault, id, today)
+}
+
 /** Reads what it can on this server. Nothing leaves it, and a file that cannot be read is still kept. */
 export async function readDocument(db: Db, vault: Vault, id: string, today: string): Promise<void> {
-  const { bytes, mime } = await openDocument(db, vault, id)
+  const { bytes, mime, locked, password } = await openForReading(db, vault, id)
+  if (locked) return
   let contents: FileContents
-  try { contents = await readFile(bytes, mime) }
+  try { contents = await readFile(bytes, mime, password) }
   catch (error) {
     // The error's name only: its message can carry text from the document.
     console.warn(`documents: a file could not be read (${error instanceof Error ? error.name : 'unknown'})`)
@@ -76,10 +98,11 @@ function payIn({ pay, currency }: ModelAnswer): ReadResult['pay'] {
 
 /** Sends one document to the provider, because the person asked. A relief it finds waits as a suggestion until it is confirmed. */
 export async function readWithProvider(db: Db, vault: Vault, id: string, ask: AskModel, today: string): Promise<ReadResult> {
-  const { bytes, mime } = await openDocument(db, vault, id)
-  const { year: askedYear } = await rowOf(db, id)
+  const { bytes, mime, year: askedYear, locked, password } = await openForReading(db, vault, id)
+  // The page asks for the password when it sees this status.
+  if (locked) throw refuse('This file is locked. Type its password first.', 423)
   const about = { year: askedYear, reliefs: await reliefsFor(db, askedYear) }
-  const answer = await ask(mime === 'application/pdf' ? { bytes, mime, ...about } : { bytes: await photoForReader(bytes, mime), mime: 'image/jpeg', ...about })
+  const answer = await ask(mime === 'application/pdf' ? { bytes, mime, ...(password === undefined ? {} : { password }), ...about } : { bytes: await photoForReader(bytes, mime), mime: 'image/jpeg', ...about })
 
   const [, year, month, day] = /^(\d{4})-(\d{2})-(\d{2})$/.exec(answer.date ?? '') ?? []
   const date = year ? realDate(Number(year), Number(month), Number(day)) : null

@@ -64,6 +64,13 @@
       "when": 1798265862616,
       "tag": "0008_mailboxes",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798288712460,
+      "tag": "0009_undo_emails",
+      "breakpoints": true
     }
   ]
 }
