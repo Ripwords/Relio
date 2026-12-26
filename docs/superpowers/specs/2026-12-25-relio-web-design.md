@@ -25,7 +25,7 @@ JJ decided:
 Proposed by Claude, open to change:
 
 - One shared household password, with separate records and totals per person.
-- The app lives in `apps/web` in this repo. The Swift app stays unchanged as a reference.
+- The app lives in `apps/web` in this repo. The older Swift app was removed on 2026-12-26. Its last version is commit `708c248`.
 - Everything under "Not in this version".
 
 ## Scope
@@ -115,7 +115,7 @@ Rules that must always hold:
 
 ## Tax engine
 
-Port the ideas in `Sources/TaxKit`: nested sub-limits, per-dependent and tiered caps, and
+Port the ideas in the Swift app's `TaxKit`: nested sub-limits, per-dependent and tiered caps, and
 three-valued eligibility. Tax saved is always the difference between two complete calculations,
 because the RM35,000 rebate limit makes marginal rates misleading.
 
