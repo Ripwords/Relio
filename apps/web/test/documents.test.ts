@@ -517,6 +517,77 @@ describe('the same bill kept twice', () => {
     await setDistinct(db, created, false)
     expect(await state()).toEqual(before)
   })
+
+  /** One bill kept three times with dates that drift: the first is like the second and the second like the third, the first and third are six days apart. */
+  async function chain(): Promise<[string, string, string]> {
+    const ids: string[] = []
+    for (const [seed, documentDate] of [['issued', '2026-03-01'], ['paid', '2026-03-04'], ['photo', '2026-03-07']] as const) {
+      const { id } = await save(seed)
+      await updateDocument(db, vault, id, { kind: 'receipt', ...bill, documentDate })
+      ids.push(id)
+    }
+    const [a, b, c] = ids
+    if (!a || !b || !c) throw new Error('three were saved')
+    return [a, b, c]
+  }
+  const sorted = (found: Record<string, string[]>) => Object.fromEntries(Object.entries(found).map(([id, others]) => [id, [...others].sort()]))
+
+  it('names every copy of a chain on each of them, also the two that were never matched with each other', async () => {
+    const [a, b, c] = await chain()
+    expect(sorted(await pairs())).toEqual({ [a]: [b, c].sort(), [b]: [a, c].sort(), [c]: [a, b].sort() })
+    expect((await findDocument(db, c))?.item.duplicateOf.sort()).toEqual([a, b].sort())
+  })
+
+  it('settles a chain in one press: exactly one is kept, and the bill cannot be confirmed twice', async () => {
+    const [a, b, c] = await chain()
+    const [onA, onB, onC] = [await suggest([a]), await suggest([b]), await suggest([c])]
+    for (const claim of [onA, onB, onC]) await expect(confirmClaim(db, claim.id)).rejects.toThrow(/kept twice/)
+    // What the notice on the last copy sends: every copy it names.
+    const others = (await findDocument(db, c))?.item.duplicateOf ?? []
+    const removed = await binDuplicate(db, others, c)
+    expect(removed.binned.sort()).toEqual([a, b].sort())
+    expect(await binnedIds()).toEqual([a, b].sort())
+    expect(await pairs()).toEqual({ [c]: [] })
+    expect((await db.select().from(claims)).map(x => x.id)).toEqual([onC.id])
+    await confirmClaim(db, onC.id)
+    expect((await claimsIn(db, person, 2026)).filter(x => x.status === 'confirmed').map(x => x.id)).toEqual([onC.id])
+  })
+
+  it('calls one of a chain different from every copy: the others are still copies of each other when they look alike', async () => {
+    const [a, b, c] = await chain()
+    const ofC = (await findDocument(db, c))?.item.duplicateOf ?? []
+    const created = await setDistinct(db, ofC.map(other => pairOf(c, other)), true)
+    expect(created).toHaveLength(2)
+    expect(await pairs()).toEqual({ [a]: [b], [b]: [a], [c]: [] })
+    await setDistinct(db, created, false)
+    // The one in the middle held the chain together: without it the first and the third were never alike.
+    const ofB = (await findDocument(db, b))?.item.duplicateOf ?? []
+    await setDistinct(db, ofB.map(other => pairOf(b, other)), true)
+    expect(await pairs()).toEqual({ [a]: [], [b]: [], [c]: [] })
+  })
+
+  it('bins nothing that is no longer a copy of the kept one: a window left open, or a list made up', async () => {
+    const { pdf, photo, other } = await copies()
+    const [a, b, c] = await chain()
+    const before = await state()
+    const stale = /no longer copies of each other\. Reopen the document\./
+    // A list made up: another bill, and one unrelated bill among real copies.
+    await expect(binDuplicate(db, other, pdf)).rejects.toMatchObject({ statusCode: 409, statusMessage: expect.stringMatching(stale) })
+    await expect(binDuplicate(db, [photo, a], pdf)).rejects.toThrow(stale)
+    await expect(binDuplicate(db, [a, b, other], c)).rejects.toThrow(stale)
+    expect(await state()).toEqual(before)
+    // In another window the person said the open one is different.
+    const created = await setDistinct(db, [a, b].map(x => pairOf(c, x)), true)
+    await expect(binDuplicate(db, [a, b], c)).rejects.toThrow(stale)
+    expect(await binnedIds()).toEqual([])
+    await setDistinct(db, created, false)
+    // Or corrected its total.
+    await updateDocument(db, vault, c, { totalSen: RM(26) })
+    await expect(binDuplicate(db, [a, b], c)).rejects.toThrow(stale)
+    expect(await binnedIds()).toEqual([])
+    // What is still a copy is settled as before.
+    expect((await binDuplicate(db, a, b)).binned).toEqual([a])
+  })
 })
 
 describe('whose document it is', () => {

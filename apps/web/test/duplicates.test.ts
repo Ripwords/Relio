@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { candidatePairs, copyGroups, likelyDuplicates, pairOf } from '../shared/duplicates'
+import { candidatePairs, copiesOf, copyGroups, likelyDuplicates, pairOf } from '../shared/duplicates'
 
 type Copy = Parameters<typeof likelyDuplicates>[0][number]
 const telco = { key: 'telco mobile' }
@@ -161,5 +161,16 @@ describe('the copies of one bill, as one group', () => {
     expect(groups.get('a')).toEqual(['a', 'elsewhere', 'b'])
     expect(groups.get('elsewhere')).toBe(groups.get('a'))
     expect(copyGroups([]).size).toBe(0)
+  })
+
+  it('names on each document every other copy of its bill, in the order given, and leaves out what the person said is different', () => {
+    const [a, b, c, x] = [doc({ documentDate: '2026-03-01' }), doc({ documentDate: '2026-03-04' }), doc({ documentDate: '2026-03-07' }), doc({ totalSen: 99_00 })]
+    // The first and the third are six days apart: never matched with each other, and still one bill through the second.
+    expect([...likelyDuplicates([a, b, c, x])]).toEqual([[a.id, [b.id]], [b.id, [a.id, c.id]], [c.id, [b.id]]])
+    expect([...copiesOf([a, b, c, x])]).toEqual([[a.id, [b.id, c.id]], [b.id, [a.id, c.id]], [c.id, [a.id, b.id]]])
+    expect([...copiesOf([c, x, a, b])]).toEqual([[c.id, [a.id, b.id]], [a.id, [c.id, b.id]], [b.id, [c.id, a.id]]])
+    expect([...copiesOf([a, b, c], [[c.id, b.id]])]).toEqual([[a.id, [b.id]], [b.id, [a.id]]])
+    expect([...copiesOf([a, b, c], [[a.id, b.id], [b.id, c.id]])]).toEqual([])
+    expect(copiesOf([]).size).toBe(0)
   })
 })

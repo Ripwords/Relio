@@ -109,7 +109,8 @@ const nameOf = (one: string, other: string): string => Object.values(pairOf(one,
 
 /**
  * Documents that look like the same bill kept twice, such as the PDF from an email and a photo of the paper.
- * Each is listed with the others it looks like, in the order given. Pairs the person said are different are left out.
+ * Each is listed with the others it looks like itself, in the order given. Pairs the person said are different are left out.
+ * This is the pairs only. What is shown and settled as one bill is `copiesOf`.
  */
 export function likelyDuplicates(items: readonly Copy[], distinct: Iterable<readonly [string, string]> = []): Map<string, string[]> {
   const apart = new Set([...distinct].map(([one, other]) => nameOf(one, other)))
@@ -155,4 +156,27 @@ export function copyGroups(items: readonly { id: string, duplicateOf: readonly s
     }
   }
   return groups
+}
+
+/**
+ * Every copy of each document's bill: the others it looks like, and the ones they look like in turn, in the order given.
+ * Three copies dated a few days apart are one bill though the first and the last were never matched with each other, so the badge,
+ * the notice, what one press settles and what holds a claim back all go by this one list. A document that is nobody's copy is left out.
+ */
+export function copiesOf(items: readonly Copy[], distinct: Iterable<readonly [string, string]> = []): Map<string, string[]> {
+  const alike = likelyDuplicates(items, distinct)
+  const groups = copyGroups([...alike].map(([id, duplicateOf]) => ({ id, duplicateOf })))
+  const found = new Map<string, string[]>()
+  const members = new Map<string[], string[]>()
+  for (const { id } of items) {
+    const group = groups.get(id)
+    if (!group || found.has(id)) continue
+    let inOrder = members.get(group)
+    if (!inOrder) {
+      const within = new Set(group)
+      members.set(group, inOrder = [...new Set(items.flatMap(item => within.has(item.id) ? [item.id] : []))])
+    }
+    found.set(id, inOrder.filter(other => other !== id))
+  }
+  return found
 }

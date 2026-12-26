@@ -225,12 +225,14 @@ Open any of the copies. A notice at the top names the other copy by who it is fr
 
 If the other copy is already used for a claim you confirmed and this one is not, Relio does not offer to bin the claimed copy. The notice names the relief and offers **Move this one to the bin** instead. If both copies are used for confirmed claims, nothing can be binned in one press: the notice names both reliefs, so you can open each copy and remove the claim that should not be there. You can still press **They are different**.
 
-**Three or more copies.** The notice says how many times the bill may be kept, such as "This may be kept 4 times", and lists the other copies that look like the one you have open. Each is a link that opens that copy. Past three, press **and 2 more** to see the rest. One press settles all of them:
+**Three or more copies.** The notice says how many times the bill may be kept, such as "This may be kept 4 times", and lists every other copy of the bill. Each is a link that opens that copy. Copies are one bill when each looks like at least one of the others: a bill dated the 1st, its receipt dated the 4th and a photo dated the 7th are three copies, though the first and the last are more than three days apart. The notice on any of the three lists the other two, and the number in the list is the same. Past three, press **and 2 more** to see the rest. One press settles all of them:
 
 - **Keep this one** moves every other copy to the bin, each with the claims that were only suggested for it. Either all of them move or none does.
 - If exactly one other copy is used for a claim you confirmed, it is the one kept. The notice lists it first with its relief, and the button is **Move this and 2 other copies to the bin**: the copy you have open and the other unclaimed copies go, and the claimed one stays.
 - If two or more copies are used for confirmed claims, nothing is binned in one press. The claimed copies are listed first, each with its relief. Open each and remove the claim that should not be there.
-- **This one is different** says the document you have open is a different bill from every copy listed, in one press. The other copies are still compared with each other.
+- **This one is different** says the document you have open is a different bill from every copy listed, in one press. The other copies are still compared with each other, and stay marked only if they still look alike without it: when the one you took out was the only tie between two others, such as the middle one of three dated days apart, those two are no longer marked.
+
+If the copies changed while the notice was open, for example you said in another window that one is different, or corrected its total, the press moves nothing and says "These are no longer copies of each other. Reopen the document."
 
 **Suggested claims on a possible duplicate.** When both copies were read, each may carry the same suggested claim, and confirming both would count one bill twice. Such a claim **cannot be confirmed anywhere** until you have said which copy to keep, or that the two are different:
 
