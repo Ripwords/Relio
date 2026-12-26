@@ -92,7 +92,7 @@ async function openDocument(id: string): Promise<void> {
       <div class="sticky bottom-[calc(57px+env(safe-area-inset-bottom))] z-[5] bg-default pb-4 sm:bottom-0">
         <UButton v-if="!atEnd && messages.length" icon="i-lucide-arrow-down" color="neutral" variant="outline" aria-label="Go to the latest message" class="absolute -top-10 right-0" @click="toEnd()" />
         <p class="min-h-7 text-sm text-muted" role="status">{{ status }}</p>
-        <ChatComposer ref="composer" v-model:text="text" v-model:files="files" :busy="busy" :stopping="stopping" :service="settings.reader.name" @send="submitAndFollow" @stop="stop" />
+        <ChatComposer ref="composer" v-model:text="text" v-model:files="files" :busy="busy" :stopping="stopping" :service="isNew && !live ? settings.reader.name : null" @send="submitAndFollow" @stop="stop" />
       </div>
     </template>
 

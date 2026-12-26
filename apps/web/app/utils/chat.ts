@@ -104,6 +104,13 @@ export function addFiles(files: File[]): { files: File[], problem: string | null
   return { files: files.slice(0, CHAT_LIMITS.files), problem: extra > 0 ? `A message can have up to ${CHAT_LIMITS.files} files. ${extra} ${extra === 1 ? 'was' : 'were'} left out.` : null }
 }
 
+const READABLE = /\.(jpe?g|png|hei[cf]|pdf)$/i
+/** What to say about dropped or pasted files that cannot be read. The rest are attached. */
+export function unreadable(files: Pick<File, 'name' | 'type'>[]): string | null {
+  const names = files.filter(f => !READABLE.test(f.name) && !/^(image\/(jpeg|png|hei[cf])|application\/pdf)$/.test(f.type)).map(f => f.name)
+  return names.length ? `Only photos and PDFs can be read. Left out: ${names.join(', ')}.` : null
+}
+
 export function overLimit(text: string): string | null {
   const { length } = text.trim()
   const number = (n: number): string => n.toLocaleString('en-MY')

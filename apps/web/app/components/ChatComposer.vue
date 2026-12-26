@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const { busy, stopping, service } = defineProps<{ busy: boolean, stopping: boolean, service: string }>()
+const { busy, stopping, service } = defineProps<{ busy: boolean, stopping: boolean, /** Named before the first message, and not again. */ service: string | null }>()
 const emit = defineEmits<{ send: [], stop: [] }>()
 const text = defineModel<string>('text', { required: true })
 const files = defineModel<File[]>('files', { required: true })
@@ -10,11 +10,14 @@ function attach(all: File[] | undefined): void {
   files.value = kept
   leftOut.value = problem
 }
-const problem = computed(() => overLimit(text.value) ?? leftOut.value)
+/** The box takes only the files it accepts, and does not say what it dropped. */
+const refused = ref<string | null>(null)
+const check = (list: FileList | undefined): void => { refused.value = unreadable([...list ?? []]) }
+const problem = computed(() => overLimit(text.value) ?? leftOut.value ?? refused.value)
 const ready = computed(() => !overLimit(text.value) && (!!text.value.trim() || !!files.value.length))
 function submit(): void {
   if (busy || !ready.value) return
-  leftOut.value = null
+  leftOut.value = refused.value = null
   emit('send')
 }
 
@@ -27,7 +30,7 @@ defineExpose({ focus })
 </script>
 
 <template>
-  <div class="space-y-2">
+  <div class="space-y-2" @drop.capture="check($event.dataTransfer?.files)" @paste.capture="check($event.clipboardData?.files)">
     <UChatPrompt
       ref="box" v-model="text" :files="files" accept="image/jpeg,image/png,image/heic,image/heif,application/pdf,.heic,.heif" :status="busy ? 'streaming' : 'ready'"
       placeholder="Say what you earned or paid" aria-label="Message" :maxrows="8" :autofocus="false" class="rounded-[14px] bg-default p-2" :ui="{ body: 'px-1' }"
@@ -42,12 +45,12 @@ defineExpose({ focus })
         </ul>
       </template>
       <template #footer="{ open }">
-        <UButton icon="i-lucide-paperclip" color="neutral" variant="ghost" aria-label="Attach photos or PDFs" @click="open()" />
+        <UButton icon="i-lucide-paperclip" color="neutral" variant="ghost" aria-label="Attach photos or PDFs" @click="refused = null; open()" />
         <UButton v-if="busy" key="stop" icon="i-lucide-square" color="neutral" variant="soft" aria-label="Stop" :disabled="stopping" @click="emit('stop')" />
         <UButton v-else key="send" type="submit" icon="i-lucide-arrow-up" aria-label="Send" :disabled="!ready" />
       </template>
     </UChatPrompt>
-    <p v-if="problem" class="text-sm text-error" role="alert">{{ problem }}</p>
-    <p class="text-sm text-muted">What you type and attach, and the records it checks, go to {{ service }}, chosen in Settings. Files are kept in Records.</p>
+    <p v-if="problem" class="text-sm text-error wrap-anywhere" role="alert">{{ problem }}</p>
+    <p v-if="service" class="text-sm text-muted">What you type and attach, and the records it checks, go to {{ service }}, chosen in Settings. Files are kept in Records.</p>
   </div>
 </template>

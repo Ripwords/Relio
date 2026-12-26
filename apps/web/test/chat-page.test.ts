@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ChatMessage, IncomeChange, IncomeEntry, NewIncome } from '../shared/chat'
-import { addFiles, chatDay, findingsOf, incomeWords, isUnsure, newId, overLimit, refusalText, workingOn } from '../app/utils/chat'
+import { addFiles, chatDay, findingsOf, incomeWords, isUnsure, newId, overLimit, refusalText, unreadable, workingOn } from '../app/utils/chat'
 
 type Part = ChatMessage['parts'][number]
 const reply = (id: string, ...parts: Part[]): ChatMessage => ({ id, role: 'assistant', parts })
@@ -96,6 +96,12 @@ describe('sending', () => {
     expect(addFiles(picked.slice(0, 11)).problem).toBe('A message can have up to 10 files. 1 was left out.')
     expect(addFiles(picked.slice(0, 10)).problem).toBeNull()
   })
+  it('names dropped files that cannot be read, and trusts either the name or the type', () => {
+    const file = (name: string, type = '') => ({ name, type })
+    expect(unreadable([file('a.pdf'), file('IMG_1.HEIC'), file('scan', 'image/png')])).toBeNull()
+    expect(unreadable([file('a.pdf'), file('pay.xlsx'), file('clip.mov', 'video/quicktime')])).toBe('Only photos and PDFs can be read. Left out: pay.xlsx, clip.mov.')
+  })
+
   it('counts characters the way the server does, without the spaces around them', () => {
     expect(overLimit(` ${'a'.repeat(4000)} `)).toBeNull()
     expect(overLimit('a'.repeat(4001))).toBe('This is 4,001 characters. A message can have up to 4,000.')
