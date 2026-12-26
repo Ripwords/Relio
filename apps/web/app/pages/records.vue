@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { DocumentItem } from '~~/server/services/documents'
+import type { NamedHabit, RepeatResult } from '~~/server/services/repeat-bills'
 import { payIn } from '~~/shared/pay'
+import { habitFor, reliefFull, repeatOffer } from '~~/shared/repeat-bills'
 import { activeTab, byMonth, filterRecords, monthIn, NO_RELIEF, reliefChips, tabChips, tabCounts, type RecordTab } from '~~/shared/records'
 
 useHead({ title: 'Records · Relio' })
@@ -23,7 +25,7 @@ const query = computed(() => ({
 const { data: documents } = await useAsyncData('documents', async () => scope.person.value ? request<DocumentItem[]>('/api/documents', { query: query.value }) : [], { watch: [query] })
 
 /** The chip the person pressed, or the one a link from Home asked for. Until then the page opens on what needs them. */
-const picked = ref<RecordTab | null>(route.query.show === 'payslips' ? 'payslips' : null)
+const picked = ref<RecordTab | null>(route.query.show === 'payslips' ? 'payslips' : route.query.show === 'needs' ? 'needs' : null)
 const pickedRelief = ref<string | null>(null)
 const pickedMonth = ref<number | null>(null)
 // A search looks through every year, so it starts from everything it found. Another year or person starts afresh.
@@ -113,6 +115,34 @@ const reading = computed(() => {
   }
   return null
 })
+/** What each issuer's bills have always been claimed under. Asked for apart from the list, because it also looks at last year's claims. */
+const { data: habits } = await useAsyncData('repeat-habits', async () => scope.person.value
+  ? request<NamedHabit[]>('/api/claims/repeat', { query: { person: scope.person.value.id, year: scope.year.value } })
+  : [], { watch: [() => scope.person.value?.id, scope.year] })
+/** One group of repeat bills at a time, where the receipts that wait are listed. A search looks through every year, which one year's habits do not fit. */
+const repeats = computed(() => !binned.value && !search.value && tab.value === 'needs' ? repeatOffer(documents.value ?? [], habits.value ?? []) : null)
+const repeatsFull = computed(() => !!repeats.value && reliefFull(view.value?.confirmed.reliefs ?? [], repeats.value.habit.code))
+const { act, busy } = useAct()
+const toast = useToast()
+/** Claims the bills on offer, then says what was done, with a way back. */
+async function claimRepeats(): Promise<void> {
+  const [offer, personId] = [repeats.value, scope.person.value?.id]
+  if (!offer || !personId) return
+  const names = new Map((documents.value ?? []).map(d => [d.id, copyLine(d).name]))
+  let result: RepeatResult | undefined
+  const ok = await act(async () => {
+    result = await send<RepeatResult>('/api/claims/repeat', 'POST', { personId, year: scope.year.value, issuer: offer.issuer.key, documentIds: offer.documentIds })
+  })
+  if (!ok || !result) return
+  const claimIds = result.created.map(c => c.claimId)
+  const id = `repeat-${Date.now()}`
+  toast.add({
+    id, ...repeatDone(result, documentId => names.get(documentId) ?? 'A document'), color: claimIds.length ? 'success' : 'warning', icon: claimIds.length ? 'i-lucide-check' : 'i-lucide-circle-alert', duration: 15_000,
+    actions: claimIds.length
+      ? [{ label: 'Undo', size: 'md' as const, color: 'neutral' as const, variant: 'outline' as const, onClick: () => { toast.remove(id); void act(() => send('/api/claims/repeat-undo', 'POST', { personId, claimIds }), 'Put back as it was') } }]
+      : [],
+  })
+}
 const untouched = computed(() => !typed.value && !binned.value && !documents.value?.length && !income.value.length)
 </script>
 
@@ -131,6 +161,7 @@ const untouched = computed(() => !typed.value && !binned.value && !documents.val
     <MonthBars v-if="charted" v-model="pickedMonth" :months="spending" :summary="spendLine(spending, view.year, relief === NO_RELIEF ? 'unused' : reliefName)" />
     <!-- Nothing is sent to the AI service until this is pressed. -->
     <ReadManyBox v-if="reading" :label="reading.label" :note="reading.note" :progress="reading.run.progress.value" :stopping="reading.run.stopping.value" @read="reading.run.readAll()" @stop="reading.run.stop()" />
+    <RepeatBillsBox v-if="repeats" :offer="repeats" :full="repeatsFull" :busy="busy" @claim="claimRepeats" />
     <div v-if="untouched" class="space-y-4 py-10 text-center">
       <p class="text-muted">Nothing for {{ view.year }} yet.</p>
       <UButton to="/add" label="Add a document or income" />
@@ -162,7 +193,7 @@ const untouched = computed(() => !typed.value && !binned.value && !documents.val
     <UButton v-if="!binned && !untouched" label="Open the bin" color="neutral" variant="link" class="px-0" @click="binned = true; typed = ''; search = ''" />
 
     <USlideover :open="!!opened" :title="opened ? recordTitle(opened) : undefined" :description="opened ? `Added ${day(opened.receivedOn)}` : undefined" @update:open="(o: boolean) => { if (!o) open(null) }">
-      <template #body><DocumentPanel v-if="opened" :key="opened.id" :item="opened" :view="view" :years="scope.person.value?.years ?? []" :reading-on="!!settings?.reader" :copies="copies" @open="openCopy" @moved="(year: number) => { scope.year.value = year }" @close="open(null)" /></template>
+      <template #body><DocumentPanel v-if="opened" :key="opened.id" :item="opened" :view="view" :years="scope.person.value?.years ?? []" :reading-on="!!settings?.reader" :copies="copies" :habit="habitFor(opened, habits ?? [])" @open="openCopy" @moved="(year: number) => { scope.year.value = year }" @close="open(null)" /></template>
     </USlideover>
   </div>
 </template>

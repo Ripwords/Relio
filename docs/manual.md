@@ -50,6 +50,8 @@ If you have added your spouse, choose whose tax you are looking at. If there is 
 
 In December, Home also shows **Before 31 December**. It asks about common spending you have not claimed yet, and shows how much tax you would save by putting money into retirement or education savings. The figures come from your own estimate. Each saving is worked out on its own, so two together can save slightly less than the sum. The list appears once every income has an amount and there is tax to save. Press **Hide** if you don't need it.
 
+Home lists the documents you still have to sort. When Records has other things waiting, Home says so in one line under that list, such as "3 receipts have no relief yet, and 2 documents may be copies of the same bill". Press it to open Records on **Needs you**. The numbers are the rows marked **No relief yet** and **Possible duplicate** there. A document that is still to sort is counted in neither, because Home already lists it. The line is not shown when there is nothing to count.
+
 After a year ends, Home keeps opening on that year until you mark it as filed or its filing season is over.
 
 ## Add a document
@@ -136,7 +138,7 @@ A chip with nothing under it is left out. Under **Receipts**, a second row has o
 | Status | What to do |
 |---|---|
 | **Sort this** | Open it and choose what it is under **What is it?**, or [let AI sort several at once](#find-a-document) |
-| **No relief yet** | A receipt no claim uses. Open it and press **Claim a relief with this**, or mark it as **Other** if it is not for a relief |
+| **No relief yet** | A receipt no claim uses. Open it and press **Claim a relief with this**, or mark it as **Other** if it is not for a relief. Bills you get every month can be [claimed together](#bills-you-claim-the-same-way) |
 | **Confirm claim** | A suggested claim is waiting. Open it, check the claim and press **Confirm** |
 | **File damaged** | Add the same file again from the original, or restore a backup |
 | **Possible duplicate** | It looks like another document you have. Open it and say which to keep. See [Possible duplicates](#possible-duplicates) |
@@ -174,6 +176,31 @@ Nothing is sent until you press the button, and damaged files and documents in t
 - **Needs its password.** The file is locked, and is not offered again until you reload the page. Open it to [type its password](#files-that-need-a-password).
 
 Home shows the same button above its list of documents to sort. With one document to sort there is no button: open it. Nothing is sent until you press the button. Damaged files, documents in the bin and documents from LHDN, which [sort themselves](#find-a-document), are never sent this way.
+
+### Bills you claim the same way
+
+A phone bill or a gym fee arrives every month and goes under the same relief each time. Once you have claimed one, Relio offers the rest in one press. Under **Needs you**, above the list, it says for example "5 more bills from Telco Mobile. Your others are under Lifestyle.", with the button **Claim all 5 under Lifestyle (RM 125)**.
+
+Relio offers this for an issuer when:
+
+- receipts from it are marked **No relief yet** in the year you have open, and
+- every claim you have **confirmed** with a document from that issuer this year is under the same relief and for the same person. If you have none this year, last year's claims are used instead.
+
+Pressing the button adds one claim for each receipt: the same relief, for the same person, for the total on that receipt, with the receipt attached. The claims count at once, like a claim you add yourself. A message then says how many were added, with **Undo** for about 15 seconds. Undo removes exactly the claims that press added and leaves the receipts waiting as before. After that, remove a claim on the Year page as usual.
+
+What is left out:
+
+- **Possible duplicates.** A receipt marked **Possible duplicate** is not in the group or its count. [Say which copy to keep](#possible-duplicates) first.
+- **Receipts with no total.** The offer says how many there are. Open each one and type its total, and it joins the group.
+- **A receipt that changed in the meantime**, such as one you moved to another year or claimed in another window. It is skipped, the rest are claimed, and the message names it and says why.
+
+Relio never offers this when your claims from that issuer are under two or more reliefs or for different people, when the relief is switched off or does not exist that year, or for the two insurance reliefs, which are [split premium by premium](#how-insurance-is-split). Suggested claims do not count as a pattern until you confirm them.
+
+If the relief has already reached its limit, the offer says so, such as "Lifestyle is already at its limit, so these will not lower your tax", and the button is no longer the highlighted one. You can still press it to keep the receipts with their claims: Relio records the full amounts and applies the limit, as it does for any claim.
+
+One issuer is offered at a time, the one with the most receipts waiting. When you have dealt with it, the next one shows.
+
+When you open a single receipt from such an issuer, a line above the buttons says "Your other Telco Mobile bills are under Lifestyle", and **Claim a relief with this** opens with that relief, and the person it was for, already chosen. You can change both before you press **Add claim**.
 
 ### Possible duplicates
 
@@ -396,6 +423,8 @@ Start from a document with **Claim a relief with this**, or choose **Relief with
 4. Read any note shown for that relief. It may list conditions Relio cannot check.
 5. Press **Add claim**.
 
+Bills from the same issuer every month can be claimed in one press on Records. See [Bills you claim the same way](#bills-you-claim-the-same-way).
+
 A claim you add counts straight away. A claim suggested by [AI reading](#let-ai-read-a-receipt) waits on Home and on its document. One suggested in [Chat](#chat) waits in the chat too. Either counts only after you press **Confirm**.
 
 To change or remove a claim, open it on the Year page. Removing a claim keeps its documents.
@@ -447,6 +476,7 @@ For 2027, Relio uses the Budget 2027 rules. Parliament has passed them, but Reli
 The Year page holds everything for one tax year. Some parts are closed until you open them. You can:
 
 - **See where your income goes**, at the top. See [below](#where-your-income-goes).
+- **Compare your tax with other years**, once two years have income. See [Your tax by year](#your-tax-by-year).
 - **See your reliefs.** Each one shows how much you have used and its limit. You can also see reliefs you have not used and those that are not for you this year.
 - **Check your claims**, and change or remove them. “Still needs” names the document to find. Press the claim to [add it or attach one from Records](#add-the-receipt-later).
 - **Check your income.** Press one to open it on the Income page.
@@ -473,6 +503,20 @@ The tax is the same figure or range as on Home. When it is a range, the split is
 - **How the tax is worked out** is closed until you press it. It lists each band your taxed income reaches, such as "Next RM 19,170 at 19%", with the tax in that band, then any rebates, then the tax for the year.
 - **Before you add income**, there is no bar. The page asks for your income with **Add income**.
 - **Once the year is filed**, the sentence and the bar show the figures you filed, and stay that way if you change something afterwards. If your income is on your spouse's return, the page says the tax is there.
+
+### Your tax by year
+
+Once you have income recorded in two or more tax years, **Your tax by year** sits under the summary. It has one row for each year, oldest first, for up to the last five years with income. Each row gives the year, its tax and its reliefs in words, such as "2025  RM 4,310 tax filed, RM 21,400 reliefs", with a bar underneath. The bars are drawn against the year with the most tax, and a very small tax still gets a bar wide enough to see. The year you have open is the highlighted row.
+
+| A row says | Meaning |
+|---|---|
+| **tax filed** | The year is marked as filed. The tax and reliefs are the ones you filed, and stay that way if you change something afterwards |
+| **estimated tax** | The year is not filed. It is the same figure as the summary at the top of that year: the lower one when the estimate is a range |
+| **No tax** | The tax for that year comes to nothing |
+| **Not worked out yet** | The year has income without an amount, or Relio has no rules for it. Open the year to see what is missing |
+| **Filed on your spouse's return** | You filed together on your spouse's return, where the tax is |
+
+Press a row to open that year. It does the same as choosing the year at the top of the page.
 
 ## Add your spouse and children
 
