@@ -13,7 +13,7 @@ import { canonical, yearOf, type Tx } from './common'
 import { unsortedDocuments } from './documents'
 import type { FilingType } from './filing'
 import { deductedFrom, sourcesIn, sourcesOf, type SourceInYear } from './income'
-import { payslipMonths, type JobPayslips } from './payslips'
+import { payslipMonths, unreadPayslips, type JobPayslips } from './payslips'
 import { childrenIn, getTaxpayer, personYear, type ChildInYear, type PersonYear } from './people'
 import { otherClaimNames, rulesIn, rulesOrRefuse } from './rules'
 import { owedBy, type Owed } from './settling'
@@ -69,8 +69,10 @@ export interface YearView {
   carriedFrom: number | null
   rules: Pick<RuleSet, 'status' | 'revision' | 'checkedOn' | 'changes'>
   sources: SourceInYear[]
-  /** The payslips kept for each job, month by month. For looking at only: no figure here comes from them. */
+  /** The payslips kept for each job, month by month. No figure here comes from them until the person accepts their totals. */
   payslips: JobPayslips[]
+  /** Income documents filed under this year whose pay figures were never read. */
+  unreadPayslips: number
   claims: JudgedClaim[]
   /** Worked out from pay, and not counted until the EA form is entered. */
   suggested: { code: string, name: string, amountSen: number }[]
@@ -97,7 +99,7 @@ export interface YearView {
   unfiledYear: number | null
   missingEa: { id: string, name: string }[]
   /** Added, but nobody has said what they are. Who each is from and its amount are there to name it by. */
-  unsorted: { id: string, fileName: string, vendor: string | null, totalSen: number | null }[]
+  unsorted: { id: string, fileName: string, vendor: string | null, totalSen: number | null, damaged: boolean }[]
   children: ChildInYear[]
   /** Codes of the reliefs that are switched off, with everything inside them. */
   off: string[]
@@ -388,7 +390,7 @@ export async function yearView(db: Db, personId: string, year: number, today: st
     person: { id: person.id, name: person.name, birthDate: person.birthDate, gender: person.gender, spouseId: person.spouseId, ...answers, facts: input.facts, fromSpouse },
     carriedFrom: answers.carriedFrom,
     rules: { status: rules.status, revision: rules.revision, checkedOn: rules.checkedOn, changes: rules.changes },
-    sources, payslips: await payslipMonths(db, personId, year, today), claims: own.map(c => ({ ...c, unmet: isRefused(c) ? whyRefused(rules, input, c) : null })), suggested, confirmed, possible, pcbSen, instalmentsSen,
+    sources, payslips: await payslipMonths(db, personId, year, today), unreadPayslips: await unreadPayslips(db, personId, year), claims: own.map(c => ({ ...c, unmet: isRefused(c) ? whyRefused(rules, input, c) : null })), suggested, confirmed, possible, pcbSen, instalmentsSen,
     balance: paidSen === null ? null : { lowSen: Math.min(possible.taxSen, confirmed.taxSen) - paidSen, highSen: confirmed.taxSen - paidSen },
     missingPcb: jobs.filter(s => s.figures.pcbSen === null).map(({ id, name }) => ({ id, name })),
     asideSen: Math.max(0, confirmed.taxSen - assess(rules, { ...input, businessLossSen: 0, income: { ...input.income, businessSen: 0, otherSen: 0 } }).taxSen),

@@ -19,6 +19,12 @@ const { data: emails } = await useEmails(scope.person)
 /** Named as Records names it: who it is from, or else what it is and its amount. */
 const unsortedTitle = (item: { vendor: string | null, totalSen: number | null }): string =>
   recordTitle({ issuer: item.vendor ? { name: item.vendor } : null, kind: null, pay: null, totalSen: item.totalSen })
+/** Reading is what sorts a document, so one press can sort them all. Nothing is sent until it is pressed. */
+const { waiting: toSort, progress: sortingAt, stopping: sortingStops, readAll: sortAll, stop: stopSorting } = useReadMany(
+  'documents',
+  skip => documentsToSort((view.value?.unsorted ?? []).map(u => ({ id: u.id, role: u.damaged ? 'damaged' as const : 'unsorted' as const, binnedAt: null })), skip),
+  () => view.value?.year,
+)
 const waiting = computed(() => view.value?.claims.filter(c => c.status === 'suggested') ?? [])
 const notices = computed(() => {
   const list: { title: string, description: string, to: string, action: string }[] = []
@@ -69,6 +75,12 @@ const notices = computed(() => {
     </section>
     <section v-if="view.unsorted.length">
       <h2 class="font-medium text-highlighted">Say what {{ view.unsorted.length === 1 ? 'this document is' : `these ${view.unsorted.length} documents are` }} for</h2>
+      <!-- The main thing to do here only when nothing else on the page is. -->
+      <ReadManyBox
+        v-if="settings?.reader && (sortingAt || toSort.length >= SORT_AT_LEAST)" class="mt-3" :label="`Read ${toSort.length} documents for me`" :solid="view.next.kind === 'sortDocuments'"
+        :note="`This sends them, one at a time, to ${settings.reader.name} to say what each is. A relief it finds waits as a suggested claim until you confirm it. Or open each one below.`"
+        :progress="sortingAt" :stopping="sortingStops" @read="sortAll" @stop="stopSorting"
+      />
       <ul class="divide-y divide-default">
         <li v-for="item in view.unsorted.slice(0, 5)" :key="item.id">
           <NuxtLink :to="{ path: '/records', query: { document: item.id } }" class="flex min-h-12 items-center gap-3 py-1">

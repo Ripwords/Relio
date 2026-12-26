@@ -162,7 +162,7 @@ describe('storing', () => {
     // Home names what is still to sort the same way, so it is told who it is from and how much it is for.
     await set('new', { vendor: 'Telco Mobile', totalSen: RM(25) })
     const { unsorted } = await yearView(db, person, 2026, '2026-12-25')
-    expect(unsorted).toContainEqual({ id: of('new'), fileName: 'new.png', vendor: 'Telco Mobile', totalSen: RM(25) })
+    expect(unsorted).toContainEqual({ id: of('new'), fileName: 'new.png', vendor: 'Telco Mobile', totalSen: RM(25), damaged: false })
     // What the tax office sent is not asked about there either.
     expect(unsorted.map(u => u.id)).not.toContain(of('notice'))
   })

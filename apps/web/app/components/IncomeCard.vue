@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { SourceInYear } from '~~/server/services/income'
-import type { JobPayslips } from '~~/server/services/payslips'
+import type { AcceptedTotals, JobPayslips } from '~~/server/services/payslips'
+import { totalsOffer } from '~~/shared/payslip-totals'
 import { payIn } from '~~/shared/pay'
 
 export type IncomeAction = 'pay' | 'bonus' | 'leftJob' | 'payment' | 'cost' | 'edit'
@@ -29,6 +30,30 @@ const hidden = computed(() => source.kind === 'job' || all.value || lines.value.
 const overridden = computed(() => source.basis === 'entered' && source.entriesSen !== null)
 const slipState = { found: 'payslip kept', missing: 'payslip missing', outside: 'none expected' } as const
 const missing = computed(() => payslips && missingMonths(payslips))
+/** What the payslips can do for the year's figures. Nothing is counted until the person accepts it here. */
+const offer = computed(() => payslips ? totalsOffer(payslips, source.figures, source.basis === 'ea') : null)
+const accepting = computed(() => offer.value && 'write' in offer.value ? offer.value : null)
+/** Why the totals cannot be used yet. */
+const waitingFor = computed(() => {
+  if (!payslips || offer.value?.state !== 'incomplete') return null
+  if (payslips.complete) return 'None of these payslips shows tax, EPF or SOCSO, so there is nothing to count. Enter the year\u2019s totals under Edit.'
+  const when = !payslips.over ? `${year} is over and every month is read` : missing.value ? 'every month is read' : 'the last month\u2019s payslip is read'
+  return `You can use these totals once ${when}. Until then nothing here is counted. You can also enter the year\u2019s totals under Edit.`
+})
+const unknown = computed(() => payslips ? unknownLine(payslips) : null)
+const toast = useToast()
+/** Counts the totals the person is looking at. Undo puts back exactly what was there, which may be nothing. */
+async function countTotals(): Promise<void> {
+  const accepted = accepting.value
+  if (!accepted) return
+  let previous: AcceptedTotals['previous'] = {}
+  if (!await act(async () => { ({ previous } = await send<AcceptedTotals>(`/api/income/${source.id}/payslips`, 'POST', { year, figures: accepted.write })) })) return
+  const id = `payslip-totals-${source.id}-${Date.now()}`
+  toast.add({ id, title: `Payslip totals now count for ${year}`, description: `${offerLine({ ...accepted, state: 'use' })}, from ${source.name}.`, color: 'success', icon: 'i-lucide-check', duration: 10_000, actions: [{
+    label: 'Undo', size: 'md' as const, color: 'neutral' as const, variant: 'outline' as const,
+    onClick: () => { toast.remove(id); void act(() => send(`/api/income/${source.id}/year/${year}`, 'PUT', previous), 'Put back as it was') },
+  }] })
+}
 const actions = computed((): { action: IncomeAction, label: string }[] => source.kind !== 'job'
   ? [{ action: 'payment', label: 'Add payment' }, { action: 'cost', label: 'Add cost' }]
   : [
@@ -66,7 +91,7 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
       </ul>
     </div>
 
-    <!-- Shown once at least one payslip has been read, so nobody who keeps none is asked for twelve. -->
+    <!-- Shown once at least one payslip has been read, so nobody who keeps none is asked for twelve. The payslips come from AI reading; their totals count only once accepted here. -->
     <section v-if="payslips?.found" class="space-y-2" :aria-label="`Payslips for ${year}`">
       <h3 class="text-sm font-medium text-highlighted">Payslips</h3>
       <ol class="grid grid-cols-12 gap-1">
@@ -84,7 +109,21 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
       </ol>
       <p class="text-sm text-default">{{ payslipLine(payslips) }}</p>
       <p v-if="missing" class="text-sm text-default">{{ missing }}</p>
-      <p class="text-sm text-muted">From the payslips AI has read, for checking. Nothing here is counted: enter the year's totals under Edit.</p>
+      <div v-if="accepting" class="flex flex-col items-start gap-2 rounded-lg bg-elevated p-3">
+        <p class="text-sm text-default">
+          <template v-if="accepting.state === 'use'">Every month is read. Use these as the {{ year }} figures for {{ source.name }}:</template>
+          <template v-else>Your payslips add up differently from the figures in use:</template>
+          <span class="block font-medium text-highlighted tabular-nums">{{ offerLine(accepting) }}</span>
+        </p>
+        <UButton :label="accepting.state === 'use' ? 'Use these totals' : 'Update from payslips'" variant="soft" :loading="busy" @click="countTotals" />
+        <p v-if="unknown || source.basis !== 'ea'" class="text-sm text-muted">
+          <template v-if="unknown">{{ unknown }} </template>
+          <template v-if="source.basis !== 'ea'">Your pay stays an estimate until you enter the EA form.</template>
+        </p>
+      </div>
+      <p v-else-if="offer?.state === 'matches'" class="flex items-center gap-1.5 text-sm text-default"><UIcon name="i-lucide-circle-check" class="size-4 shrink-0 text-success" />Matches your payslips</p>
+      <p v-else-if="offer?.state === 'ea'" class="text-sm text-muted">The figures from your EA form are used, not these.</p>
+      <p v-else-if="waitingFor" class="text-sm text-muted">{{ waitingFor }}</p>
     </section>
 
     <div v-if="overridden" class="flex flex-col items-start gap-2">

@@ -82,6 +82,8 @@ export async function addDocument(db: Db, vault: Vault, input: NewDocument, toda
 export interface ReadResult {
   /** The year it is filed under now, which reading it can change. */
   year: number
+  /** What it is filed as now: what the person chose, or else what the reading made of it. */
+  kind: NonNullable<Row['kind']>
   /** The first relief filed. For anything but insurance, also the relief it fits when nothing could be filed. */
   code: string | null
   /** The suggested claims this reading made. */
@@ -182,7 +184,7 @@ export async function readWithProvider(db: Db, vault: Vault, id: string, ask: As
     await updateDocument(tx, vault, id, { year: row.year, vendor: pick(row, 'vendor', read), documentDate, totalSen, kind })
 
     const pay = payIn(answer)
-    const result: ReadResult = { year: row.year, code: null, claimIds: [], unfiled: [], premiums: [], pay: pay && { ...pay, period: periodOf(pay, documentDate) } }
+    const result: ReadResult = { year: row.year, kind, code: null, claimIds: [], unfiled: [], premiums: [], pay: pay && { ...pay, period: periodOf(pay, documentDate) } }
     await keepPay(tx, row, kind, result.pay)
     const dated = documentDate === null ? row.year : yearOf(documentDate)
     const used = await tx.select({ code: claims.code, amountSen: claims.amountSen }).from(documentLinks)

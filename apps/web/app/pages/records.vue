@@ -22,8 +22,8 @@ const query = computed(() => ({
 }))
 const { data: documents } = await useAsyncData('documents', async () => scope.person.value ? request<DocumentItem[]>('/api/documents', { query: query.value }) : [], { watch: [query] })
 
-/** The chip the person pressed. Until then the page opens on what needs them. */
-const picked = ref<RecordTab | null>(null)
+/** The chip the person pressed, or the one a link from Home asked for. Until then the page opens on what needs them. */
+const picked = ref<RecordTab | null>(route.query.show === 'payslips' ? 'payslips' : null)
 const pickedRelief = ref<string | null>(null)
 const pickedMonth = ref<number | null>(null)
 // A search looks through every year, so it starts from everything it found. Another year or person starts afresh.
@@ -97,7 +97,22 @@ const months = computed(() => {
   }
   return groups
 })
-const { waiting, progress, stopping, readAll, stop } = useReadPayslips(documents)
+const filedUnder = (id: string): number | undefined => documents.value?.find(d => d.id === id)?.year
+const slips = useReadMany('payslips', skip => payslipsToRead(documents.value ?? [], skip), filedUnder)
+const sorting = useReadMany('documents', skip => documentsToSort(documents.value ?? [], skip), filedUnder)
+/** The one reading on offer, or under way. One that is running stays in view under every chip, so it can be stopped. */
+const reading = computed(() => {
+  const reader = settings.value?.reader
+  if (!reader) return null
+  const [unread, unsorted] = [slips.waiting.value.length, sorting.waiting.value.length]
+  if (slips.progress.value || (!sorting.progress.value && tab.value === 'payslips' && unread)) {
+    return { run: slips, label: `Read ${plural(unread, 'payslip')}`, note: `${unread === 1 ? 'Its pay figures have not been read. This sends it' : 'Their pay figures have not been read. This sends them, one at a time,'} to ${reader.name} to read the pay, tax, EPF and SOCSO.` }
+  }
+  if (sorting.progress.value || (tab.value === 'needs' && unsorted >= SORT_AT_LEAST)) {
+    return { run: sorting, label: `Read ${unsorted} documents for me`, note: `Nobody has said what these are. This sends them, one at a time, to ${reader.name} to say what each is, who it is from and how much it is for. A relief it finds waits as a suggested claim until you confirm it.` }
+  }
+  return null
+})
 const untouched = computed(() => !typed.value && !binned.value && !documents.value?.length && !income.value.length)
 </script>
 
@@ -115,16 +130,7 @@ const untouched = computed(() => !typed.value && !binned.value && !documents.val
     </div>
     <MonthBars v-if="charted" v-model="pickedMonth" :months="spending" :summary="spendLine(spending, view.year, relief === NO_RELIEF ? 'unused' : reliefName)" />
     <!-- Nothing is sent to the AI service until this is pressed. -->
-    <div v-if="tab === 'payslips' && settings?.reader && (progress || waiting.length)" class="rounded-lg bg-elevated p-4">
-      <div v-if="progress" class="flex items-center justify-between gap-3">
-        <p role="status" class="min-w-0 text-highlighted">{{ stopping ? `Stopping after ${progress.at} of ${progress.of}` : `Reading ${progress.at} of ${progress.of}` }}</p>
-        <UButton label="Stop" color="neutral" variant="outline" :disabled="stopping" @click="stop" />
-      </div>
-      <div v-else class="flex flex-col items-start gap-2">
-        <UButton :label="`Read ${plural(waiting.length, 'payslip')}`" icon="i-lucide-scan-text" @click="readAll" />
-        <p class="text-sm text-muted">{{ waiting.length === 1 ? 'Its pay figures have not been read. This sends it' : 'Their pay figures have not been read. This sends them, one at a time,' }} to {{ settings.reader.name }} to read the pay, tax, EPF and SOCSO.</p>
-      </div>
-    </div>
+    <ReadManyBox v-if="reading" :label="reading.label" :note="reading.note" :progress="reading.run.progress.value" :stopping="reading.run.stopping.value" @read="reading.run.readAll()" @stop="reading.run.stop()" />
     <div v-if="untouched" class="space-y-4 py-10 text-center">
       <p class="text-muted">Nothing for {{ view.year }} yet.</p>
       <UButton to="/add" label="Add a document or income" />
