@@ -54,6 +54,7 @@ const close = () => go({}, true)
 watch(form, (now) => { if (!now && asked('change')) void close() })
 
 const total = computed(() => sources.value.reduce((n, s) => n + s.sen, 0))
+const jobs = computed(() => sources.value.filter(s => s.kind === 'job').length)
 const partial = computed(() => sources.value.some(s => s.basis === 'unknown'))
 </script>
 
@@ -76,6 +77,11 @@ const partial = computed(() => sources.value.some(s => s.basis === 'unknown'))
       <p v-if="sources.length > 1" class="flex items-baseline justify-between gap-4 px-4 font-medium text-highlighted">
         <span class="min-w-0">{{ partial ? 'Total so far' : 'Total' }}</span><span class="whitespace-nowrap tabular-nums">{{ rm(total) }}</span>
       </p>
+      <!-- With pay still missing, the rate this income is taxed at is not known. -->
+      <div v-if="!partial && !view.filed && rmAbout(view.asideSen) !== rmAbout(0)" class="rounded-lg bg-elevated p-4">
+        <p class="font-medium text-highlighted">Keep about {{ rmAbout(view.asideSen) }} aside for tax</p>
+        <p class="mt-1 text-sm text-muted">{{ jobs ? 'Your employer takes tax only from your pay, not from your other income here.' : 'No tax is taken from this income as you earn it.' }} It is due when you file, by {{ day(view.due) }}.</p>
+      </div>
     </template>
 
     <!-- A press outside must not throw away a half-filled form. Esc and the close button still work. -->

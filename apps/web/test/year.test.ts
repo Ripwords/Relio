@@ -48,9 +48,40 @@ describe('a year with several incomes', () => {
     const view = await yearView(db, id, 2026, '2027-03-01')
     expect(view.confirmed.incomeSen).toBe(RM(61_000))
     expect(view.confirmed.reliefSen).toBe(RM(9000 + 4000 + 300))
-    expect(view.balanceSen).toBe(view.confirmed.taxSen - RM(3000))
+    expect(view.balance).toEqual({ lowSen: view.confirmed.taxSen - RM(3000), highSen: view.confirmed.taxSen - RM(3000) })
+    expect(view.missingPcb).toEqual([])
     expect(view.missingEa).toEqual([])
     expect(view.suggested).toEqual([])
+  })
+
+  it('counts the EPF and SOCSO still expected when working out a refund', async () => {
+    const id = await single()
+    const j = await job(id, 'Employer', '2026-01-01', 8200)
+    await setSourceYear(db, j.id, 2026, { pcbSen: RM(7000) })
+    const view = await yearView(db, id, 2026, TODAY)
+    expect(view.balance).toEqual({ lowSen: view.possible.taxSen - RM(7000), highSen: view.confirmed.taxSen - RM(7000) })
+    expect(view.balance!.lowSen).toBeLessThan(0)
+    expect(view.balance!.highSen).toBeGreaterThan(0)
+  })
+
+  it('says how much tax comes from income no tax is taken from', async () => {
+    const id = await single()
+    await job(id, 'Employer', '2026-01-01', 7000)
+    expect((await yearView(db, id, 2026, TODAY)).asideSen).toBe(0)
+    await addSource(db, { personId: id, kind: 'side', name: 'Design work', startDate: '2026-03-01', isRegular: true, year: 2026, totalSen: RM(6000) })
+    await addSource(db, { personId: id, kind: 'other', name: 'Rent', startDate: '2026-03-01', year: 2026, totalSen: RM(4000) })
+    // 75,000 is taxed at 4,650 and 85,000 at 6,550.
+    expect((await yearView(db, id, 2026, TODAY)).asideSen).toBe(RM(1900))
+  })
+
+  it('names the job whose monthly tax deductions are missing', async () => {
+    const id = await single()
+    const old = await job(id, 'Old employer', '2026-01-01', 5000, '2026-06-30')
+    await setSourceYear(db, old.id, 2026, { pcbSen: RM(900) })
+    await job(id, 'New employer', '2026-07-01', 6000)
+    const view = await yearView(db, id, 2026, TODAY)
+    expect(view.balance).toBeNull()
+    expect(view.missingPcb.map(s => s.name)).toEqual(['New employer'])
   })
 
   it('names jobs still waiting for an EA form only after the year ends', async () => {

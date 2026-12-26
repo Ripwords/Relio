@@ -2,6 +2,7 @@
 useHead({ title: 'Relio' })
 const scope = await useScope()
 const { view, error } = await useYear(scope)
+const { found: lastChance, hide } = useYearEnd(view, scope.today)
 const starting = ref(false)
 const { data: settings } = await useFetch('/api/settings', { key: 'settings' })
 const { data: retention } = await useFetch('/api/retention', { key: 'retention' })
@@ -35,7 +36,8 @@ const notices = computed(() => {
       <ScopeBar :scope="scope" />
     </div>
     <EstimateCard v-if="view.sources.length" :view="view" />
-    <NextCard :view="view" />
+    <NextCard v-if="!lastChance || view.next.kind !== 'nothing'" :view="view" />
+    <YearEndCard v-if="lastChance" :found="lastChance" :year="view.year" @hide="hide" />
     <NuxtLink v-if="view.sources.length" to="/income" class="flex min-h-14 items-center gap-3 border-y border-default py-2">
       <UIcon name="i-lucide-wallet" class="size-5 shrink-0 text-muted" />
       <span class="min-w-0 grow"><span class="block text-highlighted">Income</span><span class="block text-sm text-muted">Jobs, side work, pay changes and bonuses</span></span>

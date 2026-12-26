@@ -47,6 +47,8 @@ If you have added your spouse, choose whose tax you are looking at. If there is 
 
 ![Home with the estimate and the next thing to do](images/home.png)
 
+In December, Home also shows **Before 31 December**. It asks about common spending you have not claimed yet, and shows how much tax you would save by putting money into retirement or education savings. The figures come from your own estimate. Each saving is worked out on its own, so two together can save slightly less than the sum. The list appears once every income has an amount and there is tax to save. Press **Hide** if you don't need it.
+
 After a year ends, Home keeps opening on that year until you mark it as filed or its filing season is over.
 
 ## Add a document
@@ -58,7 +60,7 @@ After a year ends, Home keeps opening on that year until you mark it as filed or
 3. Open the document in **Records**. Under **What is it?**, choose **Receipt**, **Income** or **Other**.
 4. Fill in or check **From**, **Date on it**, **Total** and **Tax year**, then press **Save**.
 5. Say what it is for:
-   - For a new relief claim, press **Claim a relief with this**. This button is there for receipts.
+   - For a new relief claim, press **Claim a relief with this**. This button is there for receipts. If one receipt covers two reliefs, such as a policy with life and medical parts, open it again and press **Claim another relief with this**.
    - For a claim you already made, choose it under **Attach to a claim you already have** and press **Attach**.
    - For income, such as a payslip or EA form, choose it under **Which income is it for?** and press **Attach**.
 
@@ -72,7 +74,7 @@ Adding the same file twice keeps one copy. Relio opens the one you have, and say
 
 ![The Records page](images/records.png)
 
-Search in **Records** looks through every year. It checks file names, shop names and the text inside PDFs. It cannot search the words in a photo. Use the filter to show only documents or only income.
+Search in **Records** looks through every year. It checks file names, shop names, amounts, the reliefs and income a document is linked to, and the text inside PDFs. It cannot search the words in a photo. Use the filter to show only documents or only income.
 
 ### Remove a document
 
@@ -137,12 +139,22 @@ What to know:
 
 Choose **Other income** for rent, royalties, taxable interest or something else. Enter payments and costs, or one total, as for side work. Some kinds show "The estimate does not cover this" and cannot be added. See [What the estimate leaves out](#what-the-estimate-leaves-out).
 
+### Tax to keep aside
+
+Your employer takes tax from your pay each month. Nothing is taken from side work, rent or other income. If that income adds to your tax, the Income page says **Keep about** how much **aside for tax**, and when it is due. The figure is the difference between your tax with this income and without it, and it changes with each payment you add. It uses the higher end of the estimate. It is not shown while a job or other income has no amount yet, or after you file.
+
+If LHDN has told you to pay instalments (CP500), take off what you have paid already. Relio does not track instalments.
+
+### Monthly tax deductions (PCB)
+
+Your employer takes some tax from each month's pay. Press **Edit** on the job's card and enter the total for the whole year, added up from your payslips. Enter 0 if none was taken. Once every job has this figure, Home shows whether to expect a refund.
+
 ### When your EA form arrives
 
 Your employer gives you an EA form by the end of February. Until then, Relio works from your monthly pay and bonuses.
 
 1. On the job's card, press **Enter EA form**. It appears once the year is over. Before that, press **Edit** and open **EA form figures**.
-2. Copy in **Total pay for the year**, **Monthly tax deductions (PCB)**, **EPF you paid** and **SOCSO and EIS you paid**.
+2. Copy in **Monthly tax deductions (PCB)**, **Total pay for the year**, **EPF you paid** and **SOCSO and EIS you paid**.
 3. Press **Save**.
 
 The EA total replaces the estimate for that job. It is not added on top.
@@ -187,7 +199,7 @@ The range closes when you enter the EPF and SOCSO figures from your EA form and 
 
 "Some income has no amount yet, so this will go up" means a job or side income is missing its amount.
 
-Once you have entered the PCB for every job, Home also shows about how much you may get back or still have to pay.
+Once you have entered the PCB for every job, Home also shows about how much you may get back or still have to pay. If the estimate is a range, this is a range too, and it can run from a refund to an amount to pay. Until then, Home links to the job whose PCB is missing.
 
 For 2027, Relio uses the Budget 2027 rules. Parliament has passed them, but Relio's rule files do not yet have confirmation that they are in force. The figures may change, and you cannot mark 2027 as filed until the rules are confirmed.
 
@@ -211,13 +223,13 @@ If you open an earlier year you have not filled in, Relio copies the details fro
 
 ### Your spouse
 
-1. Set your marital status to married when Home asks, or in your details on the Year page.
-2. Open **Settings** and press **Add your spouse**.
+1. Open **Settings** and press **Add your spouse**.
+2. Keep **We were married in** this year ticked if you were. It sets your marital status for the year. For other years, set it in your details on the Year page.
 3. Add their income, documents and claims in the same way as yours. Choose their name first.
 
 Once your spouse has income or answers of their own, your details show those and say **From** their name **’s records**. To change one, choose their name first.
 
-The Year page then compares your two returns. It tells you if filing together would save tax and whose return to use, or if a claim or a child saves more on the other person's return. That includes a child you share half each and a child neither of you has claimed. You both see the same advice. Filing together is compared only if you both have income and lived together all year.
+The Year page then compares your two returns. It always says whether to file separately or together. It tells you if filing together would save tax and whose return to use, or if a claim or a child saves more on the other person's return. That includes a child you share half each and a child neither of you has claimed. You both see the same advice. Filing together is compared only if you both have income and lived together all year.
 
 ### Your children
 

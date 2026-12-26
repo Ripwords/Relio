@@ -91,7 +91,7 @@ async function bin(): Promise<void> {
 
     <div v-else-if="claiming" class="space-y-4">
       <UButton label="Back" icon="i-lucide-arrow-left" color="neutral" variant="ghost" class="-ml-2" @click="claiming = false" />
-      <ClaimForm :person-id="view.person.id" :year="view.year" :code="result?.code" :amount-sen="result?.premiums.length ? null : form.totalSen" :document-ids="[item.id]" :children="view.children" @done="emit('close')" />
+      <ClaimForm :person-id="view.person.id" :year="view.year" :code="result?.code" :amount-sen="result?.premiums.length || item.claims.length ? null : form.totalSen" :document-ids="[item.id]" :children="view.children" @done="emit('close')" />
     </div>
 
     <template v-else>
@@ -116,7 +116,7 @@ async function bin(): Promise<void> {
         </div>
         <UFormField v-if="years.length > 1" label="Tax year"><USelect v-model="form.year" :items="years.map(y => ({ label: String(y), value: y }))" class="w-full" /></UFormField>
         <div class="flex flex-wrap gap-2">
-          <UButton v-if="form.kind === 'receipt' && !item.claims.length" type="button" label="Claim a relief with this" :loading="busy" @click="claimIt" />
+          <UButton v-if="form.kind === 'receipt'" type="button" :label="item.claims.length ? 'Claim another relief with this' : 'Claim a relief with this'" :color="item.claims.length ? 'neutral' : 'primary'" :variant="item.claims.length ? 'outline' : 'solid'" :loading="busy" @click="claimIt" />
           <UButton type="submit" label="Save" :color="form.kind === 'receipt' && !item.claims.length ? 'neutral' : 'primary'" :variant="form.kind === 'receipt' && !item.claims.length ? 'outline' : 'solid'" :loading="busy" />
         </div>
       </form>
