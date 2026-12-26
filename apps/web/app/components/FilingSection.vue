@@ -9,6 +9,8 @@ const filedOn = ref(today)
 const type = ref<'separate' | 'joint' | 'jointWithSpouse'>('separate')
 const over = computed(() => today > `${view.year}-12-31`)
 
+const undo = () => act(() => send('/api/filings/settled', 'PUT', { personId: view.person.id, year: view.year, version: view.filed?.version, settled: false }), 'Undone')
+
 const uncounted = computed(() => view.filed || view.possible.taxSen >= view.confirmed.taxSen ? null
   : view.claims.some(c => c.status === 'suggested') ? 'Confirm the claims still waiting'
     : `Enter the EA form ${view.missingEa.length ? `from ${view.missingEa.map(j => j.name).join(' and ')}` : 'figures'} to count your EPF and SOCSO`)
@@ -42,6 +44,10 @@ async function markFiled(): Promise<void> {
 <template>
   <div class="space-y-4">
     <p v-if="view.filed?.changed" class="text-sm text-warning">These figures now differ from the {{ rm(view.filed.taxSen) }} you filed on {{ day(view.filed.filedOn) }}.</p>
+    <div v-if="view.filed?.settledSen" class="flex flex-wrap items-center justify-between gap-x-4 text-sm">
+      <p class="min-w-0">{{ view.filed.settledSen < 0 ? `You received a refund of ${rm(-view.filed.settledSen)}.` : `You paid ${rm(view.filed.settledSen)}.` }}</p>
+      <UButton label="Undo" color="neutral" variant="ghost" class="-mr-2" :loading="busy" @click="undo" />
+    </div>
     <p class="text-sm text-muted">For Form {{ view.form }}, in the order MyTax asks. Only confirmed claims are counted.</p>
     <p v-if="uncounted" class="text-sm text-warning">{{ uncounted }}. The tax would be about {{ rmAbout(view.possible.taxSen) }}.</p>
     <p v-if="view.filed && view.filed.type !== 'separate'" class="text-sm text-muted">You filed together. These figures are for {{ view.person.name }} alone. The joint return is in the summary you can download below.</p>

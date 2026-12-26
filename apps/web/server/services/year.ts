@@ -15,6 +15,7 @@ import type { FilingType } from './filing'
 import { sourcesIn, sourcesOf, type SourceInYear } from './income'
 import { childrenIn, getTaxpayer, personYear, type ChildInYear, type PersonYear } from './people'
 import { rulesIn, rulesOrRefuse } from './rules'
+import { owedBy, type Owed } from './settling'
 
 /** Reliefs taken from pay, with the employee’s usual share, used only until the real figure is entered. */
 const payReliefs = [
@@ -61,6 +62,8 @@ export interface FiledView {
   taxSen: number
   changed: boolean
   ruleRevision: number
+  /** What was then paid to LHDN, or refunded when negative. */
+  settledSen: number | null
 }
 
 export interface YearView {
@@ -94,6 +97,8 @@ export interface YearView {
   off: string[]
   questions: Missing[]
   household: HouseholdView | null
+  /** Money still to move for any filed year. */
+  owed: Owed[]
   filed: FiledView | null
   next: NextStep
 }
@@ -122,6 +127,15 @@ export interface Prepared {
   /** Answers that come from the spouse’s own records, so they can only be changed there. */
   fromSpouse: FactKey[]
   children: ChildInYear[]
+}
+
+/** Regular side work is a business, which Form BE has no place for. */
+export const formFor = (sources: SourceInYear[]): 'B' | 'BE' => sources.some(s => s.kind === 'side' && s.isRegular === true) ? 'B' : 'BE'
+
+/** Tax employers took from pay. Null while any job's figure is missing. */
+export function deductedFrom(sources: SourceInYear[]): number | null {
+  const jobs = sources.filter(s => s.kind === 'job')
+  return jobs.every(s => s.figures.pcbSen !== null) ? jobs.reduce((n, s) => n + (s.figures.pcbSen ?? 0), 0) : null
 }
 
 const totalOf = (sources: SourceInYear[], pick: (s: SourceInYear) => boolean): number =>
@@ -340,8 +354,8 @@ export async function yearView(db: Db, personId: string, year: number, today: st
   const [filing] = await db.select().from(filings).where(and(eq(filings.personId, personId), eq(filings.year, year)))
     .orderBy(desc(filings.version)).limit(1)
   const jobs = sources.filter(s => s.kind === 'job')
-  const pcbSen = jobs.every(s => s.figures.pcbSen !== null) && jobs.length ? jobs.reduce((n, s) => n + (s.figures.pcbSen ?? 0), 0) : null
-  const form = sources.some(s => s.kind === 'side' && s.isRegular === true) ? 'B' : 'BE'
+  const pcbSen = jobs.length ? deductedFrom(sources) : null
+  const form = formFor(sources)
   // Figures from the EA form still replaced by an estimate. A confirmed claim stands in for them.
   const off = offCodes(rules)
   const awaited = payReliefs.filter(({ code }) => findRelief(rules, code) && !off.has(code) && !own.some(c => c.code === code && c.status === 'confirmed'))
@@ -362,10 +376,11 @@ export async function yearView(db: Db, personId: string, year: number, today: st
     off: [...off],
     questions: questionsFor(possible),
     household,
+    owed: await owedBy(db, personId),
     filed: filing
       ? {
           type: filing.snapshot.type, version: filing.version, filedOn: filing.filedOn,
-          taxSen: filing.snapshot.assessment?.taxSen ?? 0, ruleRevision: filing.snapshot.ruleRevision,
+          taxSen: filing.snapshot.assessment?.taxSen ?? 0, ruleRevision: filing.snapshot.ruleRevision, settledSen: filing.settledSen,
           changed: canonical(affecting(rules, filing.snapshot.input)) !== canonical(affecting(rules, input)),
         }
       : null,

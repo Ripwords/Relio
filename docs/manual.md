@@ -252,6 +252,8 @@ Home shows which form to use and when it is due.
 
 If you change something that affects that year's return afterwards, Relio tells you that your figures now differ. Changes to later years do not count. If you correct your return with LHDN, press **Mark as filed again**. Relio keeps every version.
 
+Home then shows the tax left to pay and its date, or the refund to expect. Press **I paid it** or **I received it** once the money has moved. To take that back, open **Figures to file** for that year and press **Undo**. If you file the year again, Home shows only the difference. The amount needs the PCB figure from every job, and it does not count tax instalments you paid to LHDN yourself.
+
 **Download everything** gives you a ZIP file with your original documents, a list of them, a summary PDF and `income.csv`, which lists your pay, bonuses, payments, costs and totals. Chats are not included. If you filed together, the summary shows the joint return as you filed it, with both incomes, whichever of you downloads it. Until you file, the summary also lists claims that are recorded but not counted, such as one you have not confirmed. Keep a copy somewhere safe.
 
 ## Keep documents for 7 years
