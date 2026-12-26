@@ -58,6 +58,7 @@ async function markFiled(): Promise<void> {
     </dl>
     <div class="flex flex-wrap gap-2">
       <UButton :to="`/api/export?person=${view.person.id}&year=${view.year}`" external label="Download everything" icon="i-lucide-download" color="neutral" variant="outline" />
+      <UButton v-if="!view.filed && today <= view.due" :to="`/api/reminder?person=${view.person.id}&year=${view.year}`" external label="Add to calendar" icon="i-lucide-calendar-plus" color="neutral" variant="outline" />
       <UButton v-if="over && view.rules.status === 'law' && (!view.filed || view.filed.changed)" :label="view.filed ? 'Mark as filed again' : 'Mark as filed'" @click="filing = true" />
     </div>
     <UModal v-model:open="filing" title="Mark as filed" :description="`Freezes the ${view.year} figures as you sent them.`">

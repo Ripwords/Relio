@@ -241,7 +241,7 @@ In the year a child turns 18, you still get the under-18 relief, or the relief f
 
 ## File your tax
 
-Home shows which form to use and when it is due.
+Home shows which form to use and when it is due. Relio does not send reminders, so press **Add to calendar** there, or under **Figures to file** on the Year page, to put the date in your own calendar with a reminder two weeks before.
 
 1. Open the Year page and find **Figures to file**. They are in the order MyTax asks for them.
 2. Check them against your EA forms and documents.
