@@ -19,8 +19,8 @@ const together = computed(() => {
 })
 /** A pay figure still missing means the total can only go up. */
 const partial = computed(() => view.sources.some(s => s.basis === 'unknown'))
-/** Without this job's monthly tax deductions, nobody can say what is left to pay. */
-const noPcb = computed(() => view.missingPcb[0])
+/** Without a job's monthly tax deductions, nobody can say what is left to pay. This is the way to them. */
+const pcb = computed(() => pcbPrompt(view))
 </script>
 
 <template>
@@ -39,9 +39,11 @@ const noPcb = computed(() => view.missingPcb[0])
       <p v-if="ranged" class="mt-2 text-sm text-muted">{{ why }}</p>
       <p v-if="partial" class="mt-2 text-sm text-muted">Some income has no amount yet, so this will go up.</p>
       <p v-if="view.balance && !partial" class="mt-2 text-sm">{{ balanceText(view.balance, { deducted: view.pcbSen !== null, instalments: !!view.instalmentsSen }) }}</p>
-      <p v-else-if="noPcb && !partial" class="mt-2 text-sm text-muted">
-        <NuxtLink :to="{ path: '/income', query: { change: 'edit', source: noPcb.id } }" class="inline-block py-1 font-medium text-primary">Add the PCB taken by {{ noPcb.name }}</NuxtLink>
-        <span class="block">Then you can see if you will get a refund.</span>
+      <p v-else-if="pcb && !partial" class="mt-2 text-sm text-muted">
+        <span v-if="pcb.lead" class="block text-default">{{ pcb.lead }}</span>
+        <NuxtLink v-if="pcb.link" :to="pcb.link.to" class="inline-block py-1 font-medium text-primary">{{ pcb.link.label }}</NuxtLink>
+        <span v-if="pcb.after" class="block">{{ pcb.after }}</span>
+        <NuxtLink v-if="pcb.typeIt" :to="pcb.typeIt" class="inline-block py-1 text-default underline decoration-muted underline-offset-4">Or type the year’s total yourself</NuxtLink>
       </p>
       <p v-if="view.filing && view.next.kind !== 'file'" class="mt-2 text-sm">
         <NuxtLink to="/year#file" class="inline-block py-1 font-medium text-primary">{{ view.filing === 'late' ? `Form ${view.form} was due by ${day(view.dueOnline ?? view.due)}` : `File Form ${view.form} by ${day(view.due)}` }}</NuxtLink>

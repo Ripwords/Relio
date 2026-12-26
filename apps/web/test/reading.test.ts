@@ -471,7 +471,7 @@ describe('reading a stored document', () => {
     const income = ask({ kind: 'income', total: null, reliefCode: null, pay })
     const id = await add(await receipt())
     expect(await readWithProvider(db, vault, id, income, TODAY)).toEqual({
-      year: 2025, code: null, claimIds: [], unfiled: [], premiums: [],
+      year: 2025, kind: 'income', code: null, claimIds: [], unfiled: [], premiums: [],
       pay: { employer: 'Contoh Sdn Bhd', form: 'EA', period: null, year: 2025, totalSen: 72_000_00, pcbSen: 2310_40, epfSen: 7920_00, socsoSen: null },
     })
     const empty = ask({ pay: { employer: null, form: 'other', period: null, year: null, gross: null, pcb: null, epf: null, socso: null } })

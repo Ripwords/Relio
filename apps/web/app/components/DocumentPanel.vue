@@ -98,8 +98,20 @@ async function bin(): Promise<void> {
 /** One possible duplicate is settled at a time. The next one shows once this is. */
 const copy = computed(() => copies[0])
 const choice = computed(() => copy.value && duplicateChoice(item, copy.value))
-/** Says what was done, with a way back. The panel may be closed by the time Undo is pressed. */
-function done(title: string, description: string | undefined, undo: () => Promise<unknown>): void {
+/**
+ * What was just done about a possible duplicate, with a way back. It is said here while the panel stays open:
+ * an open panel hides the rest of the page, toasts included, from the keyboard and from screen readers.
+ */
+const last = ref<{ title: string, description: string | undefined, undo: () => Promise<unknown> }>()
+async function undoLast(): Promise<void> {
+  if (last.value && await act(last.value.undo, 'Put back as it was')) last.value = undefined
+}
+/** Says what was done, with a way back: in the panel, or in a toast when the panel is closing and the page is back in reach. */
+function done(title: string, description: string | undefined, undo: () => Promise<unknown>, closing = false): void {
+  if (!closing) {
+    last.value = { title, description, undo }
+    return
+  }
   const id = `duplicate-${item.id}-${Date.now()}`
   toast.add({ id, title, description, color: 'success', icon: 'i-lucide-check', duration: 10_000, actions: [{
     label: 'Undo', size: 'md' as const, color: 'neutral' as const, variant: 'outline' as const,
@@ -115,6 +127,7 @@ async function settle(binned: DocumentItem, kept: DocumentItem): Promise<boolean
     binned.id === item.id ? 'This copy moved to the bin' : 'The other copy moved to the bin',
     [taken.length ? `${taken.length > 1 ? 'Its suggested claims' : 'Its suggested claim'} went with it.` : '', 'It is deleted for good after 30 days.'].filter(Boolean).join(' '),
     () => send(`/api/documents/${binned.id}/duplicate-undo`, 'POST', { claims: taken }),
+    binned.id === item.id,
   )
   return true
 }
@@ -130,6 +143,13 @@ async function different(other: DocumentItem): Promise<void> {
 
 <template>
   <div class="space-y-5">
+    <section v-if="last && !item.binnedAt" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-success/25 bg-success/10 p-4 text-sm" aria-label="What was just done">
+      <div role="status" class="min-w-0">
+        <p class="flex items-center gap-2 text-base font-medium text-highlighted"><UIcon name="i-lucide-check" class="size-5 shrink-0 text-success" />{{ last.title }}</p>
+        <p v-if="last.description" class="text-muted">{{ last.description }}</p>
+      </div>
+      <UButton label="Undo" color="neutral" variant="outline" :loading="busy" @click="undoLast" />
+    </section>
     <section v-if="copy && choice && !item.binnedAt && !claiming" class="space-y-3 rounded-lg border border-warning/25 bg-warning/10 p-4 text-sm" aria-label="Possible duplicate">
       <h3 class="flex items-center gap-2 text-base font-medium text-highlighted"><UIcon name="i-lucide-copy" class="size-5 shrink-0 text-warning" />This may be kept twice</h3>
       <div class="min-w-0">
@@ -170,7 +190,7 @@ async function different(other: DocumentItem): Promise<void> {
         <dl class="mt-1 space-y-1">
           <div v-for="line in payRows" :key="line.name" class="flex justify-between gap-3"><dt class="min-w-0 text-muted">{{ line.name }}</dt><dd class="shrink-0 tabular-nums text-highlighted">{{ line.amount }}</dd></div>
         </dl>
-        <p class="mt-2 text-muted">Read from the document. Nothing is added to your income from here.</p>
+        <p class="mt-2 text-muted">Read from the document. {{ item.pay.form === 'payslip' ? 'Nothing counts until you use the payslip totals on the Income page.' : 'Nothing is added to your income from here.' }}</p>
       </section>
       <section v-if="result && (result.unfiled.length || checks.length)" class="space-y-2 text-sm" aria-live="polite">
         <h3 class="font-medium text-highlighted">What was found</h3>

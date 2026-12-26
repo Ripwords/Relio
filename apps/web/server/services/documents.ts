@@ -248,10 +248,10 @@ export async function listDocuments(db: Db, vault: Vault, filter: DocumentFilter
 
 /** Added, but nobody has said what they are. What the tax office sent says so itself. */
 export async function unsortedDocuments(db: Db, personId: string, year: number) {
-  const rows = await db.select({ id: documents.id, fileName: documents.fileName, vendor: documents.vendor, totalSen: documents.totalSen }).from(documents)
+  const rows = await db.select({ id: documents.id, fileName: documents.fileName, vendor: documents.vendor, totalSen: documents.totalSen, damagedAt: documents.damagedAt }).from(documents)
     .where(and(eq(documents.personId, personId), eq(documents.year, year), isNull(documents.kind), isNull(documents.binnedAt)))
     .orderBy(documents.receivedAt)
-  return rows.filter(r => issuerKey(r.vendor) !== TAX_OFFICE)
+  return rows.filter(r => issuerKey(r.vendor) !== TAX_OFFICE).map(({ damagedAt, ...row }) => ({ ...row, damaged: damagedAt !== null }))
 }
 
 export async function binDocument(db: Db, id: string): Promise<void> {

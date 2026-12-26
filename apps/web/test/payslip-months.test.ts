@@ -1,11 +1,12 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { missingMonths, payslipLine } from '../app/utils/payslip'
+import { missingMonths, offerLine, payslipLine, pcbPrompt, unknownLine } from '../app/utils/payslip'
 import type { Db } from '../db/client'
 import { documentLinks, documentPay, documents, sourceYears } from '../db/schema'
-import { addSource, type NewSource } from '../server/services/income'
-import { payslipMonths } from '../server/services/payslips'
+import { addSource, setSourceYear, type NewSource } from '../server/services/income'
+import { acceptPayslipTotals, payslipMonths } from '../server/services/payslips'
 import { addTaxpayer, savePersonYear } from '../server/services/people'
 import { yearView } from '../server/services/year'
+import { totalsOffer } from '../shared/payslip-totals'
 import { RM, emptyTables, testDb } from './db'
 
 const TODAY = '2027-01-10'
@@ -150,10 +151,244 @@ describe('the payslips kept for a job, month by month', () => {
 })
 
 describe('the payslips of a job in words', () => {
-  const none = { sourceId: 's', found: 2, expected: 2, pcbSen: null, epfSen: RM(1540), socsoSen: null, months: [] }
+  const none = { sourceId: 's', found: 2, expected: 2, over: true, complete: true, pcbSen: null, epfSen: RM(1540), socsoSen: null, months: [] }
   it('leaves out a figure that no payslip had, and says nothing is missing when nothing is', () => {
     expect(payslipLine(none)).toBe('2 of 2 payslips · EPF RM\u00A01,540')
     expect(missingMonths(none)).toBeNull()
     expect(payslipLine({ ...none, found: 1, expected: 1, epfSen: null })).toBe('1 of 1 payslip')
+  })
+})
+
+const ALL = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12']
+/** One payslip a month: RM 317.50 tax, RM 770 EPF and RM 41.65 SOCSO each. */
+const slips = async (sourceId: string, months: string[] = ALL): Promise<void> => { for (const month of months) await slip(`2026-${month}`, { sourceId }) }
+const YEAR = { pcbSen: RM(3810), epfSen: RM(9240), socsoSen: RM(499.8) }
+const view = (today = TODAY) => yearView(db, personId, 2026, today)
+const figuresOf = async () => (await view()).sources[0]?.figures
+const accept = (sourceId: string, figures: object = YEAR, today = TODAY) => acceptPayslipTotals(db, sourceId, 2026, today, figures)
+
+describe('using the payslip totals for the year', () => {
+  it('is not offered while a month is missing, and changes nothing', async () => {
+    const acme = await job()
+    await slips(acme, ALL.filter(m => m !== '05' && m !== '09'))
+    const before = await view()
+    expect(before.payslips[0]).toMatchObject({ found: 10, expected: 12, over: true, complete: false })
+    await expect(accept(acme, { pcbSen: RM(3175), epfSen: RM(7700), socsoSen: RM(416.5) })).rejects.toMatchObject({ statusCode: 422 })
+    const after = await view()
+    expect([after.pcbSen, after.balance]).toEqual([null, null])
+    expect(after.missingPcb.map(s => s.id)).toEqual([acme])
+    expect(after.suggested.map(s => s.code)).toEqual(['EPF_CONTRIBUTION', 'SOCSO_EIS'])
+    expect(await db.select().from(sourceYears)).toEqual([])
+  })
+
+  it('is not offered before the year is over, even with a payslip for every month so far', async () => {
+    const acme = await job()
+    await slips(acme, ALL.slice(0, 11))
+    const [running] = await months('2026-12-20')
+    expect(running).toMatchObject({ found: 11, expected: 11, over: false, complete: false })
+    expect(missingMonths(running!)).toBeNull()
+    await expect(accept(acme, { pcbSen: RM(3492.5), epfSen: RM(8470), socsoSen: RM(458.15) }, '2026-12-20')).rejects.toMatchObject({ statusCode: 422 })
+    // Even the December payslip, read early, does not make a running year the year's figure.
+    await slip('2026-12', { sourceId: acme })
+    expect((await months('2026-12-31'))[0]).toMatchObject({ found: 12, over: false, complete: false })
+    expect((await months('2027-01-01'))[0]).toMatchObject({ found: 12, over: true, complete: true })
+  })
+
+  it('is offered during the year for a job that has ended, once each of its months is read', async () => {
+    const acme = await job({ startDate: '2026-02-10', endDate: '2026-04-30' })
+    await slips(acme, ['02', '03'])
+    expect((await months('2026-06-01'))[0]).toMatchObject({ over: true, complete: false })
+    await slip('2026-04', { sourceId: acme })
+    expect((await months('2026-06-01'))[0]).toMatchObject({ found: 3, expected: 3, over: true, complete: true })
+    // Not on its last day, when the last payslip may not be the final one.
+    expect((await months('2026-04-30'))[0]).toMatchObject({ over: false, complete: false })
+  })
+
+  it('writes tax, EPF and SOCSO when accepted, so the estimated EPF and SOCSO drop out', async () => {
+    const acme = await job()
+    await slips(acme)
+    const before = await view()
+    expect(before.payslips[0]).toMatchObject({ complete: true, ...YEAR })
+    expect(await accept(acme)).toEqual({ previous: { pcbSen: null, epfSen: null, socsoSen: null } })
+    const after = await view()
+    expect(after.sources[0]?.figures).toEqual({ totalSen: null, ...YEAR })
+    expect(after.pcbSen).toBe(RM(3810))
+    expect(after.missingPcb).toEqual([])
+    expect(after.suggested).toEqual([])
+    expect(after.balance).toEqual({ lowSen: after.confirmed.taxSen - RM(3810), highSen: after.confirmed.taxSen - RM(3810) })
+    expect(after.confirmed.reliefSen).toBeGreaterThan(before.confirmed.reliefSen)
+  })
+
+  it('never claims the EA form has arrived: pay stays an estimate and the EA form is still asked for', async () => {
+    const acme = await job()
+    await slips(acme)
+    const before = await view()
+    await accept(acme)
+    const after = await view()
+    expect(after.sources[0]).toMatchObject({ basis: 'estimate', sen: before.sources[0]?.sen })
+    expect(after.confirmed.incomeSen).toBe(before.confirmed.incomeSen)
+    expect(after.missingEa.map(s => s.id)).toEqual([acme])
+    expect(after.next).toMatchObject({ kind: 'eaMissing', sourceId: acme })
+  })
+
+  it('counts a month once when two payslips are for it', async () => {
+    const acme = await job()
+    await slips(acme)
+    await slip('2026-06', { sourceId: acme, readAt: '2020-01-01T00:00:00Z', pcb: 999, epf: 999, socso: 999 })
+    expect((await months())[0]).toMatchObject({ found: 12, complete: true, ...YEAR })
+    await accept(acme)
+    expect(await figuresOf()).toMatchObject(YEAR)
+  })
+
+  it('gives back exactly what was there before, for Undo: nothing, or the figures typed by hand', async () => {
+    const acme = await job()
+    await slips(acme)
+    const first = await accept(acme)
+    await setSourceYear(db, acme, 2026, first.previous)
+    expect(await figuresOf()).toEqual({ totalSen: null, pcbSen: null, epfSen: null, socsoSen: null })
+    expect((await view()).suggested).toHaveLength(2)
+
+    await setSourceYear(db, acme, 2026, { pcbSen: RM(3000), socsoSen: RM(499.8) })
+    const second = await accept(acme, { pcbSen: RM(3810), epfSen: RM(9240) })
+    expect(second).toEqual({ previous: { pcbSen: RM(3000), epfSen: null } })
+    expect(await figuresOf()).toEqual({ totalSen: null, ...YEAR })
+    await setSourceYear(db, acme, 2026, second.previous)
+    expect(await figuresOf()).toEqual({ totalSen: null, pcbSen: RM(3000), epfSen: null, socsoSen: RM(499.8) })
+  })
+
+  it('refuses figures that are no longer what the payslips add up to', async () => {
+    const acme = await job()
+    await slips(acme)
+    await expect(accept(acme, { ...YEAR, pcbSen: RM(3800) })).rejects.toMatchObject({ statusCode: 409 })
+    expect(await db.select().from(sourceYears)).toEqual([])
+  })
+
+  it('leaves alone a figure no payslip showed', async () => {
+    const acme = await job()
+    for (const month of ALL) await slip(`2026-${month}`, { sourceId: acme, socso: null })
+    expect(await accept(acme, { pcbSen: RM(3810), epfSen: RM(9240) })).toEqual({ previous: { pcbSen: null, epfSen: null } })
+    const after = await view()
+    expect(after.sources[0]?.figures).toEqual({ totalSen: null, pcbSen: RM(3810), epfSen: RM(9240), socsoSen: null })
+    expect(after.suggested.map(s => s.code)).toEqual(['SOCSO_EIS'])
+  })
+
+  it('fills only the gaps once the EA form is entered, and never replaces its figures', async () => {
+    const acme = await job()
+    await slips(acme)
+    await setSourceYear(db, acme, 2026, { totalSen: RM(84_000), pcbSen: RM(3700) })
+    expect(await accept(acme, { epfSen: RM(9240), socsoSen: RM(499.8) })).toEqual({ previous: { epfSen: null, socsoSen: null } })
+    expect(await figuresOf()).toEqual({ totalSen: RM(84_000), pcbSen: RM(3700), epfSen: RM(9240), socsoSen: RM(499.8) })
+    await expect(accept(acme, { pcbSen: RM(3810) })).rejects.toMatchObject({ statusCode: 422 })
+  })
+
+  it('refuses side income, a job with no payslips, and an income that is gone', async () => {
+    const side = (await addSource(db, { personId, kind: 'side', name: 'Freelance', isRegular: true, startDate: '2026-01-01' })).id
+    await expect(accept(side)).rejects.toMatchObject({ statusCode: 422, statusMessage: 'Only a job has payslips.' })
+    const acme = await job()
+    await expect(accept(acme)).rejects.toMatchObject({ statusCode: 422 })
+    await expect(accept('00000000-0000-4000-8000-000000000000')).rejects.toMatchObject({ statusCode: 404 })
+    expect(await db.select().from(sourceYears)).toEqual([])
+  })
+
+  it('counts the income documents of the year that were never read', async () => {
+    const acme = await job()
+    await slip('2026-01', { sourceId: acme })
+    const unread = { personId, mime: 'application/pdf', sizeBytes: 1, fileName: 'Payslip.pdf' }
+    await db.insert(documents).values([
+      { ...unread, year: 2026, sha256: 'u1', kind: 'income' }, { ...unread, year: 2026, sha256: 'u2', kind: 'income' },
+      { ...unread, year: 2026, sha256: 'u3', kind: 'income', binnedAt: new Date() }, { ...unread, year: 2026, sha256: 'u4', kind: 'income', damagedAt: new Date() },
+      { ...unread, year: 2025, sha256: 'u5', kind: 'income' }, { ...unread, year: 2026, sha256: 'u6', kind: 'receipt' },
+    ])
+    expect((await view()).unreadPayslips).toBe(2)
+  })
+})
+
+describe('what the payslip totals offer', () => {
+  const none = { pcbSen: null, epfSen: null, socsoSen: null }
+  const full = { complete: true, ...YEAR }
+  it('offers nothing while incomplete, or when no payslip showed a figure', () => {
+    expect(totalsOffer({ ...full, complete: false }, none, false)).toEqual({ state: 'incomplete' })
+    expect(totalsOffer({ complete: true, ...none }, none, false)).toEqual({ state: 'incomplete' })
+  })
+
+  it('offers to use them the first time, and says so once they match', () => {
+    expect(totalsOffer(full, none, false)).toEqual({ state: 'use', write: YEAR, previous: none })
+    expect(totalsOffer(full, YEAR, false)).toEqual({ state: 'matches' })
+    expect(totalsOffer({ ...full, socsoSen: null }, { ...YEAR, socsoSen: null }, false)).toEqual({ state: 'matches' })
+  })
+
+  it('offers an update, with only what differs, after a payslip is read again', () => {
+    const offer = totalsOffer({ ...full, pcbSen: RM(3900) }, YEAR, false)
+    expect(offer).toEqual({ state: 'update', write: { pcbSen: RM(3900) }, previous: { pcbSen: RM(3810) } })
+    expect(offerLine(offer)).toBe('Tax RM\u00A03,810 → RM\u00A03,900')
+    expect(offerLine(totalsOffer(full, { ...none, epfSen: RM(9000) }, false)))
+      .toBe('Tax none → RM\u00A03,810 · EPF RM\u00A09,000 → RM\u00A09,240 · SOCSO none → RM\u00A0499.80')
+    expect(offerLine(totalsOffer(full, none, false))).toBe('Tax RM\u00A03,810 · EPF RM\u00A09,240 · SOCSO RM\u00A0499.80')
+    expect(offerLine({ state: 'matches' })).toBeNull()
+  })
+
+  it('leaves EA form figures alone, and fills only what the form left empty', () => {
+    expect(totalsOffer({ ...full, pcbSen: RM(3900) }, YEAR, true)).toEqual({ state: 'ea' })
+    expect(totalsOffer(full, { ...YEAR, epfSen: null }, true)).toEqual({ state: 'use', write: { epfSen: RM(9240) }, previous: { epfSen: null } })
+    expect(totalsOffer(full, YEAR, true)).toEqual({ state: 'matches' })
+  })
+
+  it('names a figure no payslip showed', () => {
+    expect(unknownLine(full)).toBeNull()
+    expect(unknownLine({ ...full, socsoSen: null })).toBe('No payslip showed SOCSO, so that figure is left as it is.')
+    expect(unknownLine({ ...full, pcbSen: null, socsoSen: null })).toBe('No payslip showed tax or SOCSO, so those figures are left as they are.')
+  })
+})
+
+describe('what Home says while the tax taken from pay is not known', () => {
+  const acme = { id: 'a', name: 'Acme' }
+  const month = (state: 'found' | 'missing' | 'outside') => ({ state, documentId: null })
+  const slipsOf = (found: number[], over: boolean, sums: Partial<typeof YEAR> = { pcbSen: RM(2832.5) }) => ({
+    sourceId: 'a', months: ALL.map((_, i) => month(found.includes(i + 1) ? 'found' : over || i < 11 ? 'missing' : 'outside')),
+    found: found.length, expected: over ? 12 : 11, over, complete: over && found.length === 12, pcbSen: null, epfSen: null, socsoSen: null, ...sums,
+  })
+  const all = ALL.map(Number)
+  const edit = { path: '/income', query: { change: 'edit', source: 'a' } }
+  const prompt = (payslips: ReturnType<typeof slipsOf>[], unreadPayslips = 0) => pcbPrompt({ missingPcb: [acme], payslips, unreadPayslips })
+
+  it('says nothing when every job has its figure', () => {
+    expect(pcbPrompt({ missingPcb: [], payslips: [], unreadPayslips: 0 })).toBeNull()
+  })
+
+  it('asks for the figure to be typed when no payslip was read, or none of them shows tax', () => {
+    const typed = { lead: null, link: { label: 'Add the PCB taken by Acme', to: edit }, after: 'Then you can see if you will get a refund.', typeIt: null }
+    expect(prompt([])).toEqual(typed)
+    expect(prompt([slipsOf([], true, {})])).toEqual(typed)
+    expect(prompt([slipsOf(all, true, { pcbSen: null, epfSen: RM(9240) })])).toEqual(typed)
+  })
+
+  it('names the months to add, and leads to Add when no payslip is waiting to be read', () => {
+    expect(prompt([slipsOf(all.filter(m => m !== 5 && m !== 9), true)])).toEqual({
+      lead: '10 of 12 payslips from Acme read.', link: { label: 'Add May and September', to: { path: '/add' } },
+      after: 'Then you can see if you will get a refund.', typeIt: edit,
+    })
+    expect(prompt([slipsOf(all.filter(m => m > 3), true)])?.link?.label).toBe('Add January, February and March')
+    expect(prompt([slipsOf([1, 2, 3], true)])?.link?.label).toBe('Add the other 9 payslips')
+    expect(prompt([slipsOf(all.filter(m => m !== 12), true)])?.link?.label).toBe('Add December')
+  })
+
+  it('leads to the unread payslips in Records when there are some', () => {
+    const one = prompt([slipsOf(all.filter(m => m !== 5 && m !== 9), true)], 1)
+    expect(one).toMatchObject({ lead: '10 of 12 payslips from Acme read. May and September are missing.', link: { label: 'Go to 1 unread payslip', to: { path: '/records', query: { show: 'payslips' } } } })
+    expect(prompt([slipsOf([1, 2, 3], true)], 4)).toMatchObject({ lead: '3 of 12 payslips from Acme read. 9 months are missing.', link: { label: 'Go to 4 unread payslips' } })
+  })
+
+  it('leads to the totals once every month is read', () => {
+    expect(prompt([slipsOf(all, true, YEAR)])).toEqual({
+      lead: 'All 12 payslips from Acme are read.', link: { label: 'Use their totals', to: { path: '/income', hash: '#income-a' } },
+      after: 'Then you can see if you will get a refund.', typeIt: null,
+    })
+  })
+
+  it('only says what is known while the year is running, and asks for nothing', () => {
+    expect(prompt([slipsOf(all.filter(m => m !== 12), false)])).toEqual({ lead: 'RM\u00A02,832.50 tax taken from pay so far, from 11 payslips.', link: null, after: null, typeIt: null })
+    expect(prompt([slipsOf([1], false, { pcbSen: null })])?.lead).toBe('No tax taken from pay so far, on 1 payslip.')
+    // Months missing in a running year are named on the Income card, not asked for here.
+    expect(prompt([slipsOf([1, 2], false)], 3)).toMatchObject({ link: null, typeIt: null })
   })
 })
