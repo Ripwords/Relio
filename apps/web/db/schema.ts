@@ -107,7 +107,7 @@ export const claims = pgTable('claims', {
   createdAt: createdAt(),
 }, t => [index('claims_person_year').on(t.personId, t.year), check('claim_amount', sql`${t.amountSen} >= 0`)])
 
-export type TypedField = 'vendor' | 'documentDate' | 'totalSen'
+export type TypedField = 'vendor' | 'documentDate' | 'totalSen' | 'year'
 
 export const documents = pgTable('documents', {
   id: id(),
@@ -126,7 +126,7 @@ export const documents = pgTable('documents', {
   /** Encrypted text read from the document. */
   readText: text('read_text'),
   invoiceUrl: text('invoice_url'),
-  /** Details a person typed. A machine reading never replaces these. */
+  /** Details a person typed or chose. A machine reading never replaces these. */
   typedFields: text('typed_fields').array().$type<TypedField[]>().notNull().default([]),
   receivedAt: at('received_at').notNull().defaultNow(),
   binnedAt: at('binned_at'),

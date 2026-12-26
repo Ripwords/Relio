@@ -1,7 +1,7 @@
-import { filePremium, type Insured, type PremiumKind } from '@relio/tax-rules'
-import { eq } from 'drizzle-orm'
+import { filePremium, rulesFor, type Insured, type PremiumKind } from '@relio/tax-rules'
+import { and, eq, isNotNull } from 'drizzle-orm'
 import type { Db } from '../../db/client'
-import { claims, documentLinks, documents, type TypedField } from '../../db/schema'
+import { claims, documentLinks, documents } from '../../db/schema'
 import type { AskModel, ModelAnswer } from '../lib/ask-model'
 import { photoForReader } from '../lib/photo'
 import { pdfLock } from '../lib/pdf-text'
@@ -14,6 +14,7 @@ import { passwordsFor, rememberPassword } from './file-passwords'
 import { offReason, rulesIn } from './rules'
 import { claimChoices } from './year'
 
+type Row = typeof documents.$inferSelect
 const rowOf = async (db: Db, id: string) => found((await db.select().from(documents).where(eq(documents.id, id)))[0], 'document')
 
 /** The document, and the password that opens it when it has one that is known. */
@@ -24,15 +25,24 @@ async function openForReading(db: Db, vault: Vault, id: string) {
   return { bytes, mime, year, locked: lock === 'locked', ...(typeof lock === 'object' ? { password: lock.password } : {}) }
 }
 
+/** The year a document is for: the one its pay is for, or else the one it is dated. It stays put once a person chose a year or a claim uses it. */
+async function yearFor(db: Tx, row: Row, says: { documentDate: string | null, payYear?: number | null }, today: string): Promise<number> {
+  const year = says.payYear ?? (says.documentDate === null ? row.year : yearOf(says.documentDate))
+  if (year === row.year || row.typedFields.includes('year') || row.binnedAt || year > yearOf(today) || !rulesFor(year)) return row.year
+  const claimed = await db.select({ id: documentLinks.id }).from(documentLinks).where(and(eq(documentLinks.documentId, row.id), isNotNull(documentLinks.claimId))).limit(1)
+  return claimed.length ? row.year : year
+}
+
 export const WRONG_PASSWORD = 'That password does not open this file.'
 
-/** Remembers the password that opens a document, then reads what this server can read by itself. */
-export async function unlockDocument(db: Db, vault: Vault, id: string, password: string, today: string): Promise<void> {
+/** Remembers the password that opens a document, then reads what this server can read by itself. Returns the year it is filed under now. */
+export async function unlockDocument(db: Db, vault: Vault, id: string, password: string, today: string): Promise<number> {
   const { bytes } = await openDocument(db, vault, id)
   const lock = await pdfLock(bytes, [password])
   if (lock === 'locked') throw refuse(WRONG_PASSWORD)
   if (lock !== 'open') await rememberPassword(db, vault.key, (await rowOf(db, id)).personId, password)
   await readDocument(db, vault, id, today)
+  return (await rowOf(db, id)).year
 }
 
 /** Reads what it can on this server. Nothing leaves it, and a file that cannot be read is still kept. */
@@ -50,9 +60,11 @@ export async function readDocument(db: Db, vault: Vault, id: string, today: stri
   const text = contents.text.trim()
   await db.transaction(async (tx) => {
     const row = await lockDocument(tx, id)
+    const documentDate = row.documentDate ?? details.documentDate
     await updateDocument(tx, vault, id, {
+      year: await yearFor(tx, row, { documentDate }, today),
       totalSen: row.totalSen ?? details.totalSen,
-      documentDate: row.documentDate ?? details.documentDate,
+      documentDate,
       invoiceUrl: row.invoiceUrl ?? invoiceUrlIn(contents.codes),
       ...(text ? { readText: text } : {}),
     })
@@ -62,11 +74,14 @@ export async function readDocument(db: Db, vault: Vault, id: string, today: stri
 /** Every way of adding a document ends here: keep it, then read what this server can read by itself. */
 export async function addDocument(db: Db, vault: Vault, input: NewDocument, today: string): Promise<SavedDocument> {
   const saved = await saveDocument(db, vault, input)
-  if (!saved.duplicate) await readDocument(db, vault, saved.id, today)
-  return saved
+  if (saved.duplicate) return saved
+  await readDocument(db, vault, saved.id, today)
+  return { ...saved, year: (await rowOf(db, saved.id)).year }
 }
 
 export interface ReadResult {
+  /** The year it is filed under now, which reading it can change. */
+  year: number
   /** The first relief filed. For anything but insurance, also the relief it fits when nothing could be filed. */
   code: string | null
   /** The suggested claims this reading made. */
@@ -96,32 +111,54 @@ function payIn({ pay, currency }: ModelAnswer): ReadResult['pay'] {
   return Object.values(read).some(v => v !== null) ? { ...read, form: pay.form } : null
 }
 
-/** Sends one document to the provider, because the person asked. A relief it finds waits as a suggestion until it is confirmed. */
-export async function readWithProvider(db: Db, vault: Vault, id: string, ask: AskModel, today: string): Promise<ReadResult> {
-  const { bytes, mime, year: askedYear, locked, password } = await openForReading(db, vault, id)
-  // The page asks for the password when it sees this status.
-  if (locked) throw refuse('This file is locked. Type its password first.', 423)
-  const about = { year: askedYear, reliefs: await reliefsFor(db, askedYear) }
-  const answer = await ask(mime === 'application/pdf' ? { bytes, mime, ...(password === undefined ? {} : { password }), ...about } : { bytes: await photoForReader(bytes, mime), mime: 'image/jpeg', ...about })
-
+/** What an answer says about the document itself. Anything that cannot be true is left out. */
+function detailsIn(answer: ModelAnswer, today: string) {
   const [, year, month, day] = /^(\d{4})-(\d{2})-(\d{2})$/.exec(answer.date ?? '') ?? []
   const date = year ? realDate(Number(year), Number(month), Number(day)) : null
-  const read = {
+  return {
     vendor: answer.vendor?.trim().slice(0, 120) || null,
     documentDate: date && date <= today ? date : null,
     totalSen: answer.currency === 'MYR' && answer.total ? senFrom(answer.total) || null : null,
   }
+}
+
+/** What a person typed stays. Otherwise the newest reading wins. */
+const pick = <F extends 'vendor' | 'documentDate' | 'totalSen'>(row: Row, field: F, read: Pick<Row, F>): Row[F] =>
+  row.typedFields.includes(field) ? row[field] ?? read[field] : read[field] ?? row[field]
+
+const yearIn = (db: Tx, row: Row, answer: ModelAnswer, today: string): Promise<number> => yearFor(db, row, {
+  documentDate: pick(row, 'documentDate', detailsIn(answer, today)),
+  payYear: (row.kind ?? answer.kind) === 'income' ? payIn(answer)?.year ?? null : null,
+}, today)
+
+/** Sends one document to the provider, because the person asked. A relief it finds waits as a suggestion until it is confirmed. */
+export async function readWithProvider(db: Db, vault: Vault, id: string, ask: AskModel, today: string): Promise<ReadResult> {
+  const { bytes, mime, year, locked, password } = await openForReading(db, vault, id)
+  // The page asks for the password when it sees this status.
+  if (locked) throw refuse('This file is locked. Type its password first.', 423)
+  const file = mime === 'application/pdf' ? { bytes, mime, ...(password === undefined ? {} : { password }) } : { bytes: await photoForReader(bytes, mime), mime: 'image/jpeg' as const }
+  const askFor = async (about: number): Promise<ModelAnswer> => ask({ ...file, year: about, reliefs: await reliefsFor(db, about) })
+  let askedYear = year
+  let answer = await askFor(askedYear)
+  // Reliefs and premiums were read for the wrong year when the document turns out to be from another one. Pay is the same either way.
+  const now = await rowOf(db, id)
+  const own = await yearIn(db, now, answer, today)
+  if (own !== askedYear && (now.kind ?? answer.kind) !== 'income') {
+    askedYear = own
+    answer = await askFor(askedYear)
+  }
+  const read = detailsIn(answer, today)
   return db.transaction(async (tx) => {
     // The person may have changed the document while it was being read.
-    const row = await lockDocument(tx, id)
-    const pick = <T>(field: TypedField, now: T | null, next: T | null): T | null => row.typedFields.includes(field) ? now ?? next : next ?? now
-    const documentDate = pick('documentDate', row.documentDate, read.documentDate)
-    const totalSen = pick('totalSen', row.totalSen, read.totalSen)
+    const before = await lockDocument(tx, id)
+    const row = { ...before, year: await yearIn(tx, before, answer, today) }
+    const documentDate = pick(row, 'documentDate', read)
+    const totalSen = pick(row, 'totalSen', read)
     const insurance = answer.premiums.length > 0
     const kind = row.kind ?? (insurance && answer.kind === 'other' ? 'receipt' : answer.kind)
-    await updateDocument(tx, vault, id, { vendor: pick('vendor', row.vendor, read.vendor), documentDate, totalSen, kind })
+    await updateDocument(tx, vault, id, { year: row.year, vendor: pick(row, 'vendor', read), documentDate, totalSen, kind })
 
-    const result: ReadResult = { code: null, claimIds: [], unfiled: [], premiums: [], pay: payIn(answer) }
+    const result: ReadResult = { year: row.year, code: null, claimIds: [], unfiled: [], premiums: [], pay: payIn(answer) }
     const dated = documentDate === null ? row.year : yearOf(documentDate)
     const used = await tx.select({ code: claims.code, amountSen: claims.amountSen }).from(documentLinks)
       .leftJoin(claims, eq(claims.id, documentLinks.claimId)).where(eq(documentLinks.documentId, id))

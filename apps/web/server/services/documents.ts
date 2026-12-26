@@ -124,7 +124,7 @@ export async function saveDetails(db: Db, vault: Vault, id: string, details: Doc
   await db.transaction(async (tx) => {
     const row = await lockDocument(tx, id)
     const typed = new Set(row.typedFields)
-    for (const field of ['vendor', 'documentDate', 'totalSen'] as const) {
+    for (const field of ['vendor', 'documentDate', 'totalSen', 'year'] as const) {
       if (patch[field] === undefined) continue
       // An emptied box is a gap, which a reading may fill.
       if (patch[field] === null) typed.delete(field)

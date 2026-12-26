@@ -67,13 +67,15 @@ After a year ends, Home keeps opening on that year until you mark it as filed or
 
 Relio accepts JPEG, PNG and HEIC photos and PDFs, up to 25 MB each. If a PDF contains text, your own server looks for the date and total and fills them in. Check them, because they can be wrong. If the document has a MyInvois QR code, **Check the e-invoice with LHDN** opens the official copy. For a photo or a scanned PDF, type the details yourself or [let AI read it](#let-ai-read-a-receipt).
 
+**Which year it goes to.** A document belongs to the year of the date on it. When Relio can read that date, it files the document there, even if you added it while looking at another year, and tells you. A payslip or EA form read by AI goes to the year the pay is for, so an EA form printed in February still lands in last year. Relio never moves a document after you choose its **Tax year** yourself, or once a claim uses it. If you correct **Date on it**, check **Tax year** too.
+
 Adding the same file twice keeps one copy. Relio opens the one you have, and says whose records and which year it is in.
 
 **Keep the paper originals too.** Relio's copy does not replace them.
 
 ### Add from your phone
 
-Once your phone is set up, you can share a photo or PDF from any app straight to Relio. It is kept like any other document, in the year Relio opens on. **Home** lists it under **Say what this document is for** until you do.
+Once your phone is set up, you can share a photo or PDF from any app straight to Relio. It is kept like any other document, in the year of the date on it, or the year Relio opens on when it cannot read a date. **Home** lists it under **Say what this document is for** until you do.
 
 ![The page after sharing files from an Android phone](images/share.png)
 
@@ -144,7 +146,7 @@ Open **Home** and press the line about emails. They are grouped by what they are
 1. Untick what is not for tax. The box beside a group's name unticks the whole group. To check an email first, press it to see its text and files.
 2. Press the button at the bottom. It says how many it will keep and how many it will set aside.
 
-- **Kept** emails go to Records: the attached files, or a PDF of the email if there are none. With [AI reading](#let-ai-read-a-receipt) on, Relio then reads them and says how many claims it found. Nothing counts until you confirm it. Keep Relio open until it finishes reading.
+- **Kept** emails go to Records: the attached files, or a PDF of the email if there are none. With [AI reading](#let-ai-read-a-receipt) on, Each file goes to the year of the date on it, not the year the email arrived, so a December payslip sent in January is filed under December's year. Relio then reads them and says how many claims it found. Nothing counts until you confirm it. Keep Relio open until it finishes reading.
 - **Set aside** emails move to the bottom of the page for 30 days. Open one and press **Bring back** if you change your mind.
 - **Undo**, in the message that appears, puts everything back as it was.
 - **Skip this sender**, inside an email, sets aside everything from that address, now and later. To undo it, open the mailbox in **Settings**.
@@ -384,7 +386,7 @@ You can use Anthropic Claude, OpenAI, Google Gemini, DeepSeek, xAI Grok, OpenRou
 
 Relio first asks the model to read a made-up receipt. If it cannot, nothing is saved. Some models read text but not pictures. Relio says so, and those models work only for PDFs with text you can select.
 
-To use it, open a document in **Records** and press **Read the details for me**. Check what it fills in. If it recognises a relief, it adds a suggested claim. Press **Confirm** to count it. An insurance statement is split by premium, so it can add several claims. Lines that do not count are listed with the reason. See [How insurance is split](#how-insurance-is-split). From a payslip or EA form, it may also show the pay figures it read. If Relio cannot tell who the expense was for, it asks first. Open the claim to change or remove it. It does not replace details you typed yourself.
+To use it, open a document in **Records** and press **Read the details for me**. Check what it fills in. If it recognises a relief, it adds a suggested claim. Press **Confirm** to count it. An insurance statement is split by premium, so it can add several claims. Lines that do not count are listed with the reason. See [How insurance is split](#how-insurance-is-split). From a payslip or EA form, it may also show the pay figures it read. If Relio cannot tell who the expense was for, it asks first. Open the claim to change or remove it. It does not replace details you typed yourself. If the date it reads is in another year, the document moves to [that year](#add-a-document) and Relio opens it there.
 
 **What leaves your server.** Only the documents you ask it to read, one at a time, [emails that look like tax documents](#find-documents-in-your-email) if you connect a mailbox, what you use in [Chat](#what-chat-sends), and any text, PDF or LHDN change you ask it to [compare with the rules](#update-rules-from-a-text-or-pdf). They go only to the service in use. The service's own terms decide how long it keeps them and whether it trains on them, so read those first. With some Claude models, if the model declines to read a document, another Anthropic model may read it instead.
 
