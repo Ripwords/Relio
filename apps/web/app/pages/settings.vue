@@ -105,7 +105,7 @@ async function signOut(): Promise<void> {
     <UModal :open="adding !== null" :title="adding === 'child' ? 'Add a child' : 'Add your spouse'" :description="adding === 'child' ? 'For the child reliefs.' : 'To compare filing together and separately.'" @update:open="(o: boolean) => { if (!o) adding = null }">
       <template #body>
         <PersonForm v-if="adding === 'child'" role="child" :claimed-by="scope.person.value?.id" submit="Add child" @done="adding = null" />
-        <PersonForm v-else-if="adding" role="taxpayer" :spouse-of="me?.id" submit="Add spouse" @done="adding = null" />
+        <PersonForm v-else-if="adding" role="taxpayer" :spouse-of="me?.id" :year="Number(scope.today.value.slice(0, 4))" submit="Add spouse" @done="adding = null" />
       </template>
     </UModal>
     <UModal :open="renaming !== null" title="Change details" :description="renaming?.name" @update:open="(o: boolean) => { if (!o) renaming = null }">

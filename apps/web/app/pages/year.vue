@@ -21,6 +21,13 @@ const household = computed(() => {
   for (const m of h.moveChildren) lines.push(`Let ${nameOf(m.to)} claim ${childName(m.childId)}.`)
   if (h.best.kind === 'separate') for (const b of h.betterClaimedBy) lines.push(`${b.name} would save ${rmAbout(b.savingSen)} more if ${nameOf(b.personId)} pays for it and claims it.`)
   for (const code of h.claimedByBoth) lines.push(`You have both claimed ${reliefs.value.flatMap(r => [r, ...r.children]).find(r => r.code === code)?.name ?? 'the same relief'}. Only one of you can.`)
+  // Said even when nothing changes, because adding a spouse promises a comparison.
+  if (h.best.kind === 'separate' && view.value?.person.facts.spouseHasIncome !== null) {
+    const extraSen = h.jointSen - h.separateSen
+    if (h.jointAvailable) lines.unshift(extraSen >= 100 ? `File separately. Filing together would cost about ${rmAbout(extraSen)} more.` : 'File separately. Filing together would not save anything.')
+    else if (h.jointAvailable === false) lines.unshift('File separately. You do not meet the conditions for filing together this year.')
+    else lines.unshift('To see if filing together would save tax, answer the questions about your spouse in your details below.')
+  }
   return { lines, h }
 })
 </script>

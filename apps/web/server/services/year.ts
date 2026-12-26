@@ -38,6 +38,8 @@ export interface ClaimInYear {
   note: string | null
   status: 'suggested' | 'confirmed'
   documentIds: string[]
+  /** Who its documents are from. */
+  vendors: string[]
   expects: DocumentKind[]
 }
 
@@ -72,10 +74,13 @@ export interface YearView {
   confirmed: Assessment
   /** Confirmed claims plus everything still waiting to be confirmed. */
   possible: Assessment
-  /** Null until every job has its figure for monthly tax deductions. */
   pcbSen: number | null
-  /** Positive: still to pay. Negative: refund. */
-  balanceSen: number | null
+  /**
+   * Tax left after monthly deductions, at both ends of the estimate. Positive: still to pay. Negative: refund.
+   * Null until every job has its figure for monthly tax deductions.
+   */
+  balance: { lowSen: number, highSen: number } | null
+  missingPcb: { id: string, name: string }[]
   form: 'BE' | 'B'
   due: string
   dueOnline: string | null
@@ -203,7 +208,7 @@ export async function prepare(db: Db, personId: string, year: number, refused: R
 
   const own: ClaimInYear[] = rows.map(r => ({
     id: r.id, code: r.code, amountSen: r.amountSen, claimant: r.claimant, childId: r.childId, note: r.note,
-    status: r.status, documentIds: r.documentIds,
+    status: r.status, documentIds: r.documentIds, vendors: r.vendors,
     name: findRelief(rules, r.code)?.name ?? otherClaimNames[r.code] ?? r.code,
     expects: findRelief(rules, r.code)?.documents ?? ['officialReceipt'],
   }))
@@ -342,7 +347,8 @@ export async function yearView(db: Db, personId: string, year: number, today: st
     carriedFrom: answers.carriedFrom,
     rules: { status: rules.status, revision: rules.revision, checkedOn: rules.checkedOn, changes: rules.changes },
     sources, claims: own, suggested, confirmed, possible, pcbSen,
-    balanceSen: pcbSen === null ? null : confirmed.taxSen - pcbSen,
+    balance: pcbSen === null ? null : { lowSen: Math.min(possible.taxSen, confirmed.taxSen) - pcbSen, highSen: confirmed.taxSen - pcbSen },
+    missingPcb: jobs.filter(s => s.figures.pcbSen === null).map(({ id, name }) => ({ id, name })),
     form, due: rules.filing[form].due, dueOnline: rules.filing[form].online,
     missingEa: today > `${year}-12-31` ? jobs.filter(s => s.basis !== 'ea' || awaited.some(key => s.figures[key] === null)).map(({ id, name }) => ({ id, name })) : [],
     unsorted: await unsortedDocuments(db, personId, year),

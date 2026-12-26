@@ -11,7 +11,7 @@ const unsure = computed(() => claim.status === 'suggested' && (claim.claimant ==
 const result = computed(() => (claim.status === 'confirmed' ? view.confirmed : view.possible).claims.find(c => c.id === claim.id)?.status)
 const note = computed(() => {
   const who = claim.childId ? view.children.find(c => c.id === claim.childId)?.name : claim.claimant && claim.claimant !== 'self' ? claimantLabels[claim.claimant] : null
-  return [who, claim.note].filter(Boolean).join(', ')
+  return [...claim.vendors, who, claim.note].filter(Boolean).join(', ')
 })
 async function accept(): Promise<void> {
   if (unsure.value) editing.value = true

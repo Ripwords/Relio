@@ -19,6 +19,8 @@ const together = computed(() => {
 })
 /** A pay figure still missing means the total can only go up. */
 const partial = computed(() => view.sources.some(s => s.basis === 'unknown'))
+/** Without this job's monthly tax deductions, nobody can say what is left to pay. */
+const noPcb = computed(() => view.missingPcb[0])
 </script>
 
 <template>
@@ -36,10 +38,10 @@ const partial = computed(() => view.sources.some(s => s.basis === 'unknown'))
       </p>
       <p v-if="ranged" class="mt-2 text-sm text-muted">{{ why }}</p>
       <p v-if="partial" class="mt-2 text-sm text-muted">Some income has no amount yet, so this will go up.</p>
-      <p v-if="view.balanceSen !== null && !partial" class="mt-2 text-sm">
-        <template v-if="view.balanceSen < 0">Your monthly tax deductions cover this. Refund of about <strong>{{ rmAbout(-view.balanceSen) }}</strong>.</template>
-        <template v-else-if="view.balanceSen > 0">After your monthly tax deductions, about <strong>{{ rmAbout(view.balanceSen) }}</strong> is left to pay.</template>
-        <template v-else>Your monthly tax deductions cover this exactly.</template>
+      <p v-if="view.balance && !partial" class="mt-2 text-sm">{{ balanceText(view.balance) }}</p>
+      <p v-else-if="noPcb && !partial" class="mt-2 text-sm text-muted">
+        <NuxtLink :to="{ path: '/income', query: { change: 'edit', source: noPcb.id } }" class="inline-block py-1 font-medium text-primary">Add the PCB taken by {{ noPcb.name }}</NuxtLink>
+        <span class="block">Then you can see if you will get a refund.</span>
       </p>
       <p v-if="view.rules.status === 'passed-not-law'" class="mt-2 text-sm text-muted">Based on Budget {{ view.year }}, which Parliament has passed but is not law yet.</p>
     </template>
