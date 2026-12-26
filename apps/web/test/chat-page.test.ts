@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ChatMessage, ClaimState, ClaimWorth, IncomeChange, IncomeEntry, NewIncome } from '../shared/chat'
-import { addFiles, chatDay, findingsOf, incomeWords, isUnsure, newId, overLimit, refusalText, savingOf, sharedChecks, shortfall, unreadable, workingOn } from '../app/utils/chat'
+import { addFiles, chatDay, confirmPlan, findingsOf, incomeWords, isUnsure, leftLine, newId, overLimit, refusalText, savingOf, sharedChecks, shortfall, unreadable, workingOn } from '../app/utils/chat'
 import { followTo } from '../app/utils/follow'
 
 type Part = ChatMessage['parts'][number]
@@ -129,6 +129,28 @@ it.each([
   [{ claimant: 'child' as const, childId: 'c' }, false],
   [{ claimant: 'self' as const, childId: null }, false],
 ])('asks who a claim was for when nobody said: %j', (claim, unsure) => expect(isUnsure(claim)).toBe(unsure))
+
+describe('confirming the claims on a card', () => {
+  let made = 0
+  const waiting = (over: { keptTwice?: string | null, claimant?: 'self' | 'child' | null, childId?: string | null } = {}) => ({ claim: { id: `c${made++}`, keptTwice: null, claimant: 'self' as const, childId: null, ...over } })
+
+  it('confirms what is clear, and asks about the first claim nobody has said who it was for', () => {
+    const [clear, unsure, other] = [waiting(), waiting({ claimant: null }), waiting({ claimant: 'child' })]
+    expect(confirmPlan([clear, unsure, other])).toEqual({ confirm: [clear], ask: unsure, left: [] })
+  })
+
+  it('leaves out every claim whose document may be kept twice, so one bill is never confirmed on both copies', () => {
+    const [pdf, photo, clear] = [waiting({ keptTwice: 'd1' }), waiting({ keptTwice: 'd2' }), waiting()]
+    expect(confirmPlan([pdf, photo, clear])).toEqual({ confirm: [clear], ask: null, left: [pdf, photo] })
+    // Pressed on that claim alone, nothing is confirmed. Who it was for is not asked either: the copy may go to the bin.
+    expect(confirmPlan([waiting({ keptTwice: 'd1', claimant: null })])).toMatchObject({ confirm: [], ask: null })
+  })
+
+  it('says how many were left and why', () => {
+    expect(leftLine(1)).toBe('1 was left: its document may be kept twice.')
+    expect(leftLine(3)).toBe('3 were left: their documents may be kept twice.')
+  })
+})
 
 describe('what a claim is worth, in words', () => {
   const worth = (over: Partial<ClaimWorth> = {}): ClaimWorth => ({ savesSen: 5000, countsSen: 100000, aloneSen: 100000, refused: null, ...over })

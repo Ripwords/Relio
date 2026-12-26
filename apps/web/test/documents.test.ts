@@ -7,7 +7,7 @@ import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Db } from '../db/client'
 import { claims, deletionLog, documentDistinct, documentLinks, documentPay, documents } from '../db/schema'
-import { addClaim, claimsIn } from '../server/services/claims'
+import { addClaim, claimsIn, confirmClaim } from '../server/services/claims'
 import {
   binDocument, binDuplicate, checkDocuments, forgetDistinct, linkToClaim, listDocuments, markDistinct, openDocument, purgeDocuments, restoreDocument, restoreDuplicate,
   saveDetails, saveDocument, updateDocument, type Vault,
@@ -220,6 +220,46 @@ describe('the same bill kept twice', () => {
     await forgetDistinct(db, pdf, photo)
     await binDocument(db, photo)
     expect((await twice())[first.id]).toBeNull()
+  })
+
+  it('refuses to confirm a suggested claim while its document may be kept twice, and says what to do', async () => {
+    const { pdf, photo, other } = await copies()
+    const [first, second, alone] = [await suggest([pdf]), await suggest([photo]), await suggest([other])]
+    const statusOf = async (id: string) => (await db.select().from(claims).where(eq(claims.id, id)))[0]?.status
+    const refusal = { statusCode: 409, statusMessage: 'Its document may be kept twice. Open the document in Records and say which copy to keep, then confirm.' }
+    // Either copy: confirming both would count one bill twice.
+    await expect(confirmClaim(db, first.id)).rejects.toMatchObject(refusal)
+    await expect(confirmClaim(db, second.id)).rejects.toMatchObject(refusal)
+    expect([await statusOf(first.id), await statusOf(second.id)]).toEqual(['suggested', 'suggested'])
+    // A claim on a document nothing looks like is confirmed as before, and confirming it again changes nothing.
+    await confirmClaim(db, alone.id)
+    await confirmClaim(db, alone.id)
+    expect(await statusOf(alone.id)).toBe('confirmed')
+    // Once the person has said the two are different, both can be confirmed.
+    await markDistinct(db, pdf, photo)
+    await confirmClaim(db, first.id)
+    expect(await statusOf(first.id)).toBe('confirmed')
+    // Or once one copy is in the bin.
+    await forgetDistinct(db, pdf, photo)
+    await expect(confirmClaim(db, second.id)).rejects.toMatchObject(refusal)
+    await binDocument(db, pdf)
+    await confirmClaim(db, second.id)
+    expect(await statusOf(second.id)).toBe('confirmed')
+    await expect(confirmClaim(db, '00000000-0000-4000-8000-000000000000')).rejects.toMatchObject({ statusCode: 404 })
+  })
+
+  it('still lets a person add a claim by hand on a document that may be kept twice: only confirming a suggestion is held back', async () => {
+    const { pdf } = await copies()
+    const byHand = await suggest([pdf], 'confirmed')
+    expect((await db.select().from(claims).where(eq(claims.id, byHand.id)))[0]?.status).toBe('confirmed')
+  })
+
+  it('holds back a suggested claim whose document is filed under another year than the claim, and the year says so too', async () => {
+    const [pdf, photo] = [(await save('last year, from the email', 2025)).id, (await save('last year, photo', 2025)).id]
+    for (const id of [pdf, photo]) await updateDocument(db, vault, id, { kind: 'receipt', vendor: 'Telco Mobile Sdn Bhd', documentDate: '2025-12-30', totalSen: RM(25) })
+    const late = await suggest([pdf])
+    expect((await yearView(db, person, 2026, '2026-12-25')).claims.find(c => c.id === late.id)?.keptTwice).toBe(pdf)
+    await expect(confirmClaim(db, late.id)).rejects.toMatchObject({ statusCode: 409 })
   })
 
   it('pairs two payslips for the same month by the employer read from them', async () => {

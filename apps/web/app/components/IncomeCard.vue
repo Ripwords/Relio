@@ -46,7 +46,7 @@ const disagree = computed(() => {
   const at = payslips?.months.findIndex(m => m.state === 'disagree') ?? -1
   const month = payslips?.months[at]
   const line = payslips && disagreeLine(payslips.months)
-  return month && line ? { line, month: monthName(at + 1), documentIds: month.documentIds, both: month.slips === 2 && month.documentIds.length === 2 } : null
+  return month && line ? { line, month: monthName(at + 1), documentIds: month.documentIds, slips: month.slips, unclear: month.unclear } : null
 })
 /** What the payslips can do for the year's figures. Nothing is counted until the person accepts it here. */
 const offer = computed(() => payslips ? totalsOffer(payslips, source.figures, source.basis === 'ea') : null)
@@ -80,19 +80,15 @@ async function countTotals(): Promise<void> {
     onClick: () => { toast.remove(id); void act(() => send(`/api/income/${source.id}/year/${year}`, 'PUT', previous), 'Put back as it was') },
   }] })
 }
-/** Counts both payslips of a month, because the person says they are two and not one read twice. Undo forgets that again. */
-async function countBoth(): Promise<void> {
+/** Says, or takes back, that each of these pairs of payslips is two payslips and not one read twice. */
+const setApart = (pairs: { a: string, b: string }[], different: boolean) => send('/api/documents/distinct', 'PUT', { pairs, different })
+/** Counts every payslip of a month, because the person says they are separate and not one read twice. The way back stays on the card, under the months. */
+async function countApart(): Promise<void> {
   const settled = disagree.value
-  const [one, other] = settled?.documentIds ?? []
-  if (!settled?.both || !one || !other) return
-  const say = (different: boolean) => send(`/api/documents/${one}/distinct`, 'PUT', { otherId: other, different })
-  if (!await act(() => say(true))) return
-  const id = `payslips-apart-${one}-${Date.now()}`
-  toast.add({ id, title: `Both ${settled.month} payslips are counted`, description: 'They are added together.', color: 'success', icon: 'i-lucide-check', duration: 10_000, actions: [{
-    label: 'Undo', size: 'md' as const, color: 'neutral' as const, variant: 'outline' as const,
-    onClick: () => { toast.remove(id); void act(() => say(false), 'Put back as it was') },
-  }] })
+  if (settled?.unclear.length) await act(() => setApart(settled.unclear, true), `${settled.month}\u2019s payslips are added together`)
 }
+/** The months counted as separate payslips on the person's word. Undo forgets exactly that, and the month is in doubt again. */
+const apart = computed(() => payslips ? apartLines(payslips) : [])
 const actions = computed((): { action: IncomeAction, label: string }[] => source.kind !== 'job'
   ? [{ action: 'payment', label: 'Add payment' }, { action: 'cost', label: 'Add cost' }]
   : [
@@ -135,8 +131,8 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
       </ul>
     </div>
 
-    <!-- Shown once at least one payslip has been read, so nobody who keeps none is asked for twelve. The payslips come from AI reading; their totals count only once accepted here. -->
-    <section v-if="payslips?.found" class="space-y-2" :aria-label="`Payslips for ${year}`">
+    <!-- Shown once at least one payslip has been read, counted or in doubt, so nobody who keeps none is asked for twelve. The payslips come from AI reading; their totals count only once accepted here. -->
+    <section v-if="payslips && (payslips.found || disagree)" class="space-y-2" :aria-label="`Payslips for ${year}`">
       <h3 class="text-sm font-medium text-highlighted">Payslips</h3>
       <ol class="grid grid-cols-12 gap-1">
         <li v-for="box in boxes" :key="box.key" class="min-w-0 text-center text-sm" :class="box.state === 'outside' ? 'text-dimmed' : 'text-muted'">
@@ -154,14 +150,19 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
       <p class="text-sm text-default">{{ payslipLine(payslips) }}</p>
       <p v-if="missing" class="text-sm text-default">{{ missing }}</p>
       <p v-if="added" class="text-sm text-muted">{{ added }}</p>
+      <!-- Adding payslips together on the person's word changes the tax counted, so the way back stays here and not in a message that goes away. -->
+      <p v-for="line in apart" :key="line.month" class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+        <span class="min-w-0">{{ line.text }}</span>
+        <UButton label="Undo" color="neutral" variant="outline" :aria-label="`Undo: ${line.text}`" :loading="busy" @click="act(() => setApart(line.pairs, false), 'Put back as it was')" />
+      </p>
       <!-- Two payslips for one month that may be one read twice. Neither is counted until the person says which it is. -->
       <div v-if="disagree" class="flex flex-col items-start gap-2 rounded-lg border border-warning/25 bg-warning/10 p-3">
         <p class="text-sm text-default">{{ disagree.line }}</p>
         <div class="flex flex-wrap gap-2">
           <UButton v-for="(id, i) in disagree.documentIds" :key="id" :to="{ path: '/records', query: { document: id } }" :label="`Open payslip ${i + 1}`" color="neutral" variant="outline" />
         </div>
-        <p class="text-sm text-muted">They show the same pay with different figures, so they may be one payslip read twice. {{ disagree.month }} is not counted until this is settled. If one is a copy, open it and move it to the bin.<template v-if="disagree.both"> If they are two payslips, such as pay in two parts, say so here and both are added.</template></p>
-        <UButton v-if="disagree.both" label="They are two payslips" color="neutral" variant="ghost" :loading="busy" @click="countBoth" />
+        <p class="text-sm text-muted">They show the same pay with different figures, so they may be one payslip read twice. {{ disagree.month }} is not counted until this is settled. If one is a copy, open it and move it to the bin. If they are {{ disagree.slips === 2 ? 'two' : 'separate' }} payslips, such as pay in {{ disagree.slips === 2 ? 'two ' : '' }}parts, say so here and they are added. You can undo that here afterwards.</p>
+        <UButton :label="separateLabel(disagree.slips)" color="neutral" variant="ghost" :loading="busy" @click="countApart" />
       </div>
       <p v-if="lacking && !accepting && !(payslips.complete && waitingFor)" class="text-sm text-muted">{{ lacking }} {{ lackingFix }}</p>
       <div v-if="accepting" class="flex flex-col items-start gap-2 rounded-lg bg-elevated p-3">

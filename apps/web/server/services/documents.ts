@@ -251,6 +251,21 @@ async function list(db: Tx, vault: Vault | null, filter: DocumentFilter): Promis
   return listed.map(item => ({ ...item, duplicateOf: copies.get(item.id) ?? [] }))
 }
 
+/**
+ * Which of these documents look like another one kept twice. Each is held against the year it is filed under, as Records lists it,
+ * so a claim's receipt filed under another year is checked too. What is in the bin, or another person's, is never one.
+ */
+export async function keptTwice(db: Tx, personId: string, documentIds: readonly string[]): Promise<Set<string>> {
+  const twice = new Set<string>()
+  if (!documentIds.length) return twice
+  const rows = await db.select({ year: documents.year }).from(documents)
+    .where(and(inArray(documents.id, [...documentIds]), eq(documents.personId, personId), isNull(documents.binnedAt)))
+  for (const year of new Set(rows.map(r => r.year))) {
+    for (const item of await documentsIn(db, personId, year)) if (item.duplicateOf.length && documentIds.includes(item.id)) twice.add(item.id)
+  }
+  return twice
+}
+
 /** Added, but nobody has said what they are. What the tax office sent says so itself. */
 export async function unsortedDocuments(db: Db, personId: string, year: number) {
   const rows = await db.select({ id: documents.id, fileName: documents.fileName, vendor: documents.vendor, totalSen: documents.totalSen, damagedAt: documents.damagedAt }).from(documents)
@@ -322,6 +337,27 @@ export async function markDistinct(db: Db, id: string, otherId: string): Promise
   await db.transaction(async (tx) => {
     await lockPair(tx, id, otherId)
     await tx.insert(documentDistinct).values(pairOf(id, otherId)).onConflictDoNothing()
+  })
+}
+
+/**
+ * Remembers, or forgets again, that each of these pairs of documents is two different ones, all in one step: every pair or none.
+ * It settles a month with several payslips that may be one read twice, and its undo forgets exactly the pairs it was given.
+ */
+export async function setDistinct(db: Db, pairs: readonly { a: string, b: string }[], different: boolean): Promise<void> {
+  const named = pairs.map(({ a, b }) => pairOf(a, b))
+  if (named.some(({ a, b }) => a === b)) throw refuse('A document cannot be compared with itself.')
+  if (!named.length) return
+  await db.transaction(async (tx) => {
+    if (!different) {
+      for (const { a, b } of named) await tx.delete(documentDistinct).where(and(eq(documentDistinct.a, a), eq(documentDistinct.b, b)))
+      return
+    }
+    // Held in one order, so two windows cannot wait on each other.
+    const owners = new Set<string>()
+    for (const id of [...new Set(named.flatMap(({ a, b }) => [a, b]))].sort()) owners.add((await lockDocument(tx, id)).personId)
+    if (owners.size > 1) throw refuse('This document belongs to someone else in your household.')
+    await tx.insert(documentDistinct).values(named).onConflictDoNothing()
   })
 }
 

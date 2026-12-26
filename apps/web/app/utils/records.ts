@@ -97,13 +97,12 @@ export function receiptsFor(claimId: string, documents: readonly DocumentItem[])
 }
 
 /**
- * What pressing Confirm on a suggested claim does. `check`: its document may be kept twice, so that is opened first, where the
- * notice says which copy to keep. Confirming both copies would count one bill twice. `ask`: nobody has said who it was for, which
- * changes whether it counts. `confirm`: it counts at once.
- * @param besideNotice The claim is shown in its own document, under the notice about the copy.
+ * What pressing Confirm on a suggested claim does. `check`: its document may be kept twice, so nothing is confirmed until the
+ * person has said which copy to keep. Confirming both copies would count one bill twice, and the server refuses it too.
+ * `ask`: nobody has said who it was for, which changes whether it counts. `confirm`: it counts at once.
  */
-export function confirmStep({ keptTwice, claimant, childId }: Pick<JudgedClaim, 'keptTwice' | 'claimant' | 'childId'>, besideNotice: boolean): 'check' | 'ask' | 'confirm' {
-  if (keptTwice && !besideNotice) return 'check'
+export function confirmStep({ keptTwice, claimant, childId }: Pick<JudgedClaim, 'keptTwice' | 'claimant' | 'childId'>): 'check' | 'ask' | 'confirm' {
+  if (keptTwice) return 'check'
   return claimant === null || (claimant === 'child' && !childId) ? 'ask' : 'confirm'
 }
 

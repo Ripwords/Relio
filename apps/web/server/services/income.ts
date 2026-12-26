@@ -189,11 +189,17 @@ export async function removeEvent(db: Db, id: string): Promise<void> {
   })
 }
 
+/**
+ * Writes a job's or other income's figures for a year. The income is held and the figures are written in one transaction, so it
+ * waits for anything that holds the income while it checks these figures and then writes them, such as accepting the payslip
+ * totals, and nothing of the kind can run between its own lock and its write. Called inside a transaction, it joins that one.
+ */
 export async function setSourceYear(db: Tx, sourceId: string, year: number, figures: YearFigures): Promise<void> {
-  // Waits for anything that holds the job while it checks these figures and then writes them, such as accepting the payslip totals.
-  await lockSource(db, sourceId)
-  await db.insert(sourceYears).values({ sourceId, year, ...figures })
-    .onConflictDoUpdate({ target: [sourceYears.sourceId, sourceYears.year], set: figures })
+  await db.transaction(async (tx) => {
+    await lockSource(tx, sourceId)
+    await tx.insert(sourceYears).values({ sourceId, year, ...figures })
+      .onConflictDoUpdate({ target: [sourceYears.sourceId, sourceYears.year], set: figures })
+  })
 }
 
 export interface SourceInYear {

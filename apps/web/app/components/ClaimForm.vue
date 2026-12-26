@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import type { Claimant } from '@relio/tax-rules'
-import type { ClaimInYear } from '~~/server/services/year'
+import type { JudgedClaim } from '~~/server/services/year'
 
-const { personId, year, claim, code, amountSen, forWhom, forChildId, documentIds, children = [], quiet = false } = defineProps<{
+const { personId, year, claim, code, amountSen, forWhom, forChildId, documentIds, children = [], quiet = false, openDocument } = defineProps<{
   personId: string
   year: number
   /** Set when changing a claim, not adding one. */
-  claim?: ClaimInYear
+  claim?: JudgedClaim
   code?: string | null
   amountSen?: number | null
   /** Who a new claim starts as being for, when the relief asks. The person can still change it. */
@@ -16,12 +16,17 @@ const { personId, year, claim, code, amountSen, forWhom, forChildId, documentIds
   children?: { id: string, name: string }[]
   /** Something above this form is the main thing to do, so its button stands back. */
   quiet?: boolean
+  /** The document this form is shown in, when it is. The notice about a copy is already on it, so it is not linked to again. */
+  openDocument?: string
 }>()
 const emit = defineEmits<{ done: [] }>()
 const { act, busy } = useAct()
 const { data: choices } = await useFetch('/api/reliefs', { query: { year }, key: `reliefs:${year}` })
 
 const suggested = claim?.status === 'suggested'
+/** The document that may be kept twice. Until the person has said which copy to keep, the claim can be changed and saved, and is not confirmed. */
+const twice = computed(() => suggested && claim && confirmStep(claim) === 'check' ? claim.keptTwice : null)
+const confirms = computed(() => suggested && !twice.value)
 const picked = ref<string | undefined>(claim?.code ?? code ?? undefined)
 const amount = ref<number | null>(claim?.amountSen ?? amountSen ?? null)
 const claimant = ref<Claimant | undefined>(claim?.claimant ?? forWhom ?? undefined)
@@ -47,14 +52,18 @@ async function save(): Promise<void> {
   const saved = await act(async () => {
     if (!claim) return send('/api/claims', 'POST', { ...body, personId, year, documentIds })
     await send(`/api/claims/${claim.id}`, 'PATCH', body)
-    if (suggested) await send(`/api/claims/${claim.id}/confirm`, 'POST')
-  }, suggested ? 'Confirmed' : claim ? 'Saved' : 'Added')
+    if (confirms.value) await send(`/api/claims/${claim.id}/confirm`, 'POST')
+  }, confirms.value ? 'Confirmed' : claim ? 'Saved' : 'Added')
   if (saved) emit('done')
 }
 </script>
 
 <template>
   <form class="space-y-4" @submit.prevent="save">
+    <section v-if="twice" class="space-y-3 rounded-lg border border-warning/25 bg-warning/10 p-3" aria-label="Possible duplicate">
+      <p class="text-sm text-default">This document may be kept twice. If both copies are confirmed, one bill counts twice. {{ twice === openDocument ? 'Say which copy to keep in the notice on this document, then confirm.' : 'Open it and say which copy to keep, then confirm.' }} You can still change this claim and save it.</p>
+      <UButton v-if="twice !== openDocument" :to="{ path: '/records', query: { document: twice } }" label="Open the document" icon="i-lucide-copy" color="neutral" variant="outline" block />
+    </section>
     <UFormField label="What was it for?" :help="choice?.covers ?? undefined">
       <USelectMenu v-model="picked" :items="items" value-key="value" :filter-fields="['label', 'covers']" class="w-full" placeholder="Choose a relief" :search-input="{ placeholder: 'Search' }" />
     </UFormField>
@@ -65,6 +74,6 @@ async function save(): Promise<void> {
     </UFormField>
     <UFormField label="Note" hint="Optional"><UInput v-model="note" class="w-full" maxlength="500" /></UFormField>
     <p v-if="choice?.notes" class="text-sm text-muted">{{ choice.notes }}</p>
-    <UButton type="submit" :label="suggested ? 'Confirm' : claim ? 'Save' : 'Add claim'" :color="quiet ? 'neutral' : 'primary'" :variant="quiet ? 'outline' : 'solid'" block :loading="busy" :disabled="!picked || !amount || (who.length > 0 && !claimant)" />
+    <UButton type="submit" :label="confirms ? 'Confirm' : claim ? 'Save' : 'Add claim'" :color="quiet || twice ? 'neutral' : 'primary'" :variant="quiet || twice ? 'outline' : 'solid'" block :loading="busy" :disabled="!picked || !amount || (who.length > 0 && !claimant)" />
   </form>
 </template>

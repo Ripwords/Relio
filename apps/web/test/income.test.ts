@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { strFromU8, unzipSync } from 'fflate'
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { periodText } from '../app/utils/income'
 import type { Db } from '../db/client'
 import { filings, incomeSources } from '../db/schema'
@@ -163,6 +163,25 @@ describe('payments and costs', () => {
     await expect(updateSource(db, id, { startDate: '2026-06-01' })).rejects.toThrow('payment')
     await updateSource(db, id, { startDate: '2026-02-01' })
     expect((await only()).startDate).toBe('2026-02-01')
+  })
+})
+
+describe('typing a year\u2019s figures', () => {
+  it('holds the job and writes the figures in one transaction, so nothing that checks the job can slip in between', async () => {
+    const { id } = await add({ kind: 'job', name: 'Acme', startDate: '2026-01-01', monthlySen: RM(7000) })
+    await setSourceYear(db, id, 2026, { pcbSen: RM(100) })
+    const spies = [vi.spyOn(db, 'transaction'), vi.spyOn(db, 'select'), vi.spyOn(db, 'insert')] as const
+    try {
+      await setSourceYear(db, id, 2026, { pcbSen: RM(3000) })
+      // A lock taken straight on the database is given up before the write. Both go through the transaction instead.
+      expect(spies.map(spy => spy.mock.calls.length)).toEqual([1, 0, 0])
+    }
+    finally { for (const spy of spies) spy.mockRestore() }
+    expect((await yearView(db, personId, 2026, TODAY)).sources[0]?.figures.pcbSen).toBe(RM(3000))
+    // Inside a transaction that is already open it joins that one, and a job that is gone writes nothing.
+    await db.transaction(tx => setSourceYear(tx, id, 2026, { epfSen: RM(770) }))
+    expect((await yearView(db, personId, 2026, TODAY)).sources[0]?.figures).toMatchObject({ pcbSen: RM(3000), epfSen: RM(770) })
+    await expect(setSourceYear(db, '00000000-0000-4000-8000-000000000000', 2026, { pcbSen: 1 })).rejects.toMatchObject({ statusCode: 404 })
   })
 })
 

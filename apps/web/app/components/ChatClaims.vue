@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ClaimInYear, YearView } from '~~/server/services/year'
+import type { JudgedClaim, YearView } from '~~/server/services/year'
 import type { ClaimState, ClaimSuggestion, NotCounted } from '~~/shared/chat'
 
 const { personId, year, claims, states, notCounted } = defineProps<{
@@ -19,11 +19,14 @@ const open = computed(() => rows.value.flatMap(({ state }) => state?.status === 
 const saving = computed(() => savingOf(open.value))
 const shared = computed(() => sharedChecks(rows.value.filter(r => r.state?.status === 'suggested')))
 const ownCheck = (check: string | null): string | null => shared.value.some(s => s.check === check) ? null : check
-const editing = shallowRef<{ claim: ClaimInYear, view: YearView } | null>(null)
+type Current = { claim: JudgedClaim, view: YearView }
+const editing = shallowRef<Current | null>(null)
+/** The claims the last press left unconfirmed, because their document may be kept twice. They stay named until the next press. */
+const left = shallowRef<Current[]>([])
 
 /** The claims as they are now. One removed elsewhere is left out. */
-async function current(wanted: ClaimState[]): Promise<{ claim: ClaimInYear, view: YearView }[]> {
-  const found: { claim: ClaimInYear, view: YearView }[] = []
+async function current(wanted: ClaimState[]): Promise<Current[]> {
+  const found: Current[] = []
   for (const y of new Set(wanted.map(s => s.year))) {
     const view = await $fetch<YearView>(`/api/year?person=${personId}&year=${y}`)
     found.push(...view.claims.filter(c => c.status === 'suggested' && wanted.some(s => s.id === c.id)).map(claim => ({ claim, view })))
@@ -31,20 +34,21 @@ async function current(wanted: ClaimState[]): Promise<{ claim: ClaimInYear, view
   return found
 }
 const edit = (state: ClaimState) => act(async () => { editing.value = (await current([state]))[0] ?? null })
-/** Confirms what can be confirmed, then asks about the first claim nobody has said who it was for. */
+/** Confirms what can be confirmed, then asks about the first claim nobody has said who it was for. One whose document may be kept twice is left, with the way to that document. */
 async function accept(wanted: ClaimState[]): Promise<void> {
-  let unsure: typeof editing.value = null
+  let plan: ReturnType<typeof confirmPlan<Current>> = { confirm: [], ask: null, left: [] }
   let confirmed = 0
   const done = await act(async () => {
-    const found = await current(wanted)
-    unsure = found.find(f => isUnsure(f.claim)) ?? null
-    await finishAll(found.filter(f => !isUnsure(f.claim)).map(f => async () => {
+    plan = confirmPlan(await current(wanted))
+    await finishAll(plan.confirm.map(f => async () => {
       await send(`/api/claims/${f.claim.id}/confirm`, 'POST')
       confirmed++
     }))
   })
   if (confirmed) toast.add({ title: 'Confirmed', color: 'success', icon: 'i-lucide-check', duration: 2500 })
-  if (done) editing.value = unsure
+  if (!done) return
+  left.value = plan.left
+  editing.value = plan.ask
 }
 async function remove(id: string): Promise<void> {
   if (await confirm('Remove this claim?', 'Its documents stay in Records.', 'Remove') && await act(() => send(`/api/claims/${id}`, 'DELETE'), 'Removed')) editing.value = null
@@ -59,6 +63,13 @@ async function remove(id: string): Promise<void> {
         <p class="text-sm text-muted">{{ saving ?? `${open.length > 1 ? 'They do not count' : 'It does not count'} until you confirm.` }}</p>
       </div>
       <UButton v-if="open.length > 1" :label="`Confirm all ${open.length}`" :loading="busy" @click="accept(open)" />
+    </div>
+    <!-- Confirming both copies of one bill would count it twice, so such a claim waits and this leads to its document. -->
+    <div v-if="left.length" class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/25 bg-warning/10 p-3" role="status">
+      <p class="min-w-0 text-sm text-default">{{ leftLine(left.length) }} Say which copy to keep, then confirm.</p>
+      <div class="flex flex-wrap gap-2">
+        <UButton v-for="({ claim }, i) in left" :key="claim.id" :to="{ path: '/records', query: { document: claim.keptTwice } }" :label="left.length > 1 ? `Check ${i + 1}` : 'Check it'" :aria-label="`Check the document of ${claim.name}`" color="warning" variant="soft" />
+      </div>
     </div>
     <p v-for="{ check, text } in shared" :key="check" class="mb-3 text-sm wrap-anywhere">{{ text }}</p>
     <ul v-if="rows.length" class="divide-y divide-default">

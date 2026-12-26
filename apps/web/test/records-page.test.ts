@@ -299,23 +299,18 @@ describe('pressing Confirm on a suggested claim', () => {
   const claim = (over: Partial<Parameters<typeof confirmStep>[0]> = {}) => ({ keptTwice: null, claimant: 'self' as const, childId: null, ...over })
 
   it('confirms in one press when nothing is in doubt', () => {
-    expect(confirmStep(claim(), false)).toBe('confirm')
+    expect(confirmStep(claim())).toBe('confirm')
   })
 
-  it('opens the document first when it may be kept twice, so both copies are never confirmed unseen', () => {
-    expect(confirmStep(claim({ keptTwice: 'd1' }), false)).toBe('check')
+  it('never confirms while its document may be kept twice, wherever it is shown, so both copies are never confirmed', () => {
+    expect(confirmStep(claim({ keptTwice: 'd1' }))).toBe('check')
     // That comes before asking who it was for: the copy may be the one that goes to the bin.
-    expect(confirmStep(claim({ keptTwice: 'd1', claimant: null }), false)).toBe('check')
-  })
-
-  it('confirms beside the duplicate notice itself, where the person has seen it', () => {
-    expect(confirmStep(claim({ keptTwice: 'd1' }), true)).toBe('confirm')
-    expect(confirmStep(claim({ keptTwice: 'd1', claimant: null }), true)).toBe('ask')
+    expect(confirmStep(claim({ keptTwice: 'd1', claimant: null }))).toBe('check')
   })
 
   it('asks who it was for when nobody has said', () => {
-    expect(confirmStep(claim({ claimant: null }), false)).toBe('ask')
-    expect(confirmStep(claim({ claimant: 'child' }), false)).toBe('ask')
-    expect(confirmStep(claim({ claimant: 'child', childId: 'c1' }), false)).toBe('confirm')
+    expect(confirmStep(claim({ claimant: null }))).toBe('ask')
+    expect(confirmStep(claim({ claimant: 'child' }))).toBe('ask')
+    expect(confirmStep(claim({ claimant: 'child', childId: 'c1' }))).toBe('confirm')
   })
 })

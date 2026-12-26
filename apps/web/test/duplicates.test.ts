@@ -6,7 +6,7 @@ const telco = { key: 'telco mobile' }
 const clinic = { key: 'klinik seri' }
 let n = 0
 const doc = (over: Partial<Copy> = {}): Copy => ({ id: `d${n++}`, kind: 'receipt', documentDate: '2026-03-12', totalSen: 25_00, issuer: telco, pay: null, ...over })
-const slip = (over: Partial<NonNullable<Copy['pay']>> = {}) => ({ form: 'payslip' as const, period: '2026-03', grossSen: 7000_00, ...over })
+const slip = (over: Partial<NonNullable<Copy['pay']>> = {}) => ({ form: 'payslip' as const, period: '2026-03', grossSen: 7000_00, pcbSen: 317_50, epfSen: 770_00, socsoSen: 41_65, ...over })
 /** Who each document is paired with, by where it is in the list. */
 const pairs = (items: Copy[], distinct: [string, string][] = []): number[][] => {
   const found = likelyDuplicates(items, distinct)
@@ -46,6 +46,14 @@ describe('the same bill kept twice', () => {
     expect(pairs([pay(), pay({ pay: slip({ grossSen: 2000_00 }) })])).toEqual([[], []])
     expect(pairs([pay({ totalSen: 5870_85 }), pay({ totalSen: 1800_00, pay: slip({ grossSen: null }) })])).toEqual([[], []])
     expect(pairs([pay(), pay({ pay: slip({ form: 'EA' }) })])).toEqual([[], []])
+    // A different amount paid out with different deductions is a second payslip, such as pay in two parts.
+    expect(pairs([pay({ totalSen: 3000_00 }), pay({ totalSen: 2900_00, pay: slip({ pcbSen: 100_00 }) })])).toEqual([[], []])
+    // With the same pay, tax, EPF and SOCSO it is more likely one payslip read twice, so the person is asked.
+    expect(pairs([pay({ totalSen: 5870_85 }), pay({ totalSen: 7000_00 })])).toEqual([[1], [0]])
+    expect(pairs([pay({ totalSen: 5870_85, pay: slip({ socsoSen: null }) }), pay({ totalSen: 5000_00, pay: slip({ socsoSen: null }) })])).toEqual([[1], [0]])
+    // Nothing but the amount paid out was read from either: there is nothing to say they are one.
+    const bare = { grossSen: null, pcbSen: null, epfSen: null, socsoSen: null }
+    expect(pairs([pay({ totalSen: 5870_85, pay: slip(bare) }), pay({ totalSen: 5000_00, pay: slip(bare) })])).toEqual([[], []])
     // A receipt is not a payslip, even with pay figures left on it from an earlier reading.
     expect(pairs([pay(), pay({ kind: 'receipt' })])).toEqual([[], []])
   })

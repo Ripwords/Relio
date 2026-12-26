@@ -2,21 +2,23 @@
 import type { DocumentItem } from '~~/server/services/documents'
 import type { JudgedClaim, YearView } from '~~/server/services/year'
 
-const { claim, view, besideNotice = false } = defineProps<{
+const { claim, view, openDocument } = defineProps<{
   claim: JudgedClaim, view: YearView
-  /** Shown in the claim's own document, under the notice that it may be kept twice. */
-  besideNotice?: boolean
+  /** The document this line is shown in, when it is. The notice that it may be kept twice is then right above, so nothing leads to it. */
+  openDocument?: string
 }>()
 const { act, busy } = useAct()
 const confirm = useConfirm()
 const editing = ref(false)
 const needs = computed(() => claim.status === 'confirmed' && result.value !== 'ineligible' && result.value !== 'notInThisYear' && !claim.documentIds.length ? claim.expects.map(k => documentLabels[k].toLowerCase()).join(' and ') : '')
-/** What Confirm does: count it, ask who it was for, or open a document that may be kept twice. */
-const step = computed(() => confirmStep(claim, besideNotice))
+/** What Confirm does: count it, ask who it was for, or wait for a document that may be kept twice. */
+const step = computed(() => confirmStep(claim))
 /** Who it was for changes whether it counts, so confirming asks when nobody has said. */
 const unsure = computed(() => claim.status === 'suggested' && step.value === 'ask')
 /** The document to look at before this is confirmed, because another copy of it may carry the same claim. */
 const twice = computed(() => claim.status === 'suggested' && step.value === 'check' && claim.keptTwice ? { path: '/records', query: { document: claim.keptTwice } } : null)
+/** The notice about the copy is on the document this line is shown in. */
+const noticeHere = computed(() => !!twice.value && claim.keptTwice === openDocument)
 const result = computed(() => (claim.status === 'confirmed' ? view.confirmed : view.possible).claims.find(c => c.id === claim.id)?.status)
 const note = computed(() => {
   const who = claim.childId ? view.children.find(c => c.id === claim.childId)?.name : claim.claimant && claim.claimant !== 'self' ? claimantLabels[claim.claimant] : null
@@ -53,18 +55,14 @@ async function remove(): Promise<void> {
       <span v-else-if="result === 'notInThisYear'" class="block text-sm text-warning">Not counted. This relief does not exist in {{ view.year }}.</span>
       <span v-else-if="result === 'needsInfo' && !unsure" class="block text-sm text-muted">Not counted until a question is answered.</span>
       <span v-if="needs" class="block text-sm text-muted">Still needs: {{ needs }}. <span class="font-medium text-primary">Add it</span></span>
-      <span v-if="twice" class="block text-sm text-warning">This document may be kept twice. Check it before you confirm.</span>
+      <span v-if="twice" class="block text-sm text-warning">{{ noticeHere ? 'This document may be kept twice. Say which copy to keep above, then confirm.' : 'This document may be kept twice. Check it before you confirm.' }}</span>
     </button>
     <span class="shrink-0 tabular-nums">{{ rm(claim.amountSen) }}</span>
     <!-- Confirming both copies of one bill would count it twice, so this leads to the document, where the notice says which copy to keep. -->
-    <UButton v-if="twice" label="Check it" color="warning" variant="soft" :to="twice" />
-    <UButton v-else-if="claim.status === 'suggested'" label="Confirm" variant="soft" :loading="busy" @click="accept" />
+    <UButton v-if="twice && !noticeHere" label="Check it" color="warning" variant="soft" :to="twice" />
+    <UButton v-else-if="!twice && claim.status === 'suggested'" label="Confirm" variant="soft" :loading="busy" @click="accept" />
     <UModal v-model:open="editing" :title="claim.status === 'suggested' ? 'Confirm this claim' : 'Change this claim'" :description="claim.name">
       <template #body>
-        <section v-if="twice" class="mb-5 space-y-3 rounded-lg border border-warning/25 bg-warning/10 p-3" aria-label="Possible duplicate">
-          <p class="text-sm text-default">This document may be kept twice. If both copies are confirmed, one bill counts twice. Open it and say which copy to keep, then confirm.</p>
-          <UButton :to="twice" label="Open the document" icon="i-lucide-copy" color="neutral" variant="outline" block />
-        </section>
         <section v-if="needs" class="mb-5 space-y-3 rounded-lg bg-elevated p-3" aria-label="What this claim still needs">
           <p class="text-sm text-default">Still needs: {{ needs }}.</p>
           <UButton :to="{ path: '/add', query: { claim: claim.id } }" :label="addLabel" icon="i-lucide-camera" block />
@@ -75,7 +73,7 @@ async function remove(): Promise<void> {
             <UButton label="Attach" color="neutral" variant="outline" :disabled="!documentId" :loading="busy" @click="attach" />
           </div>
         </section>
-        <ClaimForm :person-id="view.person.id" :year="view.year" :claim="claim" :children="view.children" :quiet="!!needs || !!twice" @done="editing = false" />
+        <ClaimForm :person-id="view.person.id" :year="view.year" :claim="claim" :children="view.children" :quiet="!!needs" :open-document="openDocument" @done="editing = false" />
         <UButton label="Remove claim" color="error" variant="ghost" block class="mt-3" @click="remove" />
       </template>
     </UModal>

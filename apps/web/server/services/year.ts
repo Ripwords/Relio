@@ -12,7 +12,7 @@ import { claimantsIn, claimsIn } from './claims'
 import { isError } from 'h3'
 import { waitingCounts } from '../../shared/records'
 import { canonical, yearOf, type Tx } from './common'
-import { documentsIn, unsortedDocuments } from './documents'
+import { documentsIn, keptTwice, unsortedDocuments } from './documents'
 import type { FilingType } from './filing'
 import { deductedFrom, sourcesIn, sourcesOf, type SourceInYear } from './income'
 import { payslipMonths, unreadPayslips, type JobPayslips } from './payslips'
@@ -414,7 +414,9 @@ export async function yearView(db: Db, personId: string, year: number, today: st
   const awaited = payReliefs.filter(({ code }) => findRelief(rules, code) && !off.has(code) && !own.some(c => c.code === code && c.status === 'confirmed'))
     .map(r => r.figure)
   const listed = await documentsIn(db, personId, year)
-  const twice = new Set(listed.filter(d => d.duplicateOf.length).map(d => d.id))
+  // A claim's receipt can be filed under another year than the claim, so those are looked up where they are.
+  const here = new Set(listed.map(d => d.id))
+  const twice = new Set([...listed.filter(d => d.duplicateOf.length).map(d => d.id), ...await keptTwice(db, personId, own.flatMap(c => c.documentIds).filter(id => !here.has(id)))])
   const view: Omit<YearView, 'next'> = {
     year,
     person: { id: person.id, name: person.name, birthDate: person.birthDate, gender: person.gender, spouseId: person.spouseId, ...answers, facts: input.facts, fromSpouse },
