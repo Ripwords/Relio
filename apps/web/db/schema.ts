@@ -69,10 +69,11 @@ export const incomeSources = pgTable('income_sources', {
 export const incomeEvents = pgTable('income_events', {
   id: id(),
   sourceId: uuid('source_id').notNull().references(() => incomeSources.id, { onDelete: 'cascade' }),
-  /** `rate`: monthly pay from this date. `bonus`: received on this date. */
-  kind: text('kind').$type<'rate' | 'bonus'>().notNull(),
+  /** Jobs have `rate`, monthly pay from this date, and `bonus`. Anything else has `paid` and `cost`. */
+  kind: text('kind').$type<'rate' | 'bonus' | 'paid' | 'cost'>().notNull(),
   date: date('date', { mode: 'string' }).notNull(),
   amountSen: sen('amount_sen').notNull(),
+  label: text('label'),
 }, t => [index('income_events_source').on(t.sourceId), check('income_amount', sql`${t.amountSen} >= 0`)])
 
 /** Year totals: an EA form for a job, or net income for anything else. */
@@ -175,6 +176,37 @@ export const aiServices = pgTable('ai_services', {
   inUse: boolean('in_use').notNull(),
   createdAt: createdAt(),
 }, t => [uniqueIndex('ai_services_one_in_use').on(t.inUse).where(sql`${t.inUse}`)])
+
+export const chats = pgTable('chats', {
+  /** Made by the page, so a conversation has its address before the first reply. */
+  id: uuid('id').primaryKey(),
+  personId: uuid('person_id').notNull().references(() => people.id, { onDelete: 'cascade' }),
+  /** Encrypted, because it is the start of the first message. */
+  title: text('title').notNull(),
+  createdAt: createdAt(),
+  updatedAt: at('updated_at').notNull().defaultNow(),
+}, t => [index('chats_person').on(t.personId, t.updatedAt)])
+
+export const chatMessages = pgTable('chat_messages', {
+  id: id(),
+  chatId: uuid('chat_id').notNull().references(() => chats.id, { onDelete: 'cascade' }),
+  position: bigint('position', { mode: 'number' }).generatedAlwaysAsIdentity(),
+  role: text('role').$type<'user' | 'assistant'>().notNull(),
+  /** Encrypted parts and metadata. */
+  content: text('content').notNull(),
+  createdAt: createdAt(),
+}, t => [index('chat_messages_chat').on(t.chatId, t.position)])
+
+/** Written to the person's income only when they press Add. */
+export const incomeSuggestions = pgTable('income_suggestions', {
+  id: id(),
+  chatId: uuid('chat_id').notNull().references(() => chats.id, { onDelete: 'cascade' }),
+  personId: uuid('person_id').notNull().references(() => people.id, { onDelete: 'cascade' }),
+  status: text('status').$type<'open' | 'added' | 'dismissed'>().notNull().default('open'),
+  /** Encrypted change. */
+  content: text('content').notNull(),
+  createdAt: createdAt(),
+}, t => [index('income_suggestions_chat').on(t.chatId)])
 
 /** Replayed after a restore, so an old backup cannot bring back a deleted document. */
 export const deletionLog = pgTable('deletion_log', {

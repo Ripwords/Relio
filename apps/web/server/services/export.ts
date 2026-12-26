@@ -3,6 +3,7 @@ import { and, asc, desc, eq, isNull, ne } from 'drizzle-orm'
 import { Zip, ZipDeflate, ZipPassThrough } from 'fflate'
 import type { Db } from '../../db/client'
 import { documents, filings } from '../../db/schema'
+import { payIn } from '../../shared/pay'
 import { extensionOf, sniff } from '../lib/sniff'
 import { summaryPdf, type SummaryLine } from '../lib/summary-pdf'
 import { found } from './common'
@@ -17,6 +18,22 @@ const ringgit = (sen: number): string => (sen / 100).toLocaleString('en-MY', { m
 function cell(value: string): string {
   const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value
   return /[",\r\n]/.test(safe) || safe !== value ? `"${safe.replaceAll('"', '""')}"` : safe
+}
+
+const csv = (rows: string[][]): Uint8Array => Buffer.from(`\uFEFF${rows.map(r => r.map(cell).join(',')).join('\r\n')}\r\n`)
+const plain = (sen: number): string => (sen / 100).toFixed(2)
+
+const eventName = { rate: 'Monthly pay from', bonus: 'Bonus', paid: 'Payment', cost: 'Cost' } as const
+
+function incomeRows({ sources, year }: YearView): string[][] {
+  return [
+    ['Income', 'Type', 'Date', 'For', 'Amount (RM)'],
+    ...sources.flatMap(s => [
+      ...payIn(year, s).map(p => [s.name, eventName.rate, p.from, '', plain(p.line.monthlySen)]),
+      ...s.events.filter(e => e.kind !== 'rate').map(e => [s.name, eventName[e.kind], e.date, e.label ?? '', plain(e.amountSen)]),
+      ...(s.basis === 'unknown' ? [] : [[s.name, `Total for ${year}`, '', '', plain(s.sen)]]),
+    ]),
+  ]
 }
 
 const kindName = { receipt: 'Receipt', income: 'Income', other: 'Other' } as const
@@ -115,10 +132,10 @@ export async function* exportYear(db: Db, vault: Vault, personId: string, year: 
     ['File', 'Type', 'From', 'Date', 'Total (RM)', 'Used for', 'Added on', 'E-invoice'],
     ...items.map(i => [
       names.get(i.id) ?? '', i.kind ? kindName[i.kind] : '', i.vendor ?? '', i.documentDate ?? '',
-      i.totalSen === null ? '' : (i.totalSen / 100).toFixed(2),
+      i.totalSen === null ? '' : plain(i.totalSen),
       [...i.claims.map(c => claimName.get(c.id) ?? c.code), ...i.sources.map(s => s.name)].join('; '), i.receivedOn, i.invoiceUrl ?? '',
     ]),
-  ].map(r => r.map(cell).join(',')).join('\r\n')
+  ]
   const sums = items.map(i => `${hashes.get(i.id)}  ${names.get(i.id)}\n`).join('')
   const pdf = summaryPdf(`${view.person.name} ${year}`, summary(view, await figuresFor(db, view)))
 
@@ -138,7 +155,8 @@ export async function* exportYear(db: Db, vault: Vault, personId: string, year: 
     file.push(bytes, true)
   }
   addText('summary.pdf', pdf)
-  addText('index.csv', Buffer.from(`\uFEFF${index}\r\n`))
+  addText('index.csv', csv(index))
+  addText('income.csv', csv(incomeRows(view)))
   addText('SHA256SUMS', Buffer.from(sums))
   yield* flush()
   for (const item of items) {

@@ -201,7 +201,7 @@ describe('reading a stored document', () => {
     expect(await row()).toMatchObject({ id, totalSen: null })
   })
 
-  const answer = { kind: 'receipt', vendor: 'Sentosa Dental', date: '2026-04-03', total: '250.00', currency: 'MYR', reliefCode: 'MEDICAL_DENTAL' } as const
+  const answer = { kind: 'receipt', vendor: 'Sentosa Dental', date: '2026-04-03', total: '250.00', currency: 'MYR', reliefCode: 'MEDICAL_DENTAL', premiums: [], pay: null } as const
   const ask = (over: Partial<Awaited<ReturnType<AskModel>>> = {}): AskModel => async () => ({ ...answer, ...over })
 
   it('suggests a claim that does not count until it is confirmed', async () => {
@@ -237,5 +237,128 @@ describe('reading a stored document', () => {
     expect(await row()).toMatchObject({ documentDate: null, totalSen: null, vendor: null })
     await readWithProvider(db, vault, id, ask({ currency: 'USD' }), TODAY)
     expect((await row())?.totalSen).toBeNull()
+  })
+
+  describe('an insurance statement', () => {
+    type Premium = Awaited<ReturnType<AskModel>>['premiums'][number]
+    const premium = (label: string, kind: Premium['kind'], amount: string, insured: Premium['insured'] = 'self'): Premium => ({ label, kind, amount, insured })
+    const life = premium('Life cover', 'life', '1,800.00')
+    const card = premium('Medical card', 'medical', 'RM 2,400.00', 'spouse')
+    const statement = (premiums: Premium[], over: Parameters<typeof ask>[0] = {}): AskModel =>
+      ask({ vendor: 'Contoh Life', date: '2026-12-01', total: '4320.00', reliefCode: null, premiums, ...over })
+    const read = async (reply: AskModel, id?: string) => readWithProvider(db, vault, id ?? await add(await receipt()), reply, TODAY)
+    const filed = async () => (await db.select().from(claims)).map(c => [c.code, c.amountSen, c.note, c.status]).sort()
+
+    it('is split by what each premium buys', async () => {
+      const id = await add(await receipt())
+      const result = await read(statement([life, card, premium('Waiver rider', 'waiver', '120.00')]), id)
+      expect(await filed()).toEqual([
+        ['INSURANCE_EDU_MEDICAL', 2400_00, 'Medical card', 'suggested'],
+        ['LIFE_INSURANCE', 1800_00, 'Life cover', 'suggested'],
+      ])
+      expect(result).toMatchObject({ code: 'LIFE_INSURANCE', pay: null, unfiled: [{ label: 'Waiver rider', amountSen: 120_00, ask: null }] })
+      expect(result.claimIds).toHaveLength(2)
+      expect(result.premiums).toHaveLength(3)
+      expect(result.premiums[1]).toEqual({ label: 'Medical card', kind: 'medical', insured: 'spouse', amountSen: 2400_00 })
+      const { claims: shown } = await yearView(db, person, 2026, TODAY)
+      expect(shown.map(c => c.documentIds)).toEqual([[id], [id]])
+    })
+
+    it('keeps two premiums under one relief apart, and files 60% of a package', async () => {
+      await read(statement([card, premium('Critical illness', 'criticalIllness', '2400.00'), premium('Term and critical illness', 'criticalIllnessPackage', '100.00')]))
+      expect((await filed()).map(c => c[1]).sort()).toEqual([2400_00, 2400_00, 60_00].sort())
+    })
+
+    it('never files its whole total under one relief', async () => {
+      const result = await read(statement([premium('Total premium', 'unsplit', '4320.00')], { reliefCode: 'LIFE_INSURANCE' }))
+      expect(result).toMatchObject({ code: null, claimIds: [], unfiled: [{ label: 'Total premium', amountSen: 4320_00 }] })
+      expect(result.unfiled[0]?.ask).toMatch(/How much/)
+      for (const reliefCode of ['LIFE_INSURANCE', 'INSURANCE_EDU_MEDICAL']) {
+        const again = await add(await pdf([reliefCode]))
+        expect(await read(statement([], { reliefCode }), again)).toMatchObject({ code: null, claimIds: [] })
+      }
+      expect(await filed()).toEqual([])
+    })
+
+    it('asks who is covered when it is not printed', async () => {
+      const result = await read(statement([{ ...card, insured: null }]))
+      expect(result.unfiled[0]?.ask).toMatch(/Who is covered/)
+      expect(await filed()).toEqual([])
+    })
+
+    it('leaves out an amount it cannot read, and a premium of nothing', async () => {
+      const result = await read(statement([premium('Life cover', 'life', 'see page 2'), premium('Free cover', 'life', '0.00')]))
+      expect(result).toMatchObject({ premiums: [], claimIds: [], unfiled: [{ label: 'Life cover', amountSen: null, ask: null }] })
+      expect(result.unfiled).toHaveLength(1)
+      const foreign = await read(statement([life], { currency: 'SGD' }), await add(await pdf(['SGD'])))
+      expect(foreign).toMatchObject({ premiums: [], claimIds: [], unfiled: [{ amountSen: null }] })
+    })
+
+    it('files nothing from another year, and says so', async () => {
+      const result = await read(statement([life], { date: '2025-12-31' }))
+      expect(result).toMatchObject({ code: null, claimIds: [], unfiled: [{ label: 'Life cover', reason: expect.stringContaining('2025') }] })
+      expect(await filed()).toEqual([])
+    })
+
+    it('files nothing when the year is changed while it is read', async () => {
+      const id = await add(await receipt())
+      const result = await read(async (question) => {
+        await saveDetails(db, vault, id, { year: 2025 })
+        return statement([life], { date: null })(question)
+      }, id)
+      expect(result).toMatchObject({ claimIds: [], unfiled: [{ label: 'Life cover' }] })
+      expect(await filed()).toEqual([])
+    })
+
+    it('files nothing from a document in the bin', async () => {
+      const id = await add(await receipt())
+      await db.update(documents).set({ binnedAt: new Date() })
+      expect(await read(statement([life]), id)).toMatchObject({ claimIds: [], unfiled: [{ label: 'Life cover' }] })
+      expect(await filed()).toEqual([])
+    })
+
+    it('files nothing from what the person says is income', async () => {
+      const id = await add(await receipt())
+      await saveDetails(db, vault, id, { kind: 'income' })
+      expect(await read(statement([card]), id)).toMatchObject({ claimIds: [], unfiled: [{ label: 'Medical card' }] })
+      expect(await row()).toMatchObject({ kind: 'income' })
+    })
+
+    it('counts as a receipt even when the machine calls it something else', async () => {
+      await read(statement([life], { kind: 'other' }))
+      expect(await filed()).toHaveLength(1)
+    })
+
+    it('files each premium once, however often it is read', async () => {
+      const id = await add(await receipt())
+      await read(statement([life]), id)
+      expect(await read(statement([life, card]), id)).toMatchObject({ claimIds: [], unfiled: [{ label: 'Medical card' }] })
+      expect(await filed()).toHaveLength(1)
+    })
+  })
+
+  it('says which year it is asking about, and leaves insurance to the premiums', async () => {
+    const id = await add(await receipt())
+    await readWithProvider(db, vault, id, async (question) => {
+      expect(question.year).toBe(2026)
+      const codes = question.reliefs.map(r => r.code)
+      expect(codes).toContain('PRS_ANNUITY')
+      expect(codes).not.toContain('LIFE_INSURANCE')
+      expect(codes).not.toContain('INSURANCE_EDU_MEDICAL')
+      return ask()(question)
+    }, TODAY)
+  })
+
+  it('reads pay figures without filing anything', async () => {
+    const pay = { employer: ' Contoh Sdn Bhd ', form: 'EA', year: '2025', gross: 'RM 72,000.00', pcb: '2,310.40', epf: '7920', socso: 'n/a' } as const
+    const income = ask({ kind: 'income', total: null, reliefCode: null, pay })
+    const id = await add(await receipt())
+    expect(await readWithProvider(db, vault, id, income, TODAY)).toEqual({
+      code: null, claimIds: [], unfiled: [], premiums: [],
+      pay: { employer: 'Contoh Sdn Bhd', form: 'EA', year: 2025, totalSen: 72_000_00, pcbSen: 2310_40, epfSen: 7920_00, socsoSen: null },
+    })
+    const empty = ask({ pay: { employer: null, form: 'other', year: null, gross: null, pcb: null, epf: null, socso: null } })
+    expect((await readWithProvider(db, vault, id, empty, TODAY)).pay).toBeNull()
+    expect(await row()).toMatchObject({ kind: 'income' })
   })
 })

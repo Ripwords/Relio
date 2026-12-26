@@ -363,11 +363,11 @@ export async function yearView(db: Db, personId: string, year: number, today: st
 /** Years with anything recorded that also have rules, plus this year. */
 export async function yearsFor(db: Db, personId: string, today: string): Promise<number[]> {
   const now = yearOf(today)
-  const { sources, totals } = await sourcesOf(db, personId)
+  const { sources, events, totals } = await sourcesOf(db, personId)
   const [c] = await db.select({ from: min(claims.year), to: max(claims.year) }).from(claims).where(eq(claims.personId, personId))
   const [d] = await db.select({ from: min(documents.year) }).from(documents).where(eq(documents.personId, personId))
   const first = Math.min(now, ...sources.map(s => yearOf(s.startDate)), ...totals.map(t => t.year), c?.from ?? now, d?.from ?? now)
-  const last = Math.max(now, c?.to ?? now)
+  const last = Math.max(now, ...events.map(e => yearOf(e.date)), c?.to ?? now)
   return ruleYears().filter(y => y >= first && y <= last).reverse()
 }
 

@@ -8,11 +8,8 @@ const reliefs = computed(() => view.value?.possible.reliefs ?? [])
 const inUse = computed(() => reliefs.value.filter(r => r.allowedSen > 0))
 const available = computed(() => reliefs.value.filter(r => r.allowedSen === 0 && !r.automatic && r.status !== 'notEligible'))
 const closed = computed(() => reliefs.value.filter(r => r.status === 'notEligible'))
-const editing = ref<string | null>(null)
-const source = computed(() => view.value?.sources.find(s => s.id === editing.value))
 const nameOf = (id: string): string => scope.people.value.find(p => p.id === id)?.name ?? 'your spouse'
 const childName = (id: string): string => view.value?.children.find(c => c.id === id)?.name ?? 'your child'
-const basis = { ea: 'From the EA form', entered: 'Entered by you', estimate: 'Estimated from pay', unknown: 'No amount yet' } as const
 const following = computed(() => (scope.person.value?.years ?? []).includes(scope.year.value + 1) ? scope.year.value + 1 : null)
 
 const household = computed(() => {
@@ -63,14 +60,17 @@ const household = computed(() => {
       <div class="divide-y divide-default"><ClaimLine v-for="claim in view.claims" :key="claim.id" :claim="claim" :view="view" /></div>
     </section>
 
-    <section v-if="view.sources.length">
-      <h2 class="font-medium text-highlighted">Income</h2>
-      <ul class="divide-y divide-default">
+    <section>
+      <div class="flex items-center justify-between gap-4">
+        <h2 class="font-medium text-highlighted">Income</h2>
+        <UButton :to="view.sources.length ? '/income' : '/income?change=add'" :label="view.sources.length ? 'Add or change' : 'Add income'" color="neutral" variant="outline" />
+      </div>
+      <ul v-if="view.sources.length" class="divide-y divide-default">
         <li v-for="s in view.sources" :key="s.id">
-          <button type="button" class="flex min-h-14 w-full items-center justify-between gap-4 py-2 text-left" @click="editing = s.id">
-            <span class="min-w-0"><span class="block text-highlighted">{{ s.name }}</span><span class="block text-sm text-muted">{{ basis[s.basis] }}</span></span>
+          <NuxtLink :to="{ path: '/income', hash: `#income-${s.id}` }" class="flex min-h-14 items-center justify-between gap-4 py-2">
+            <span class="min-w-0"><span class="block text-highlighted">{{ s.name }}</span><span class="block text-sm text-muted">{{ incomeBasis[s.basis] }}</span></span>
             <span v-if="s.basis !== 'unknown'" class="shrink-0 tabular-nums">{{ rm(s.sen) }}</span>
-          </button>
+          </NuxtLink>
         </li>
       </ul>
     </section>
@@ -87,8 +87,5 @@ const household = computed(() => {
       </FoldSection>
     </div>
     <UButton v-if="following" :label="`See ${following}`" trailing-icon="i-lucide-arrow-right" color="neutral" variant="link" class="px-0" @click="scope.year.value = following" />
-    <UModal :open="!!source" :title="source?.name" :description="`Figures for ${view.year}`" @update:open="(o: boolean) => { if (!o) editing = null }">
-      <template #body><SourceForm v-if="source" :source="source" :year="view.year" @done="editing = null" /></template>
-    </UModal>
   </div>
 </template>

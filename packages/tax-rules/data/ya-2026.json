@@ -1,14 +1,22 @@
 {
   "year": 2026,
-  "revision": 1,
+  "revision": 2,
   "status": "law",
-  "checkedOn": "2026-12-25",
+  "checkedOn": "2026-12-26",
   "changes": [
-    "New relief of RM1,000 for entrance fees to attractions and cultural events.",
-    "Learning disability support for a child rises to RM10,000.",
-    "Childcare now covers day-care and transit centres up to age 12.",
-    "Life insurance on your child’s life now counts.",
-    "Home CCTV and food waste grinders now count."
+    "Education and medical insurance and life insurance now say which premiums count."
+  ],
+  "earlier": [
+    {
+      "revision": 1,
+      "changes": [
+        "New relief of RM1,000 for entrance fees to attractions and cultural events.",
+        "Learning disability support for a child rises to RM10,000.",
+        "Childcare now covers day-care and transit centres up to age 12.",
+        "Life insurance on your child’s life now counts.",
+        "Home CCTV and food waste grinders now count."
+      ]
+    }
   ],
   "sources": {
     "list": {
@@ -940,6 +948,7 @@
           "documents": [
             "insuranceStatement"
           ],
+          "notes": "Count only the life cover. Medical and critical illness riders go under education and medical insurance. A child who is covered must be unmarried and under 18, studying full time, in articles, or disabled.",
           "source": "act874"
         },
         {
@@ -976,6 +985,7 @@
     {
       "code": "INSURANCE_EDU_MEDICAL",
       "name": "Education and medical insurance",
+      "covers": "Medical cards, critical illness riders and education policies for you, your spouse or your child.",
       "cap": {
         "kind": "fixed",
         "sen": 400000
@@ -983,6 +993,7 @@
       "documents": [
         "insuranceStatement"
       ],
+      "notes": "For a rider, count only the rider’s own premium. Critical illness sold in one price with term life or accident cover counts for 60%. Waiver riders and travel cover do not count. Medical cover must run for 12 months or more. An education policy must pay the child between the ages of 13 and 25. A child who is covered must be unmarried and under 18, studying full time, in articles, or disabled.",
       "source": "list"
     },
     {

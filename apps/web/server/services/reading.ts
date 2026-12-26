@@ -1,7 +1,8 @@
+import { filePremium, type Insured, type PremiumKind } from '@relio/tax-rules'
 import { eq } from 'drizzle-orm'
 import type { Db } from '../../db/client'
-import { documentLinks, documents, type TypedField } from '../../db/schema'
-import type { AskModel } from '../lib/ask-model'
+import { claims, documentLinks, documents, type TypedField } from '../../db/schema'
+import type { AskModel, ModelAnswer } from '../lib/ask-model'
 import { photoForReader } from '../lib/photo'
 import { readFile, type FileContents } from '../lib/read-file'
 import { invoiceUrlIn, realDate, receiptDetails, senFrom } from '../lib/receipt-text'
@@ -35,11 +36,42 @@ export async function readDocument(db: Db, vault: Vault, id: string, today: stri
   })
 }
 
+export interface ReadResult {
+  /** The first relief filed. For anything but insurance, also the relief it fits when nothing could be filed. */
+  code: string | null
+  /** The suggested claims this reading made. */
+  claimIds: string[]
+  unfiled: { label: string, amountSen: number | null, reason: string, ask: string | null }[]
+  premiums: { label: string, kind: PremiumKind, insured: Insured | null, amountSen: number }[]
+  pay: {
+    employer: string | null, form: 'EA' | 'payslip' | 'other', year: number | null
+    totalSen: number | null, pcbSen: number | null, epfSen: number | null, socsoSen: number | null
+  } | null
+}
+
+/** Insurance is filed by what each premium buys, so a model may not pick these for a whole document. */
+const BY_PREMIUM = ['LIFE_INSURANCE', 'INSURANCE_EDU_MEDICAL']
+const reliefsFor = (year: number) => claimChoices(year).filter(r => !BY_PREMIUM.includes(r.code))
+
+const printedSen = (amount: string | null): number | null => amount === null ? null : senFrom(amount.replace(/^\s*(?:RM|MYR)/i, ''))
+
+function payIn({ pay, currency }: ModelAnswer): ReadResult['pay'] {
+  if (!pay) return null
+  const sen = (amount: string | null): number | null => currency === null || currency === 'MYR' ? printedSen(amount) : null
+  const read = {
+    employer: pay.employer?.trim().slice(0, 120) || null,
+    year: /^20\d{2}$/.test(pay.year ?? '') ? Number(pay.year) : null,
+    totalSen: sen(pay.gross), pcbSen: sen(pay.pcb), epfSen: sen(pay.epf), socsoSen: sen(pay.socso),
+  }
+  return Object.values(read).some(v => v !== null) ? { ...read, form: pay.form } : null
+}
+
 /** Sends one document to the provider, because the person asked. A relief it finds waits as a suggestion until it is confirmed. */
-export async function readWithProvider(db: Db, vault: Vault, id: string, ask: AskModel, today: string): Promise<{ code: string | null }> {
+export async function readWithProvider(db: Db, vault: Vault, id: string, ask: AskModel, today: string): Promise<ReadResult> {
   const { bytes, mime } = await openDocument(db, vault, id)
-  const reliefs = claimChoices((await rowOf(db, id)).year)
-  const answer = await ask(mime === 'application/pdf' ? { bytes, mime, reliefs } : { bytes: await photoForReader(bytes, mime), mime: 'image/jpeg', reliefs })
+  const { year: askedYear } = await rowOf(db, id)
+  const about = { year: askedYear, reliefs: reliefsFor(askedYear) }
+  const answer = await ask(mime === 'application/pdf' ? { bytes, mime, ...about } : { bytes: await photoForReader(bytes, mime), mime: 'image/jpeg', ...about })
 
   const [, year, month, day] = /^(\d{4})-(\d{2})-(\d{2})$/.exec(answer.date ?? '') ?? []
   const date = year ? realDate(Number(year), Number(month), Number(day)) : null
@@ -54,15 +86,48 @@ export async function readWithProvider(db: Db, vault: Vault, id: string, ask: As
     const pick = <T>(field: TypedField, now: T | null, next: T | null): T | null => row.typedFields.includes(field) ? now ?? next : next ?? now
     const documentDate = pick('documentDate', row.documentDate, read.documentDate)
     const totalSen = pick('totalSen', row.totalSen, read.totalSen)
-    const kind = row.kind ?? answer.kind
+    const insurance = answer.premiums.length > 0
+    const kind = row.kind ?? (insurance && answer.kind === 'other' ? 'receipt' : answer.kind)
     await updateDocument(tx, vault, id, { vendor: pick('vendor', row.vendor, read.vendor), documentDate, totalSen, kind })
 
-    const code = kind === 'receipt' ? claimChoices(row.year).find(r => r.code === answer.reliefCode)?.code ?? null : null
-    const used = await tx.select({ id: documentLinks.id }).from(documentLinks).where(eq(documentLinks.documentId, id)).limit(1)
-    const inYear = documentDate === null || yearOf(documentDate) === row.year
-    if (code && totalSen && inYear && !used.length && !row.binnedAt) {
-      await addClaim(tx, { personId: row.personId, year: row.year, code, amountSen: totalSen, claimant: null, status: 'suggested', documentIds: [id] })
+    const result: ReadResult = { code: null, claimIds: [], unfiled: [], premiums: [], pay: payIn(answer) }
+    const dated = documentDate === null ? row.year : yearOf(documentDate)
+    const used = await tx.select({ code: claims.code, amountSen: claims.amountSen }).from(documentLinks)
+      .leftJoin(claims, eq(claims.id, documentLinks.claimId)).where(eq(documentLinks.documentId, id))
+    const suggest = async (code: string, amountSen: number, note: string | null): Promise<void> => {
+      const claim = await addClaim(tx, { personId: row.personId, year: row.year, code, amountSen, claimant: null, note, status: 'suggested', documentIds: [id] })
+      result.claimIds.push(claim.id)
     }
-    return { code }
+
+    if (!insurance) {
+      result.code = kind === 'receipt' ? reliefsFor(row.year).find(r => r.code === answer.reliefCode)?.code ?? null : null
+      if (result.code && totalSen && dated === row.year && !used.length && !row.binnedAt) await suggest(result.code, totalSen, null)
+      return result
+    }
+
+    const blocked = row.binnedAt ? 'This document is in the bin.'
+      : kind !== 'receipt' ? 'This document is not marked as a receipt.'
+        : row.year !== askedYear ? 'The tax year was changed during the reading. Read it again.'
+          : dated !== row.year ? `This document is for ${dated}, not ${row.year}.`
+            : used.length ? 'This document is already used. Add this premium yourself if it is missing.' : null
+    for (const premium of answer.premiums) {
+      const label = premium.label.trim().slice(0, 120) || 'Premium'
+      const amountSen = answer.currency === 'MYR' ? printedSen(premium.amount) : null
+      if (amountSen === 0) continue
+      if (amountSen === null) {
+        result.unfiled.push({ label, amountSen, reason: 'Its amount in ringgit could not be read.', ask: null })
+        continue
+      }
+      const { kind: buys, insured } = premium
+      result.premiums.push({ label, kind: buys, insured, amountSen })
+      const filed = filePremium(row.year, { kind: buys, insured, amountSen })
+      if (!filed.counts) result.unfiled.push({ label, amountSen, reason: filed.reason, ask: filed.ask })
+      else if (!blocked) {
+        result.code ??= filed.code
+        await suggest(filed.code, filed.amountSen, label)
+      }
+      else if (!used.some(c => c.code === filed.code && c.amountSen === filed.amountSen)) result.unfiled.push({ label, amountSen, reason: blocked, ask: null })
+    }
+    return result
   })
 }

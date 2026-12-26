@@ -1,6 +1,6 @@
 import { ReadingFailed, type CallOptions, type ServiceModel } from './ai-service'
 import { askAboutText, askWith, type ModelAnswer } from './ask-model'
-import { SAMPLE_TEXT, SAMPLE_TOTAL, samplePhoto } from './sample-receipt'
+import { SAMPLE_TEXT, SAMPLE_TOTAL, SAMPLE_YEAR, samplePhoto } from './sample-receipt'
 
 const read = ({ total }: ModelAnswer): boolean => Number(total) === Number(SAMPLE_TOTAL)
 
@@ -8,14 +8,14 @@ const read = ({ total }: ModelAnswer): boolean => Number(total) === Number(SAMPL
 export async function checkModel(service: ServiceModel, options?: CallOptions): Promise<{ readsPhotos: boolean }> {
   const failed = new ReadingFailed('unreadable', 'This model could not read a sample receipt. Choose another model.')
   try {
-    if (read(await askWith({ ...service, readsPhotos: true }, options)({ bytes: samplePhoto(), mime: 'image/jpeg', reliefs: [] }))) return { readsPhotos: true }
+    if (read(await askWith({ ...service, readsPhotos: true }, options)({ bytes: samplePhoto(), mime: 'image/jpeg', year: SAMPLE_YEAR, reliefs: [] }))) return { readsPhotos: true }
   }
   catch (error) {
     // Some services say "not found" or "bad request" when only the photo is the problem.
     if (!(error instanceof ReadingFailed) || (error.reason !== 'unreadable' && error.reason !== 'model')) throw error
   }
   try {
-    if (read(await askAboutText(service, SAMPLE_TEXT, options))) return { readsPhotos: false }
+    if (read(await askAboutText(service, SAMPLE_TEXT, SAMPLE_YEAR, options))) return { readsPhotos: false }
   }
   catch (error) {
     throw error instanceof ReadingFailed && error.reason === 'unreadable' ? failed : error

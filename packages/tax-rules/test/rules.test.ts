@@ -35,15 +35,23 @@ describe('rule files', () => {
     ['HOME_CCTV', [null, null, null, 2500, 2500]],
     ['MEDICAL_POSTNATAL', [null, null, null, null, 3000]],
   ])('%s limits by year', (code, expected) => {
-    // Checked by hand for revision 1. A later revision comes from an approved draft and is pinned by its hash.
-    const first = (_: unknown, i: number): boolean => get(ruleYears()[i]!).revision === 1
-    expect(ruleYears().map(y => cap(y, code)).filter(first)).toEqual(expected.filter(first))
+    // Checked by hand up to revision 2. A later revision comes from an approved draft and is pinned by its hash.
+    const checked = (_: unknown, i: number): boolean => get(ruleYears()[i]!).revision <= 2
+    expect(ruleYears().map(y => cap(y, code)).filter(checked)).toEqual(expected.filter(checked))
   })
   it('describe reliefs in readable words, with a source for each', () => {
     for (const y of ruleYears()) for (const r of flattenReliefs(get(y).reliefs)) {
       expect(r.name, r.code).not.toMatch(/_|undefined/)
       expect(get(y).sources[r.source], r.code).toBeDefined()
     }
+  })
+  it.each(ruleYears())('say in %i which premiums count', (year) => {
+    const life = findRelief(get(year), 'LIFE_INSURANCE')
+    const medical = findRelief(get(year), 'INSURANCE_EDU_MEDICAL')
+    expect(medical?.covers).toMatch(/Medical cards.*critical illness.*education/)
+    expect(medical?.notes).toMatch(/60%.*Waiver.*travel.*12 months.*13 and 25/)
+    expect(/under 18/.test(`${life?.notes} ${medical?.notes}`)).toBe(year >= 2026)
+    expect(life?.notes).toMatch(/riders go under education and medical/)
   })
   it('refuse duplicate codes, unknown sources and disordered bands', () => {
     const base = get(2026)

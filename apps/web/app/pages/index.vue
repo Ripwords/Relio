@@ -36,6 +36,11 @@ const notices = computed(() => {
     </div>
     <EstimateCard v-if="view.sources.length" :view="view" />
     <NextCard :view="view" />
+    <NuxtLink v-if="view.sources.length" to="/income" class="flex min-h-14 items-center gap-3 border-y border-default py-2">
+      <UIcon name="i-lucide-wallet" class="size-5 shrink-0 text-muted" />
+      <span class="min-w-0 grow"><span class="block text-highlighted">Income</span><span class="block text-sm text-muted">Jobs, side work, pay changes and bonuses</span></span>
+      <UIcon name="i-lucide-chevron-right" class="size-5 shrink-0 text-dimmed" />
+    </NuxtLink>
     <section v-if="waiting.length">
       <h2 class="font-medium text-highlighted">Confirm {{ plural(waiting.length, 'claim') }}</h2>
       <div class="divide-y divide-default"><ClaimLine v-for="claim in waiting" :key="claim.id" :claim="claim" :view="view" /></div>
