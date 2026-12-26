@@ -1,6 +1,5 @@
 import PostalMime from 'postal-mime'
-import { getDocumentProxy } from 'unpdf'
-import { pdfText } from './pdf-text'
+import { pdfLock, pdfText } from './pdf-text'
 import { sniff } from './sniff'
 import { summaryPdf } from './summary-pdf'
 
@@ -28,16 +27,7 @@ export function htmlText(html: string): string {
     .split('\n').map(line => line.replace(/[\s\u200B-\u200F\u034F\uFEFF]+/g, ' ').trim()).filter(Boolean).join('\n')
 }
 
-async function isLocked(bytes: Uint8Array): Promise<boolean> {
-  try {
-    const pdf = await getDocumentProxy(new Uint8Array(bytes))
-    await pdf.loadingTask.destroy()
-    return false
-  }
-  catch (error) { return error instanceof Error && error.name === 'PasswordException' }
-}
-
-export async function openMail(source: Uint8Array): Promise<OpenedMail> {
+export async function openMail(source: Uint8Array, passwords: string[] = []): Promise<OpenedMail> {
   const mail = await PostalMime.parse(source, { attachmentEncoding: 'arraybuffer' })
   const files: MailFile[] = []
   for (const { filename, content, disposition, related } of mail.attachments) {
@@ -45,8 +35,9 @@ export async function openMail(source: Uint8Array): Promise<OpenedMail> {
     const bytes = Buffer.from(content instanceof Uint8Array ? content : new Uint8Array(content))
     const mime = sniff(bytes)
     if (!mime || (mime !== 'application/pdf' && (related || disposition === 'inline' || bytes.length < MIN_PHOTO))) continue
-    const text = mime === 'application/pdf' ? await pdfText(bytes) : null
-    files.push({ name: filename || (mime === 'application/pdf' ? 'Attachment.pdf' : 'Photo'), bytes, text, locked: mime === 'application/pdf' && text === null && await isLocked(bytes) })
+    const lock = mime === 'application/pdf' ? await pdfLock(bytes, passwords) : 'open'
+    const text = mime === 'application/pdf' && lock !== 'locked' ? await pdfText(bytes, lock === 'open' ? undefined : lock.password) : null
+    files.push({ name: filename || (mime === 'application/pdf' ? 'Attachment.pdf' : 'Photo'), bytes, text, locked: lock === 'locked' })
   }
   const plain = mail.text?.trim() ?? ''
   const html = mail.html ? htmlText(mail.html) : ''

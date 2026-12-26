@@ -2,8 +2,24 @@
 useHead({ title: 'From your email · Relio' })
 const scope = await useScope()
 if (!scope.person.value) await navigateTo('/')
-const { data: finds } = await useEmails(scope.person)
+const { data: emails } = await useEmails(scope.person)
 const { data: mailboxes } = await useFetch('/api/mailboxes', { key: 'mailboxes' })
+
+const connected = computed(() => mailboxes.value?.some(m => m.personId === scope.person.value?.id))
+const waiting = computed(() => emails.value?.waiting ?? [])
+const aside = computed(() => emails.value?.aside ?? [])
+const groups = computed(() => groupEmails(waiting.value))
+const locked = computed(() => waiting.value.filter(f => f.locked).length)
+const { decide, busy, progress } = useEmailDecisions()
+const unticked = ref(new Set<string>())
+const keep = computed(() => waiting.value.filter(f => !unticked.value.has(f.id)).map(f => f.id))
+const leave = computed(() => waiting.value.filter(f => unticked.value.has(f.id)).map(f => f.id))
+const opened = ref<{ find: EmailItem, aside: boolean }>()
+const panel = ref(false)
+function open(find: EmailItem, isAside: boolean): void {
+  opened.value = { find, aside: isAside }
+  panel.value = true
+}
 </script>
 
 <template>
@@ -15,13 +31,24 @@ const { data: mailboxes } = await useFetch('/api/mailboxes', { key: 'mailboxes' 
         :items="scope.people.value.map(p => ({ label: p.name, value: p.id }))" @update:model-value="scope.choosePerson"
       />
     </div>
-    <template v-if="finds?.length">
-      <p class="text-sm text-muted">Keep saves a copy in Records and looks for a relief it fits. Nothing counts until you confirm it.</p>
-      <ul class="divide-y divide-default"><EmailFind v-for="find in finds" :key="find.id" :find="find" /></ul>
+    <template v-if="groups.length">
+      <p class="text-sm text-muted">Untick what is not for tax and keep the rest. Copies go to Records, and nothing counts until you confirm it.</p>
+      <EmailUnlock v-if="locked && scope.person.value" :person-id="scope.person.value.id" :locked="locked" />
+      <EmailGroupCard v-for="group in groups" :key="`${scope.person.value?.id}-${group.key}`" v-model:unticked="unticked" :group="group" :busy="busy" @open="find => open(find, false)" />
+      <div class="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 flex items-center gap-4 rounded-xl border border-accented bg-elevated p-3 shadow-lg sm:bottom-4">
+        <p class="hidden min-w-0 grow text-sm text-muted sm:block">{{ leave.length ? 'Unticked emails are set aside. You can bring them back for 30 days.' : 'Everything is ticked.' }}</p>
+        <UButton :label="progress ?? decisionLabel(keep.length, leave.length)" size="lg" :color="keep.length ? 'primary' : 'neutral'" class="w-full shrink-0 justify-center sm:w-auto" :loading="busy" @click="decide(keep, leave)" />
+      </div>
     </template>
     <div v-else class="space-y-4 rounded-xl border border-default p-5">
-      <p class="text-muted">{{ mailboxes?.length ? 'Nothing is waiting. New emails that may matter for tax show up here.' : 'Connect a mailbox and Relio looks for payslips, receipts and insurance statements for you.' }}</p>
-      <UButton v-if="!mailboxes?.length" to="/settings#email" label="Connect a mailbox" />
+      <p class="text-muted">{{ connected ? 'Nothing is waiting. New emails that may matter for tax show up here.' : 'Connect a mailbox and Relio looks for payslips, receipts and insurance statements for you.' }}</p>
+      <UButton v-if="!connected" to="/settings#email" label="Connect a mailbox" />
     </div>
+    <FoldSection v-if="aside.length" :title="`Set aside (${aside.length})`" hint="Open one to bring it back. They leave this list after 30 days.">
+      <ul><li v-for="find in aside" :key="find.id" class="flex"><EmailRow :find="find" @open="open(find, true)" /></li></ul>
+    </FoldSection>
+    <USlideover v-model:open="panel" :title="opened?.find.subject || 'No subject'" :ui="{ title: 'wrap-anywhere' }">
+      <template #body><EmailDetail v-if="opened" :key="opened.find.id" :find="opened.find" :aside="opened.aside" @close="panel = false" /></template>
+    </USlideover>
   </div>
 </template>

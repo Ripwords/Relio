@@ -5,7 +5,7 @@ import { PDFDocument } from '@napi-rs/canvas'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Db } from '../db/client'
-import { documents, mailboxes, mailFinds, mailFolders } from '../db/schema'
+import { claims, documents, mailboxes, mailFinds, mailFolders } from '../db/schema'
 import { ReadingFailed } from '../server/lib/ai-service'
 import type { AskModel } from '../server/lib/ask-model'
 import type { JudgeMail, Verdict } from '../server/lib/judge-mail'
@@ -14,13 +14,16 @@ import { htmlText, mailPdf, openMail } from '../server/lib/mail-content'
 import { likelyTax } from '../server/lib/mail-rules'
 import { pdfText } from '../server/lib/pdf-text'
 import type { Vault } from '../server/services/documents'
+import { rememberPassword } from '../server/services/file-passwords'
 import {
-  addMailbox, checkMailbox, dismissFind, keepFind, listFinds, listMailboxes, mailboxesToCheck, MOST_PER_CHECK, removeMailbox, unskipSender,
+  addMailbox, checkMailbox, dismissFinds, findFile, forgetFinds, keepFinds, keptToRead, listFinds, listMailboxes, mailboxesToCheck, MOST_PER_CHECK,
+  readKept, removeMailbox, restoreFinds, unlockFinds, unskipSender, viewFind,
 } from '../server/services/mailboxes'
 import { addTaxpayer } from '../server/services/people'
 import { yearView } from '../server/services/year'
 import { usualHost } from '../shared/mail'
 import { emptyTables, RM, testDb } from './db'
+import { lockedPdf } from './locked-pdf'
 
 const TODAY = '2026-12-26'
 const KEY = 'a-test-key-that-is-long-enough-for-this'
@@ -51,6 +54,7 @@ class FakeMail {
   folders: Record<string, { uidValidity: string, mail: Sent[] }> = { INBOX: { uidValidity: '1', mail: [] } }
   fails: 'signIn' | 'unreachable' | null = null
   opened: string[] = []
+  signIns = 0
   private find = (path: string, uid: number) => this.folders[path]?.mail[uid - 1]
   private source = (sent: Sent): Buffer => { this.opened.push(sent.subject); return eml(sent) }
   private summary = (sent: Sent, i: number): MailSummary => ({
@@ -73,6 +77,7 @@ class FakeMail {
   }
 
   with: WithMail = async (_account, use) => {
+    this.signIns++
     if (this.fails) throw new MailFailed(this.fails)
     return use(this.reader)
   }
@@ -86,6 +91,8 @@ describe('choosing likely mail on the server', () => {
     expect(guess('Slip Gaji Mac 2026')).toBe('pay')
     expect(guess('Annual premium statement')).toBe('insurance')
     expect(guess('Resit derma anda')).toBe('donation')
+    expect(guess('PENGESAHAN PENERIMAAN BAYARAN POTONGAN CUKAI BULANAN (PCB)')).toBe('tax')
+    expect(guess('Monthly tax deduction (MTD) statement')).toBe('tax')
     expect(guess('Your order is confirmed')).toBe('receipt')
     expect(guess('Tax Invoice INV-0042')).toBe('receipt')
     expect(guess('CP500 notice')).toBe('tax')
@@ -167,7 +174,8 @@ describe('a connected mailbox', () => {
     return { asked, judge }
   }
   const check = (judge: JudgeMail | null = judged().judge) => checkMailbox(db, KEY, box, { withMail: mail.with, judge, today: TODAY })
-  const finds = () => listFinds(db, KEY, me)
+  const finds = async () => (await listFinds(db, KEY, me)).waiting
+  const aside = async () => (await listFinds(db, KEY, me)).aside
 
   it('is not saved when the server refuses the password, and never keeps the password readable', async () => {
     mail.fails = 'signIn'
@@ -263,69 +271,190 @@ describe('a connected mailbox', () => {
     expect((await listMailboxes(db))[0]?.checking).toBe(false)
   })
 
-  const deps = (ask: AskModel | null = null) => ({ withMail: mail.with, ask, today: TODAY })
+  const deps = (reads = true) => ({ withMail: mail.with, reads, today: TODAY })
+  const laptop: AskModel = async () => ({
+    kind: 'receipt', vendor: 'Shop', date: '2026-03-04', total: '3200.00', currency: 'MYR', reliefCode: 'LIFESTYLE', premiums: [], pay: null,
+  })
+  const receipt = (subject: string, line = subject): Sent => ({ subject, file: { name: `${subject}.pdf`, bytes: pdf(`${line} Total RM 3,200.00`) } })
+  const waiting = async () => (await finds()).map(f => f.id)
+  const suggested = async () => (await yearView(db, me, 2026, TODAY)).claims
 
   it('keeps the attached file and reads it like an upload', async () => {
-    inbox({ subject: 'Your receipt', file: { name: 'receipt.pdf', bytes: pdf('Laptop Total RM 3,200.00') } })
+    inbox(receipt('Your receipt'))
     await check()
-    const read: AskModel = async () => ({
-      kind: 'receipt', vendor: 'Shop', date: '2026-03-04', total: '3200.00', currency: 'MYR', reliefCode: 'LIFESTYLE', premiums: [], pay: null,
-    })
-    const kept = await keepFind(db, vault, (await finds())[0]!.id, deps(read))
-    expect(kept).toMatchObject({ claims: 1, unread: false })
-    expect(await db.select().from(documents)).toMatchObject([{ id: kept.documentIds[0], personId: me, fileName: 'receipt.pdf', year: 2026 }])
-    const view = await yearView(db, me, 2026, TODAY)
-    expect(view.claims).toMatchObject([{ status: 'suggested' }])
+    const [id = ''] = await waiting()
+    expect(await keepFinds(db, vault, [id], deps())).toEqual({ kept: [id], gone: 0, toRead: [id] })
+    expect(await db.select().from(documents)).toMatchObject([{ personId: me, fileName: 'Your receipt.pdf', year: 2026 }])
     expect(await finds()).toEqual([])
+    expect(await readKept(db, vault, id, laptop, TODAY)).toEqual({ claims: 1, unread: 0 })
+    expect(await suggested()).toMatchObject([{ status: 'suggested' }])
+    // Whoever reads it second, an open page or the hourly check, has nothing left to do.
+    expect(await readKept(db, vault, id, laptop, TODAY)).toEqual({ claims: 0, unread: 0 })
     // Going over the mailbox again must not bring back what was already decided.
     await db.delete(mailFolders)
     expect((await check())?.found).toBe(0)
+  })
+
+  it('keeps many at once with one sign-in, and carries on past one that is gone', async () => {
+    inbox(receipt('Receipt A'), receipt('Receipt B'), receipt('Receipt C'))
+    await check()
+    const ids = await waiting()
+    const gone = (await finds()).find(f => f.subject === 'Receipt B')!.id
+    mail.folders.INBOX!.mail[1]!.id = '<moved@example.com>'
+    mail.signIns = 0
+    const result = await keepFinds(db, vault, ids, deps())
+    expect(result).toMatchObject({ gone: 1 })
+    expect(result.kept).toHaveLength(2)
+    expect(mail.signIns).toBe(1)
+    expect(await waiting()).toEqual([gone])
+  })
+
+  it('leaves kept files for the hourly check when the page was closed before they were read', async () => {
+    inbox(receipt('Your receipt'))
+    await check()
+    const ids = await waiting()
+    await keepFinds(db, vault, ids, deps())
+    expect(await keptToRead(db, new Date())).toEqual([])
+    expect(await keptToRead(db, new Date(Date.now() + 3_600_000))).toEqual(ids)
+    await readKept(db, vault, ids[0]!, laptop, TODAY)
+    expect(await keptToRead(db, new Date(Date.now() + 3_600_000))).toEqual([])
+  })
+
+  it('has nothing to read without an AI service', async () => {
+    inbox(receipt('Your receipt'))
+    await check()
+    expect(await keepFinds(db, vault, await waiting(), deps(false))).toMatchObject({ toRead: [] })
   })
 
   it('keeps the email itself when it has no file, even after it moved folder', async () => {
     inbox({ subject: 'Your receipt', body: 'Laptop\nTotal RM 3,200.00' })
     await check()
     mail.folders.Archive = { uidValidity: '5', mail: mail.folders.INBOX!.mail.splice(0) }
-    await keepFind(db, vault, (await finds())[0]!.id, deps())
+    await keepFinds(db, vault, await waiting(), deps())
     expect(await db.select().from(documents)).toMatchObject([{ fileName: 'Your receipt.pdf', mime: 'application/pdf', totalSen: RM(3200) }])
   })
 
   it('keeps the file when the AI service fails, and says so', async () => {
-    inbox({ subject: 'Your receipt', file: { name: 'receipt.pdf', bytes: pdf('Total RM 10.00') } })
+    inbox(receipt('Your receipt'))
     await check()
-    expect(await keepFind(db, vault, (await finds())[0]!.id, deps(async () => { throw new ReadingFailed('busy') }))).toMatchObject({ unread: true, claims: 0 })
+    const [id = ''] = await waiting()
+    await keepFinds(db, vault, [id], deps())
+    expect(await readKept(db, vault, id, async () => { throw new ReadingFailed('busy') }, TODAY)).toEqual({ claims: 0, unread: 1 })
     expect(await db.select().from(documents)).toHaveLength(1)
   })
 
   it('leaves the email waiting when it is gone or the server is down', async () => {
     inbox({ subject: 'Your receipt' })
     await check()
-    const [{ id } = { id: '' }] = await finds()
+    const ids = await waiting()
     mail.fails = 'unreachable'
-    await expect(keepFind(db, vault, id, deps())).rejects.toThrow('could not be reached')
+    await expect(keepFinds(db, vault, ids, deps())).rejects.toThrow('could not be reached')
+    await expect(viewFind(db, KEY, ids[0]!, mail.with)).rejects.toThrow('could not be reached')
     mail.fails = null
     mail.folders.INBOX!.mail = []
-    await expect(keepFind(db, vault, id, deps())).rejects.toThrow('no longer in the mailbox')
-    expect(await finds()).toHaveLength(1)
+    expect(await keepFinds(db, vault, ids, deps())).toEqual({ kept: [], gone: 1, toRead: [] })
+    await expect(viewFind(db, KEY, ids[0]!, mail.with)).rejects.toThrow('no longer in the mailbox')
+    expect(await waiting()).toEqual(ids)
   })
 
   it('keeps an email that has no ID of its own only while its number still means the same email', async () => {
     inbox({ subject: 'Your receipt', id: null })
     await check()
-    const [{ id } = { id: '' }] = await finds()
+    const ids = await waiting()
     mail.folders.INBOX!.uidValidity = '2'
-    await expect(keepFind(db, vault, id, deps())).rejects.toThrow('no longer in the mailbox')
+    expect(await keepFinds(db, vault, ids, deps())).toMatchObject({ gone: 1 })
     mail.folders.INBOX!.uidValidity = '1'
-    expect((await keepFind(db, vault, id, deps())).documentIds).toHaveLength(1)
+    expect(await keepFinds(db, vault, ids, deps())).toMatchObject({ kept: ids })
   })
 
-  it('forgets a dismissed email, and can skip its sender until that is undone', async () => {
-    inbox({ subject: 'Receipt A' }, { subject: 'Receipt B' }, { subject: 'Receipt C' }, { subject: 'Receipt D', from: 'Other <other@example.com>' })
+  it('shows the email and its files before anything is decided', async () => {
+    const file = { name: 'receipt.pdf', bytes: pdf('Laptop') }
+    inbox({ subject: 'Your receipt', body: 'Thanks for buying a laptop', file })
     await check()
-    const idOf = async (subject: string) => (await finds()).find(f => f.subject === subject)!.id
-    expect(await dismissFind(db, KEY, await idOf('Receipt A'), false)).toBe(1)
-    expect((await db.select().from(mailFinds)).filter(f => f.content === null)).toHaveLength(1)
-    expect(await dismissFind(db, KEY, await idOf('Receipt B'), true)).toBe(2)
+    const [id = ''] = await waiting()
+    expect(await viewFind(db, KEY, id, mail.with)).toEqual({ text: 'Thanks for buying a laptop', files: [{ name: 'receipt.pdf', locked: false }] })
+    expect(await findFile(db, KEY, id, 0, mail.with)).toEqual({ name: 'receipt.pdf', mime: 'application/pdf', bytes: file.bytes })
+    await expect(findFile(db, KEY, id, 1, mail.with)).rejects.toThrow('no longer exists')
+    expect(await waiting()).toEqual([id])
+    expect(await db.select().from(documents)).toEqual([])
+  })
+
+  it('says who sent it by name', async () => {
+    inbox({ subject: 'Receipt A', from: '"Kedai Buku" <hello@example.com>' }, { subject: 'Receipt B', from: 'plain@example.com' })
+    await check()
+    expect((await finds()).map(f => [f.sender, f.senderName]).sort()).toEqual([['hello@example.com', 'Kedai Buku'], ['plain@example.com', null]])
+  })
+
+  it('sets emails aside, shows them there, and brings them back', async () => {
+    inbox({ subject: 'Receipt A' }, { subject: 'Receipt B' }, { subject: 'Receipt C' })
+    await check()
+    const ids = await waiting()
+    expect((await dismissFinds(db, KEY, ids.slice(0, 2), false)).sort()).toEqual(ids.slice(0, 2).sort())
+    expect(await waiting()).toEqual(ids.slice(2))
+    expect(await aside()).toHaveLength(2)
+    await restoreFinds(db, KEY, ids.slice(0, 2))
+    expect(await waiting()).toEqual(ids)
+    expect(await aside()).toEqual([])
+  })
+
+  it('forgets what an email said a month after it was dealt with', async () => {
+    inbox({ subject: 'Receipt A' }, { subject: 'Receipt B' })
+    await check()
+    const [first = '', second = ''] = await waiting()
+    await dismissFinds(db, KEY, [first], false)
+    expect(await forgetFinds(db, new Date())).toBe(0)
+    expect(await forgetFinds(db, new Date(Date.now() + 31 * 86_400_000))).toBe(1)
+    expect(await aside()).toEqual([])
+    await restoreFinds(db, KEY, [first])
+    expect(await waiting()).toEqual([second])
+    // What was decided is still remembered.
+    await db.delete(mailFolders)
+    expect((await check())?.found).toBe(0)
+  })
+
+  it('takes back what was kept, with the suggestions it made, and can keep it again', async () => {
+    inbox(receipt('Your receipt'))
+    await check()
+    const [id = ''] = await waiting()
+    await keepFinds(db, vault, [id], deps())
+    await readKept(db, vault, id, laptop, TODAY)
+    await restoreFinds(db, KEY, [id])
+    expect(await waiting()).toEqual([id])
+    expect((await db.select().from(documents))[0]?.binnedAt).not.toBeNull()
+    expect(await db.select().from(claims)).toEqual([])
+    expect(await keepFinds(db, vault, [id], deps())).toMatchObject({ toRead: [id] })
+    expect(await readKept(db, vault, id, laptop, TODAY)).toEqual({ claims: 1, unread: 0 })
+    expect((await db.select().from(documents))[0]?.binnedAt).toBeNull()
+  })
+
+  it('taking an email back leaves a file that was already in Records alone', async () => {
+    const file = { name: 'receipt.pdf', bytes: pdf('Laptop') }
+    inbox({ subject: 'Receipt A', file }, { subject: 'Receipt B', file })
+    await check()
+    const [first = '', second = ''] = await waiting()
+    await keepFinds(db, vault, [first], deps(false))
+    expect(await keepFinds(db, vault, [second], deps())).toMatchObject({ kept: [second], toRead: [] })
+    await restoreFinds(db, KEY, [second])
+    expect(await db.select().from(documents)).toMatchObject([{ binnedAt: null }])
+  })
+
+  it('keeps the first decision when the same button is pressed twice', async () => {
+    inbox(receipt('Your receipt'))
+    await check()
+    const ids = await waiting()
+    await keepFinds(db, vault, ids, deps(false))
+    expect(await keepFinds(db, vault, ids, deps(false))).toEqual({ kept: [], gone: 0, toRead: [] })
+    expect(await dismissFinds(db, KEY, ids, false)).toEqual([])
+    await restoreFinds(db, KEY, ids)
+    expect((await db.select().from(documents))[0]?.binnedAt).not.toBeNull()
+  })
+
+  it('can skip a sender until that is undone', async () => {
+    inbox({ subject: 'Receipt A' }, { subject: 'Receipt B' }, { subject: 'Receipt D', from: 'Other <other@example.com>' })
+    await check()
+    const [{ id } = { id: '' }] = (await finds()).filter(f => f.subject === 'Receipt B')
+    const hidden = await dismissFinds(db, KEY, [id], true)
+    expect(hidden).toHaveLength(2)
     expect((await finds()).map(f => f.subject)).toEqual(['Receipt D'])
     inbox({ subject: 'Receipt E', from: 'SHOP <Shop@Example.com>' })
     expect((await check())?.found).toBe(0)
@@ -334,12 +463,53 @@ describe('a connected mailbox', () => {
     await unskipSender(db, skipped!.id)
     inbox({ subject: 'Receipt F' })
     expect((await check())?.found).toBe(1)
+    await dismissFinds(db, KEY, [(await finds()).find(f => f.subject === 'Receipt F')!.id], true)
+    await restoreFinds(db, KEY, hidden)
+    expect((await listMailboxes(db))[0]!.skipped).toEqual([])
+  })
+
+  describe('with locked files', () => {
+    const slip = (month: string, password = '900101'): Sent => ({
+      subject: `Payslip ${month}`, from: 'HR <hr@example.com>', file: { name: `${month}.pdf`, bytes: lockedPdf([`Payslip ${month}`, 'Gross pay RM 5,000.00'], password) },
+    })
+    const pay: Verdict = { what: 'pay', vendor: 'Employer', totalSen: null, reliefCode: null }
+
+    it('takes one password for all of them and never keeps it readable', async () => {
+      inbox(slip('January'), slip('February'), slip('March', 'another'))
+      await check(judged(pay, pay, pay).judge)
+      expect((await finds()).map(f => f.locked)).toEqual([true, true, true])
+      await expect(unlockFinds(db, KEY, me, 'wrong', mail.with)).rejects.toThrow('does not open')
+      expect(await unlockFinds(db, KEY, me, '900101', mail.with)).toEqual({ opened: 2, left: 1 })
+      expect((await finds()).filter(f => f.locked).map(f => f.subject)).toEqual(['Payslip March'])
+      expect(JSON.stringify((await db.execute('select * from file_passwords')).rows)).not.toContain('900101')
+    })
+
+    it('opens the next one by itself, so what it says can be sorted and read', async () => {
+      await rememberPassword(db, KEY, me, '900101')
+      inbox(slip('April'))
+      let seen = ''
+      await check(async ({ mail: m }) => { seen = m.files[0]?.text ?? ''; return pay })
+      expect(seen).toContain('Gross pay')
+      expect((await finds())[0]?.locked).toBe(false)
+      const ids = await waiting()
+      expect(await keepFinds(db, vault, ids, deps())).toMatchObject({ toRead: ids })
+      let password: string | undefined
+      await readKept(db, vault, ids[0]!, async (question) => { password = question.password; return { ...await laptop(question), kind: 'income', reliefCode: null } }, TODAY)
+      expect(password).toBe('900101')
+    })
+
+    it('can be kept without the password, and is then not sent anywhere', async () => {
+      inbox(slip('May'))
+      await check(judged(pay).judge)
+      const ids = await waiting()
+      expect(await keepFinds(db, vault, ids, deps())).toEqual({ kept: ids, gone: 0, toRead: [] })
+    })
   })
 
   it('removes everything waiting with the mailbox, but not what was kept', async () => {
     inbox({ subject: 'Receipt A' }, { subject: 'Receipt B' })
     await check()
-    await keepFind(db, vault, (await finds())[0]!.id, deps())
+    await keepFinds(db, vault, (await waiting()).slice(0, 1), deps())
     await removeMailbox(db, box)
     expect(await finds()).toHaveLength(0)
     expect(await db.select().from(documents)).toHaveLength(1)

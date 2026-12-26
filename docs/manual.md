@@ -135,13 +135,25 @@ This is optional. Relio can look through a mailbox every hour for payslips, rece
 
 The first check goes back to 1 January of this year. A full mailbox can take several hourly checks. When something is found, Home shows how many emails there are to look at.
 
-![Emails found, each with Keep and Not for tax](images/emails.png)
+### Go through what was found
 
-- **Keep** saves the attached files in Records, or a PDF of the email if there are none. With [AI reading](#let-ai-read-a-receipt) on, Relio then reads them and may suggest a claim. Nothing counts until you confirm it.
-- **Not for tax** takes the email off the list.
-- **Skip this sender**, under the three dots, hides everything from that address. To undo it, open the mailbox in **Settings**.
+Open **Home** and press the line about emails. They are grouped by what they are, such as payslips or insurance, and everything starts ticked.
 
-If an attached file needs a password, Relio keeps it but cannot read it. Type its details yourself.
+![Emails found, grouped, with one button to keep what is ticked](images/emails.png)
+
+1. Untick what is not for tax. The box beside a group's name unticks the whole group. To check an email first, press it to see its text and files.
+2. Press the button at the bottom. It says how many it will keep and how many it will set aside.
+
+- **Kept** emails go to Records: the attached files, or a PDF of the email if there are none. With [AI reading](#let-ai-read-a-receipt) on, Relio then reads them and says how many claims it found. Nothing counts until you confirm it. Keep Relio open until it finishes reading.
+- **Set aside** emails move to the bottom of the page for 30 days. Open one and press **Bring back** if you change your mind.
+- **Undo**, in the message that appears, puts everything back as it was.
+- **Skip this sender**, inside an email, sets aside everything from that address, now and later. To undo it, open the mailbox in **Settings**.
+
+### Files that need a password
+
+Payslips are often locked, usually with your IC number or birth date. When some are, the page asks for the password at the top. Type it once and Relio opens every file it fits, and tries it on new ones. It is stored encrypted. The file in Records stays locked, so you still need the password to open a download elsewhere.
+
+For a locked file already in Records, open it and press **Read the details for me**. Relio asks for the password there.
 
 **With or without AI.** Relio first picks likely emails by their sender, subject and file names, on your own server. With AI reading on, only those are sent to the service to sort, with their text and the text of their attachments. It drops receipts that fit no relief. Without it, every likely email is listed, so expect more that do not matter.
 

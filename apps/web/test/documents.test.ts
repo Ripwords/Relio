@@ -100,7 +100,7 @@ describe('whose document it is', () => {
     const { id } = await save('a', 2025)
     const other = (await addTaxpayer(db, { name: 'Ben', birthDate: null, gender: null })).id
     expect(await saveDocument(db, vault, { personId: other, year: 2026, fileName: 'x.png', bytes: png('a') }))
-      .toEqual({ id, duplicate: true, personId: person, year: 2025 })
+      .toEqual({ id, duplicate: true, personId: person, year: 2025, fromBin: false })
   })
 
   it('belongs to a taxpayer, and proves only that person’s claims', async () => {

@@ -310,11 +310,23 @@ export const mailFinds = pgTable('mail_finds', {
   /** Hash of the message's own ID, so a copy in another folder or mailbox is found once. */
   messageKey: text('message_key').notNull(),
   sentOn: date('sent_on', { mode: 'string' }).notNull(),
-  status: text('status').$type<'waiting' | 'kept' | 'dismissed'>().notNull().default('waiting'),
-  /** Encrypted summary. Null once it is dismissed. */
+  /** reading: its files are in Records, but the AI service has not read them yet. */
+  status: text('status').$type<'waiting' | 'reading' | 'kept' | 'dismissed'>().notNull().default('waiting'),
+  /** Encrypted summary. Emptied some time after the email was dealt with, until when that can be undone. */
   content: text('content'),
+  handledAt: at('handled_at'),
+  /** The documents keeping it added, so that they can be taken back. */
+  documentIds: uuid('document_ids').array().notNull().default([]),
   createdAt: createdAt(),
 }, t => [uniqueIndex('mail_finds_message').on(t.personId, t.messageKey), index('mail_finds_waiting').on(t.personId, t.status)])
+
+/** Passwords that open someone's locked files. Payroll systems use the same one every month. */
+export const filePasswords = pgTable('file_passwords', {
+  id: id(),
+  personId: uuid('person_id').notNull().references(() => people.id, { onDelete: 'cascade' }),
+  encryptedPassword: text('encrypted_password').notNull(),
+  createdAt: createdAt(),
+}, t => [index('file_passwords_person').on(t.personId)])
 
 /** Senders someone never wants to see again. */
 export const mailSkips = pgTable('mail_skips', {

@@ -22,7 +22,7 @@ const Answer = z.object({
   vendor: text('Who was paid, or who paid the owner, as printed.'),
   total: text('The final amount paid, digits only, such as 1234.50. Null when it is not printed.'),
   currency: text('The three-letter currency code. RM is MYR.'),
-  reliefCode: text('For a receipt, the code of the one relief that what was bought clearly fits. Null when none does. Most shopping fits none.'),
+  reliefCode: text('For a receipt, the code of the one relief that what was bought clearly fits. Null when none does. Most shopping fits none. A one-off SIM card or travel data pack is not an internet subscription.'),
 })
 
 const MAX_BODY = 15_000

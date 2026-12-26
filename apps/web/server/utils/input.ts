@@ -5,6 +5,8 @@ import { AI_SERVICE_KINDS } from '../../shared/ai-services'
 export const zSen = z.number().int().nonnegative().max(1_000_000_000_000)
 export const zDate = z.string().date()
 export const zId = z.string().uuid()
+export const zIds = z.array(zId).min(1).max(500)
+export const zFilePassword = z.string().min(1).max(200)
 export const zYear = z.coerce.number().int().min(2000).max(2100)
 export const zName = z.string().trim().min(1).max(120)
 export const zNote = z.string().trim().max(500).nullable()
