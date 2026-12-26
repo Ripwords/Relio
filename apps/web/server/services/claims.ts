@@ -22,13 +22,17 @@ export interface NewClaim {
   documentIds?: string[]
 }
 
-export async function checkClaimable(db: Tx, year: number, code: string): Promise<void> {
+/** `switchedOff` lets through a relief the person has switched off: only for putting back a claim that was there before. */
+export interface ClaimCheck { switchedOff?: boolean }
+
+export async function checkClaimable(db: Tx, year: number, code: string, allow: ClaimCheck = {}): Promise<void> {
   const rules = await rulesOrRefuse(db, year)
   if (otherClaimCodes.some(c => c === code)) return
   const relief = findRelief(rules, code)
   if (!relief) throw refuse(`This relief does not exist in ${year}.`)
   if (relief.automatic) throw refuse('This relief is given automatically. There is nothing to claim.')
   if (relief.claimable === false) throw refuse('Choose one of the items inside this relief.')
+  if (allow.switchedOff) return
   const off = offReason(rules, code)
   if (off) throw refuse(off)
 }
@@ -56,8 +60,8 @@ async function checkChild(db: Tx, childId: string | null | undefined): Promise<v
 }
 
 /** What every claim must pass before it is stored, however it arrives. */
-export async function checkClaim(db: Tx, claim: Pick<NewClaim, 'personId' | 'year' | 'code' | 'amountSen' | 'childId'>): Promise<void> {
-  await checkClaimable(db, claim.year, claim.code)
+export async function checkClaim(db: Tx, claim: Pick<NewClaim, 'personId' | 'year' | 'code' | 'amountSen' | 'childId'>, allow: ClaimCheck = {}): Promise<void> {
+  await checkClaimable(db, claim.year, claim.code, allow)
   if (!Number.isSafeInteger(claim.amountSen) || claim.amountSen <= 0) throw refuse('Enter an amount above zero.')
   await getTaxpayer(db, claim.personId)
   await checkChild(db, claim.childId)

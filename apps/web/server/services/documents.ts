@@ -379,7 +379,8 @@ export async function binDuplicate(db: Db, id: string | readonly string[], keptI
 
 /**
  * Undoes `binDuplicate`: the copies come back from the bin with the suggestions that went with them. Doing it twice changes nothing more.
- * The list comes back from the page, so nothing in it is taken on trust. Each claim passes what a new claim must, or nothing is put back.
+ * The list comes back from the page, so nothing in it is taken on trust. Each claim passes what a new claim must, or nothing is put back,
+ * except that its relief may have been switched off since: that keeps the claims it has, so this one returns too.
  * It is stored as a suggestion of the documents' owner, and a copy is linked only to a claim this step made: the bin removed no link of
  * a claim that stayed, so one that is already there, this person's or anyone's, is left exactly as it is.
  */
@@ -394,7 +395,8 @@ export async function restoreDuplicate(db: Db, id: string | readonly string[], t
     const { personId } = found(rows.get(first), 'document')
     if (taken.some(c => c.personId !== personId)) throw refuse('This document belongs to someone else in your household.')
     const back = taken.map(({ documentIds: _, ...c }) => ({ ...c, personId, status: 'suggested' as const, createdAt: new Date(c.createdAt) }))
-    for (const claim of back) await checkClaim(tx, claim)
+    // Switching a relief off keeps its claims, so one the bin took comes back even if its relief was switched off since.
+    for (const claim of back) await checkClaim(tx, claim, { switchedOff: true })
     await tx.update(documents).set({ binnedAt: null }).where(inArray(documents.id, ids))
     if (!back.length) return
     const made = new Set((await tx.insert(claims).values(back).onConflictDoNothing().returning({ id: claims.id })).map(c => c.id))

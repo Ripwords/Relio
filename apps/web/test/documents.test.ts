@@ -409,6 +409,26 @@ describe('the same bill kept twice', () => {
     expect(await state()).toEqual(before)
   })
 
+  it('undoes it for a relief switched off since, which still takes no new claim', async () => {
+    const { pdf, photo } = await copies()
+    await suggest([photo])
+    await saveChange(db, 2026, { action: 'off', target: 'LIFESTYLE' })
+    const before = await state()
+    const removed = sent(await binDuplicate(db, photo, pdf))
+    expect(removed.claims).toHaveLength(1)
+    expect((await state()).claims).toEqual([])
+    await restoreDuplicate(db, removed.binned, removed.claims)
+    expect(await state()).toEqual(before)
+    await expect(suggest([pdf])).rejects.toMatchObject({ statusCode: 422 })
+    expect(await state()).toEqual(before)
+    // Only the switch is passed over: what else a claim must pass still holds.
+    const again = sent(await binDuplicate(db, photo, pdf))
+    await expect(restoreDuplicate(db, again.binned, again.claims.map(c => ({ ...c, amountSen: 0 })))).rejects.toMatchObject({ statusCode: 422 })
+    await expect(restoreDuplicate(db, again.binned, again.claims.map(c => ({ ...c, code: 'NO_SUCH' })))).rejects.toMatchObject({ statusCode: 422 })
+    await restoreDuplicate(db, again.binned, again.claims)
+    expect(await state()).toEqual(before)
+  })
+
   it('undoing "different" leaves everything as it was', async () => {
     const { pdf, photo } = await copies()
     const before = await state()
