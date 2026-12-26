@@ -81,6 +81,8 @@ export interface YearView {
    */
   balance: { lowSen: number, highSen: number } | null
   missingPcb: { id: string, name: string }[]
+  /** The part of the higher estimate that is there because of income no monthly tax is taken from. */
+  asideSen: number
   form: 'BE' | 'B'
   due: string
   dueOnline: string | null
@@ -349,6 +351,7 @@ export async function yearView(db: Db, personId: string, year: number, today: st
     sources, claims: own, suggested, confirmed, possible, pcbSen,
     balance: pcbSen === null ? null : { lowSen: Math.min(possible.taxSen, confirmed.taxSen) - pcbSen, highSen: confirmed.taxSen - pcbSen },
     missingPcb: jobs.filter(s => s.figures.pcbSen === null).map(({ id, name }) => ({ id, name })),
+    asideSen: confirmed.taxSen - assess(rules, { ...input, income: { ...input.income, businessSen: 0, otherSen: 0 } }).taxSen,
     form, due: rules.filing[form].due, dueOnline: rules.filing[form].online,
     missingEa: today > `${year}-12-31` ? jobs.filter(s => s.basis !== 'ea' || awaited.some(key => s.figures[key] === null)).map(({ id, name }) => ({ id, name })) : [],
     unsorted: await unsortedDocuments(db, personId, year),

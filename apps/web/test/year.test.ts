@@ -64,6 +64,16 @@ describe('a year with several incomes', () => {
     expect(view.balance!.highSen).toBeGreaterThan(0)
   })
 
+  it('says how much tax comes from income no tax is taken from', async () => {
+    const id = await single()
+    await job(id, 'Employer', '2026-01-01', 7000)
+    expect((await yearView(db, id, 2026, TODAY)).asideSen).toBe(0)
+    await addSource(db, { personId: id, kind: 'side', name: 'Design work', startDate: '2026-03-01', isRegular: true, year: 2026, totalSen: RM(6000) })
+    await addSource(db, { personId: id, kind: 'other', name: 'Rent', startDate: '2026-03-01', year: 2026, totalSen: RM(4000) })
+    // 75,000 is taxed at 4,650 and 85,000 at 6,550.
+    expect((await yearView(db, id, 2026, TODAY)).asideSen).toBe(RM(1900))
+  })
+
   it('names the job whose monthly tax deductions are missing', async () => {
     const id = await single()
     const old = await job(id, 'Old employer', '2026-01-01', 5000, '2026-06-30')
