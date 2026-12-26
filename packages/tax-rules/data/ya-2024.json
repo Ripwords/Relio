@@ -1,9 +1,17 @@
 {
   "year": 2024,
-  "revision": 1,
+  "revision": 2,
   "status": "law",
-  "checkedOn": "2026-12-25",
-  "changes": [],
+  "checkedOn": "2026-12-26",
+  "changes": [
+    "Education and medical insurance and life insurance now say which premiums count."
+  ],
+  "earlier": [
+    {
+      "revision": 1,
+      "changes": []
+    }
+  ],
   "sources": {
     "list": {
       "title": "LHDN list of reliefs",
@@ -856,6 +864,7 @@
           "documents": [
             "insuranceStatement"
           ],
+          "notes": "Count only the life cover. Medical and critical illness riders go under education and medical insurance. Cover on a child’s life counts only from 2026.",
           "source": "list"
         },
         {
@@ -892,6 +901,7 @@
     {
       "code": "INSURANCE_EDU_MEDICAL",
       "name": "Education and medical insurance",
+      "covers": "Medical cards, critical illness riders and education policies for you, your spouse or your child.",
       "cap": {
         "kind": "fixed",
         "sen": 300000
@@ -899,6 +909,7 @@
       "documents": [
         "insuranceStatement"
       ],
+      "notes": "For a rider, count only the rider’s own premium. Critical illness sold in one price with term life or accident cover counts for 60%. Waiver riders and travel cover do not count. Medical cover must run for 12 months or more. An education policy must pay the child between the ages of 13 and 25.",
       "source": "list"
     },
     {

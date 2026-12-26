@@ -83,8 +83,7 @@ describe('applying an approved draft', () => {
     const undone = JSON.parse(files().data) as RuleSet
     const { cap } = findRelief(undone, 'LIFESTYLE')!
     if (cap.kind === 'fixed') cap.sen = change.changes[0]!.old * 100
-    Object.assign(undone, { revision: was.revision, checkedOn: was.checkedOn, changes: was.changes })
-    delete undone.earlier
+    Object.assign(undone, { revision: was.revision, checkedOn: was.checkedOn, changes: was.changes, earlier: was.earlier })
     expect(`${JSON.stringify(undone, null, 2)}\n`).toBe(before.data)
     // The same draft no longer matches the rules it was made for.
     expect(run(change).status).toBe(1)
