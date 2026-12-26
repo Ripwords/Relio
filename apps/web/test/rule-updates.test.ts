@@ -125,6 +125,7 @@ describe('a draft from an official PDF', () => {
 })
 
 describe('telling the owner', () => {
+  const next = rules.revision + 1
   const raised = (revision: number, changes: string[], from: RuleSet = rules): RuleSet =>
     ({ ...applyChanges(from, [good]), revision, changes, earlier: [...from.earlier ?? [], { revision: from.revision, changes: from.changes }] })
   const withIncome = async () => {
@@ -135,20 +136,20 @@ describe('telling the owner', () => {
   it('explains a rule change once, and never goes back', async () => {
     await withIncome()
     expect((await ruleChanges(db, YEAR, TODAY, [rules])).changes).toEqual([])
-    const second = raised(2, ['Lifestyle went up.'])
-    const third = raised(3, ['Sports went up.'], second)
+    const second = raised(next, ['Lifestyle went up.'])
+    const third = raised(next + 1, ['Sports went up.'], second)
     expect((await ruleChanges(db, YEAR, TODAY, [second])).changes).toEqual(['Lifestyle went up.'])
-    expect(await ruleChanges(db, YEAR, TODAY, [third])).toEqual({ revision: 3, changes: ['Lifestyle went up.', 'Sports went up.'], reminder: null })
+    expect(await ruleChanges(db, YEAR, TODAY, [third])).toEqual({ revision: next + 1, changes: ['Lifestyle went up.', 'Sports went up.'], reminder: null })
     await markRulesSeen(db, YEAR, 99, [third])
-    expect(await getSetting(db, `seenRules:${YEAR}`)).toBe('3')
+    expect(await getSetting(db, `seenRules:${YEAR}`)).toBe(String(next + 1))
     await markRulesSeen(db, YEAR, 1, [third])
     expect((await ruleChanges(db, YEAR, TODAY, [third])).changes).toEqual([])
   })
 
   it('says nothing to someone who has recorded nothing', async () => {
     await ruleChanges(db, YEAR, TODAY, [rules])
-    const second = raised(2, ['Lifestyle went up.'])
-    expect(await ruleChanges(db, YEAR, '2027-12-25', [second])).toEqual({ revision: 2, changes: [], reminder: null })
+    const second = raised(next, ['Lifestyle went up.'])
+    expect(await ruleChanges(db, YEAR, '2027-12-25', [second])).toEqual({ revision: next, changes: [], reminder: null })
     await withIncome()
     expect((await ruleChanges(db, YEAR, TODAY, [second])).changes).toEqual([])
   })

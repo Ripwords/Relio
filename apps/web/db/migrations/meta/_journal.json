@@ -22,6 +22,13 @@
       "when": 1798212916071,
       "tag": "0002_ai_services",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798247979855,
+      "tag": "0003_chat",
+      "breakpoints": true
     }
   ]
 }

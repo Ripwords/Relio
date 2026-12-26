@@ -1,0 +1,124 @@
+import { describe, expect, it } from 'vitest'
+import type { ChatMessage, IncomeChange, IncomeEntry, NewIncome } from '../shared/chat'
+import { addFiles, chatDay, findingsOf, incomeWords, isUnsure, newId, overLimit, refusalText, workingOn } from '../app/utils/chat'
+
+type Part = ChatMessage['parts'][number]
+const reply = (id: string, ...parts: Part[]): ChatMessage => ({ id, role: 'assistant', parts })
+const claims = (toolCallId: string, ...ids: string[]): Part => ({
+  type: 'tool-suggest_claims', toolCallId, state: 'output-available', input: {},
+  output: { suggested: ids.map(claimId => ({ claimId, label: `Claim ${claimId}`, check: null })), notCounted: [] },
+})
+
+describe('what a reply found', () => {
+  it('shows a claim suggested twice once, where it was last suggested', () => {
+    const found = findingsOf([reply('one', claims('a', 'x', 'y')), reply('two', claims('b', 'x', 'x'))])
+    expect(found.get('one')?.claims.map(c => c.claimId)).toEqual(['y'])
+    expect(found.get('two')?.claims.map(c => c.claimId)).toEqual(['x'])
+  })
+  it('gathers a document’s claims, what was not counted, and income', () => {
+    const notCounted = { label: 'Waiver rider', amountSen: 12000, reason: 'LHDN does not allow it.', ask: null }
+    const found = findingsOf([reply(
+      'one',
+      { type: 'tool-read_document', toolCallId: 'a', state: 'output-available', input: { documentId: 'd' }, output: { documentId: 'd', fileName: 'a.pdf', suggested: [{ claimId: 'x', label: 'Medical card', check: null }], notCounted: [notCounted] } },
+      { type: 'tool-suggest_premiums', toolCallId: 'b', state: 'output-available', input: {}, output: { suggested: [], notCounted: [{ ...notCounted }] } },
+      { type: 'tool-suggest_income', toolCallId: 'c', state: 'output-available', input: {}, output: { suggestionId: 's' } },
+    )])
+    expect(found.get('one')).toEqual({ claims: [{ claimId: 'x', label: 'Medical card', check: null }], notCounted: [notCounted], incomes: ['s'], unread: [] })
+  })
+  it('says which file could not be read, and leaves other problems to the reply', () => {
+    const asked: ChatMessage = { id: 'q', role: 'user', metadata: { documents: [{ id: 'd', fileName: 'scan.pdf' }] }, parts: [] }
+    const found = findingsOf([asked, reply(
+      'one',
+      { type: 'tool-read_document', toolCallId: 'a', state: 'output-available', input: { documentId: 'd' }, output: { problem: 'This model cannot read scans.' } },
+      { type: 'tool-suggest_claims', toolCallId: 'b', state: 'output-available', input: {}, output: { problem: 'No such relief.' } },
+    )])
+    expect(found.get('one')?.unread).toEqual(['scan.pdf: This model cannot read scans.'])
+    expect(found.get('one')?.claims).toEqual([])
+  })
+})
+
+describe('what a reply is doing', () => {
+  const asked: ChatMessage = { id: 'q', role: 'user', metadata: { documents: [{ id: 'd', fileName: 'great-east.pdf' }] }, parts: [{ type: 'text', text: 'Hi' }] }
+  it.each<[string, Part[]]>([
+    ['Thinking', []],
+    ['Thinking', [{ type: 'step-start' }]],
+    ['Reading great-east.pdf', [{ type: 'tool-read_document', toolCallId: 'a', state: 'input-available', input: { documentId: 'd' } }]],
+    ['Reading your document', [{ type: 'tool-read_document', toolCallId: 'a', state: 'input-streaming', input: undefined }]],
+    ['Checking your year', [{ type: 'tool-look_at_year', toolCallId: 'a', state: 'input-available', input: { year: 2026 } }]],
+    ['Thinking', [claims('a', 'x')]],
+    ['Writing', [claims('a', 'x'), { type: 'text', text: 'Your', state: 'streaming' }]],
+  ])('says %s', (words, parts) => expect(workingOn([asked, reply('r', ...parts)])).toBe(words))
+  it('says Thinking before the reply starts', () => expect(workingOn([asked])).toBe('Thinking'))
+})
+
+describe('income in words', () => {
+  const words = (change: IncomeChange) => incomeWords({ id: 's', status: 'open', sourceName: 'Acme', change })
+  const fresh: NewIncome = { kind: 'source', source: 'job', name: 'Acme', startDate: '2026-01-01', endDate: null, isRegular: null, pay: [], bonuses: [], entries: [], total: null }
+  const paid = (amountSen: number, label: string | null = null): IncomeEntry => ({ kind: 'paid', date: '2026-03-12', amountSen, label })
+  it.each<[IncomeChange, string, string[]]>([
+    [{ kind: 'rate', sourceId: 'a', date: '2026-07-01', amountSen: 600000 }, 'Acme, pay change', ['RM 6,000 a month from 1 Jul 2026']],
+    [{ kind: 'bonus', sourceId: 'a', date: '2026-12-15', amountSen: 100050 }, 'Acme, bonus', ['RM 1,000.50 on 15 Dec 2026']],
+    [{ kind: 'end', sourceId: 'a', date: '2026-06-30' }, 'Acme, ended', ['Last day 30 Jun 2026']],
+    [{ kind: 'entry', sourceId: 'a', entry: paid(200000, 'Logo for a cafe') }, 'Acme, payment', ['Logo for a cafe: RM 2,000 on 12 Mar 2026']],
+    [{ kind: 'entry', sourceId: 'a', entry: { ...paid(15000), kind: 'cost' } }, 'Acme, cost', ['RM 150 on 12 Mar 2026']],
+    [{ kind: 'year', sourceId: 'a', year: 2025, totalSen: 6600000, pcbSen: 0, epfSen: null, socsoSen: null }, 'Acme, figures for 2025', ['Total RM 66,000', 'PCB RM 0']],
+  ])('%j', (change, title, lines) => expect(words(change)).toEqual({ title, lines, entries: null }))
+  it('lists a promotion as a second line of the same job', () => {
+    const pay = [{ from: '2026-01-01', monthlySen: 550000 }, { from: '2026-07-01', monthlySen: 650000 }]
+    expect(words({ ...fresh, pay, bonuses: [{ date: '2026-12-15', amountSen: 300000 }], endDate: '2026-12-31' })).toEqual({
+      title: 'Acme, job', entries: null,
+      lines: ['RM 5,500 a month from 1 Jan 2026', 'RM 6,500 a month from 1 Jul 2026', 'Bonus RM 3,000 on 15 Dec 2026', 'Last day 31 Dec 2026'],
+    })
+  })
+  it('says when a job started if no pay line does', () => {
+    expect(words(fresh).lines).toEqual(['Started 1 Jan 2026'])
+    expect(words({ ...fresh, pay: [{ from: '2026-02-01', monthlySen: 100 }] }).lines[0]).toBe('Started 1 Jan 2026')
+  })
+  it('shows a few entries, and folds many under their count and total', () => {
+    const side: NewIncome = { ...fresh, source: 'side', isRegular: true, entries: [paid(200000, 'Logo'), { ...paid(15000, 'Fonts'), kind: 'cost' }] }
+    expect(words(side)).toEqual({ title: 'Acme, side income', lines: ['Started 1 Jan 2026', 'Regular work', 'Logo: RM 2,000 on 12 Mar 2026', 'Cost, Fonts: RM 150 on 12 Mar 2026'], entries: null })
+    const long = words({ ...side, entries: [...side.entries, paid(100000), paid(100000)] })
+    expect(long.lines).toEqual(['Started 1 Jan 2026', 'Regular work'])
+    expect(long.entries?.summary).toBe('3 payments and 1 cost, RM 3,850 after costs')
+    expect(long.entries?.lines).toHaveLength(4)
+    expect(words({ ...side, entries: Array.from({ length: 4 }, () => paid(1000)) }).entries?.summary).toBe('4 payments, RM 40')
+  })
+  it('shows one total for the year', () => {
+    expect(words({ ...fresh, source: 'side', isRegular: false, total: { year: 2026, totalSen: 715000 } }).lines).toEqual(['Started 1 Jan 2026', 'One-off work', 'RM 7,150 in 2026, after costs'])
+  })
+})
+
+describe('sending', () => {
+  const file = (name: string): File => new File(['x'], name)
+  it('stops at ten files and says so', () => {
+    const picked = Array.from({ length: 12 }, (_, i) => file(`${i}.pdf`))
+    expect(addFiles(picked)).toEqual({ files: picked.slice(0, 10), problem: 'A message can have up to 10 files. 2 were left out.' })
+    expect(addFiles(picked.slice(0, 11)).problem).toBe('A message can have up to 10 files. 1 was left out.')
+    expect(addFiles(picked.slice(0, 10)).problem).toBeNull()
+  })
+  it('counts characters the way the server does, without the spaces around them', () => {
+    expect(overLimit(` ${'a'.repeat(4000)} `)).toBeNull()
+    expect(overLimit('a'.repeat(4001))).toBe('This is 4,001 characters. A message can have up to 4,000.')
+  })
+  it('repeats the server’s reason, but never for a crash', () => {
+    expect(refusalText(409, { statusMessage: 'AI reading is off.' })).toBe('AI reading is off.')
+    expect(refusalText(500, { statusMessage: 'boom' })).toBe('Something went wrong. Try again.')
+    expect(refusalText(502, 'html')).toBe('Something went wrong. Try again.')
+  })
+  it('makes an id without a secure connection', () => {
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+    const plain = { getRandomValues: crypto.getRandomValues.bind(crypto) }
+    expect(newId(plain)).toMatch(uuid)
+    expect(newId(plain)).not.toBe(newId(plain))
+    expect(newId()).toMatch(uuid)
+  })
+})
+
+it('dates a chat by the day in Malaysia', () => expect(chatDay('2026-07-01T17:30:00.000Z')).toBe('2 Jul 2026'))
+
+it.each([
+  [{ claimant: null, childId: null }, true],
+  [{ claimant: 'child' as const, childId: null }, true],
+  [{ claimant: 'child' as const, childId: 'c' }, false],
+  [{ claimant: 'self' as const, childId: null }, false],
+])('asks who a claim was for when nobody said: %j', (claim, unsure) => expect(isUnsure(claim)).toBe(unsure))

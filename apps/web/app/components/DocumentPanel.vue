@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { filePremium } from '@relio/tax-rules'
 import type { DocumentItem } from '~~/server/services/documents'
+import type { ReadResult } from '~~/server/services/reading'
 import type { YearView } from '~~/server/services/year'
 
 const { item, view, years, readingOn } = defineProps<{ item: DocumentItem, view: YearView, years: number[], readingOn: boolean }>()
@@ -10,7 +12,7 @@ const reader = useAct()
 /** What is saved, in the shape the form edits it. */
 const saved = (from: DocumentItem) => ({ kind: from.kind ?? undefined, vendor: from.vendor ?? '', documentDate: from.documentDate ?? '', totalSen: from.totalSen, year: from.year })
 const form = reactive(saved(item))
-const suggestedCode = ref<string | null>(null)
+const result = ref<ReadResult>()
 const claiming = ref(false)
 const claimId = ref<string>()
 const sourceId = ref<string>()
@@ -48,8 +50,23 @@ async function save(): Promise<void> {
 }
 
 async function read(): Promise<void> {
-  await reader.act(async () => { suggestedCode.value = (await send<{ code: string | null }>(`/api/documents/${item.id}/read`, 'POST')).code })
+  await reader.act(async () => { result.value = await send<ReadResult>(`/api/documents/${item.id}/read`, 'POST') })
 }
+/** What to know before confirming the claims this reading made. */
+const checks = computed(() => {
+  if (!result.value?.claimIds.length) return []
+  return [...new Set(result.value.premiums.flatMap((p) => {
+    const filed = filePremium(view.year, p)
+    return filed.counts ? [filed.amountSen < p.amountSen ? filed.reason : null, filed.check] : []
+  }))].filter(line => line !== null)
+})
+const payLine = computed(() => {
+  const pay = result.value?.pay
+  if (!pay) return null
+  const figures = ([['pay', pay.totalSen], ['tax deducted', pay.pcbSen], ['EPF', pay.epfSen], ['SOCSO', pay.socsoSen]] as const)
+    .flatMap(([name, sen]) => sen === null ? [] : [`${name} ${rm(sen)}`])
+  return [[pay.employer, pay.year].filter(Boolean).join(', '), figures.join(', ')].filter(Boolean).join(': ')
+})
 const fields = useTemplateRef('fields')
 async function claimIt(): Promise<void> {
   if (!fields.value?.reportValidity()) return
@@ -74,11 +91,20 @@ async function bin(): Promise<void> {
 
     <div v-else-if="claiming" class="space-y-4">
       <UButton label="Back" icon="i-lucide-arrow-left" color="neutral" variant="ghost" class="-ml-2" @click="claiming = false" />
-      <ClaimForm :person-id="view.person.id" :year="view.year" :code="suggestedCode" :amount-sen="form.totalSen" :document-ids="[item.id]" :children="view.children" @done="emit('close')" />
+      <ClaimForm :person-id="view.person.id" :year="view.year" :code="result?.code" :amount-sen="result?.premiums.length ? null : form.totalSen" :document-ids="[item.id]" :children="view.children" @done="emit('close')" />
     </div>
 
     <template v-else>
       <UButton v-if="readingOn" label="Read the details for me" icon="i-lucide-scan-text" color="neutral" variant="outline" block :loading="reader.busy.value" @click="read" />
+      <section v-if="result && (payLine || result.unfiled.length || checks.length)" class="space-y-2 text-sm" aria-live="polite">
+        <h3 class="font-medium text-highlighted">What was found</h3>
+        <p v-if="payLine" class="text-muted">{{ payLine }}</p>
+        <p v-for="line in checks" :key="line" class="text-muted">{{ line }}</p>
+        <div v-for="(line, i) in result.unfiled" :key="i">
+          <p class="text-highlighted">Not counted: {{ line.label }}{{ line.amountSen === null ? '' : `, ${rm(line.amountSen)}` }}</p>
+          <p class="text-muted">{{ line.reason }} {{ line.ask }}</p>
+        </div>
+      </section>
       <form ref="fields" class="space-y-4" @submit.prevent="act(save, 'Saved')">
         <UFormField label="What is it?">
           <URadioGroup v-model="form.kind" orientation="horizontal" :items="[{ label: 'Receipt', value: 'receipt' }, { label: 'Income', value: 'income' }, { label: 'Other', value: 'other' }]" />
@@ -96,8 +122,8 @@ async function bin(): Promise<void> {
       </form>
 
       <section v-if="waiting.length">
-        <h3 class="text-sm font-medium text-highlighted">Suggested claim</h3>
-        <p class="text-sm text-muted">Check it, then confirm. It does not count until you do.</p>
+        <h3 class="text-sm font-medium text-highlighted">{{ waiting.length > 1 ? 'Suggested claims' : 'Suggested claim' }}</h3>
+        <p class="text-sm text-muted">{{ waiting.length > 1 ? 'Check them, then confirm. They do not count' : 'Check it, then confirm. It does not count' }} until you do.</p>
         <ClaimLine v-for="claim in waiting" :key="claim.id" :claim="claim" :view="view" />
       </section>
       <section v-if="settled.length || item.sources.length" class="text-sm">

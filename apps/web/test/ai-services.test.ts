@@ -12,7 +12,7 @@ import { emptyTables, testDb } from './db'
 
 const SECRET = 'k'.repeat(44)
 const KEY = 'sk-very-secret-value-9876'
-const answer = { kind: 'receipt', vendor: 'Klinik Contoh', date: '2026-04-03', total: '128.40', currency: 'MYR', reliefCode: null }
+const answer = { kind: 'receipt', vendor: 'Klinik Contoh', date: '2026-04-03', total: '128.40', currency: 'MYR', reliefCode: null, premiums: [], pay: null }
 
 interface Sent { url: string, headers: Headers, redirect: RequestInit['redirect'], text: string }
 type Reply = (sent: Sent) => Response | Promise<Response>
@@ -55,7 +55,7 @@ async function pdf(lines: string[]): Promise<Buffer> {
 }
 const RECEIPT = ['Klinik Contoh Sdn Bhd', 'Date 03/04/2026', 'Total RM 128.40', 'Thank you and get well soon']
 const question = async (over: Partial<Question> = {}): Promise<Question> =>
-  ({ bytes: await pdf(RECEIPT), mime: 'application/pdf', reliefs: [{ code: 'MEDICAL', name: 'Medical', covers: null }], ...over })
+  ({ bytes: await pdf(RECEIPT), mime: 'application/pdf', year: 2026, reliefs: [{ code: 'MEDICAL', name: 'Medical', covers: null }], ...over })
 const photo = (): Buffer => new Canvas(8, 8).toBuffer('image/jpeg')
 const failureOf = async (run: Promise<unknown>): Promise<ReadingFailed> => {
   const error: unknown = await run.then(() => null, (e: unknown) => e)
@@ -116,6 +116,33 @@ describe('reading with any service', () => {
   it('finds the answer among thoughts and code fences', async () => {
     const net = network(() => says('deepseek', `<think>maybe {"kind":"other"}</think>\nHere it is:\n\`\`\`json\n${JSON.stringify(answer)}\n\`\`\``))
     expect(await askWith(service('deepseek'), net)(await question())).toEqual(answer)
+  })
+
+  it('accepts an answer without premiums or pay, or with ones it does not know', async () => {
+    const { premiums, pay, ...old } = answer
+    for (const reply of [old, { ...old, premiums, pay }, { ...old, premiums: null }]) {
+      const net = network(() => says('deepseek', reply))
+      expect(await askWith(service('deepseek'), net)(await question())).toEqual(answer)
+    }
+    const net = network(() => says('deepseek', { ...old, premiums: [{ label: 'Rider', kind: 'hospital', amount: 240 }], pay: { form: 'EA', year: 2025, gross: 72000.5 } }))
+    expect(await askWith(service('deepseek'), net)(await question())).toMatchObject({
+      premiums: [{ label: 'Rider', kind: 'other', insured: null, amount: '240' }],
+      pay: { employer: null, form: 'EA', year: '2025', gross: '72000.5', pcb: null, epf: null, socso: null },
+    })
+  })
+
+  it('asks for every field, since some services refuse a shape with optional ones', async () => {
+    const net = network(() => says('openai', answer))
+    await askWith(service('openai'), net)(await question())
+    const { schema } = JSON.parse(net.sent[0]?.text ?? '').text.format
+    expect(schema.required).toEqual(Object.keys(schema.properties))
+    expect(schema.properties.premiums.items.required).toEqual(['label', 'kind', 'insured', 'amount'])
+  })
+
+  it('names the year it is asking about', async () => {
+    const net = network(() => says('deepseek', answer))
+    await askWith(service('deepseek'), net)(await question({ year: 2025 }))
+    expect(net.sent[0]?.text).toContain('year 2025')
   })
 
   it('shows a scanned PDF as pictures', async () => {

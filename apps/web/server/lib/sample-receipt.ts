@@ -1,9 +1,10 @@
 /** A made-up receipt, used to check that a model can read before it is saved. */
 export const SAMPLE_TOTAL = '47.35'
+export const SAMPLE_YEAR = 2026
 
 export const SAMPLE_TEXT = `KEDAI BUKU CONTOH
 Resit / Receipt
-Date: 14/03/2026
+Date: 14/03/${SAMPLE_YEAR}
 Exercise books 18.90
 Dictionary 28.45
 TOTAL RM ${SAMPLE_TOTAL}

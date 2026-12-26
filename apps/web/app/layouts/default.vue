@@ -1,6 +1,7 @@
 <script setup lang="ts">
 const places = [
   { label: 'Home', to: '/', icon: 'i-lucide-house' },
+  { label: 'Chat', to: '/chat', icon: 'i-lucide-message-circle' },
   { label: 'Records', to: '/records', icon: 'i-lucide-files' },
   { label: 'Year', to: '/year', icon: 'i-lucide-calendar-check' },
 ]
@@ -27,7 +28,7 @@ const { person } = await useScope()
       <slot />
     </main>
     <nav v-if="person" class="fixed inset-x-0 bottom-0 z-10 border-t border-default bg-default pb-[env(safe-area-inset-bottom)] sm:hidden" aria-label="Main">
-      <div class="grid grid-cols-4">
+      <div class="grid grid-cols-5">
         <NuxtLink
           v-for="place in [...places, { label: 'Add', to: '/add', icon: 'i-lucide-circle-plus' }]" :key="place.to" :to="place.to"
           class="flex min-h-14 flex-col items-center justify-center gap-0.5 text-sm"

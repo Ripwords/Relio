@@ -1,0 +1,445 @@
+import {
+  claimants, filePremium, INSURED, PREMIUM_KINDS, type Claimant,
+} from '@relio/tax-rules'
+import type { ReliefResult } from '@relio/tax-engine'
+import type { ToolExecutionOptions } from 'ai'
+import { and, asc, eq } from 'drizzle-orm'
+import { isError } from 'h3'
+import { z } from 'zod/v4'
+import type { Db } from '../../db/client'
+import { claims, documentLinks, documents, people } from '../../db/schema'
+import type { ClaimsResult, ClaimSuggestion, DocumentResult, Done, IncomeChange, IncomeResult, NewIncome, NotCounted, ToolProblem } from '../../shared/chat'
+import { ReadingFailed } from '../lib/ai-service'
+import type { AskModel } from '../lib/ask-model'
+import { senFrom } from '../lib/receipt-text'
+import { describeError } from '../utils/describe-error'
+import { decryptText } from '../utils/encryption'
+import { addClaim, checkClaimable, type ClaimRow } from './claims'
+import { refuse } from './common'
+import type { Vault } from './documents'
+import { suggestIncome } from './income-suggestions'
+import { childrenIn, getTaxpayer, type ChildInYear } from './people'
+import { readWithProvider } from './reading'
+import { claimChoices, rulesOrRefuse, yearView } from './year'
+
+export interface ToolContext {
+  db: Db
+  vault: Vault
+  ask: AskModel
+  personId: string
+  chatId: string
+  today: string
+  /** The files attached in this chat, by ID. No other document can be reached. */
+  files: ReadonlyMap<string, string>
+  /** Claims whose cards are in this chat. */
+  shown: Set<string>
+}
+
+/** Insurance is split by rules, so it is never filed from an amount alone. */
+const PREMIUMS_ONLY = ['LIFE_INSURANCE', 'INSURANCE_EDU_MEDICAL']
+const MAX_LINES = 30
+const MAX_TEXT = 20_000
+
+const ringgit = (sen: number | null): string | null => (sen === null ? null : `RM ${(sen / 100).toFixed(2)}`)
+
+function amountIn(text: string): number {
+  const sen = senFrom(text)
+  if (!sen) throw refuse(`"${text.slice(0, 20)}" is not an amount above zero. Write it in ringgit, like 1234.50.`)
+  return sen
+}
+
+/** Children this person or their spouse claims. Another household member's are left out. */
+async function childrenOf(db: Db, personId: string, year: number): Promise<ChildInYear[]> {
+  const { spouseId } = await getTaxpayer(db, personId)
+  return (await childrenIn(db, year)).filter(({ shares }) => {
+    const claimedBy = Object.keys(shares).filter(id => (shares[id] ?? 0) > 0)
+    return !claimedBy.length || claimedBy.some(id => id === personId || id === spouseId)
+  })
+}
+
+/** `who` is null for a relief that does not ask who it is for. */
+function childFor(label: string, who: Claimant | null, childId: string | null, children: ChildInYear[]): string | null {
+  if (childId && !children.some(c => c.id === childId)) throw refuse('That child is not recorded for this person.')
+  if (who !== 'child') return null
+  if (childId) return childId
+  if (children.length > 1) throw refuse(`Which child is "${label}" for? ${children.map(c => `${c.name} (${c.id})`).join(', ')}.`)
+  return children[0]?.id ?? null
+}
+
+function claimantFor(label: string, given: Claimant | null, allowed: Claimant[] | null): Claimant | null {
+  if (!allowed) return null
+  if (given && allowed.includes(given)) return given
+  if (!given && allowed.length === 1) return allowed[0] ?? null
+  throw refuse(`Who is "${label}" for? This relief is for: ${allowed.join(', ')}.`)
+}
+
+type NewLine = Pick<ClaimRow, 'code' | 'amountSen' | 'claimant' | 'childId'> & { label: string, check: string | null, documentId: string | null }
+
+const sameOrUnknown = (a: string | null, b: string | null): boolean => a === null || b === null || a === b
+const sameText = (a: string | null, b: string): boolean => a?.trim().toLowerCase() === b.trim().toLowerCase()
+
+/** Saves the lines as suggestions, all or none. A line already on record gives that claim instead of a second one. */
+async function saveLines({ db, personId, shown }: ToolContext, year: number, lines: NewLine[], twinsAllowed: boolean): Promise<ClaimSuggestion[]> {
+  const suggested = await db.transaction(async (tx) => {
+    // Calls that run at the same time must see each other's claims. This lock still lets a document being read file its own.
+    await tx.select({ id: people.id }).from(people).where(eq(people.id, personId)).for('no key update')
+    const taken = new Map<string, string>()
+    const result: ClaimSuggestion[] = []
+    for (const { label, check, documentId, ...line } of lines) {
+      const alike = and(eq(claims.personId, personId), eq(claims.year, year), eq(claims.code, line.code), eq(claims.amountSen, line.amountSen))
+      const fields = { id: claims.id, claimant: claims.claimant, childId: claims.childId, note: claims.note }
+      const known = documentId
+        ? await tx.select(fields).from(claims)
+            .innerJoin(documentLinks, and(eq(documentLinks.claimId, claims.id), eq(documentLinks.documentId, documentId)))
+            .where(alike).orderBy(asc(claims.createdAt), asc(claims.id))
+        : (await tx.select(fields).from(claims).where(and(alike, eq(claims.status, 'suggested'))).orderBy(asc(claims.createdAt), asc(claims.id)))
+            .filter(c => sameText(c.note, label))
+      const same = known.find((c) => {
+        const by = taken.get(c.id)
+        if (by !== undefined && (twinsAllowed || !sameText(by, label))) return false
+        return sameOrUnknown(c.claimant, line.claimant) && sameOrUnknown(c.childId, line.childId)
+      })
+      const { id } = same ?? await addClaim(tx, { ...line, personId, year, note: label, status: 'suggested', documentIds: documentId ? [documentId] : [] })
+      taken.set(id, label)
+      result.push({ claimId: id, label, check })
+    }
+    return result
+  })
+  for (const { claimId } of suggested) shown.add(claimId)
+  return suggested
+}
+
+const zYear = z.number().int().describe('The year of assessment: the year it was paid.')
+const zLabel = z.string().trim().min(1).max(120).describe('What was paid for, in a few words, such as "Dental checkup".')
+const zAmount = z.string().describe('In ringgit, digits only, such as "1234.50".')
+const zFile = z.string().nullish().describe('The ID of the file in this conversation that proves it, if there is one.')
+const zChild = z.string().nullish().describe('The ID of the child it is for, from look_at_year.')
+
+const ClaimLines = z.object({
+  year: zYear,
+  claims: z.array(z.object({
+    code: z.string().describe('The code of the relief, from the list.'),
+    amount: zAmount,
+    label: zLabel,
+    claimant: z.enum(claimants).nullish().describe('Who it was for. Leave out when the person has not said.'),
+    childId: zChild,
+    documentId: zFile,
+  })).min(1).max(MAX_LINES),
+})
+
+const PremiumLines = z.object({
+  year: zYear,
+  premiums: z.array(z.object({
+    label: zLabel,
+    kind: z.enum(PREMIUM_KINDS).describe('criticalIllnessPackage: critical illness cover sold inside a life or other policy. criticalIllness: a policy of its own. waiver: a premium waiver rider. unsplit: one amount for several kinds of cover.'),
+    insured: z.enum(INSURED).nullish().describe('Whose life or health is insured. Leave out when it is not known.'),
+    amount: zAmount.describe('The full premium paid in the year, in ringgit, digits only, such as "1234.50". Never reduce it.'),
+    childId: zChild,
+    documentId: zFile,
+  })).min(1).max(MAX_LINES),
+})
+
+const zMoney = z.string().nullish()
+const zDay = z.string().describe('YYYY-MM-DD')
+const IncomeInput = z.object({
+  kind: z.enum(['source', 'rate', 'bonus', 'paid', 'cost', 'end', 'year']).describe('source: a new job, side work or other income, with everything known about it. rate: new monthly pay at a job already recorded. bonus: a one-off payment from a recorded job. paid, cost: money in, or a cost, for recorded side work or other income. end: a recorded income that ended. year: totals for a whole year of a recorded income, such as an EA form.'),
+  sourceId: z.string().nullish().describe('The ID of the income it changes, from look_at_year. Needed for everything but source.'),
+  source: z.enum(['job', 'side', 'other']).nullish().describe('For source: what sort of income.'),
+  name: z.string().nullish().describe('For source: the employer, or what the income is.'),
+  startDate: z.string().nullish().describe('For source: when it started, YYYY-MM-DD. Leave out if the person has not said, and the first payment is used.'),
+  endDate: z.string().nullish().describe('For source: the last day, YYYY-MM-DD, if it has ended.'),
+  isRegular: z.boolean().nullish().describe('For source, side work only: whether it is done regularly. Leave out if the person has not said.'),
+  pay: z.array(z.object({ from: zDay, amount: zAmount })).max(24).nullish().describe('For source, a job: monthly pay before deductions, one line from each date it changed. A promotion is a second line.'),
+  bonuses: z.array(z.object({ date: zDay, amount: zAmount })).max(24).nullish().describe('For source, a job: bonuses.'),
+  payments: z.array(z.object({ kind: z.enum(['paid', 'cost']), date: zDay, amount: zAmount, label: z.string().nullish() })).max(100).nullish()
+    .describe('For source, not a job: separate payments and costs. Leave out when only a yearly total is known.'),
+  date: z.string().nullish().describe('YYYY-MM-DD. For rate, bonus, paid, cost and end: when it happened.'),
+  amount: zMoney.describe('In ringgit, digits only. For rate: the new monthly pay. For bonus, paid and cost: the amount.'),
+  label: z.string().nullish().describe('For paid and cost: what it was, in a few words.'),
+  year: z.number().int().nullish().describe('For year, and for source with a total: which year.'),
+  total: zMoney.describe('For year: gross pay for a job, or income after costs for anything else. For source, not a job: income after costs in the year.'),
+  pcb: zMoney.describe('For year, a job only: monthly tax deductions (PCB).'),
+  epf: zMoney.describe('For year, a job only: the employee’s own EPF.'),
+  socso: zMoney.describe('For year, a job only: the employee’s own SOCSO and EIS.'),
+})
+
+function need<T>(value: T | null | undefined, what: string): T {
+  if (value === null || value === undefined || value === '') throw refuse(`${what} is missing.`)
+  return value
+}
+
+/** Zero is a real figure here: no tax may have been taken from pay. */
+function figureIn(text: string | null | undefined): number | null {
+  if (!text) return null
+  const sen = senFrom(text)
+  if (sen === null) throw refuse(`"${text.slice(0, 20)}" is not an amount. Write it in ringgit, like 1234.50.`)
+  return sen
+}
+
+const labelIn = (text: string | null | undefined): string | null => text?.trim() || null
+
+function newIncome(input: z.output<typeof IncomeInput>): NewIncome {
+  const pay = (input.pay ?? []).map(p => ({ from: p.from, monthlySen: amountIn(p.amount) })).sort((a, b) => a.from.localeCompare(b.from))
+  const bonuses = (input.bonuses ?? []).map(b => ({ date: b.date, amountSen: amountIn(b.amount) }))
+  const entries = (input.payments ?? []).map(p => ({ kind: p.kind, date: p.date, amountSen: amountIn(p.amount), label: labelIn(p.label) }))
+  const totalSen = figureIn(input.total)
+  const total = totalSen === null ? null : { year: need(input.year, 'The year of the total'), totalSen }
+  const [first] = [...(pay.length ? pay.map(p => p.from) : bonuses.map(b => b.date)), ...entries.map(e => e.date)].sort()
+  return {
+    kind: 'source', source: need(input.source, 'The sort of income'), name: need(input.name, 'The name').trim(),
+    startDate: need(input.startDate || first || (total && `${total.year}-01-01`), 'The start date'), endDate: input.endDate || null,
+    isRegular: input.isRegular ?? null, pay, bonuses, entries, total,
+  }
+}
+
+function changeFrom(input: z.output<typeof IncomeInput>): IncomeChange {
+  if (input.kind === 'source') return newIncome(input)
+  const sourceId = need(input.sourceId, 'The income')
+  if (input.kind === 'end') return { kind: 'end', sourceId, date: need(input.date, 'The end date') }
+  if (input.kind === 'year') {
+    return {
+      kind: 'year', sourceId, year: need(input.year, 'The year'),
+      totalSen: figureIn(input.total), pcbSen: figureIn(input.pcb), epfSen: figureIn(input.epf), socsoSen: figureIn(input.socso),
+    }
+  }
+  const { kind } = input
+  const date = need(input.date, 'The date')
+  const amountSen = amountIn(need(input.amount, 'The amount'))
+  return kind === 'paid' || kind === 'cost'
+    ? { kind: 'entry', sourceId, entry: { kind, date, amountSen, label: labelIn(input.label) } }
+    : { kind, sourceId, date, amountSen }
+}
+
+const isId = (value: string): boolean => z.uuid().safeParse(value).success
+
+const linesTold = ({ suggested, notCounted }: ClaimsResult) => ({
+  waitingForThePerson: suggested,
+  notCounted: notCounted.map(({ amountSen, ...n }) => ({ ...n, amount: ringgit(amountSen) })),
+})
+
+const flat = (list: ReliefResult[]): ReliefResult[] => list.flatMap(r => [r, ...flat(r.children)])
+
+async function yearTold({ db, personId, today }: ToolContext, year: number) {
+  const view = await yearView(db, personId, year, today)
+  const children = await childrenOf(db, personId, year)
+  const possible = new Map(flat(view.possible.reliefs).map(r => [r.code, r]))
+  const status = new Map(view.possible.claims.map(c => [c.id, c.status]))
+  return {
+    year,
+    rules: view.rules.status,
+    maritalStatus: view.person.maritalStatus,
+    income: view.sources.map(s => ({
+      sourceId: s.id, kind: s.kind, name: s.name, startDate: s.startDate, endDate: s.endDate, monthlyPay: ringgit(s.monthlySen),
+      totalForYear: ringgit(s.sen), totalIs: s.basis,
+      entered: { total: ringgit(s.figures.totalSen), pcb: ringgit(s.figures.pcbSen), epf: ringgit(s.figures.epfSen), socso: ringgit(s.figures.socsoSen) },
+      payments: s.events.map(e => ({ kind: e.kind, label: e.label, date: e.date, amount: ringgit(e.amountSen) })),
+    })),
+    children: children.map(c => ({ childId: c.id, name: c.name, birthDate: c.birthDate, education: c.education, sharePercent: c.shares[personId] ?? 0 })),
+    claims: view.claims.map(c => ({
+      claimId: c.id, code: c.code, name: c.name, label: c.note, amount: ringgit(c.amountSen), for: c.claimant, childId: c.childId,
+      state: c.status === 'confirmed' ? 'confirmed' : 'waiting for the person to confirm', check: status.get(c.id), hasFile: c.documentIds.length > 0,
+    })),
+    estimatedFromPay: view.suggested.map(s => ({ code: s.code, name: s.name, amount: ringgit(s.amountSen) })),
+    reliefs: flat(view.confirmed.reliefs).map((r) => {
+      const later = possible.get(r.code)
+      return {
+        code: r.code, name: r.name, automatic: r.automatic, limit: ringgit(r.capSen),
+        countedNow: ringgit(r.allowedSen), countedOnceConfirmed: ringgit(later?.allowedSen ?? null),
+        roomLeft: ringgit(r.leftSen), roomLeftOnceConfirmed: ringgit(later?.leftSen ?? null),
+      }
+    }),
+    tax: { now: ringgit(view.confirmed.taxSen), onceConfirmed: ringgit(view.possible.taxSen), paidFromPay: ringgit(view.pcbSen) },
+    returnDue: view.dueOnline ?? view.due,
+  }
+}
+
+/** The text cannot close its own tags, so what follows them is never taken for the app's words. */
+const asData = (text: string): string => `<document>\n${text.replace(/<\s*\/?\s*document[^>]*>/gi, '').slice(0, MAX_TEXT)}\n</document>`
+
+async function readFileFor(context: ToolContext, documentId: string): Promise<{ output: DocumentResult, told: unknown }> {
+  const { db, vault, personId, files, ask, today, shown } = context
+  const fileName = files.get(documentId)
+  const rowNow = async () => {
+    const [row] = await db.select().from(documents).where(and(eq(documents.id, documentId), eq(documents.personId, personId)))
+    if (!row || row.binnedAt) throw refuse('That file is no longer here.')
+    return row
+  }
+  if (fileName === undefined) throw refuse('That file is not part of this conversation.')
+  await rowNow()
+  const read = await readWithProvider(db, vault, documentId, ask, today)
+  const row = await rowNow()
+
+  const linked = await db.select({ id: claims.id, code: claims.code, amountSen: claims.amountSen, status: claims.status, note: claims.note }).from(claims)
+    .innerJoin(documentLinks, and(eq(documentLinks.claimId, claims.id), eq(documentLinks.documentId, documentId)))
+    .where(eq(claims.personId, personId)).orderBy(asc(claims.createdAt), asc(claims.id))
+  const names = new Map(claimChoices(row.year).map(r => [r.code, r.name]))
+  const filed = read.premiums.flatMap(({ label, ...premium }) => {
+    const result = filePremium(row.year, premium)
+    return result.counts ? [{ label, full: premium.amountSen, ...result }] : []
+  })
+  const uncounted = filed.filter(p => p.amountSen < p.full)
+    .map(({ label, full, amountSen, reason }): NotCounted => ({ label, amountSen: full - amountSen, reason, ask: null }))
+  // In the order the document lists them. Claims made together share a time, so theirs says nothing.
+  const free = new Set(filed)
+  const suggested = linked.filter(c => c.status === 'suggested').map((claim) => {
+    const premium = [...free].find(p => p.code === claim.code && p.amountSen === claim.amountSen)
+    if (premium) free.delete(premium)
+    const label = premium?.label ?? claim.note ?? row.vendor ?? names.get(claim.code) ?? fileName
+    return { at: premium ? filed.indexOf(premium) : filed.length, claim: { claimId: claim.id, label, check: premium?.check ?? null } }
+  }).sort((a, b) => a.at - b.at).map((s): ClaimSuggestion => s.claim)
+  for (const { claimId } of suggested) shown.add(claimId)
+  const output: DocumentResult = {
+    documentId, fileName, suggested,
+    notCounted: [...read.unfiled, ...uncounted],
+  }
+  const { pay } = read
+  return {
+    output,
+    told: {
+      filedUnder: row.year, kind: row.kind, issuedBy: row.vendor, date: row.documentDate, total: ringgit(row.totalSen),
+      ...linesTold(output),
+      claimsFromThisFile: linked.map(c => ({ claimId: c.id, code: c.code, amount: ringgit(c.amountSen), state: c.status })),
+      premiums: read.premiums.map(({ amountSen, ...p }) => ({ ...p, amount: ringgit(amountSen) })),
+      pay: pay && {
+        employer: pay.employer, form: pay.form, year: pay.year,
+        total: ringgit(pay.totalSen), pcb: ringgit(pay.pcbSen), epf: ringgit(pay.epfSen), socso: ringgit(pay.socsoSen),
+      },
+      text: row.readText ? asData(decryptText(row.readText, vault.key)) : null,
+    },
+  }
+}
+
+interface Definition<I, O extends object> {
+  description: string
+  inputSchema: z.ZodType<I>
+  run: (input: I) => Promise<{ output: O, told?: unknown }>
+  /** What the model sees of this result in later messages. */
+  later: (output: O) => unknown
+}
+
+const isProblem = (output: object): output is ToolProblem => 'problem' in output
+
+function problemFrom(error: unknown): ToolProblem {
+  if (error instanceof ReadingFailed) return { problem: error.message }
+  if (isError(error) && error.statusCode < 500) return { problem: error.message }
+  console.warn(`chat: a tool failed\n${describeError(error)}`)
+  return { problem: 'Something went wrong. Nothing was changed.' }
+}
+
+/** The page is sent and the chat keeps only `output`. What the model needs beyond it lives as long as the reply. */
+function define<I, O extends object>({ description, inputSchema, run, later }: Definition<I, O>) {
+  const told = new Map<string, unknown>()
+  return {
+    description,
+    inputSchema,
+    async execute(input: I, { toolCallId, abortSignal }: ToolExecutionOptions<unknown>): Promise<O | ToolProblem> {
+      abortSignal?.throwIfAborted()
+      try {
+        const result = await run(input)
+        told.set(toolCallId, result.told ?? later(result.output))
+        return result.output
+      }
+      catch (error) { return problemFrom(error) }
+    },
+    toModelOutput: ({ toolCallId, output }: { toolCallId: string, output: O | ToolProblem }) =>
+      ({ type: 'text' as const, value: JSON.stringify(isProblem(output) ? output : told.get(toolCallId) ?? later(output)) }),
+  }
+}
+
+export function chatTools(context: ToolContext) {
+  const { db, vault, personId, chatId, files, shown } = context
+
+  const checkFile = async (documentId: string | null | undefined): Promise<string | null> => {
+    if (!documentId) return null
+    if (!files.has(documentId)) throw refuse('That file is not part of this conversation.')
+    const [row] = await db.select({ binnedAt: documents.binnedAt }).from(documents).where(and(eq(documents.id, documentId), eq(documents.personId, personId)))
+    if (!row || row.binnedAt) throw refuse('That file is no longer here.')
+    return documentId
+  }
+
+  return {
+    look_at_year: define({
+      description: 'Shows one year as the app works it out: income, children, claims, limits, room left and tax. Use it for every figure you mention.',
+      inputSchema: z.object({ year: z.number().int() }),
+      run: async ({ year }): Promise<{ output: Done, told: unknown }> => ({ told: await yearTold(context, year), output: { done: true } }),
+      later: () => ({ note: 'These figures may have changed. Look again before you use them.' }),
+    }),
+    read_document: define({
+      description: 'Reads a file attached in this conversation. It files what it finds as suggestions, and shows you the details and text.',
+      inputSchema: z.object({ documentId: z.string() }),
+      run: ({ documentId }) => readFileFor(context, documentId),
+      later: ({ documentId, fileName, ...lines }) => ({ documentId, fileName, ...linesTold(lines), note: 'Read it again if you need its text.' }),
+    }),
+    suggest_claims: define({
+      description: 'Puts claims in front of the person to confirm. Not for life, medical or education insurance: use suggest_premiums for those.',
+      inputSchema: ClaimLines,
+      run: async ({ year, claims: lines }): Promise<{ output: ClaimsResult }> => {
+        rulesOrRefuse(year)
+        const choices = new Map(claimChoices(year).map(r => [r.code, r]))
+        const children = await childrenOf(db, personId, year)
+        const checked: NewLine[] = []
+        for (const { code, amount, label, claimant, childId, documentId } of lines) {
+          if (PREMIUMS_ONLY.includes(code)) throw refuse('Insurance is filed one premium at a time. Use suggest_premiums.')
+          checkClaimable(year, code)
+          const who = claimantFor(label, claimant ?? null, choices.get(code)?.claimants ?? null)
+          checked.push({
+            code, label, check: null, claimant: who, amountSen: amountIn(amount), documentId: await checkFile(documentId),
+            childId: childFor(label, who, childId ?? null, children),
+          })
+        }
+        return { output: { suggested: await saveLines(context, year, checked, false), notCounted: [] } }
+      },
+      later: linesTold,
+    }),
+    suggest_premiums: define({
+      description: 'Files insurance premiums, one line for each kind of cover and insured person. The app decides which relief each belongs to and how much of it counts, and says what does not count. Give every premium in full.',
+      inputSchema: PremiumLines,
+      run: async ({ year, premiums }): Promise<{ output: ClaimsResult }> => {
+        rulesOrRefuse(year)
+        const choices = new Map(claimChoices(year).map(r => [r.code, r]))
+        const children = await childrenOf(db, personId, year)
+        const checked: NewLine[] = []
+        const notCounted: NotCounted[] = []
+        for (const { label, kind, insured, amount, childId, documentId } of premiums) {
+          const amountSen = amountIn(amount)
+          const file = await checkFile(documentId)
+          const filed = filePremium(year, { kind, insured: insured ?? null, amountSen })
+          if (!filed.counts) {
+            notCounted.push({ label, amountSen, reason: filed.reason, ask: filed.ask })
+            continue
+          }
+          const who = choices.get(filed.code)?.claimants?.find(c => c === insured) ?? null
+          checked.push({
+            code: filed.code, amountSen: filed.amountSen, label, check: filed.check, documentId: file, claimant: who,
+            childId: childFor(label, who, childId ?? null, children),
+          })
+          if (filed.amountSen < amountSen) notCounted.push({ label, amountSen: amountSen - filed.amountSen, reason: filed.reason, ask: null })
+        }
+        return { output: { suggested: await saveLines(context, year, checked, true), notCounted } }
+      },
+      later: linesTold,
+    }),
+    suggest_income: define({
+      description: 'Puts one new income, or one change to a recorded income, in front of the person, who adds it or not. Call it once for each. Put everything known about a new income in one call, because it has no ID to change until the person adds it.',
+      inputSchema: IncomeInput,
+      run: async (input): Promise<{ output: IncomeResult }> => {
+        const change = changeFrom(input)
+        if (change.kind !== 'source' && !isId(change.sourceId)) throw refuse('That income is not recorded for this person.')
+        return { output: { suggestionId: await suggestIncome(db, vault.key, { personId, chatId }, change) } }
+      },
+      later: () => ({ note: 'Waiting for the person to add it. It is not in their income yet.' }),
+    }),
+    withdraw_suggestion: define({
+      description: 'Takes back a claim suggested in this conversation that is still waiting.',
+      inputSchema: z.object({ claimId: z.string() }),
+      run: async ({ claimId }): Promise<{ output: Done }> => {
+        const [gone] = shown.has(claimId)
+          ? await db.delete(claims).where(and(eq(claims.id, claimId), eq(claims.personId, personId), eq(claims.status, 'suggested'))).returning({ id: claims.id })
+          : []
+        if (!gone) throw refuse('Only a claim suggested in this conversation and still waiting can be taken back.')
+        return { output: { done: true } }
+      },
+      later: output => output,
+    }),
+  }
+}

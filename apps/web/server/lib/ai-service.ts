@@ -2,7 +2,10 @@ import { createAnthropic } from '@ai-sdk/anthropic'
 import { createGoogle } from '@ai-sdk/google'
 import { createOpenAI } from '@ai-sdk/openai'
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
-import { APICallError, generateText, Output, RetryError, type FilePart, type TextPart } from 'ai'
+import {
+  APICallError, generateText, isStepCount, Output, RetryError, streamText,
+  type FilePart, type ModelMessage, type TextPart, type TextStreamPart, type ToolSet,
+} from 'ai'
 import { z } from 'zod/v4'
 import { AI_SERVICES, type AiServiceKind } from '../../shared/ai-services'
 
@@ -96,6 +99,16 @@ function answerIn<T>(reply: string, schema: z.ZodType<T>): T | null {
   return null
 }
 
+/** For the services in `takesFiles`. The rest may refuse settings they do not know. */
+const knownSettings = ({ kind, model }: ServiceModel) => ({
+  reasoning: 'low' as const,
+  ...(kind === 'anthropic' && { maxOutputTokens: 16_000 }),
+  providerOptions: {
+    openai: { store: false },
+    ...(CAN_FALL_BACK.test(model) && { anthropic: { fallbacks: 'default' } }),
+  },
+})
+
 export interface Request<T> {
   schema: z.ZodType<T>
   instructions: string
@@ -117,12 +130,7 @@ export async function ask<T>(service: ServiceModel, { schema, instructions, part
         ...common,
         instructions,
         output: Output.object({ schema }),
-        reasoning: 'low',
-        ...(service.kind === 'anthropic' && { maxOutputTokens: 16_000 }),
-        providerOptions: {
-          openai: { store: false },
-          ...(CAN_FALL_BACK.test(service.model) && { anthropic: { fallbacks: 'default' } }),
-        },
+        ...knownSettings(service),
       })
       return output
     }
@@ -135,6 +143,62 @@ export async function ask<T>(service: ServiceModel, { schema, instructions, part
     return answer
   }
   catch (error) { throw failure(error, unreadable) }
+}
+
+const MAX_STEPS = 12
+const UNFINISHED = 'The AI service could not finish this reply. Try again.'
+
+export interface Conversation<T extends ToolSet> {
+  instructions: string
+  messages: ModelMessage[]
+  tools: T
+  signal: AbortSignal
+}
+
+/** Starts a reply that may use tools. It never throws: a failure is the stream's last part. */
+export function converse<T extends ToolSet>(service: ServiceModel, { signal, ...conversation }: Conversation<T>, options: CallOptions = {}): ReadableStream<TextStreamPart<T>> {
+  const { stream } = streamText<T>({
+    ...conversation,
+    model: modelOf(service, options.fetch ?? fetch),
+    stopWhen: isStepCount(MAX_STEPS),
+    abortSignal: signal,
+    maxRetries: options.maxRetries ?? 2,
+    // Between them these end a reply whose service went quiet, but not one that is reading a long document.
+    timeout: { totalMs: 15 * 60_000, firstChunkMs: 120_000, chunkMs: 60_000 },
+    // Without this the library logs the error, which can quote what was sent.
+    onError: () => {},
+    ...(takesFiles(service.kind) && knownSettings(service)),
+  })
+  const reader = stream.getReader()
+  return new ReadableStream({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read()
+        if (done) controller.close()
+        else controller.enqueue(value)
+      }
+      catch (error) {
+        controller.enqueue({ type: 'error', error })
+        controller.close()
+      }
+    },
+    cancel: reason => reader.cancel(reason),
+  })
+}
+
+/** Why a reply ended early, in words for the person. Null when it did not. */
+export function replyProblem(part: TextStreamPart<ToolSet>): string | null {
+  if (part.type === 'error') return failure(part.error, UNFINISHED).message
+  // A reply the person stopped ends the same way, so ask only when they did not.
+  if (part.type === 'abort') return MESSAGES.unreachable
+  if (part.type !== 'finish') return null
+  switch (part.finishReason) {
+    case 'length': return 'The reply was too long and was cut short.'
+    case 'content-filter': return 'The AI service would not answer this.'
+    case 'tool-calls': return 'This took too many steps. Send another message to go on.'
+    case 'error': return UNFINISHED
+    default: return null
+  }
 }
 
 const Listed = z.object({ data: z.array(z.object({ id: z.string(), created: z.number().nullish() })) })
