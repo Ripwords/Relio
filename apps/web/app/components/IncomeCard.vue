@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { SourceInYear } from '~~/server/services/income'
-import type { AcceptedTotals, JobPayslips } from '~~/server/services/payslips'
+import type { AcceptedTotals, DocumentPair, JobPayslips } from '~~/server/services/payslips'
 import { payMismatch } from '~~/shared/pay-mismatch'
 import { disagreeLine, totalsOffer } from '~~/shared/payslip-totals'
 import { payIn } from '~~/shared/pay'
@@ -81,14 +81,24 @@ async function countTotals(): Promise<void> {
   }] })
 }
 /** Says, or takes back, that each of these pairs of payslips is two payslips and not one read twice. */
-const setApart = (pairs: { a: string, b: string }[], different: boolean) => send('/api/documents/distinct', 'PUT', { pairs, different })
+const setApart = (pairs: DocumentPair[], different: boolean) => send<{ created: DocumentPair[] }>('/api/documents/distinct', 'PUT', { pairs, different })
+/** The pairs the last press here newly called separate. A pair already called different in Records is not among them, so undoing the press leaves it. */
+const pressed = ref<DocumentPair[]>([])
 /** Counts every payslip of a month, because the person says they are separate and not one read twice. The way back stays on the card, under the months. */
 async function countApart(): Promise<void> {
   const settled = disagree.value
-  if (settled?.unclear.length) await act(() => setApart(settled.unclear, true), `${settled.month}\u2019s payslips are added together`)
+  if (!settled?.unclear.length) return
+  let created: DocumentPair[] = []
+  if (await act(async () => { ({ created } = await setApart(settled.unclear, true)) }, `${settled.month}\u2019s payslips are added together`)) pressed.value = created
 }
-/** The months counted as separate payslips on the person's word. Undo forgets exactly that, and the month is in doubt again. */
-const apart = computed(() => payslips ? apartLines(payslips) : [])
+/**
+ * What is counted as separate payslips on the person's word, each line with exactly what its Undo forgets. The last press here is one line,
+ * while this card remembers it. Everything else, and everything after a reload, is one line for each pair of payslips.
+ */
+const apart = computed(() => payslips ? apartLines(payslips, pressed.value) : [])
+const APART_SHOWN = 3
+const apartAll = ref(false)
+const apartShown = computed(() => apartAll.value ? apart.value : apart.value.slice(0, APART_SHOWN))
 const actions = computed((): { action: IncomeAction, label: string }[] => source.kind !== 'job'
   ? [{ action: 'payment', label: 'Add payment' }, { action: 'cost', label: 'Add cost' }]
   : [
@@ -151,10 +161,12 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
       <p v-if="missing" class="text-sm text-default">{{ missing }}</p>
       <p v-if="added" class="text-sm text-muted">{{ added }}</p>
       <!-- Adding payslips together on the person's word changes the tax counted, so the way back stays here and not in a message that goes away. -->
-      <p v-for="line in apart" :key="line.month" class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+      <div v-for="line in apartShown" :key="`${line.month} ${line.pairs.map(p => `${p.a} ${p.b}`).join(' ')}`" class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
         <span class="min-w-0">{{ line.text }}</span>
+        <UButton v-for="slip in line.open" :key="slip.id" :to="{ path: '/records', query: { document: slip.id } }" :label="slip.label" color="neutral" variant="link" class="px-0" />
         <UButton label="Undo" color="neutral" variant="outline" :aria-label="`Undo: ${line.text}`" :loading="busy" @click="act(() => setApart(line.pairs, false), 'Put back as it was')" />
-      </p>
+      </div>
+      <UButton v-if="apart.length > apartShown.length" :label="`and ${apart.length - apartShown.length} more`" color="neutral" variant="link" class="px-0" @click="apartAll = true" />
       <!-- Two payslips for one month that may be one read twice. Neither is counted until the person says which it is. -->
       <div v-if="disagree" class="flex flex-col items-start gap-2 rounded-lg border border-warning/25 bg-warning/10 p-3">
         <p class="text-sm text-default">{{ disagree.line }}</p>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { DocumentItem } from '~~/server/services/documents'
+import { FetchError } from 'ofetch'
+import type { DocumentFound, DocumentItem } from '~~/server/services/documents'
 import type { NamedHabit, RepeatResult } from '~~/server/services/repeat-bills'
 import { payIn } from '~~/shared/pay'
 import { habitFor, reliefFull, repeatOffer } from '~~/shared/repeat-bills'
@@ -51,8 +52,70 @@ const nothing: Record<RecordTab, string> = { needs: 'Nothing needs you', all: 'N
 const openId = computed(() => typeof route.query.document === 'string' ? route.query.document : null)
 const opened = computed(() => documents.value?.find(d => d.id === openId.value))
 const open = (id: string | null) => navigateTo({ path: '/records', query: id ? { document: id } : {} }, { replace: id === null })
-/** The other copies of the open document, when it may be kept twice. */
-const copies = computed(() => (documents.value ?? []).filter(d => opened.value?.duplicateOf.includes(d.id)))
+/** The document that was last open. One that then leaves the list, such as one just restored from the bin, closes and moves nothing. */
+const seen = ref<string | null>(null)
+watch(openId, () => { seen.value = null })
+watch(opened, (d) => { if (d) seen.value = d.id }, { immediate: true })
+/**
+ * A link can ask for a document of another year or person, one a search left out, or one in the bin. Where it is has to be looked up,
+ * and again whenever the list changes while it is still not in it, so what is said about it is never out of date.
+ */
+const unlisted = computed(() => openId.value && documents.value && !opened.value && seen.value !== openId.value ? openId.value : null)
+const { data: looked, error: lookFailed, refresh: lookAgain } = await useAsyncData('document-place', async (): Promise<Looked | null> => {
+  const id = unlisted.value
+  if (!id) return null
+  try {
+    return { id, found: await $fetch<DocumentFound>(`/api/documents/${id}`) }
+  }
+  catch (error) {
+    // An address that names no document is one that is gone.
+    if (error instanceof FetchError && (error.statusCode === 404 || error.statusCode === 422)) return { id, found: null }
+    throw error
+  }
+}, { watch: [unlisted, documents], server: false })
+const step = computed(() => openStep(openId.value, documents.value, looked.value ?? null, {
+  personId: scope.person.value?.id ?? '', year: scope.year.value, searching: !!search.value, binned: binned.value, seen: seen.value === openId.value,
+}))
+function leaveSearch(): void {
+  clearTimeout(timer)
+  typed.value = ''
+  search.value = ''
+}
+// The page goes to where the document is filed, so every link to a document opens it.
+if (import.meta.client) {
+  watch(step, (to) => {
+    if (to.do !== 'go') return
+    if (to.personId !== scope.person.value?.id) scope.choosePerson(to.personId)
+    if (to.leaveBin) binned.value = false
+    if (to.clearSearch) leaveSearch()
+    scope.year.value = to.year
+  }, { immediate: true })
+}
+function showBin(personId?: string): void {
+  if (personId && personId !== scope.person.value?.id) scope.choosePerson(personId)
+  binned.value = true
+  leaveSearch()
+}
+/** Why the document asked for is not open, with what to do about it. */
+const cannotOpen = computed(() => {
+  const to = step.value
+  if (to.do === 'say' && to.what === 'binned') {
+    const whose = to.personId === scope.person.value?.id ? null : scope.people.value.find(p => p.id === to.personId)?.name
+    return { text: whose ? `This document is in the bin, in ${whose}\u2019s records.` : 'This document is in the bin.', button: 'Open the bin', act: () => showBin(to.personId) }
+  }
+  if (to.do === 'say') return { text: 'This document was removed.', button: 'Close', act: () => open(null) }
+  if (unlisted.value && lookFailed.value) return { text: `This document could not be opened. ${problemOf(lookFailed.value)}`, button: 'Try again', act: () => lookAgain() }
+  return null
+})
+
+/** The other copies of the open document, when it may be kept twice. One can be filed under another year, or left out by a search, so it is not always listed. */
+const copyIds = computed(() => opened.value?.duplicateOf ?? [])
+const notListed = computed(() => copyIds.value.filter(id => !documents.value?.some(d => d.id === id)))
+const { data: fetched } = await useAsyncData('document-copies', async () =>
+  (await Promise.all(notListed.value.map(id => request<DocumentFound>(`/api/documents/${id}`).then(found => found.item).catch(() => null)))).flatMap(d => d && !d.binnedAt ? [d] : []),
+{ watch: [() => notListed.value.join(' ')] })
+const copies = computed(() => copyIds.value.flatMap(id => documents.value?.find(d => d.id === id) ?? fetched.value?.find(d => d.id === id) ?? []))
+/** A listed copy brings its year with it at once. Any other is found by the page as it opens. */
 function openCopy(id: string): unknown {
   const year = documents.value?.find(d => d.id === id)?.year
   if (year !== undefined && year !== scope.year.value) scope.year.value = year
@@ -158,6 +221,11 @@ const untouched = computed(() => !typed.value && !binned.value && !documents.val
       <RecordChips :model-value="tab" :chips="tabs" label="Show" @update:model-value="picked = $event; pickedRelief = null" />
       <RecordChips v-if="reliefs.length" :model-value="relief" :chips="reliefs" label="Receipts by relief" @update:model-value="pickedRelief = $event === relief ? null : $event" />
     </div>
+    <!-- A link to a document that cannot be opened here says why, and what to do. -->
+    <div v-if="cannotOpen" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/25 bg-warning/10 p-4" role="status">
+      <p class="min-w-0 text-default">{{ cannotOpen.text }}</p>
+      <UButton :label="cannotOpen.button" color="neutral" variant="outline" @click="cannotOpen.act()" />
+    </div>
     <MonthBars v-if="charted" v-model="pickedMonth" :months="spending" :summary="spendLine(spending, view.year, relief === NO_RELIEF ? 'unused' : reliefName)" />
     <!-- Nothing is sent to the AI service until this is pressed. -->
     <ReadManyBox v-if="reading" :label="reading.label" :note="reading.note" :progress="reading.run.progress.value" :stopping="reading.run.stopping.value" @read="reading.run.readAll()" @stop="reading.run.stop()" />
@@ -190,7 +258,7 @@ const untouched = computed(() => !typed.value && !binned.value && !documents.val
         </li>
       </ul>
     </section>
-    <UButton v-if="!binned && !untouched" label="Open the bin" color="neutral" variant="link" class="px-0" @click="binned = true; typed = ''; search = ''" />
+    <UButton v-if="!binned && !untouched" label="Open the bin" color="neutral" variant="link" class="px-0" @click="showBin()" />
 
     <USlideover :open="!!opened" :title="opened ? recordTitle(opened) : undefined" :description="opened ? `Added ${day(opened.receivedOn)}` : undefined" @update:open="(o: boolean) => { if (!o) open(null) }">
       <template #body><DocumentPanel v-if="opened" :key="opened.id" :item="opened" :view="view" :years="scope.person.value?.years ?? []" :reading-on="!!settings?.reader" :copies="copies" :habit="habitFor(opened, habits ?? [])" @open="openCopy" @moved="(year: number) => { scope.year.value = year }" @close="open(null)" /></template>

@@ -151,6 +151,8 @@ Payslips, tax payments and documents under **Other** ask for nothing else. A pos
 
 **Search.** Search in **Records** looks through every year. It checks file names, shop names, amounts, the reliefs and income a document is linked to, and the text inside PDFs. It cannot search the words in a photo. A search starts on **All**, and the chips then count what was found.
 
+**Opening a document from elsewhere.** A button or link that leads to a document, such as **Check it** on Home or in Chat, a month's box on the Income page, or the name of the other copy on a duplicate notice, opens it whatever is in view. If it is filed under another year, or belongs to someone else in your household, Records goes to that year and person first. If a search or the bin is in the way, Records leaves it. If the document cannot be opened, Records says why above the list: "This document is in the bin", with **Open the bin**, where you can open and restore it, or "This document was removed", when it has been deleted for good.
+
 A payslip or EA form that [AI has read](#let-ai-read-a-receipt) says what it is on its row, with the tax, EPF and SOCSO taken from that pay, such as "Payslip for December · tax RM 317.50 · EPF RM 770 · SOCSO RM 41.65". The amount on the right is the gross pay, and says so. When the gross pay could not be read, it is the total on the document, which on a payslip is usually what reached your bank.
 
 **Spending by month.** Once a year has three or more receipts with a date on them, a strip of twelve bars, January to December, sits between the chips and the list under **Needs you**, **All** and **Receipts**. Each bar is what that month's receipts add up to, and the line above says the year's total and the month with the most, such as "RM 6,420 on receipts in 2026, most in March". Only receipts count, whether a relief uses them or not: payslips, tax payments and documents under **Other** do not, so a month with only those has an empty bar. A receipt is in the month of the date on it, and one with no date is in no bar. A small month is drawn tall enough to see beside a large one, so compare amounts by pressing, not by height alone.
@@ -205,14 +207,16 @@ When you open a single receipt from such an issuer, a line above the buttons say
 
 ### Possible duplicates
 
-The same bill often arrives twice: attached to an email and as a photo from your phone, or downloaded twice. Counting both would claim one expense twice. Relio compares the documents listed and marks two as a **Possible duplicate** when:
+The same bill often arrives twice: attached to an email and as a photo from your phone, or downloaded twice. Counting both would claim one expense twice. Relio compares all of one person's documents with each other, whichever year each is filed under, and marks two as a **Possible duplicate** when:
 
 - they have the same total and dates no more than 3 days apart, and are from the same issuer or one of them names no issuer, or
 - they are two payslips from the same employer for the same month, unless their pay differs, or the amount paid out differs along with the tax, EPF or SOCSO. Those are two payslips, such as pay and a bonus, and the Income page [adds them together](#two-payslips-for-one-month). Two that differ only in the amount paid out are marked: that is more likely one payslip read twice.
 
-Two documents are never marked when either has no total (or a total of RM 0) or no date, or when their dates are more than 7 days apart. A monthly bill of the same amount is therefore never marked against last month's. Documents in the bin are not compared. Three copies of one bill are each marked, and you settle them one pair at a time.
+Two documents are never marked when either has no total (or a total of RM 0) or no date, or when their dates are more than 7 days apart. A monthly bill of the same amount is therefore never marked against last month's. Documents in the bin are not compared, and one person's documents are never compared with another's. Three copies of one bill are each marked, and you settle them one pair at a time.
 
-Open either document. A notice at the top names the other copy by who it is from, its date and its amount, and says whether it is a photo or a PDF and when it was added. Press the name to open the other copy and compare. Then choose:
+The same bill filed under two different years is marked too, such as a December bill filed under last year and its photo added in January under this year: claiming it in both years would also count it twice. A search does not change this. A document you found by searching shows its notice even when the search did not find the other copy.
+
+Open either document. A notice at the top names the other copy by who it is from, its date and its amount, and says whether it is a photo or a PDF and when it was added. If the other copy is filed under another year, it says which, such as "filed under 2025". Press the name to open the other copy and compare. Records goes to its year, and leaves the search, if that is needed to show it. Then choose:
 
 - **Keep this one** moves the other copy to the [bin](#remove-a-document). A claim that was only suggested because of the other copy is removed with it. Claims you confirmed and claims the copy you keep also proves are not touched.
 - **They are different** keeps both, and Relio does not ask about these two again.
@@ -402,9 +406,16 @@ A month can have more than one payslip for the same job: a bonus paid on its own
   - If one is a copy, open it with **Open payslip 1** or **Open payslip 2** and move it to the bin, or press **Keep this one** on the duplicate notice.
   - If they really are two payslips, press **They are two payslips** on the card, or **They are different** on the duplicate notice. Both are then added.
   - With three or more payslips in the month, such as pay in three parts, the button is **They are separate payslips**. One press settles all of them. An exact copy among them is still counted once.
-  - After either, the card keeps a line under the months, such as "March: counted as 3 separate payslips, because you said so.", with **Undo**. It stays for as long as that holds, because it changes the tax counted. **Undo** forgets exactly what you said, and the month is in doubt again.
+  - After either, the card keeps a line under the months with **Undo**. It stays for as long as that holds, because it changes the tax counted.
 
-What you say about two documents in Records holds here too: two payslips you marked **They are different** are always added together, and the same line with **Undo** shows on the card.
+What you say about two documents in Records holds here too: two payslips you marked **They are different** are always added together, and the card shows a line with **Undo** for them as well.
+
+**What Undo forgets.** Each line undoes exactly what it names, and nothing else:
+
+- With two payslips in the month, the line is "March: counted as 2 separate payslips, because you said so." **Undo** forgets that, and the month is in doubt again.
+- Right after you press **They are separate payslips** for three or more, the line is "March: counted as 3 separate payslips, because you said so." Its **Undo** takes back that one press: the pairs that press newly called separate. Two of those payslips that you had already marked **They are different** in Records stay different, and have a line of their own.
+- Relio keeps what you said about each pair of payslips, not which press said it. So once you reload the page or come back later, there is one line for each pair, such as "March: payslips 1 and 3 are counted as separate, because you said so.", each with its own **Undo**. The numbers follow the order the payslips were read in, the last one first, and **Open payslip 1** and **Open payslip 3** beside the line open them. Undoing one pair puts the month in doubt again, and **They are separate payslips** is back to settle it in one press.
+- A card shows the first three lines. Press **and N more** to see the rest.
 
 Until you use them, these figures change nothing in your income, your tax paid or the estimate.
 

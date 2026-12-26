@@ -236,7 +236,16 @@ describe('the payslips kept for a job, month by month', () => {
     expect(pairs(after.apart)).toEqual(pairs(before.unclear))
     expect((await months())[0]).toMatchObject({ pcbSen: RM(250), epfSen: RM(660), socsoSen: RM(30) })
     // The card keeps saying so, with what Undo forgets, for as long as it holds.
-    expect(apartLines((await months())[0]!)).toEqual([{ month: 3, text: 'March: counted as 3 separate payslips, because you said so.', pairs: after.apart }])
+    // The press that did it can be taken back whole. Without it, as after a reload, each pair is named and undone on its own.
+    expect(apartLines((await months())[0]!, after.apart)).toEqual([{ month: 3, text: 'March: counted as 3 separate payslips, because you said so.', pairs: after.apart, open: [] }])
+    const each = apartLines((await months())[0]!)
+    expect(each.map(l => l.text)).toEqual([
+      'March: payslips 1 and 2 are counted as separate, because you said so.',
+      'March: payslips 1 and 3 are counted as separate, because you said so.',
+      'March: payslips 2 and 3 are counted as separate, because you said so.',
+    ])
+    expect(each.map(l => l.pairs)).toEqual([[pairOf(three, two)], [pairOf(three, one)], [pairOf(two, one)]])
+    expect(each[1]?.open).toEqual([{ label: 'Open payslip 1', id: three }, { label: 'Open payslip 3', id: one }])
 
     await setDistinct(db, after.apart, false)
     expect(await march()).toEqual(before)
@@ -259,11 +268,41 @@ describe('the payslips kept for a job, month by month', () => {
     expect(await march()).toMatchObject({ state: 'found', slips: 2, grossSen: RM(7000) })
     expect((await march()).documentIds.sort()).toEqual([copy, second].sort())
     expect((await months())[0]).toMatchObject({ pcbSen: RM(635), epfSen: RM(1540) })
-    expect(apartLines((await months())[0]!).map(l => l.month)).toEqual([3, 4])
+    expect(apartLines((await months())[0]!).map(l => l.month)).toEqual([3, 3, 4])
+    expect(apartLines((await months())[0]!).at(-1)).toEqual({
+      month: 4, text: 'April: counted as 2 separate payslips, because you said so.', pairs: [pairOf(april, other)],
+      open: (await months())[0]!.months[3]!.documentIds.map((id, i) => ({ label: `Open payslip ${i + 1}`, id })),
+    })
     await setDistinct(db, (await march()).apart, false)
     expect((await march()).state).toBe('disagree')
     expect(await db.select().from(documentDistinct)).toEqual([pairOf(april, other)])
     expect(first).not.toBe(copy)
+  })
+
+  it('says which pairs a press newly called separate, so its Undo leaves alone what was said earlier in Records', async () => {
+    const acme = await job()
+    const part = { sourceId: acme, gross: 2000, epf: 220, socso: 10 }
+    const [one, two, three] = [await slip('2026-03', { ...part, pcb: 50, readAt: '2026-04-01T00:00:00Z' }), await slip('2026-03', { ...part, pcb: 80, readAt: '2026-04-02T00:00:00Z' }), await slip('2026-03', { ...part, pcb: 120, readAt: '2026-04-03T00:00:00Z' })]
+    const names = (of: readonly { a: string, b: string }[]) => of.map(({ a, b }) => `${a} ${b}`).sort()
+    const march = async () => (await months())[0]!.months[2]!
+    // In Records, earlier: the first two are different.
+    await markDistinct(db, one, two)
+    expect((await march()).state).toBe('disagree')
+    // The card's press names every pair of the month. Only the two it adds are its own.
+    const created = await setDistinct(db, [pairOf(one, two), pairOf(one, three), pairOf(two, three)], true)
+    expect(names(created)).toEqual(names([pairOf(one, three), pairOf(two, three)]))
+    expect((await march()).state).toBe('found')
+    // Pressed again, it adds nothing, so there is nothing of its own to undo.
+    expect(await setDistinct(db, [pairOf(one, three)], true)).toEqual([])
+    // The line for that press undoes those two. What was said in Records has a line of its own.
+    const lines = apartLines((await months())[0]!, created)
+    expect(lines.map(l => names(l.pairs))).toEqual([names(created), names([pairOf(one, two)])])
+    expect(lines[1]?.text).toBe('March: payslips 2 and 3 are counted as separate, because you said so.')
+    expect(await setDistinct(db, created, false)).toEqual([])
+    expect(await db.select().from(documentDistinct)).toEqual([pairOf(one, two)])
+    expect((await march()).state).toBe('disagree')
+    // A press whose pairs no longer all hold is not offered whole.
+    expect(apartLines((await months())[0]!, created)).toEqual([])
   })
 
   it('refuses to call a document separate from itself, or from another person\u2019s', async () => {

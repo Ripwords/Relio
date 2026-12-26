@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { confirmStep, copyLine, duplicateChoice, monthLabel, receiptsFor, recordLine, recordTitle, spendLine } from '../app/utils/records'
+import { confirmStep, copyLine, duplicateChoice, openStep, monthLabel, receiptsFor, recordLine, recordTitle, spendLine } from '../app/utils/records'
 import type { DocumentItem } from '../server/services/documents'
 import { MIN_BAR, NO_RELIEF, activeTab, byMonth, filterRecords, needsYou, reliefChips, roleOf, tabChips, tabCounts, tabOf, waitsForYou } from '../shared/records'
 
@@ -199,6 +199,9 @@ describe('the other copy of a possible duplicate', () => {
   it('is named by who it is from, its date and its amount, then by how to tell the two apart', () => {
     expect(copyLine(doc({ issuer: telco, totalSen: 25_00, mime: 'image/jpeg', receivedOn: '2026-03-14' }))).toEqual({ name: 'Telco Mobile Sdn Bhd, 12 Mar 2026, RM 25', how: 'Photo added 14 Mar 2026' })
     expect(copyLine(doc({ kind: null, totalSen: 25_00, documentDate: null }))).toEqual({ name: 'Document to sort, RM 25', how: 'PDF added 13 Mar 2026' })
+    // A copy filed under another year than the document it is shown on says so.
+    expect(copyLine(doc({ kind: null, totalSen: 25_00, documentDate: null, year: 2025 }), 2026).how).toBe('PDF added 13 Mar 2026, filed under 2025')
+    expect(copyLine(doc({ kind: null, totalSen: 25_00, documentDate: null }), 2026).how).toBe('PDF added 13 Mar 2026')
     expect(copyLine(doc({ kind: 'income', issuer: telco, pay: slip, totalSen: null })).name).toBe('Telco Mobile Sdn Bhd, 12 Mar 2026, RM 7,000')
   })
 
@@ -312,5 +315,50 @@ describe('pressing Confirm on a suggested claim', () => {
     expect(confirmStep(claim({ claimant: null }))).toBe('ask')
     expect(confirmStep(claim({ claimant: 'child' }))).toBe('ask')
     expect(confirmStep(claim({ claimant: 'child', childId: 'c1' }))).toBe('confirm')
+  })
+})
+
+describe('opening a document by its link', () => {
+  const now = { personId: 'p1', year: 2026, searching: false, binned: false, seen: false }
+  const listed = [{ id: 'd1', year: 2026 }, { id: 'd2', year: 2025 }]
+  const at = (id: string, personId: string, year: number, binnedAt: string | null = null) => ({ id, found: { personId, item: { year, binnedAt } } })
+
+  it('does nothing without a link, before the list has loaded, or when the document is listed under the year in view', () => {
+    expect(openStep(null, listed, null, now)).toEqual({ do: 'nothing' })
+    expect(openStep('d9', null, null, now)).toEqual({ do: 'nothing' })
+    expect(openStep('d1', listed, null, now)).toEqual({ do: 'nothing' })
+  })
+
+  it('shows the year of a listed document, as a search finds every year, and keeps the search', () => {
+    expect(openStep('d2', listed, null, { ...now, searching: true })).toEqual({ do: 'go', personId: 'p1', year: 2025, clearSearch: false, leaveBin: false })
+    // The bin lists every year and shows nothing of the year.
+    expect(openStep('d2', listed, null, { ...now, binned: true })).toEqual({ do: 'nothing' })
+  })
+
+  it('looks up a document that is not listed, and again when what it found is about another one', () => {
+    expect(openStep('d9', listed, null, now)).toEqual({ do: 'find' })
+    expect(openStep('d9', listed, at('d8', 'p1', 2024), now)).toEqual({ do: 'find' })
+  })
+
+  it('goes to the year and the person the document is filed under', () => {
+    expect(openStep('d9', listed, at('d9', 'p1', 2024), now)).toEqual({ do: 'go', personId: 'p1', year: 2024, clearSearch: false, leaveBin: false })
+    expect(openStep('d9', listed, at('d9', 'p2', 2026), now)).toEqual({ do: 'go', personId: 'p2', year: 2026, clearSearch: false, leaveBin: false })
+    // A search that does not find it, or the bin, would keep it out of the list.
+    expect(openStep('d9', listed, at('d9', 'p1', 2026), { ...now, searching: true })).toEqual({ do: 'go', personId: 'p1', year: 2026, clearSearch: true, leaveBin: false })
+    expect(openStep('d9', listed, at('d9', 'p1', 2026), { ...now, binned: true })).toEqual({ do: 'go', personId: 'p1', year: 2026, clearSearch: false, leaveBin: true })
+    // Already there: the list is about to show it, so nothing is changed twice.
+    expect(openStep('d9', listed, at('d9', 'p1', 2026), now)).toEqual({ do: 'nothing' })
+  })
+
+  it('says so, with what to do, when the document is in the bin or gone', () => {
+    expect(openStep('d9', listed, at('d9', 'p2', 2025, '2026-12-01T00:00:00.000Z'), now)).toEqual({ do: 'say', what: 'binned', personId: 'p2' })
+    expect(openStep('d9', listed, { id: 'd9', found: null }, now)).toEqual({ do: 'say', what: 'gone' })
+    // In that person's bin it is about to be listed.
+    expect(openStep('d9', listed, at('d9', 'p1', 2025, '2026-12-01T00:00:00.000Z'), { ...now, binned: true })).toEqual({ do: 'nothing' })
+  })
+
+  it('leaves the page alone when a document that was open is no longer listed, such as one just restored from the bin', () => {
+    expect(openStep('d9', listed, null, { ...now, seen: true })).toEqual({ do: 'nothing' })
+    expect(openStep('d9', listed, at('d9', 'p1', 2024), { ...now, binned: true, seen: true })).toEqual({ do: 'nothing' })
   })
 })

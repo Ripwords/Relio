@@ -9,7 +9,7 @@ import type { Db } from '../db/client'
 import { claims, deletionLog, documentDistinct, documentLinks, documentPay, documents } from '../db/schema'
 import { addClaim, claimsIn, confirmClaim } from '../server/services/claims'
 import {
-  binDocument, binDuplicate, checkDocuments, forgetDistinct, linkToClaim, listDocuments, markDistinct, openDocument, purgeDocuments, restoreDocument, restoreDuplicate,
+  binDocument, binDuplicate, checkDocuments, findDocument, forgetDistinct, linkToClaim, listDocuments, markDistinct, openDocument, purgeDocuments, restoreDocument, restoreDuplicate,
   saveDetails, saveDocument, updateDocument, type Vault,
 } from '../server/services/documents'
 import { exportYear } from '../server/services/export'
@@ -204,9 +204,44 @@ describe('the same bill kept twice', () => {
     const listed = await listDocuments(db, vault, { personId: person, year: 2026 })
     expect(listed.find(d => d.id === pdf)?.role).toBe('unusedReceipt')
     expect(listed.find(d => d.id === photo)?.role).toBe('unsorted')
-    // Only what is listed: a search that finds one copy does not point at one it left out.
+  })
+
+  it('names the other copy whatever is searched for, so a search that finds one copy still shows its notice', async () => {
+    const { pdf, photo } = await copies()
     await updateDocument(db, vault, pdf, { readText: 'reference 778899' })
-    expect((await listDocuments(db, vault, { personId: person, search: '778899' })).map(d => d.duplicateOf)).toEqual([[]])
+    const found = await listDocuments(db, vault, { personId: person, search: '778899' })
+    expect(found.map(d => [d.id, d.duplicateOf])).toEqual([[pdf, [photo]]])
+    // The year agrees, so a claim that cannot be confirmed always has a notice to settle it in.
+    const waiting = await suggest([pdf])
+    expect((await yearView(db, person, 2026, '2026-12-25')).claims.find(c => c.id === waiting.id)?.keptTwice).toBe(pdf)
+  })
+
+  it('compares a copy filed under another year too: the list, the year and confirming all say the same', async () => {
+    const [pdf, photo] = [(await save('december bill, from the email', 2025)).id, (await save('its photo, added in january', 2026)).id]
+    for (const id of [pdf, photo]) await updateDocument(db, vault, id, { kind: 'receipt', vendor: 'Telco Mobile Sdn Bhd', documentDate: '2025-12-30', totalSen: RM(25) })
+    const inYear = async (year: number) => Object.fromEntries((await listDocuments(db, vault, { personId: person, year })).map(d => [d.id, d.duplicateOf]))
+    expect(await inYear(2025)).toEqual({ [pdf]: [photo] })
+    expect(await inYear(2026)).toEqual({ [photo]: [pdf] })
+    const [early, late] = [await addClaim(db, { personId: person, year: 2025, code: 'LIFESTYLE', amountSen: RM(25), claimant: 'self', status: 'suggested', documentIds: [pdf] }), await suggest([photo])]
+    expect((await yearView(db, person, 2025, '2026-12-25')).claims.find(c => c.id === early.id)?.keptTwice).toBe(pdf)
+    expect((await yearView(db, person, 2026, '2026-12-25')).claims.find(c => c.id === late.id)?.keptTwice).toBe(photo)
+    await expect(confirmClaim(db, early.id)).rejects.toMatchObject({ statusCode: 409 })
+    await expect(confirmClaim(db, late.id)).rejects.toMatchObject({ statusCode: 409 })
+    // Someone else's copy of the same bill is never one.
+    const spouse = (await addTaxpayer(db, { name: 'Badrul', birthDate: '1988-01-01', gender: 'male' })).id
+    await saveDetails(db, vault, photo, { personId: spouse })
+    expect(await inYear(2025)).toEqual({ [pdf]: [] })
+    await confirmClaim(db, early.id)
+  })
+
+  it('finds one document wherever it is filed, with its copies, in the bin too, and says nothing of one that is gone', async () => {
+    const { pdf, photo } = await copies()
+    const old = (await save('last year', 2025)).id
+    expect(await findDocument(db, old)).toMatchObject({ personId: person, item: { id: old, year: 2025, binnedAt: null, duplicateOf: [] } })
+    expect((await findDocument(db, pdf))?.item.duplicateOf).toEqual([photo])
+    await binDocument(db, old)
+    expect((await findDocument(db, old))?.item.binnedAt).not.toBeNull()
+    expect(await findDocument(db, '00000000-0000-4000-8000-000000000000')).toBeNull()
   })
 
   it('tells the year which claims rest on a document that may be kept twice, so Home and Year can warn before one is confirmed', async () => {

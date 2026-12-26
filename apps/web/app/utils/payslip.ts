@@ -34,14 +34,35 @@ export function addedLine({ months }: Pick<JobPayslips, 'months'>): string | nul
 /** What the person presses to say a month's payslips are not one read twice. */
 export const separateLabel = (slips: number): string => slips === 2 ? 'They are two payslips' : 'They are separate payslips'
 
+type Pair = PayslipMonth['apart'][number]
+const samePair = (one: Pair, other: Pair): boolean => one.a === other.a && one.b === other.b
+
+/** One thing the person said that adds payslips together, with exactly the pairs its Undo forgets and the payslips it is about. */
+export interface ApartLine { month: number, text: string, pairs: Pair[], open: { label: string, id: string }[] }
+
 /**
- * The months whose payslips are added together only because the person said they are separate, each with the pairs that Undo forgets.
+ * What adds a month's payslips together only because the person said they are separate, each line with exactly what its Undo forgets.
  * It stays on the card for as long as that holds: it changes a tax figure, so the way back must not vanish with a message.
+ * `pressed` is the pairs the last press on this card created, while the card remembers it: they are undone together, as they were said.
+ * Every other pair has a line of its own, because nothing kept says which were said together, or whether it was here or in Records.
  */
-export function apartLines({ months }: Pick<JobPayslips, 'months'>): { month: number, text: string, pairs: PayslipMonth['apart'] }[] {
-  return months.flatMap((m, i) => m.apart.length && m.state === 'found'
-    ? [{ month: i + 1, text: `${monthName(i + 1)}: counted as ${m.slips} separate payslips, because you said so.`, pairs: m.apart }]
-    : [])
+export function apartLines({ months }: Pick<JobPayslips, 'months'>, pressed: readonly Pair[] = []): ApartLine[] {
+  return months.flatMap((m, i): ApartLine[] => {
+    if (!m.apart.length || m.state !== 'found') return []
+    const name = monthName(i + 1)
+    const whole = pressed.length > 1 && pressed.every(p => m.apart.some(pair => samePair(pair, p)))
+    const lines: ApartLine[] = whole ? [{ month: i + 1, text: `${name}: counted as ${m.slips} separate payslips, because you said so.`, pairs: [...pressed], open: [] }] : []
+    // Numbered as the month lists them, the one read last first. One that is not listed, such as one filed under another year, comes after.
+    const order = [...new Set([...m.documentIds, ...m.apart.flatMap(({ a, b }) => [a, b])])]
+    const only = m.apart.length === 1 && m.slips === 2 && order.length === 2
+    const each = m.apart.filter(pair => !whole || !pressed.some(p => samePair(pair, p)))
+      .map(pair => ({ pair, at: [order.indexOf(pair.a) + 1, order.indexOf(pair.b) + 1].sort((x, y) => x - y) }))
+      .sort((x, y) => (x.at[0] ?? 0) - (y.at[0] ?? 0) || (x.at[1] ?? 0) - (y.at[1] ?? 0))
+    return [...lines, ...each.map(({ pair, at }): ApartLine => ({
+      month: i + 1, pairs: [pair], open: at.map(n => ({ label: `Open payslip ${n}`, id: order[n - 1] ?? '' })),
+      text: only ? `${name}: counted as 2 separate payslips, because you said so.` : `${name}: payslips ${at.join(' and ')} are counted as separate, because you said so.`,
+    }))]
+  })
 }
 
 /** The months a payslip is due for and not kept, or null when there are none. */
