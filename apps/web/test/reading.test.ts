@@ -253,6 +253,19 @@ describe('reading a stored document', () => {
     expect((await yearView(db, person, 2026, TODAY)).unsorted).toEqual([])
   })
 
+  it('keeps a document from the tax office as a tax payment when the reading calls it a receipt, unless the person did', async () => {
+    const id = await add(await receipt())
+    const result = await readWithProvider(db, vault, id, ask({ vendor: 'Lembaga Hasil Dalam Negeri Malaysia', reliefCode: 'LIFESTYLE' }), TODAY)
+    expect(result).toMatchObject({ kind: 'tax', code: null, claimIds: [] })
+    expect(await row()).toMatchObject({ kind: 'tax' })
+    // A staff co-operative named after the tax office sells things, and the person marking a receipt decides.
+    const coop = await add(await pdf(['Koperasi', 'Date 05/04/2026', 'Total RM 80.00']))
+    expect(await readWithProvider(db, vault, coop, ask({ vendor: 'Koperasi Kakitangan LHDN Berhad', total: '80.00', reliefCode: 'LIFESTYLE' }), TODAY)).toMatchObject({ kind: 'receipt', code: 'LIFESTYLE' })
+    const marked = await add(await pdf(['Buku panduan', 'Date 06/04/2026', 'Total RM 30.00']))
+    await saveDetails(db, vault, marked, { kind: 'receipt' })
+    expect(await readWithProvider(db, vault, marked, ask({ vendor: 'LHDN', total: '30.00', reliefCode: 'LIFESTYLE' }), TODAY)).toMatchObject({ kind: 'receipt', code: 'LIFESTYLE' })
+  })
+
   it('suggests no claim without an amount, or when the person chose another year than its date', async () => {
     const id = await add(await pdf(['Sentosa Dental']))
     await readWithProvider(db, vault, id, ask({ total: null }), TODAY)

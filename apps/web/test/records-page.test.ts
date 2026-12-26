@@ -45,8 +45,12 @@ describe('what a document is', () => {
     for (const kind of ['tax', 'income', 'other'] as const) expect(needsYou(roleOf(facts({ kind })))).toBe(false)
   })
 
-  it('is a tax payment when it is from the tax office, whatever it was sorted as, until it is claimed or is income', () => {
-    for (const kind of ['receipt', 'other', null] as const) expect(roleOf(facts({ kind, issuer: lhdn }))).toBe('taxPayment')
+  it('is a tax payment when it is from the tax office and nobody called it a receipt, until it is claimed or is income', () => {
+    for (const kind of ['other', null] as const) expect(roleOf(facts({ kind, issuer: lhdn }))).toBe('taxPayment')
+    // Marked as a receipt, it is one: the person's choice wins, and it waits for a relief like any other.
+    expect(roleOf(facts({ kind: 'receipt', issuer: lhdn }))).toBe('unusedReceipt')
+    expect(tabOf({ kind: 'receipt', issuer: lhdn, claims: [] })).toBe('receipts')
+    expect(needsYou(roleOf(facts({ kind: 'receipt', issuer: lhdn })))).toBe(true)
     expect(roleOf(facts({ issuer: lhdn, claims: [confirmed] }))).toBe('claimed')
     expect(roleOf(facts({ issuer: lhdn, claims: [suggested] }))).toBe('toConfirm')
     expect(roleOf(facts({ kind: 'income', issuer: lhdn }))).toBe('payslip')
@@ -75,8 +79,9 @@ describe('the chips on Records', () => {
 
   it('files what the tax office sent under Tax payments, and no longer asks for it to be sorted', () => {
     const sent = [doc({ kind: null, issuer: lhdn }), doc({ issuer: lhdn }), doc({ kind: 'other', issuer: lhdn }), doc({ issuer: lhdn, claims: [claim('LIFESTYLE')], reliefs: [lifestyle] }), doc({ kind: 'income', issuer: lhdn })]
-    expect(sent.map(tabOf)).toEqual(['tax', 'tax', 'tax', 'receipts', 'payslips'])
-    expect(tabCounts(sent)).toEqual({ needs: 0, all: 5, receipts: 1, payslips: 1, tax: 3, other: 0 })
+    // The second was marked as a receipt, so it is one.
+    expect(sent.map(tabOf)).toEqual(['tax', 'receipts', 'tax', 'receipts', 'payslips'])
+    expect(tabCounts(sent)).toEqual({ needs: 1, all: 5, receipts: 2, payslips: 1, tax: 2, other: 0 })
     expect(recordLine(sent[0] ?? doc())).toMatchObject({ title: 'LHDN', badge: null, icon: 'i-lucide-landmark' })
   })
 

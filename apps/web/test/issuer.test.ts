@@ -7,6 +7,22 @@ describe('who issued a document', () => {
     expect(new Set(keys)).toEqual(new Set(['lhdn']))
   })
 
+  it('knows the tax office by its full name with its short one, and by a branch of it', () => {
+    const names = [
+      'Lembaga Hasil Dalam Negeri Malaysia (LHDNM)', 'LHDNM - Lembaga Hasil Dalam Negeri Malaysia', 'Inland Revenue Board of Malaysia (IRBM)', 'IRBM', 'IRB Malaysia', 'HASiL Malaysia',
+      'LEMBAGA HASIL DALAM NEGERI MALAYSIA', 'LHDNM Cawangan Shah Alam', 'Lembaga Hasil Dalam Negeri Malaysia, Cawangan Johor Bahru', 'LHDN Malaysia Pusat Bayaran Kuala Lumpur', 'Inland Revenue Board of Malaysia, Branch Kuching',
+    ]
+    expect(names.filter(name => issuerKey(name) !== 'lhdn')).toEqual([])
+  })
+
+  it('is not the tax office when its name is only part of another name', () => {
+    // A staff co-operative, a sports club and a tax agent are named after the tax office. Their receipts are receipts.
+    expect(issuerKey('Koperasi Kakitangan LHDN Berhad')).toBe('koperasi kakitangan lhdn')
+    expect(issuerKey('Kelab Sukan Lembaga Hasil Dalam Negeri')).toBe('kelab sukan lembaga hasil dalam negeri')
+    const others = ['Perunding Cukai LHDN Sdn Bhd', 'LHDN Tax Agents PLT', 'Hasil Tax Consultants Sdn Bhd', 'Inland Revenue Board Staff Club', 'Malaysia', 'Kedai Malaysia', 'Cawangan Shah Alam', 'LHDN Cafe Cawangan Dua', 'LHDN Cafe Kuching Branch']
+    expect(others.filter(name => issuerKey(name) === 'lhdn')).toEqual([])
+  })
+
   it('is one issuer with or without the company ending, dots, capitals and registration number', () => {
     const keys = ['Telco Mobile Sdn Bhd', 'TELCO MOBILE SDN. BHD. (12345-A)', 'Telco Mobile', 'telco mobile sendirian berhad', 'Telco Mobile Sdn Bhd (201901012345)', ' Telco  Mobile (M) Sdn. Bhd. '].map(issuerKey)
     expect(new Set(keys)).toEqual(new Set(['telco mobile']))

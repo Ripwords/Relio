@@ -145,7 +145,7 @@ describe('storing', () => {
 
     const listed = Object.fromEntries((await listDocuments(db, vault, { personId: person, year: 2026 })).map(d => [d.fileName.replace('.png', ''), d]))
     expect(Object.fromEntries(Object.entries(listed).map(([name, d]) => [name, d.role]))).toEqual({
-      slip: 'payslip', ea: 'ea', tax: 'taxPayment', claimed: 'claimed', waiting: 'toConfirm', unused: 'taxPayment', kept: 'taxPayment', new: 'unsorted', broken: 'damaged',
+      slip: 'payslip', ea: 'ea', tax: 'taxPayment', claimed: 'claimed', waiting: 'toConfirm', unused: 'unusedReceipt', kept: 'taxPayment', new: 'unsorted', broken: 'damaged',
       spare: 'unusedReceipt', misc: 'other', notice: 'taxPayment', refund: 'claimed',
     })
     expect(Object.values(listed).flatMap(d => d.duplicateOf)).toEqual([])
