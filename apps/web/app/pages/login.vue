@@ -24,6 +24,7 @@ async function signIn(): Promise<void> {
 <template>
   <form class="space-y-5" @submit.prevent="signIn">
     <h1 class="text-2xl font-semibold text-highlighted">Relio</h1>
+    <UAlert v-if="route.query.shared" color="neutral" variant="subtle" icon="i-lucide-circle-alert" title="Nothing was saved" description="You were signed out. Sign in, then share it again." />
     <UFormField label="Password" :error="problem || undefined">
       <UInput v-model="password" type="password" autocomplete="current-password" size="lg" class="w-full" autofocus required />
     </UFormField>

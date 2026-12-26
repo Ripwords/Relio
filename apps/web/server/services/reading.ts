@@ -8,7 +8,7 @@ import { readFile, type FileContents } from '../lib/read-file'
 import { invoiceUrlIn, realDate, receiptDetails, senFrom } from '../lib/receipt-text'
 import { addClaim } from './claims'
 import { found, yearOf, type Tx } from './common'
-import { lockDocument, openDocument, updateDocument, type Vault } from './documents'
+import { lockDocument, openDocument, saveDocument, updateDocument, type NewDocument, type SavedDocument, type Vault } from './documents'
 import { offReason, rulesIn } from './rules'
 import { claimChoices } from './year'
 
@@ -35,6 +35,13 @@ export async function readDocument(db: Db, vault: Vault, id: string, today: stri
       ...(text ? { readText: text } : {}),
     })
   })
+}
+
+/** Every way of adding a document ends here: keep it, then read what this server can read by itself. */
+export async function addDocument(db: Db, vault: Vault, input: NewDocument, today: string): Promise<SavedDocument> {
+  const saved = await saveDocument(db, vault, input)
+  if (!saved.duplicate) await readDocument(db, vault, saved.id, today)
+  return saved
 }
 
 export interface ReadResult {

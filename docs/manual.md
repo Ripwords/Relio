@@ -41,7 +41,7 @@ Home then asks for one thing at a time, such as your marital status and your inc
 | **Year** | Reliefs, claims, income and filing figures for one tax year |
 | **Add** | New documents and claims, and a way to your income |
 | **Income** (from Home, Year or Add) | Every job, side gig and other income for one year |
-| **Settings** (the gear) | People, keeping documents, AI reading, tax rules, backup |
+| **Settings** (the gear) | People, keeping documents, adding from your phone, AI reading, tax rules, backup |
 
 If you have added your spouse, choose whose tax you are looking at. If there is more than one year, choose the year too.
 
@@ -69,6 +69,43 @@ Relio accepts JPEG, PNG and HEIC photos and PDFs, up to 25 MB each. If a PDF con
 Adding the same file twice keeps one copy. Relio opens the one you have, and says whose records and which year it is in.
 
 **Keep the paper originals too.** Relio's copy does not replace them.
+
+### Add from your phone
+
+Once your phone is set up, you can share a photo or PDF from any app straight to Relio. It is kept like any other document, in the year Relio opens on. **Home** lists it under **Say what this document is for** until you do.
+
+![The page after sharing files from an Android phone](images/share.png)
+
+The steps are also in **Settings**, under **Add from your phone**, with buttons to copy what you need. Do them on the phone itself. Relio must have an address starting with `https://`.
+
+**Android phone**
+
+1. Open Relio in Chrome.
+2. On the right of the address bar, tap **More**, then **Install and create shortcut**, then **Install**.
+3. In any app, share a photo or PDF and choose **Relio**. It can take a few seconds.
+
+You can share up to 50 files at once, 100 MB in all. Relio then shows what it saved, what it already had and what it could not keep. They go to the person you last chose in Relio on that phone. If you are signed out, nothing is saved: sign in, then share again.
+
+**iPhone**
+
+An iPhone needs a shortcut, made once in Apple's Shortcuts app:
+
+1. In the **Shortcuts** app, tap the Add button. Tap **New Shortcut**, then **Rename**, and type "Add to Relio".
+2. Open **Details**, turn on **Show in Share Sheet** and tap **Done**.
+3. In the new action at the top, tap **Any**, then **Clear**. Turn on **Images** and **PDFs**, then tap **Done**.
+4. Tap **Add Action** and add **Get Contents of URL**. Paste the address shown in Relio as the URL.
+5. In that action, tap **Show More** and choose **POST**.
+6. Under **Headers**, add one called **Relio-Key**. In Relio, press **Make a key**, copy the key and paste it as the text.
+7. For **Request Body**, choose **File**, then **Shortcut Input**.
+8. Add the action **Show Notification** and put **Contents of URL** in it. Tap **Done**.
+
+To use it, share one photo or PDF, scroll down and tap **Add to Relio**. A notification says **Saved to Relio.** or what went wrong.
+
+What to know about the key:
+
+- It can only add documents for the person it was made for. It cannot open or change anything.
+- It is shown once. If you lose it, remove it and make another.
+- **Settings** lists each key with the day it was last used. If you lose the phone, press **Remove** there. Changing the password does not stop a key.
 
 ### Find a document
 
@@ -381,10 +418,11 @@ Relio watches for news, but it never changes a rule by itself. News is at the bo
 
 - **People.** Press a name to correct it or the date of birth. You can remove anyone except yourself, but not someone who still has records.
 - **Keeping documents.** See [Keep documents for 7 years](#keep-documents-for-7-years).
+- **Add from your phone.** Sets up sharing from an Android phone or iPhone, and lists the keys iPhones use. See [Add from your phone](#add-from-your-phone).
 - **AI reading.** See [Let AI read a receipt](#let-ai-read-a-receipt).
 - **Tax rules.** Opens the rules behind your estimate. See [See and change the tax rules](#see-and-change-the-tax-rules).
 - **Backup.** Shows when the last backup ran, whether it worked, and whether a copy is kept away from the server. Home also warns you if a backup fails or backups stop. To run or restore one, see [Back up](../README.md#back-up) and [Restore](../README.md#restore).
-- **Sign out.** Do this on a shared computer or phone. Changing the password on the server signs out every device.
+- **Sign out.** Do this on a shared computer or phone. Changing the password on the server signs out every device, but does not stop an iPhone key.
 
 ## What the estimate leaves out
 
