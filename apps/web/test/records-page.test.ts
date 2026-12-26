@@ -475,7 +475,7 @@ describe('copies of one bill in the list', () => {
   })
 
   it('count on each row what its own notice lists: a bill paid every day is never one group of thirty', () => {
-    // Photos that name nobody: with the operator named, a bill on three dates in a week is a regular bill and none is marked.
+    // Photos that name nobody: with the operator named, a bill on four or more dates in a week is a regular bill and none is marked.
     const days = Array.from({ length: 30 }, (_, i) => bill(`day${i + 1}`, `2026-04-${String(i + 1).padStart(2, '0')}`, null))
     const own = copiesOf(days)
     expect(copiesOf(days.map(d => ({ ...d, issuer: { key: 'parking' } }))).size).toBe(0)
@@ -498,11 +498,11 @@ describe('copies of one bill in the list', () => {
     // A copy that names nobody, between two issuers.
     const bridge = copiesOf([bill('x', '2026-04-01'), bill('bare', '2026-04-01', null), bill('y', '2026-04-01', { key: 'clinic' })])
     expect(check([row('x'), row('bare'), row('y')], bridge).map(l => [l.row.key, l.mark?.copies ?? null])).toEqual([['x', 2], ['bare', null], ['y', 2]])
-    // The 1st, the 4th and the 7th are still one bill on every row. The middle one is a photo that names nobody.
-    const chain = copiesOf([bill('one', '2026-04-01'), bill('four', '2026-04-04', null), bill('seven', '2026-04-07')])
+    // The 1st, the 4th and the 7th are still one bill on every row.
+    const chain = copiesOf([bill('one', '2026-04-01'), bill('four', '2026-04-04'), bill('seven', '2026-04-07')])
     expect(check([row('seven'), row('four'), row('one')], chain).map(l => l.mark?.copies ?? null)).toEqual([3, null, null])
     // A damaged file first: the count goes to the next row, and only its own copies sit under it.
-    const far = copiesOf([bill('d1', '2026-04-01'), bill('d4', '2026-04-04', null), bill('d7', '2026-04-07', null), bill('d10', '2026-04-10')])
+    const far = copiesOf([bill('d1', '2026-04-01'), bill('d4', '2026-04-04'), bill('d7', '2026-04-07'), bill('d10', '2026-04-10')])
     expect(check([row('d4', 'File damaged'), row('d10'), row('d7'), row('d1')], far).map(l => [l.row.key, l.mark])).toEqual([
       ['d4', { follows: false, copies: null, copy: false }], ['d10', { follows: true, copies: 3, copy: false }], ['d7', { follows: true, copies: null, copy: true }],
       ['d1', { follows: false, copies: 3, copy: false }],

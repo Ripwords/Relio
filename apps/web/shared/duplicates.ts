@@ -15,11 +15,11 @@ const NEAR_DAYS = 3
 /** Past this, two documents are two bills, whatever else matches. */
 const FAR_DAYS = 7
 /**
- * The same amount from the same issuer on this many dates within FAR_DAYS of each other is a bill that comes again, such as daily
- * parking, and not one bill kept several times. Dates further apart say nothing: a monthly bill and a photo of it dated a day
- * late are three dates too, and the photo is still a copy.
+ * The same amount from the same issuer on this many dates, the first and the last no more than FAR_DAYS apart, is a bill that comes
+ * again, such as daily parking, and not one bill kept several times. Fewer say nothing: one bill kept three times with dates that
+ * drift is three dates, and so are a bill, a photo of it dated a day late and next week's bill.
  */
-const REGULAR_DATES = 3
+const REGULAR_DATES = 4
 const DAY = 86_400_000
 /** The most copies one press moves to the bin. The notice lets no more be ticked, and the server takes no more. */
 export const BIN_AT_ONCE = 20
@@ -56,8 +56,13 @@ interface Keyed {
   total: number | null
   /** The month, kind of statement and employer of a pay document, as one text. Null for anything else, an EA form included. */
   pay: string | null
-  /** Its date is one of three or more, no more than FAR_DAYS apart, that carry its issuer and total. Never set without an issuer, a total and a date. */
-  regular: boolean
+  /** Its issuer and total as one text. Null without an issuer, a total and a date. */
+  bill: string | null
+  /**
+   * The latest date, no later than its own, from which FAR_DAYS hold REGULAR_DATES or more dates that carry its issuer and total.
+   * Null when there is none, and always without an issuer, a total and a date.
+   */
+  regularFrom: number | null
 }
 
 function keyed(copy: Copy): Keyed {
@@ -67,40 +72,47 @@ function keyed(copy: Copy): Keyed {
     day: copy.documentDate === null ? null : Date.parse(copy.documentDate) / DAY,
     total: copy.totalSen || null,
     pay: kind === 'income' && pay !== null && pay.form !== 'EA' && pay.period !== null && issuer !== null ? JSON.stringify([pay.form, pay.period, issuer.key]) : null,
-    regular: false,
+    bill: issuer !== null && copy.totalSen && copy.documentDate !== null ? JSON.stringify([issuer.key, copy.totalSen]) : null,
+    regularFrom: null,
   }
 }
 
 /** What is compared of every document, with the regular bills among them found once for the whole list. */
 function keyedAll(items: readonly Copy[]): Keyed[] {
   const all = items.map(keyed)
-  const dated = new Map<string, { days: Set<number>, of: Keyed[] }>()
+  const dated = new Map<string, Map<number, Keyed[]>>()
   for (const item of all) {
-    if (item.copy.issuer === null || item.total === null || item.day === null) continue
-    const bill = JSON.stringify([item.copy.issuer.key, item.total])
-    const seen = dated.get(bill)
-    if (seen) {
-      seen.days.add(item.day)
-      seen.of.push(item)
-    }
-    else dated.set(bill, { days: new Set([item.day]), of: [item] })
+    if (item.bill === null || item.day === null) continue
+    let days = dated.get(item.bill)
+    if (!days) dated.set(item.bill, days = new Map())
+    const on = days.get(item.day)
+    if (on) on.push(item)
+    else days.set(item.day, [item])
   }
-  for (const { days, of } of dated.values()) {
+  for (const days of dated.values()) {
     if (days.size < REGULAR_DATES) continue
-    const inOrder = [...days].sort((a, b) => a - b)
-    const recurring = new Set<number>()
+    const inOrder = [...days.keys()].sort((a, b) => a - b)
+    let from: number | null = null
     for (const [at, first] of inOrder.entries()) {
-      const run = inOrder.slice(at, at + REGULAR_DATES)
-      if (run.length === REGULAR_DATES && (run.at(-1) ?? first) - first <= FAR_DAYS) for (const day of run) recurring.add(day)
+      // The dates are in order and each comes once, so it is enough to look at the one REGULAR_DATES - 1 places on.
+      const last = inOrder[at + REGULAR_DATES - 1]
+      if (last !== undefined && last - first <= FAR_DAYS) from = first
+      for (const item of days.get(first) ?? []) item.regularFrom = from
     }
-    for (const item of of) item.regular = item.day !== null && recurring.has(item.day)
   }
   return all
 }
 
-/** Whether two documents are two days' receipts of one regular bill: the same issuer and total, and each its own date. */
-const regularApart = (a: Keyed, b: Keyed): boolean =>
-  a.regular && b.regular && a.total === b.total && a.day !== b.day && a.copy.issuer?.key === b.copy.issuer?.key
+/**
+ * Whether two documents are two days' receipts of one regular bill: the same issuer and total, each its own date, and some
+ * FAR_DAYS that hold both of them hold REGULAR_DATES or more dates of that bill, their own two counted.
+ * Such days can always be taken to start on one of the bill's dates, so the latest start that reaches the earlier document decides.
+ */
+function regularApart(a: Keyed, b: Keyed): boolean {
+  if (a.bill === null || a.bill !== b.bill || a.day === null || b.day === null || a.day === b.day) return false
+  const [early, late] = a.day < b.day ? [a, b] : [b, a]
+  return early.regularFrom !== null && late.day !== null && late.day - early.regularFrom <= FAR_DAYS
+}
 
 /** How many days lie between the dates of two documents. Null when either has none. */
 const daysApart = (a: Keyed, b: Keyed): number | null => a.day === null || b.day === null ? null : Math.abs(a.day - b.day)
@@ -168,8 +180,9 @@ const nameOf = (one: string, other: string): string => Object.values(pairOf(one,
 
 /**
  * Documents that look like the same bill kept twice, such as the PDF from an email and a photo of the paper.
- * The same total from the same issuer on three or more dates within seven days is a regular bill, such as daily parking: its receipts
- * are held against each other only when they have the same date. A document that names no issuer is no part of that.
+ * The same total from the same issuer on four or more dates within seven days is a regular bill, such as daily parking: two of its
+ * receipts are held against each other only when they have the same date, or when no seven days that hold both hold four of its dates.
+ * Three dates or fewer in a week are still held against each other. A document that names no issuer is no part of that.
  * Each is listed with the others it looks like itself, in the order given. Pairs the person said are different are left out.
  * This is the pairs only. What is shown and settled as one bill is `copiesOf`.
  */
@@ -221,10 +234,12 @@ export function copyGroups(items: readonly { id: string, duplicateOf: readonly s
 
 /**
  * The copies of each document's bill, in the order given: the others it looks like, and the ones tied to it through those, as long as
- * the document itself can be the same bill as each. Three copies dated the 1st, the 4th and the 7th name each other, though the first
- * and the last were never matched. A document is never named when the person said the two are different, when its date is more than
- * seven days from this one's, or when the two name different issuers, however many copies lie between them: a bill paid every day is
- * not one bill (and from an issuer it names, on three or more dates within seven days, its receipts are copies only when dated the same day), and a photo that names nobody does not make one bill of two issuers'.
+ * the document itself can be the same bill as each. Three copies dated the 1st, the 4th and the 7th name each other, whether or not
+ * they name the issuer, though the first and the last were never matched. A document is never named when the person said the two are
+ * different, when its date is more than seven days from this one's, when the two name different issuers, or when the two are receipts
+ * of a regular bill with different dates, however many copies lie between them. A regular bill is the same total from the same named
+ * issuer on four or more dates inside seven days that hold both documents: fewer dates than that are copies like any others.
+ * A bill paid every day is not one bill, and a photo that names nobody does not make one bill of two issuers'.
  * So each document has a list of its own, and two lists can overlap without being the same. A names B exactly when B names A.
  * The badge, the notice, what a press may settle and what holds a claim back all go by this one list. A document that is nobody's copy is left out.
  */
