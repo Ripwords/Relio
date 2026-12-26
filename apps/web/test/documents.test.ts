@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { unzipSync, strFromU8 } from 'fflate'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Db } from '../db/client'
-import { deletionLog, documents } from '../db/schema'
+import { deletionLog, documentPay, documents } from '../db/schema'
 import { addClaim, claimsIn } from '../server/services/claims'
 import {
   binDocument, checkDocuments, linkToClaim, listDocuments, openDocument, purgeDocuments, restoreDocument, saveDetails, saveDocument, updateDocument, type Vault,
@@ -92,6 +92,27 @@ describe('storing', () => {
     const { target } = await saveChange(db, 2026, { action: 'add', parent: null, fields: { kind: 'relief', name: 'Home office', limit: { kind: 'fixed', sen: RM(500) }, covers: null, notes: null, claimants: null, conditions: [] } })
     await addClaim(db, { personId: person, year: 2026, code: target, amountSen: RM(300), claimant: 'self', status: 'confirmed', documentIds: [id] })
     expect((await listDocuments(db, vault, { personId: person, search: 'home office' })).map(d => d.id)).toEqual([id])
+  })
+
+  it('lists the pay figures kept for an income document, and for nothing else', async () => {
+    const [slip, ea, shop] = [(await save('slip')).id, (await save('ea')).id, (await save('shop')).id]
+    await save('unread')
+    for (const id of [slip, ea]) await updateDocument(db, vault, id, { kind: 'income' })
+    await updateDocument(db, vault, shop, { kind: 'receipt' })
+    const figures = { year: 2026, employer: 'Contoso Sdn Bhd', grossSen: RM(7000), pcbSen: RM(317.5), epfSen: RM(770), socsoSen: null }
+    await db.insert(documentPay).values([
+      { documentId: slip, form: 'payslip', period: '2026-03', ...figures },
+      { documentId: ea, form: 'EA', period: null, ...figures, grossSen: RM(84_000) },
+      // Read as a payslip before the person said it was a receipt.
+      { documentId: shop, form: 'payslip', period: '2026-03', ...figures },
+    ])
+    const listed = await listDocuments(db, vault, { personId: person, year: 2026 })
+    expect(Object.fromEntries(listed.map(d => [d.fileName, d.pay]))).toEqual({
+      'slip.png': { form: 'payslip', period: '2026-03', ...figures },
+      'ea.png': { form: 'EA', period: null, ...figures, grossSen: RM(84_000) },
+      'shop.png': null,
+      'unread.png': null,
+    })
   })
 })
 

@@ -78,13 +78,10 @@ const checks = computed(() => {
     return filed.counts ? [filed.amountSen < p.amountSen ? filed.reason : null, filed.check] : []
   }))].filter(line => line !== null)
 })
-const payLine = computed(() => {
-  const pay = result.value?.pay
-  if (!pay) return null
-  const figures = ([['pay', pay.totalSen], ['tax deducted', pay.pcbSen], ['EPF', pay.epfSen], ['SOCSO', pay.socsoSen]] as const)
-    .flatMap(([name, sen]) => sen === null ? [] : [`${name} ${rm(sen)}`])
-  return [[pay.employer, pay.year].filter(Boolean).join(', '), figures.join(', ')].filter(Boolean).join(': ')
-})
+/** The figures kept from the last reading, so they are here whenever the document is opened. */
+const payRows = computed(() => !item.pay ? [] : ([
+  ['Gross pay', item.pay.grossSen], ['Tax deducted (PCB)', item.pay.pcbSen], ['EPF', item.pay.epfSen], ['SOCSO and EIS', item.pay.socsoSen],
+] as const).flatMap(([name, sen]) => sen === null ? [] : [{ name, amount: rm(sen) }]))
 const fields = useTemplateRef('fields')
 async function claimIt(): Promise<void> {
   if (!fields.value?.reportValidity()) return
@@ -114,9 +111,16 @@ async function bin(): Promise<void> {
 
     <template v-else>
       <UButton v-if="readingOn" label="Read the details for me" icon="i-lucide-scan-text" color="neutral" variant="outline" block :loading="reader.busy.value" @click="read" />
-      <section v-if="result && (payLine || result.unfiled.length || checks.length)" class="space-y-2 text-sm" aria-live="polite">
+      <section v-if="item.pay && payRows.length" class="text-sm" aria-live="polite">
+        <h3 class="font-medium text-highlighted">{{ payWhat(item.pay, null) }}</h3>
+        <p v-if="item.pay.employer && item.pay.employer !== item.vendor" class="text-muted">{{ item.pay.employer }}</p>
+        <dl class="mt-1 space-y-1">
+          <div v-for="line in payRows" :key="line.name" class="flex justify-between gap-3"><dt class="min-w-0 text-muted">{{ line.name }}</dt><dd class="shrink-0 tabular-nums text-highlighted">{{ line.amount }}</dd></div>
+        </dl>
+        <p class="mt-2 text-muted">Read from the document. Nothing is added to your income from here.</p>
+      </section>
+      <section v-if="result && (result.unfiled.length || checks.length)" class="space-y-2 text-sm" aria-live="polite">
         <h3 class="font-medium text-highlighted">What was found</h3>
-        <p v-if="payLine" class="text-muted">{{ payLine }}</p>
         <p v-for="line in checks" :key="line" class="text-muted">{{ line }}</p>
         <div v-for="(line, i) in result.unfiled" :key="i">
           <p class="text-highlighted">Not counted: {{ line.label }}{{ line.amountSen === null ? '' : `, ${rm(line.amountSen)}` }}</p>

@@ -78,6 +78,13 @@
       "when": 1798292565248,
       "tag": "0010_year_of_kept_mail",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798293350722,
+      "tag": "0011_payslip_figures",
+      "breakpoints": true
     }
   ]
 }

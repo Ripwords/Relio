@@ -5,7 +5,7 @@ import { PDFDocument } from '@napi-rs/canvas'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Db } from '../db/client'
-import { claims, documents, mailboxes, mailFinds, mailFolders } from '../db/schema'
+import { claims, documentPay, documents, mailboxes, mailFinds, mailFolders } from '../db/schema'
 import { ReadingFailed } from '../server/lib/ai-service'
 import type { AskModel } from '../server/lib/ask-model'
 import type { JudgeMail, Verdict } from '../server/lib/judge-mail'
@@ -328,6 +328,20 @@ describe('a connected mailbox', () => {
     await check()
     expect(await keepFinds(db, vault, await waiting(), deps(false))).toMatchObject({ elsewhere: [2025] })
     expect(await db.select().from(documents)).toMatchObject([{ year: 2025, documentDate: '2025-12-31' }])
+  })
+
+  it('keeps the figures on a payslip that came by email', async () => {
+    inbox({ ...receipt('Payslip', 'Payslip 31 Dec 2025'), date: '2026-01-15' })
+    await check()
+    const [id = ''] = await waiting()
+    await keepFinds(db, vault, [id], deps())
+    const hr: AskModel = async () => ({
+      kind: 'income', vendor: 'Contoso Sdn Bhd', date: '2025-12-31', total: '5870.85', currency: 'MYR', reliefCode: null, premiums: [],
+      pay: { employer: 'Contoso Sdn Bhd', form: 'payslip', period: '2025-12', year: '2025', gross: '7000.00', pcb: '317.50', epf: '770.00', socso: '41.65' },
+    })
+    await readKept(db, vault, id, hr, TODAY)
+    const [document] = await db.select().from(documents)
+    expect(await db.select().from(documentPay)).toEqual([{ documentId: document?.id, form: 'payslip', period: '2025-12', year: 2025, employer: 'Contoso Sdn Bhd', grossSen: RM(7000), pcbSen: RM(317.5), epfSen: RM(770), socsoSen: RM(41.65) }])
   })
 
   it('says so when reading moves a file to another year', async () => {

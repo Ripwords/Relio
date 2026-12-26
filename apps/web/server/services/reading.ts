@@ -1,7 +1,7 @@
 import { filePremium, rulesFor, type Insured, type PremiumKind } from '@relio/tax-rules'
 import { and, eq, isNotNull } from 'drizzle-orm'
 import type { Db } from '../../db/client'
-import { claims, documentLinks, documents } from '../../db/schema'
+import { claims, documentLinks, documentPay, documents, type PayForm } from '../../db/schema'
 import type { AskModel, ModelAnswer } from '../lib/ask-model'
 import { photoForReader } from '../lib/photo'
 import { pdfLock } from '../lib/pdf-text'
@@ -89,7 +89,9 @@ export interface ReadResult {
   unfiled: { label: string, amountSen: number | null, reason: string, ask: string | null }[]
   premiums: { label: string, kind: PremiumKind, insured: Insured | null, amountSen: number }[]
   pay: {
-    employer: string | null, form: 'EA' | 'payslip' | 'other', year: number | null
+    employer: string | null, form: PayForm, year: number | null
+    /** The month the pay is for, as YYYY-MM. Null for a yearly statement. */
+    period: string | null
     totalSen: number | null, pcbSen: number | null, epfSen: number | null, socsoSen: number | null
   } | null
 }
@@ -105,6 +107,7 @@ function payIn({ pay, currency }: ModelAnswer): ReadResult['pay'] {
   const sen = (amount: string | null): number | null => currency === null || currency === 'MYR' ? printedSen(amount) : null
   const read = {
     employer: pay.employer?.trim().slice(0, 120) || null,
+    period: pay.form !== 'EA' && /^20\d{2}-(?:0[1-9]|1[0-2])$/.test(pay.period ?? '') ? pay.period : null,
     year: /^20\d{2}$/.test(pay.year ?? '') ? Number(pay.year) : null,
     totalSen: sen(pay.gross), pcbSen: sen(pay.pcb), epfSen: sen(pay.epf), socsoSen: sen(pay.socso),
   }
@@ -125,6 +128,25 @@ function detailsIn(answer: ModelAnswer, today: string) {
 /** What a person typed stays. Otherwise the newest reading wins. */
 const pick = <F extends 'vendor' | 'documentDate' | 'totalSen'>(row: Row, field: F, read: Pick<Row, F>): Row[F] =>
   row.typedFields.includes(field) ? row[field] ?? read[field] : read[field] ?? row[field]
+
+/** A payslip that names no month is for the month it is dated, unless that is in another year than its pay. */
+function periodOf(pay: NonNullable<ReadResult['pay']>, documentDate: string | null): string | null {
+  if (pay.period || pay.form !== 'payslip' || documentDate === null) return pay.period
+  return pay.year === null || pay.year === yearOf(documentDate) ? documentDate.slice(0, 7) : null
+}
+
+/** Keeps the pay figures of an income document as they were last read. A reading that finds none leaves the last ones alone. */
+async function keepPay(tx: Tx, row: Row, kind: Row['kind'], pay: ReadResult['pay']): Promise<void> {
+  if (kind !== 'income') {
+    await tx.delete(documentPay).where(eq(documentPay.documentId, row.id))
+    return
+  }
+  if (!pay) return
+  const { employer, form, period, totalSen: grossSen, pcbSen, epfSen, socsoSen } = pay
+  if ([grossSen, pcbSen, epfSen, socsoSen].every(sen => sen === null)) return
+  const figures = { form, period, year: pay.year ?? (period ? Number(period.slice(0, 4)) : row.year), employer, grossSen, pcbSen, epfSen, socsoSen }
+  await tx.insert(documentPay).values({ documentId: row.id, ...figures }).onConflictDoUpdate({ target: documentPay.documentId, set: figures })
+}
 
 const yearIn = (db: Tx, row: Row, answer: ModelAnswer, today: string): Promise<number> => yearFor(db, row, {
   documentDate: pick(row, 'documentDate', detailsIn(answer, today)),
@@ -158,7 +180,9 @@ export async function readWithProvider(db: Db, vault: Vault, id: string, ask: As
     const kind = row.kind ?? (insurance && answer.kind === 'other' ? 'receipt' : answer.kind)
     await updateDocument(tx, vault, id, { year: row.year, vendor: pick(row, 'vendor', read), documentDate, totalSen, kind })
 
-    const result: ReadResult = { year: row.year, code: null, claimIds: [], unfiled: [], premiums: [], pay: payIn(answer) }
+    const pay = payIn(answer)
+    const result: ReadResult = { year: row.year, code: null, claimIds: [], unfiled: [], premiums: [], pay: pay && { ...pay, period: periodOf(pay, documentDate) } }
+    await keepPay(tx, row, kind, result.pay)
     const dated = documentDate === null ? row.year : yearOf(documentDate)
     const used = await tx.select({ code: claims.code, amountSen: claims.amountSen }).from(documentLinks)
       .leftJoin(claims, eq(claims.id, documentLinks.claimId)).where(eq(documentLinks.documentId, id))

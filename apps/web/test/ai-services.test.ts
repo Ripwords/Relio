@@ -127,7 +127,7 @@ describe('reading with any service', () => {
     const net = network(() => says('deepseek', { ...old, premiums: [{ label: 'Rider', kind: 'hospital', amount: 240 }], pay: { form: 'EA', year: 2025, gross: 72000.5 } }))
     expect(await askWith(service('deepseek'), net)(await question())).toMatchObject({
       premiums: [{ label: 'Rider', kind: 'other', insured: null, amount: '240' }],
-      pay: { employer: null, form: 'EA', year: '2025', gross: '72000.5', pcb: null, epf: null, socso: null },
+      pay: { employer: null, form: 'EA', period: null, year: '2025', gross: '72000.5', pcb: null, epf: null, socso: null },
     })
   })
 

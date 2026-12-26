@@ -34,6 +34,7 @@ const PAY_FORMS = ['EA', 'payslip', 'other'] as const
 const Pay = z.object({
   employer: printed('The employer, as printed.'),
   form: z.preprocess(oneOf(PAY_FORMS, 'other'), z.enum(PAY_FORMS)).describe('EA: the yearly statement from an employer (EA or EC form). payslip: one pay period.'),
+  period: printed('The month the pay is for, as YYYY-MM. Null for a yearly statement.'),
   year: printed('The year the pay is for, as YYYY.'),
   gross: printed('Total gross pay for the period of the document, digits only.'),
   pcb: printed('Monthly tax deduction (PCB or MTD) for the same period, digits only.'),
