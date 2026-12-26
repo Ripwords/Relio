@@ -47,6 +47,8 @@ If you have added your spouse, choose whose tax you are looking at. If there is 
 
 ![Home with the estimate and the next thing to do](images/home.png)
 
+In December, Home also shows **Before 31 December**. It asks about common spending you have not claimed yet, and shows how much tax you would save by putting money into retirement or education savings. The figures come from your own estimate. Each saving is worked out on its own, so two together can save slightly less than the sum. The list appears once every income has an amount and there is tax to save. Press **Hide** if you don't need it.
+
 After a year ends, Home keeps opening on that year until you mark it as filed or its filing season is over.
 
 ## Add a document

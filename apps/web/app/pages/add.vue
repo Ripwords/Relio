@@ -16,6 +16,7 @@ if (change && incomeChanges.includes(change)) {
   await navigateTo({ path: '/income', query: needsJob ? source ? { change, source } : {} : { change } }, { replace: true })
 }
 const claiming = computed(() => route.query.change === 'claim')
+const relief = computed(() => typeof route.query.relief === 'string' ? route.query.relief : null)
 const others = computed(() => [
   { label: 'Income', detail: view.value?.sources.length ? 'A job, side work, pay change, bonus or payment' : 'A job, side work or anything else you were paid for', icon: 'i-lucide-wallet', to: view.value?.sources.length ? '/income' : '/income?change=add' },
   { label: 'Relief without a receipt yet', detail: null, icon: 'i-lucide-receipt-text', to: '/add?change=claim' },
@@ -45,7 +46,7 @@ async function picked(event: Event): Promise<void> {
     <div v-if="claiming" class="space-y-5">
       <UButton to="/add" label="Back" icon="i-lucide-arrow-left" color="neutral" variant="ghost" class="-ml-2" />
       <h1 class="text-xl font-semibold text-highlighted">Add a claim for {{ scope.year.value }}</h1>
-      <ClaimForm :person-id="scope.person.value.id" :year="scope.year.value" :children="view.children" @done="navigateTo('/year')" />
+      <ClaimForm :person-id="scope.person.value.id" :year="scope.year.value" :children="view.children" :code="relief" @done="navigateTo('/year')" />
     </div>
     <div v-else class="space-y-8">
       <div class="flex flex-wrap items-center justify-between gap-3">
