@@ -19,6 +19,13 @@ const DAY = 86_400_000
 /** Two amounts that are both known and not the same. */
 const differ = (a: number | null, b: number | null): boolean => a !== null && b !== null && a !== b
 
+/**
+ * Whether two pay documents for one month show different amounts, in the pay or in what was paid out. Then they are two payslips,
+ * such as pay and a bonus paid apart, and never two copies of one. Adding up a job's payslips goes by this too, so the two never disagree.
+ */
+export const paidApart = (a: { grossSen: number | null, totalSen: number | null }, b: { grossSen: number | null, totalSen: number | null }): boolean =>
+  differ(a.grossSen, b.grossSen) || differ(a.totalSen || null, b.totalSen || null)
+
 /** What is compared of one document, worked out once however many others it is held against. */
 interface Keyed {
   copy: Copy
@@ -44,7 +51,7 @@ function alike(a: Keyed, b: Keyed): boolean {
   const apart = a.day === null || b.day === null ? null : Math.abs(a.day - b.day)
   if (apart !== null && apart > FAR_DAYS) return false
   // A bonus paid in the same month has a payslip of its own.
-  if (a.pay !== null && a.pay === b.pay && !differ(a.copy.pay?.grossSen ?? null, b.copy.pay?.grossSen ?? null) && !differ(a.total, b.total)) return true
+  if (a.pay !== null && a.pay === b.pay && !paidApart({ grossSen: a.copy.pay?.grossSen ?? null, totalSen: a.total }, { grossSen: b.copy.pay?.grossSen ?? null, totalSen: b.total })) return true
   if (a.total === null || a.total !== b.total || apart === null || apart > NEAR_DAYS) return false
   return a.copy.issuer === null || b.copy.issuer === null || a.copy.issuer.key === b.copy.issuer.key
 }

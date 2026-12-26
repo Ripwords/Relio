@@ -31,15 +31,17 @@ const Premium = z.object({
 })
 
 const PAY_FORMS = ['EA', 'payslip', 'other'] as const
+/** A printed zero is a figure and a figure that was not read is not: the year's totals are only offered when every payslip shows the figure. */
+const UNREAD = 'Give 0 only when the document prints zero for it. Null when it is not printed or cannot be read: never 0 for that.'
 const Pay = z.object({
   employer: printed('The employer, as printed.'),
   form: z.preprocess(oneOf(PAY_FORMS, 'other'), z.enum(PAY_FORMS)).describe('EA: the yearly statement from an employer (EA or EC form). payslip: one pay period.'),
   period: printed('The month the pay is for, as YYYY-MM. Null for a yearly statement.'),
   year: printed('The year the pay is for, as YYYY.'),
   gross: printed('Total gross pay for the period of the document, digits only.'),
-  pcb: printed('Monthly tax deduction (PCB or MTD) for the same period, digits only.'),
-  epf: printed('The employee\'s own EPF (KWSP) contribution for the same period, digits only. Not the employer\'s.'),
-  socso: printed('The employee\'s own SOCSO (PERKESO) and EIS contributions for the same period, digits only. Not the employer\'s.'),
+  pcb: printed(`Monthly tax deduction (PCB or MTD) for the same period, digits only. ${UNREAD}`),
+  epf: printed(`The employee's own EPF (KWSP) contribution for the same period, digits only. Not the employer's. ${UNREAD}`),
+  socso: printed(`The employee's own SOCSO (PERKESO) and EIS contributions for the same period, digits only. Not the employer's. ${UNREAD}`),
 })
 
 const KINDS = ['receipt', 'income', 'tax', 'other'] as const

@@ -208,7 +208,7 @@ When you open a single receipt from such an issuer, a line above the buttons say
 The same bill often arrives twice: attached to an email and as a photo from your phone, or downloaded twice. Counting both would claim one expense twice. Relio compares the documents listed and marks two as a **Possible duplicate** when:
 
 - they have the same total and dates no more than 3 days apart, and are from the same issuer or one of them names no issuer, or
-- they are two payslips from the same employer for the same month, unless their amounts differ.
+- they are two payslips from the same employer for the same month, unless their pay or the amount paid out differs. Those are two payslips, such as pay and a bonus, and the Income page [adds them together](#two-payslips-for-one-month).
 
 Two documents are never marked when either has no total (or a total of RM 0) or no date, or when their dates are more than 7 days apart. A monthly bill of the same amount is therefore never marked against last month's. Documents in the bin are not compared. Three copies of one bill are each marked, and you settle them one pair at a time.
 
@@ -251,7 +251,7 @@ Open **Home** and press the line about emails. They are grouped by what they are
 1. Untick what is not for tax. The box beside a group's name unticks the whole group. To check an email first, press it to see its text and files.
 2. Press the button at the bottom. It says how many it will keep and how many it will set aside.
 
-- **Kept** emails go to Records: the attached files, or a PDF of the email if there are none. With [AI reading](#let-ai-read-a-receipt) on, Each file goes to the year of the date on it, not the year the email arrived, so a December payslip sent in January is filed under December's year. Relio then reads them and says how many claims it found. Nothing counts until you confirm it. Keep Relio open until it finishes reading. The files of an email found as a tax letter, such as a PCB confirmation or a CP500 notice, are kept as **Tax payment**, so they need no sorting and are never offered as a claim. If a kept file is the same bill as a document you already have, it shows as a [possible duplicate](#possible-duplicates).
+- **Kept** emails go to Records: the attached files, or a PDF of the email if there are none. Each file goes to [the year of the date on it](#add-a-document), not the year the email arrived, so a December payslip sent in January is filed under December's year. This needs no AI. With [AI reading](#let-ai-read-a-receipt) on, Relio then also reads the kept files and says how many claims it found. Nothing counts until you confirm it. Keep Relio open until it finishes reading. The files of an email found as a tax letter, such as a PCB confirmation or a CP500 notice, are kept as **Tax payment**, so they need no sorting and are never offered as a claim. If a kept file is the same bill as a document you already have, it shows as a [possible duplicate](#possible-duplicates).
 - **Set aside** emails move to the bottom of the page for 30 days. Open one and press **Bring back** if you change your mind.
 - **Undo**, in the message that appears, puts everything back as it was.
 - **Skip this sender**, inside an email, sets aside everything from that address, now and later. To undo it, open the mailbox in **Settings**.
@@ -365,7 +365,7 @@ Relio takes them off the tax to keep aside, the estimate on Home and what is lef
 
 Your employer takes some tax from each month's pay. There are two ways to give Relio the total for the year:
 
-- **From your payslips.** Once AI has read a payslip for every month of the job, press [**Use these totals**](#use-the-payslip-totals) on the job's card. Nothing is typed.
+- **From your payslips.** Once AI has read a payslip for every month of the job, and each of them shows the tax, press [**Use these totals**](#use-the-payslip-totals) on the job's card. Nothing is typed.
 - **By hand.** Press **Edit** on the job's card and enter the total for the whole year, added up from your payslips. Enter 0 if none was taken.
 
 Once every job has this figure, Home shows whether to expect a refund.
@@ -377,12 +377,25 @@ Once [AI has read](#let-ai-read-a-receipt) at least one payslip for a job, its c
 | Box | Meaning |
 |---|---|
 | Filled, with a tick | A payslip for that month is kept and read. Press it to open the payslip in Records |
+| Outlined, with a warning sign | Two payslips for that month [disagree](#two-payslips-for-one-month), so the month is not counted yet |
 | Dashed outline | A payslip is expected and none has been read |
 | Faint | None is expected: before you started, after you left, or this month and later, since a payslip comes at the end of its month |
 
-The line underneath counts them and adds up what was taken from your pay, such as "9 of 12 payslips · tax RM 2,857.50 · EPF RM 6,930 · SOCSO RM 374.85", and the next line names the gaps, such as "Missing: May, September". If a payslip you have is listed as missing, it has not been read yet: use [Read N payslips](#find-a-document) in Records.
+The line underneath counts them and adds up what was taken from your pay, such as "9 of 12 payslips · tax RM 2,857.50 · EPF RM 6,930 · SOCSO RM 374.85", and the next line names the gaps, such as "Missing: May, September". If a payslip you have is listed as missing, it has not been read yet: use [Read N payslips](#find-a-document) in Records. A figure is added up only when every payslip counted shows it. If one month's payslip lacks it, the figure is not in the line, and the card says which, such as "Tax is missing on December's payslip, so it is left out" (see [Use the payslip totals](#use-the-payslip-totals)).
 
-A payslip counts for the job it is attached to under **Which income is it for?**. One attached to nothing counts for the job you had that month, as long as you had only one. With two jobs in the same month, attach each payslip to its job. If two payslips are for the same month, only the one read last is counted. EA forms are not counted here.
+A payslip counts for the job it is attached to under **Which income is it for?**. One attached to nothing counts for the job you had that month, as long as you had only one. With two jobs in the same month, attach each payslip to its job. EA forms are not counted here.
+
+### Two payslips for one month
+
+A month can have more than one payslip for the same job: a bonus paid on its own payslip, pay in two parts, or the same payslip kept twice. Relio tells them apart by their figures:
+
+- **The same figures throughout** (pay, tax, EPF and SOCSO): one payslip kept twice. It is counted once. Records also marks the two as a [possible duplicate](#possible-duplicates).
+- **Different pay, or a different amount paid out**: two payslips. Both are part of that month's pay, so their figures are **added together**. The card says so, such as "December: 2 payslips added together", and the month's box opens the one read last.
+- **The same pay with different figures**, such as one that shows tax and one that does not: this may be one payslip read twice, and Relio cannot tell which reading is right. The month's box turns into a warning, the card says "December has two payslips that disagree. Open them to check.", and **that month is not counted** and the totals are not offered until you settle it:
+  - If one is a copy, open it with **Open payslip 1** or **Open payslip 2** and move it to the bin, or press **Keep this one** on the duplicate notice.
+  - If they really are two payslips, press **They are two payslips** on the card, or **They are different** on the duplicate notice. Both are then added. **Undo** is offered straight after.
+
+What you say about two documents in Records holds here too: two payslips you marked **They are different** are always added together.
 
 Until you use them, these figures change nothing in your income, your tax paid or the estimate.
 
@@ -392,8 +405,11 @@ When a job has a read payslip for **every month** you worked there in the year, 
 
 - **No more are coming** means the year is over, or you have left the job. While the year is still running the button is not offered, even with a payslip for every month so far, so that part of a year is never counted as the whole of it. The card says what it is waiting for.
 - **While a month is missing** there is no button. The card names the months. Add those payslips, or read them with [Read N payslips](#find-a-document).
+- **While two payslips for a month disagree** there is no button either. [Settle them first](#two-payslips-for-one-month).
 - **Your pay is not touched.** Only tax, EPF and SOCSO are filled in. Your pay stays an estimate, and Relio still asks for [your EA form](#when-your-ea-form-arrives) after the year ends.
 - **A figure no payslip shows is left as it is.** If none of the payslips has a SOCSO line, for example, only tax and EPF are filled in, and the card says so. If none shows tax, enter it by hand, 0 if none was taken.
+- **A figure missing on some payslips is left out.** Tax, EPF and SOCSO are each offered only when **every** payslip counted shows that figure. If December's payslip shows no tax, for example because that line could not be read, the tax is not offered and whatever is entered for it stays untouched, while EPF and SOCSO are still offered. The card says "Tax is missing on December's payslip, so it is left out". Open that payslip from its box and press **Read the details for me** again, or enter the year's tax under **Edit**. Adding the other eleven months would pass part of the year off as all of it.
+- **A printed zero is a figure.** A payslip that prints tax as 0.00, because that month's pay was under the threshold, counts as showing it. Only a figure that is not printed, or could not be read, is missing.
 - **Matches your payslips** is shown instead of the button once the figures in use are what the payslips add up to.
 - **Update from payslips** is offered when they differ, for example after a payslip is read again or after you typed a figure by hand. It shows each figure that would change, as old → new.
 - **After the EA form is entered** its figures are the final ones. The payslips then only fill a box the form left empty, and the card says "The figures from your EA form are used, not these" when they differ.
@@ -466,6 +482,8 @@ Once every job has its PCB, Home also shows about how much you may get back or s
 | **Add the PCB taken by** your employer | No payslip of that job has been read, or none of them shows tax | Press it and type the year's total |
 | "10 of 12 payslips from … read", then **Add May and September** | The year is over or you left the job, and months are missing | Add those payslips. If payslips are waiting to be read, the link is **Go to N unread payslips** and opens them in Records. **Or type the year's total yourself** is underneath |
 | "All 12 payslips from … are read", then **Use their totals** | Every month is read | Press it, then [**Use these totals**](#use-the-payslip-totals) on the job's card |
+| "December has two payslips that disagree", then **Open them to check** | Two payslips for one month may be one read twice | Press it and [settle them](#two-payslips-for-one-month) on the job's card |
+| "Tax is missing on December's payslip", then **Add the PCB taken by** your employer | Every month is read, but one payslip shows no tax | Read that payslip again from the job's card, or press the link and type the year's total |
 | "RM 2,832.50 tax taken from pay so far, from 11 payslips" | The year is still running | Nothing. The year's figure cannot be known yet, so Home works out no refund from part of a year |
 
 The [summary on the Year page](#where-your-income-goes) shows these same figures, with how they come about.

@@ -506,6 +506,17 @@ describe('reading a stored document', () => {
       expect(await row()).toMatchObject({ totalSen: 5870_85 })
     })
 
+    it('keep a printed zero as zero and a figure that was not read as nothing, so the two are never mixed up', async () => {
+      const id = await add(await receipt())
+      // Pay under the threshold: no tax taken, and the payslip says so. The SOCSO line could not be read.
+      const result = await readWithProvider(db, vault, id, payslip({ pay: { ...slip, gross: '2800.00', pcb: '0.00', epf: '0', socso: null } }), TODAY)
+      expect(await kept()).toMatchObject([{ grossSen: 2800_00, pcbSen: 0, epfSen: 0, socsoSen: null }])
+      expect(result.pay).toMatchObject({ pcbSen: 0, epfSen: 0, socsoSen: null })
+      // Words where a number should be are not a figure either.
+      await readWithProvider(db, vault, id, payslip({ pay: { ...slip, pcb: 'N/A', epf: '', socso: '-' } }), TODAY)
+      expect(await kept()).toMatchObject([{ pcbSen: null, epfSen: null, socsoSen: null }])
+    })
+
     it('are replaced by a newer reading', async () => {
       const id = await add(await receipt())
       await readWithProvider(db, vault, id, payslip(), TODAY)
