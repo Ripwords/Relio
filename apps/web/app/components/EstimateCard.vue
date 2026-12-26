@@ -43,6 +43,9 @@ const noPcb = computed(() => view.missingPcb[0])
         <NuxtLink :to="{ path: '/income', query: { change: 'edit', source: noPcb.id } }" class="inline-block py-1 font-medium text-primary">Add the PCB taken by {{ noPcb.name }}</NuxtLink>
         <span class="block">Then you can see if you will get a refund.</span>
       </p>
+      <p v-if="view.filing && view.next.kind !== 'file'" class="mt-2 text-sm">
+        <NuxtLink to="/year#file" class="inline-block py-1 font-medium text-primary">{{ view.filing === 'late' ? `Form ${view.form} was due by ${day(view.dueOnline ?? view.due)}` : `File Form ${view.form} by ${day(view.due)}` }}</NuxtLink>
+      </p>
       <p v-if="view.rules.status === 'passed-not-law'" class="mt-2 text-sm text-muted">Based on Budget {{ view.year }}, which Parliament has passed but is not law yet.</p>
     </template>
   </section>

@@ -41,9 +41,9 @@ const household = computed(() => {
 
     <section>
       <h2 class="font-medium text-highlighted">Reliefs</h2>
-      <div v-if="inUse.length" class="divide-y divide-default"><ReliefLine v-for="relief in inUse" :key="relief.code" :relief="relief" /></div>
+      <div v-if="inUse.length" class="divide-y divide-default"><ReliefLine v-for="relief in inUse" :key="relief.code" :relief="relief" :ended="scope.today.value > `${view.year}-12-31` ? view.year : undefined" /></div>
       <div class="divide-y divide-default border-t border-default">
-        <FoldSection v-if="available.length" title="Not used yet" :hint="plural(available.length, 'relief')">
+        <FoldSection v-if="available.length" :title="scope.today.value > `${view.year}-12-31` ? 'Not used' : 'Not used yet'" :hint="plural(available.length, 'relief')">
           <ul class="divide-y divide-default">
             <li v-for="relief in available" :key="relief.code" class="py-3">
               <div class="flex items-baseline justify-between gap-4"><span class="min-w-0">{{ relief.name }}</span><span v-if="relief.capSen" class="shrink-0 text-sm tabular-nums">up to {{ rm(relief.capSen) }}</span></div>

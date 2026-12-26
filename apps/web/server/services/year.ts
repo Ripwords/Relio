@@ -92,6 +92,10 @@ export interface YearView {
   form: 'BE' | 'B'
   due: string
   dueOnline: string | null
+  /** Whether the return can be filed now. Null before the year ends, while its rules are not law, and once it is filed. */
+  filing: 'open' | 'late' | null
+  /** The year before, when claims were confirmed for it and its last filing date passed without it being marked as filed. */
+  unfiledYear: number | null
   missingEa: { id: string, name: string }[]
   unsorted: { id: string, fileName: string }[]
   children: ChildInYear[]
@@ -330,7 +334,7 @@ function householdView(rules: RuleSet, viewer: Member, spouse: Member & { name: 
   }
 }
 
-function nextStep(view: Omit<YearView, 'next'>, today: string): NextStep {
+function nextStep(view: Omit<YearView, 'next'>): NextStep {
   if (view.filed) return { kind: view.filed.changed ? 'filedChanged' : 'done' }
   if (!view.sources.length) return { kind: 'addIncome' }
   const unknown = view.sources.find(s => s.basis === 'unknown')
@@ -345,7 +349,7 @@ function nextStep(view: Omit<YearView, 'next'>, today: string): NextStep {
   if (question) return { kind: 'question', question }
   const ea = view.missingEa[0]
   if (ea) return { kind: 'eaMissing', sourceId: ea.id, name: ea.name }
-  return today > `${view.year}-12-31` && view.rules.status === 'law' ? { kind: 'file', due: view.due } : { kind: 'nothing' }
+  return view.filing ? { kind: 'file', due: view.due } : { kind: 'nothing' }
 }
 
 export async function yearView(db: Db, personId: string, year: number, today: string): Promise<YearView> {
@@ -385,6 +389,8 @@ export async function yearView(db: Db, personId: string, year: number, today: st
     missingPcb: jobs.filter(s => s.figures.pcbSen === null).map(({ id, name }) => ({ id, name })),
     asideSen: Math.max(0, confirmed.taxSen - assess(rules, { ...input, businessLossSen: 0, income: { ...input.income, businessSen: 0, otherSen: 0 } }).taxSen),
     form, due: rules.filing[form].due, dueOnline: rules.filing[form].online,
+    filing: filing || !sources.length || rules.status !== 'law' || today <= `${year}-12-31` ? null : today > (rules.filing[form].online ?? rules.filing[form].due) ? 'late' : 'open',
+    unfiledYear: await neverFiled(db, personId, year - 1, today) ? year - 1 : null,
     missingEa: today > `${year}-12-31` ? jobs.filter(s => s.basis !== 'ea' || awaited.some(key => s.figures[key] === null)).map(({ id, name }) => ({ id, name })) : [],
     unsorted: await unsortedDocuments(db, personId, year),
     children,
@@ -400,7 +406,7 @@ export async function yearView(db: Db, personId: string, year: number, today: st
         }
       : null,
   }
-  return { ...view, next: nextStep(view, today) }
+  return { ...view, next: nextStep(view) }
 }
 
 /** Years with anything recorded that also have rules, plus this year. */
@@ -414,12 +420,23 @@ export async function yearsFor(db: Db, personId: string, today: string): Promise
   return ruleYears().filter(y => y >= first && y <= last).reverse()
 }
 
+/** The last day any return for a year is accepted. */
+const lastFilingDay = (year: number): string => rulesFor(year)?.filing.B.online ?? `${year + 1}-07-15`
+
+/** Years without a confirmed claim are left out: they were probably filed without Relio. */
+async function neverFiled(db: Db, personId: string, year: number, today: string): Promise<boolean> {
+  if (!rulesFor(year) || today <= lastFilingDay(year)) return false
+  const [claimed] = await db.select({ id: claims.id }).from(claims).where(and(eq(claims.personId, personId), eq(claims.year, year), eq(claims.status, 'confirmed'))).limit(1)
+  if (!claimed) return false
+  const [done] = await db.select({ year: filings.year }).from(filings).where(and(eq(filings.personId, personId), eq(filings.year, year))).limit(1)
+  return !done
+}
+
 /** Last year stays open first until it is filed or its last filing date passes. */
 export async function defaultYear(db: Db, personId: string, today: string): Promise<number> {
   const now = yearOf(today)
-  const previous = rulesFor(now - 1)
   const latest = ruleYears().filter(y => y <= now).at(-1) ?? now
-  if (!previous || today > (previous.filing.B.online ?? `${now}-07-15`)) return latest
+  if (!rulesFor(now - 1) || today > lastFilingDay(now - 1)) return latest
   if (!(await sourcesIn(db, personId, now - 1)).length) return latest
   const filed = await db.select({ year: filings.year }).from(filings).where(and(eq(filings.personId, personId), eq(filings.year, now - 1))).limit(1)
   return filed.length ? latest : now - 1

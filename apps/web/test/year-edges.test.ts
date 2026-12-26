@@ -71,6 +71,43 @@ describe('EPF and SOCSO', () => {
   })
 })
 
+describe('the return', () => {
+  it('is open once the year ends, even while something else is still to do, and late after the last day', async () => {
+    const id = await single()
+    await job(id, 8000)
+    const on = async (today: string) => (await yearView(db, id, 2026, today))
+    expect((await on('2026-12-31')).filing).toBeNull()
+    const open = await on('2027-01-01')
+    expect(open.filing).toBe('open')
+    expect(open.next.kind).toBe('eaMissing')
+    const lastDay = open.dueOnline ?? open.due
+    expect((await on(lastDay)).filing).toBe('open')
+    expect((await on('2027-12-01')).filing).toBe('late')
+    await fileYear(db, { personId: id, year: 2026, filedOn: '2027-03-01', type: 'separate' }, AFTER)
+    expect((await on('2027-12-01')).filing).toBeNull()
+  })
+})
+
+describe('last year, when it was never marked as filed', () => {
+  const at = async (id: string, year: number, today: string) => (await yearView(db, id, year, today)).unfiledYear
+  it('is mentioned on the year after once the last day has passed, until it is filed', async () => {
+    const id = await single()
+    await job(id, 8000)
+    await claim(id, 2026, 'LIFESTYLE', 500)
+    expect(await at(id, 2027, '2027-07-15')).toBeNull()
+    expect(await at(id, 2027, '2027-08-10')).toBe(2026)
+    expect(await at(id, 2026, '2027-08-10')).toBeNull()
+    await fileYear(db, { personId: id, year: 2026, filedOn: '2027-03-01', type: 'separate' }, AFTER)
+    expect(await at(id, 2027, '2027-08-10')).toBeNull()
+  })
+  it('is left alone when no claim was confirmed for it', async () => {
+    const id = await single()
+    await job(id, 8000)
+    await claim(id, 2026, 'LIFESTYLE', 500, 'suggested')
+    expect(await at(id, 2027, '2027-08-10')).toBeNull()
+  })
+})
+
 describe('what counts as changed after filing', () => {
   const fileIt = (personId: string, year: number) => fileYear(db, { personId, year, filedOn: '2027-03-01', type: 'separate' }, AFTER)
   it('ignores claims made for later years', async () => {

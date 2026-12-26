@@ -86,6 +86,8 @@ The steps are also in **Settings**, under **Add from your phone**, with buttons 
 
 You can share up to 50 files at once, 100 MB in all. Relio then shows what it saved, what it already had and what it could not keep. They go to the person you last chose in Relio on that phone. If you are signed out, nothing is saved: sign in, then share again.
 
+The phone must be able to open Relio when you share. If you reach Relio over a private network such as Tailscale, keep the phone connected to it.
+
 **iPhone**
 
 An iPhone needs a shortcut, made once in Apple's Shortcuts app:
@@ -285,7 +287,7 @@ In the year a child turns 18, you still get the under-18 relief, or the relief f
 
 ## File your tax
 
-Home shows which form to use and when it is due. Relio does not send reminders, so press **Add to calendar** there, or under **Figures to file** on the Year page, to put the date in your own calendar with a reminder two weeks before.
+Once the year ends, Home shows which form to use and when it is due, even if there is still something to add first. If the date passes and you have not marked the year as filed, Home says so, and keeps a note there after it moves on to the new year if you confirmed any claims for the old one. Relio does not send reminders, so press **Add to calendar** there once everything is in, or at any time under **Figures to file** on the Year page, to put the date in your own calendar with a reminder two weeks before.
 
 1. Open the Year page and find **Figures to file**. The amounts you type come first, in the order MyTax asks for them.
 2. Check them against your EA forms and documents.
