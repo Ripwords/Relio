@@ -14,18 +14,21 @@ export async function getTaxpayer(db: Tx, id: string): Promise<Person> {
   return found(row, 'person')
 }
 
-export interface NewTaxpayer { name: string, birthDate: string | null, gender: 'female' | 'male' | null, spouseOf?: string }
+export interface NewTaxpayer { name: string, birthDate: string | null, gender: 'female' | 'male' | null, spouseOf?: string, /** A year both were married to each other. */ marriedIn?: number }
 
 export async function addTaxpayer(db: Db, input: NewTaxpayer): Promise<Person> {
   return db.transaction(async (tx) => {
-    const { spouseOf, ...fields } = input
+    const { spouseOf, marriedIn, ...fields } = input
     if (spouseOf) {
       const [other] = await tx.select().from(people).where(eq(people.id, spouseOf)).for('update')
       if (found(other, 'person').spouseId) throw refuse('This person already has a spouse here.')
     }
     const [row] = await tx.insert(people).values({ ...fields, role: 'taxpayer', spouseId: spouseOf ?? null }).returning()
     const person = found(row, 'person')
-    if (spouseOf) await tx.update(people).set({ spouseId: person.id }).where(eq(people.id, spouseOf))
+    if (spouseOf) {
+      await tx.update(people).set({ spouseId: person.id }).where(eq(people.id, spouseOf))
+      if (marriedIn) for (const id of [spouseOf, person.id]) await savePersonYear(tx, id, marriedIn, { maritalStatus: 'married' })
+    }
     return person
   })
 }

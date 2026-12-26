@@ -71,6 +71,14 @@ describe('EPF and SOCSO', () => {
   })
 })
 
+it('a spouse added as married is married on both records, so neither is asked', async () => {
+  const id = await single()
+  const add = (name: string, marriedIn?: number) => addTaxpayer(db, { name, birthDate: '1989-01-01', gender: 'female', spouseOf: id, marriedIn })
+  const spouse = await add('Bella', 2026)
+  expect((await yearView(db, id, 2026, AFTER)).person.maritalStatus).toBe('married')
+  expect((await yearView(db, spouse.id, 2026, AFTER)).person.maritalStatus).toBe('married')
+})
+
 describe('the return', () => {
   it('is open once the year ends, even while something else is still to do, and late after the last day', async () => {
     const id = await single()
