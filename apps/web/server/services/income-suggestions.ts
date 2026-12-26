@@ -44,7 +44,10 @@ function checkNew({ source, name, startDate, endDate, isRegular, pay, bonuses, e
   if (entries.length && total) throw refuse('Give either the separate payments or one total, not both.')
   for (const { from, monthlySen } of pay) checkEntry({ date: from, amountSen: monthlySen, label: null })
   for (const bonus of bonuses) checkEntry({ ...bonus, label: null })
-  entries.forEach(checkEntry)
+  for (const entry of entries) {
+    checkEntry(entry)
+    rulesOrRefuse(yearOf(entry.date))
+  }
   if ([...pay.map(p => p.from), ...bonuses.map(b => b.date), ...entries.map(e => e.date)].some(date => date < startDate)) throw refuse(`A payment is dated before "${name}" started, on ${startDate}.`)
   if (endDate !== null && pay.some(p => p.from > endDate)) throw refuse(`A pay change is dated after "${name}" ended, on ${endDate}.`)
   if (new Set(pay.map(p => p.from)).size < pay.length) throw refuse('Two monthly pay amounts start on the same day.')
@@ -78,6 +81,7 @@ async function checkChange(db: Tx, personId: string, change: IncomeChange): Prom
   if (change.kind === 'end') return source.name
   if (change.kind === 'entry') {
     checkEntry(change.entry)
+    rulesOrRefuse(yearOf(date))
     if (source.kind === 'job') throw refuse('A job has pay changes and bonuses, not separate payments and costs.')
     return source.name
   }

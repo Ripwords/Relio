@@ -12,7 +12,7 @@ const kind = computed(() => source.kind === 'job' ? 'Job' : source.kind === 'oth
   : source.isRegular === null ? 'Side work' : source.isRegular ? 'Regular side work' : 'One-off work')
 interface Line { id: string, action: IncomeAction, text: string, detail: string | null, amount: string }
 const lines = computed((): Line[] => [
-  ...payIn(year, source).map(({ line, from, to }): Line => ({ id: line.id, action: 'pay', text: periodText(from, to, year), detail: null, amount: `${rm(line.monthlySen)} a month` })),
+  ...payIn(year, source).map(({ line, from, to }): Line => ({ id: line.id, action: 'pay', text: periodText(from, to, year).replace(/^f/, 'F'), detail: null, amount: `${rm(line.monthlySen)} a month` })),
   ...source.events.filter(e => e.kind !== 'rate').map((e): Line => ({
     id: e.id, action: e.kind === 'bonus' ? 'bonus' : e.kind === 'cost' ? 'cost' : 'payment',
     text: e.label ?? incomeEvent[e.kind].label, detail: e.label && e.kind === 'cost' ? `${shortDay(e.date)}, cost` : shortDay(e.date),

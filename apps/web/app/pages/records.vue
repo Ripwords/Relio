@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { DocumentItem } from '~~/server/services/documents'
+import { payIn } from '~~/shared/pay'
 
 useHead({ title: 'Records · Relio' })
 const route = useRoute()
@@ -30,7 +31,7 @@ const entries = computed<Entry[]>(() => {
   const list: Entry[] = []
   if (show.value !== 'income') {
     for (const d of documents.value ?? []) {
-      const used = [...d.claims.map(c => view.value?.claims.find(v => v.id === c.id)?.name), ...d.sources.map(s => s.name)].filter(Boolean).join(', ')
+      const used = [...new Set([...d.claims.map(c => view.value?.claims.find(v => v.id === c.id)?.name), ...d.sources.map(s => s.name)])].filter(Boolean).join(', ')
       list.push({
         key: d.id, date: d.documentDate ?? d.receivedOn, title: d.vendor ?? d.fileName, amountSen: d.totalSen,
         detail: d.damaged ? 'File damaged' : used || (d.kind === 'other' || d.claims.length ? '' : 'Not used yet'),
@@ -45,7 +46,10 @@ const entries = computed<Entry[]>(() => {
       const named = matches(s.name)
       const go = () => navigateTo({ path: '/income', hash: `#income-${s.id}` })
       const inYear = (date: string): boolean => date.startsWith(String(view.value?.year))
-      if (named) list.push({ key: s.id, date: inYear(s.startDate) ? s.startDate : `${view.value?.year}-01-01`, title: s.name, detail: inYear(s.startDate) ? 'Started' : 'Continued from last year', amountSen: s.basis === 'unknown' ? null : s.sen, icon: s.kind === 'job' ? 'i-lucide-briefcase' : 'i-lucide-coins', go })
+      // The rows below already hold these amounts, so a yearly total beside them would look like more money.
+      const pay = view.value && s.kind === 'job' ? payIn(view.value.year, s)[0]?.line.monthlySen : undefined
+      const started = inYear(s.startDate) ? 'Started' : 'Continued from last year'
+      if (named && s.entriesSen === null) list.push({ key: s.id, date: inYear(s.startDate) ? s.startDate : `${view.value?.year}-01-01`, title: s.name, detail: pay === undefined ? started : `${started}, monthly pay`, amountSen: pay ?? (s.basis === 'unknown' ? null : s.sen), icon: s.kind === 'job' ? 'i-lucide-briefcase' : 'i-lucide-coins', go })
       for (const e of s.events) {
         if ((e.kind === 'rate' && e.date === s.startDate) || !(named || matches(e.label ?? ''))) continue
         const { label, icon } = incomeEvent[e.kind]

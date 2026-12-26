@@ -297,6 +297,7 @@ describe('chat tools', () => {
       [/not both/, { source: 'side', payments: [{ kind: 'paid', date: '2026-01-01', amount: '10' }], total: '10', year: 2026 }],
       [/same day/, { source: 'job', pay: [{ from: '2026-01-01', amount: '10' }, { from: '2026-01-01', amount: '20' }] }],
       [/start date is missing/, { source: 'job' }],
+      [/no rules for 2009/, { source: 'side', payments: [{ kind: 'paid', date: '2009-01-01', amount: '10' }] }],
     ])('refuses a new income that does not add up: %s', async (words, input) => {
       expect(problem(await income({ kind: 'source', name: 'New', ...input }))).toMatch(words)
     })

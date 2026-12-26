@@ -74,7 +74,7 @@ async function save(): Promise<void> {
           <UFormField label="What was it for?" hint="Optional"><UInput v-model="r.label" class="w-full" maxlength="120" /></UFormField>
         </fieldset>
         <p class="text-sm text-muted">{{ paidDateHelp(regular === 'yes') }}</p>
-        <p v-if="rows.some(r => r.kind === 'cost')" class="text-sm text-muted">For a cost: {{ costDateHelp }}</p>
+        <p v-if="rows.some(r => r.kind === 'cost')" class="text-sm text-muted">For a cost, {{ costDateHelp.replace(/^U/, 'u') }}</p>
         <div class="flex flex-wrap gap-2">
           <UButton label="Add a payment" icon="i-lucide-plus" color="neutral" variant="outline" @click="rows.push(row('paid'))" />
           <UButton label="Add a cost" icon="i-lucide-minus" color="neutral" variant="outline" @click="rows.push(row('cost'))" />
