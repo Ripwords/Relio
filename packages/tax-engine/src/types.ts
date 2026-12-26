@@ -1,7 +1,7 @@
 import type { Claimant, EducationLevel, FactKey, MaritalStatus } from '@relio/tax-rules'
 
 /** Bump when the same input can give a different result. Filed years record it. */
-export const ENGINE_VERSION = 2
+export const ENGINE_VERSION = 3
 
 /** Null means nobody has answered yet. */
 export type Facts = Record<FactKey, boolean | null>
@@ -36,6 +36,8 @@ export interface Property {
 export interface YearInput {
   year: number
   income: { employmentSen: number, businessSen: number, otherSen: number }
+  /** This year's losses from businesses. They come off any income of the same year. Left out when there are none. */
+  businessLossSen?: number
   maritalStatus: MaritalStatus | null
   gender: 'female' | 'male' | null
   joint: boolean
@@ -80,7 +82,10 @@ export interface ReliefResult {
 export type ClaimStatus = 'counted' | 'needsInfo' | 'ineligible' | 'notInThisYear'
 
 export interface Assessment {
+  /** Before any loss. */
   incomeSen: number
+  /** Business loss taken off this year's income, never more than it. */
+  lossSen: number
   donations: { claimedSen: number, allowedSen: number }
   reliefSen: number
   chargeableSen: number

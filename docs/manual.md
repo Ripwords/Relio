@@ -132,7 +132,10 @@ What to know:
 - **One-off** work is added to your other income. It does not move you to Form B. Use the day you were paid. Relio also asks why it was a one-off. The reason is optional and is kept with your records in case LHDN asks.
 - **Costs** are only what you spent to earn that income. Use the day you were charged.
 - **The date decides the year.** A payment dated in another year counts in that year.
-- **If costs are more than payments**, the income counts as zero. Relio does not take a loss off your salary or carry it to another year. If you enter a total yourself, enter 0 for a loss.
+- **If costs are more than payments**, you made a loss. A loss from regular work comes off your salary and other income of the same year. A loss from one-off work or other income counts as zero.
+- To record a loss from regular work, enter each payment and cost. A yearly total cannot be below zero.
+- **Equipment is not a cost.** A laptop, camera or other thing you keep using is claimed another way (capital allowance), which Relio does not work out. Entering it as a cost makes the loss too big.
+- **What is left of a loss** after it uses up the year's income can be set against business income in later years. Relio does not do this for you, so keep the figure.
 - If you have no amounts yet, save it without any. Relio will ask later.
 
 ### Other income
@@ -400,4 +403,4 @@ The estimate does not cover:
 
 If you have any of these, your real tax may be higher than the estimate. Keep the papers in Records and ask a licensed tax agent.
 
-Losses from side income count as zero.
+Losses carried from one year to the next are not counted. A loss from regular work counts only against income of the same year.

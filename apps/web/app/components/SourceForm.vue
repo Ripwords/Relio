@@ -40,7 +40,7 @@ async function remove(): Promise<void> {
       </UFormField>
       <UFormField v-if="oneOff" label="Why was it a one-off?" hint="Optional" help="LHDN may see it differently, so a short reason helps if they ask."><UInput v-model="reason" class="w-full" maxlength="500" /></UFormField>
     </template>
-    <UFormField v-if="source.kind !== 'job'" :label="`Total for ${year}, after costs`" :help="source.entriesSen === null ? 'Take off what you spent to earn it. If you made a loss, enter 0.' : 'Only if it differs from your payments and costs. Leave it empty to use those.'"><MoneyInput v-model="figures.totalSen" /></UFormField>
+    <UFormField v-if="source.kind !== 'job'" :label="`Total for ${year}, after costs`" :help="source.entriesSen === null ? totalHelp(source.kind === 'side' && regular === 'yes') : 'Only if it differs from your payments and costs. Leave it empty to use those.'"><MoneyInput v-model="figures.totalSen" /></UFormField>
     <div v-if="!oneOff" class="grid gap-3 sm:grid-cols-2">
       <UFormField label="Started"><UInput v-model="startDate" type="date" class="w-full" required min="1960-01-01" /></UFormField>
       <UFormField label="Last day" help="Leave empty if it continues."><UInput v-model="endDate" type="date" class="w-full" :min="startDate" /></UFormField>

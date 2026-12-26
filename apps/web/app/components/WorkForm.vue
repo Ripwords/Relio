@@ -82,11 +82,11 @@ async function save(): Promise<void> {
         <div v-if="filled.length" class="space-y-1 text-sm" aria-live="polite">
           <p v-if="filled.length > 1 && !elsewhere.length" class="flex justify-between gap-4 font-medium text-highlighted"><span class="min-w-0">After costs</span><span class="whitespace-nowrap tabular-nums">{{ rm(netSen) }}</span></p>
           <p v-if="elsewhere.length" class="text-muted">Each entry counts in the year of its date, so some of this counts in {{ elsewhere.join(' and ') }}.</p>
-          <p v-else-if="netSen < 0" class="text-muted">{{ lossText }}</p>
+          <p v-else-if="netSen < 0" class="text-muted">{{ lossText(regular === 'yes') }}</p>
         </div>
         <p v-else class="text-sm text-muted">Nothing paid yet? Leave this empty and add payments later.</p>
       </template>
-      <UFormField v-else :label="`Total for ${year}, after costs`" help="Take off what you spent to earn it. If you made a loss, enter 0."><MoneyInput v-model="total" required /></UFormField>
+      <UFormField v-else :label="`Total for ${year}, after costs`" :help="totalHelp(regular === 'yes')"><MoneyInput v-model="total" required /></UFormField>
 
       <UButton type="submit" size="lg" block label="Add income" :loading="busy" :disabled="kind === 'side' ? !regular : !type" />
     </template>

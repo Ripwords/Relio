@@ -1,5 +1,5 @@
 import { flattenReliefs, type RuleSet } from '@relio/tax-rules'
-import { assess, calculate, levyClaims } from './assess'
+import { assess, calculate, earned, levyClaims } from './assess'
 import type { Assessment, Claim, Dependent, Missing, ReliefResult, YearInput } from './types'
 
 export type Spouse = 'a' | 'b'
@@ -65,6 +65,8 @@ function combine(main: YearInput, other: YearInput, children: Dependent[]): Year
       businessSen: Math.max(0, main.income.businessSen) + Math.max(0, other.income.businessSen),
       otherSen: main.income.otherSen + other.income.otherSen,
     },
+    // Each spouse's loss comes off their own income first. What is left of it does not move to the other.
+    businessLossSen: earned(main).lossSen + earned(other).lossSen,
     facts: {
       ...main.facts,
       // What each says about themselves comes before what the other said about them.
@@ -127,7 +129,7 @@ export function compareHousehold(rules: RuleSet, a: YearInput, b: YearInput): Ho
   const levies = [...levyClaims(a), ...levyClaims(b)]
   const underA = assess(rules, combine(a, b, children), levies)
   const underB = assess(rules, combine(b, a, children), levies)
-  const incomeOf = (x: YearInput): number => Object.values(x.income).reduce((n, v) => n + Math.max(0, v), 0)
+  const incomeOf = (x: YearInput): number => earned(x).incomeSen - earned(x).lossSen
   const lived = a.facts.livedWithSpouseAllYear === false || b.facts.livedWithSpouseAllYear === false
     ? false
     : a.facts.livedWithSpouseAllYear ?? b.facts.livedWithSpouseAllYear

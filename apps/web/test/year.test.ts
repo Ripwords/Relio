@@ -74,6 +74,25 @@ describe('a year with several incomes', () => {
     expect((await yearView(db, id, 2026, TODAY)).asideSen).toBe(RM(1900))
   })
 
+  it('takes a loss from regular work off pay, but not a loss from one-off work', async () => {
+    const id = await single()
+    await job(id, 'Employer', '2026-01-01', 7000)
+    const before = (await yearView(db, id, 2026, TODAY)).confirmed.taxSen
+    const spent = (name: string, isRegular: boolean) => addSource(db, {
+      personId: id, kind: 'side', name, startDate: '2026-03-01', isRegular,
+      entries: [{ kind: 'paid', date: '2026-03-01', amountSen: RM(1000) }, { kind: 'cost', date: '2026-03-02', amountSen: RM(11000) }],
+    })
+    await spent('One wedding', false)
+    expect((await yearView(db, id, 2026, TODAY)).confirmed.taxSen).toBe(before)
+    await spent('Design work', true)
+    const view = await yearView(db, id, 2026, TODAY)
+    expect(view.confirmed.lossSen).toBe(RM(10000))
+    // 75,000 is taxed at 4,650 and 65,000 at 3,150.
+    expect([before, view.confirmed.taxSen]).toEqual([RM(4650), RM(3150)])
+    expect(view.form).toBe('B')
+    expect(view.asideSen).toBe(0)
+  })
+
   it('names the job whose monthly tax deductions are missing', async () => {
     const id = await single()
     const old = await job(id, 'Old employer', '2026-01-01', 5000, '2026-06-30')
