@@ -38,7 +38,7 @@ const entries = computed<Entry[]>(() => {
       list.push({
         key: d.id, date: d.documentDate ?? d.receivedOn, title: d.vendor ?? d.pay?.employer ?? d.fileName,
         ...(gross === null ? { amountSen: d.totalSen } : { amountSen: gross, amountOf: 'gross pay' }),
-        detail: d.pay && !d.damaged ? [payWhat(d.pay, d.documentDate ?? d.receivedOn), ...payFigures(d.pay), status].filter(Boolean).join(' · ') : status,
+        detail: d.pay && !d.damaged ? [payWhat(d.pay, d.documentDate ?? d.receivedOn), ...payFigures(d.pay), used].filter(Boolean).join(' · ') : status,
         icon: d.damaged ? 'i-lucide-file-warning' : d.mime === 'application/pdf' ? 'i-lucide-file-text' : 'i-lucide-image', go: () => { if (d.year !== scope.year.value) scope.year.value = d.year; return open(d.id) },
       })
     }
