@@ -219,6 +219,8 @@ Open either document. A notice at the top names the other copy by who it is from
 
 If the other copy is already used for a claim you confirmed and this one is not, Relio does not offer to bin the claimed copy. The notice names the relief and offers **Move this one to the bin** instead. If both copies are used for confirmed claims, nothing can be binned in one press: the notice names both reliefs, so you can open each copy and remove the claim that should not be there. You can still press **They are different**.
 
+**Suggested claims on a possible duplicate.** When both copies were read, each may carry the same suggested claim. On Home and on the Year page, such a claim says "This document may be kept twice. Check it before you confirm", and its button is **Check it**, not **Confirm**. It opens the document, where the notice above lets you say which copy to keep. Once that is settled, **Confirm** is back, and a claim that was only suggested for the binned copy is gone. Inside the document, under the notice, **Confirm** works as usual.
+
 Each action is followed by a message with **Undo**. While the document stays open, the message is at the top of its panel and stays until you close the panel, so it can be reached with the keyboard and a screen reader. After **Move this one to the bin**, which closes the panel, it is a notice at the top of the page for about 10 seconds. Undo brings the copy back from the bin with its suggested claims, or forgets that you said the two are different. After that, a binned copy can still be [restored from the bin](#remove-a-document) for 30 days, without its suggested claims.
 
 ### Remove a document
@@ -426,7 +428,7 @@ Start from a document with **Claim a relief with this**, or choose **Relief with
 
 Bills from the same issuer every month can be claimed in one press on Records. See [Bills you claim the same way](#bills-you-claim-the-same-way).
 
-A claim you add counts straight away. A claim suggested by [AI reading](#let-ai-read-a-receipt) waits on Home and on its document. One suggested in [Chat](#chat) waits in the chat too. Either counts only after you press **Confirm**.
+A claim you add counts straight away. A claim suggested by [AI reading](#let-ai-read-a-receipt) waits on Home and on its document. One suggested in [Chat](#chat) waits in the chat too. Either counts only after you press **Confirm**. If its document [may be kept twice](#possible-duplicates), the button is **Check it** until you have said which copy to keep.
 
 To change or remove a claim, open it on the Year page. Removing a claim keeps its documents.
 

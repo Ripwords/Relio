@@ -2,6 +2,7 @@ import type { DocumentItem } from '~~/server/services/documents'
 import { askOf, whatOf, type MonthSpend, type RecordAsk, type RecordRole } from '../../shared/records'
 import type { RepeatOffer } from '../../shared/repeat-bills'
 import type { NamedHabit, RepeatResult } from '~~/server/services/repeat-bills'
+import type { JudgedClaim } from '~~/server/services/year'
 import { day, monthName, plural, rm } from './format'
 import { payFigures, payWhat } from './payslip'
 
@@ -93,6 +94,17 @@ export function spendLine(months: readonly MonthSpend[], year: number, relief: s
 export function receiptsFor(claimId: string, documents: readonly DocumentItem[]): DocumentItem[] {
   const fits = documents.filter(d => !d.damaged && !d.binnedAt && d.kind !== 'income' && d.kind !== 'tax' && !d.claims.some(c => c.id === claimId))
   return [...fits.filter(d => !d.claims.length), ...fits.filter(d => d.claims.length)]
+}
+
+/**
+ * What pressing Confirm on a suggested claim does. `check`: its document may be kept twice, so that is opened first, where the
+ * notice says which copy to keep. Confirming both copies would count one bill twice. `ask`: nobody has said who it was for, which
+ * changes whether it counts. `confirm`: it counts at once.
+ * @param besideNotice The claim is shown in its own document, under the notice about the copy.
+ */
+export function confirmStep({ keptTwice, claimant, childId }: Pick<JudgedClaim, 'keptTwice' | 'claimant' | 'childId'>, besideNotice: boolean): 'check' | 'ask' | 'confirm' {
+  if (keptTwice && !besideNotice) return 'check'
+  return claimant === null || (claimant === 'child' && !childId) ? 'ask' : 'confirm'
 }
 
 /** The one line on Home for what else waits in Records. Null when nothing does. */

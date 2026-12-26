@@ -209,6 +209,19 @@ describe('the same bill kept twice', () => {
     expect((await listDocuments(db, vault, { personId: person, search: '778899' })).map(d => d.duplicateOf)).toEqual([[]])
   })
 
+  it('tells the year which claims rest on a document that may be kept twice, so Home and Year can warn before one is confirmed', async () => {
+    const { pdf, photo, other } = await copies()
+    const [first, second, alone, bare] = [await suggest([pdf]), await suggest([photo]), await suggest([other]), await suggest([])]
+    const twice = async () => Object.fromEntries((await yearView(db, person, 2026, '2026-12-25')).claims.map(c => [c.id, c.keptTwice]))
+    expect(await twice()).toEqual({ [first.id]: pdf, [second.id]: photo, [alone.id]: null, [bare.id]: null })
+    // Said to be different, or with one copy in the bin, there is nothing left to warn about.
+    await markDistinct(db, pdf, photo)
+    expect(await twice()).toEqual({ [first.id]: null, [second.id]: null, [alone.id]: null, [bare.id]: null })
+    await forgetDistinct(db, pdf, photo)
+    await binDocument(db, photo)
+    expect((await twice())[first.id]).toBeNull()
+  })
+
   it('pairs two payslips for the same month by the employer read from them', async () => {
     const [first, second] = [(await save('march payslip')).id, (await save('march payslip again')).id]
     for (const id of [first, second]) await updateDocument(db, vault, id, { kind: 'income' })

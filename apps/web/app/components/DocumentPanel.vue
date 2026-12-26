@@ -226,7 +226,7 @@ async function different(other: DocumentItem): Promise<void> {
       <section v-if="waiting.length">
         <h3 class="text-sm font-medium text-highlighted">{{ waiting.length > 1 ? 'Suggested claims' : 'Suggested claim' }}</h3>
         <p class="text-sm text-muted">{{ waiting.length > 1 ? 'Check them, then confirm. They do not count' : 'Check it, then confirm. It does not count' }} until you do.</p>
-        <ClaimLine v-for="claim in waiting" :key="claim.id" :claim="claim" :view="view" />
+        <ClaimLine v-for="claim in waiting" :key="claim.id" :claim="claim" :view="view" beside-notice />
       </section>
       <section v-if="settled.length || item.sources.length" class="text-sm">
         <h3 class="font-medium text-highlighted">Used for</h3>

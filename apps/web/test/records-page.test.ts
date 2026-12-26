@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { copyLine, duplicateChoice, monthLabel, receiptsFor, recordLine, recordTitle, spendLine } from '../app/utils/records'
+import { confirmStep, copyLine, duplicateChoice, monthLabel, receiptsFor, recordLine, recordTitle, spendLine } from '../app/utils/records'
 import type { DocumentItem } from '../server/services/documents'
 import { MIN_BAR, NO_RELIEF, activeTab, byMonth, filterRecords, needsYou, reliefChips, roleOf, tabChips, tabCounts, tabOf, waitsForYou } from '../shared/records'
 
@@ -292,5 +292,30 @@ describe('the documents a claim without its receipt can take', () => {
     ]
     expect(receiptsFor(mine.id, [attached, used, payslip, tax, damaged, unused, binned, unsorted]).map(d => d.id)).toEqual([unused.id, unsorted.id, used.id])
     expect(receiptsFor(mine.id, [])).toEqual([])
+  })
+})
+
+describe('pressing Confirm on a suggested claim', () => {
+  const claim = (over: Partial<Parameters<typeof confirmStep>[0]> = {}) => ({ keptTwice: null, claimant: 'self' as const, childId: null, ...over })
+
+  it('confirms in one press when nothing is in doubt', () => {
+    expect(confirmStep(claim(), false)).toBe('confirm')
+  })
+
+  it('opens the document first when it may be kept twice, so both copies are never confirmed unseen', () => {
+    expect(confirmStep(claim({ keptTwice: 'd1' }), false)).toBe('check')
+    // That comes before asking who it was for: the copy may be the one that goes to the bin.
+    expect(confirmStep(claim({ keptTwice: 'd1', claimant: null }), false)).toBe('check')
+  })
+
+  it('confirms beside the duplicate notice itself, where the person has seen it', () => {
+    expect(confirmStep(claim({ keptTwice: 'd1' }), true)).toBe('confirm')
+    expect(confirmStep(claim({ keptTwice: 'd1', claimant: null }), true)).toBe('ask')
+  })
+
+  it('asks who it was for when nobody has said', () => {
+    expect(confirmStep(claim({ claimant: null }), false)).toBe('ask')
+    expect(confirmStep(claim({ claimant: 'child' }), false)).toBe('ask')
+    expect(confirmStep(claim({ claimant: 'child', childId: 'c1' }), false)).toBe('confirm')
   })
 })
