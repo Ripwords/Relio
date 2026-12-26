@@ -212,11 +212,15 @@ The same bill often arrives twice: attached to an email and as a photo from your
 - they have the same total and dates no more than 3 days apart, and are from the same issuer or one of them names no issuer, or
 - they are two payslips from the same employer for the same month, unless their pay differs, or the amount paid out differs along with the tax, EPF or SOCSO. Those are two payslips, such as pay and a bonus, and the Income page [adds them together](#two-payslips-for-one-month). Two that differ only in the amount paid out are marked: that is more likely one payslip read twice.
 
-Two documents are never marked when either has no total (or a total of RM 0) or no date, or when their dates are more than 7 days apart. A monthly bill of the same amount is therefore never marked against last month's. Documents in the bin are not compared, and one person's documents are never compared with another's. A bill kept three or more times, such as one email forwarded several times, is listed together, and you choose in one notice which copies go to the bin.
+Two documents are never marked when either has no total (or a total of RM 0) or no date, or when their dates are more than 7 days apart. A monthly bill of the same amount is therefore never marked against last month's.
+
+**A regular bill is not a duplicate.** When the same amount from the same issuer is on three or more different dates within 7 days, such as RM 5 parking every day or a class twice a week, Relio takes it as a bill that comes again. Its receipts are then marked only when two of them have the same date. With two dates only, such as a bill and a photo of it dated a day later, the two are still marked, also when the same bill comes every month. A document that names no issuer is not part of this, and is compared as before.
+
+Documents in the bin are not compared, and one person's documents are never compared with another's. A bill kept three or more times, such as one email forwarded several times, is listed together, and you choose in one notice which copies go to the bin.
 
 The same bill filed under two different years is marked too, such as a December bill filed under last year and its photo added in January under this year: claiming it in both years would also count it twice. A search does not change this. A document you found by searching shows its notice even when the search did not find the other copy.
 
-**In the list.** Under every chip, the copies of one bill are listed together, where the newest of them is by date. Only the first row carries the mark, with the number of copies: **Possible duplicate · 4 copies**. The rows under it are set in a little and say **Another copy**. The number is that document and every copy its own notice lists, also one filed under another year, which is not in the list you are looking at. Each document has its own list of copies (see **Which documents are copies of one bill** below), so with a bill of the same amount paid every day, such as parking, several rows carry the mark, each with its own number, and each has under it only the copies its notice lists.
+**In the list.** Under every chip, the copies of one bill are listed together, where the newest of them is by date. Only the first row carries the mark, with the number of copies: **Possible duplicate · 4 copies**. The rows under it are set in a little and say **Another copy**. The number is that document and every copy its own notice lists, also one filed under another year, which is not in the list you are looking at. Each document has its own list of copies (see **Which documents are copies of one bill** below), so with photos of a bill of the same amount paid every day that name no issuer, such as parking, several rows carry the mark, each with its own number, and each has under it only the copies its notice lists.
 
 Open any of the copies. A notice at the top names the other copy by who it is from, its date and its amount, and says whether it is a photo or a PDF and when it was added. If the other copy is filed under another year, it says which, such as "filed under 2025". Press the name to open the other copy and compare. Records goes to its year, and leaves the search, if that is needed to show it. Then choose:
 
@@ -225,18 +229,19 @@ Open any of the copies. A notice at the top names the other copy by who it is fr
 
 If the other copy is already used for a claim you confirmed and this one is not, Relio does not offer to bin the claimed copy. The notice names the relief and offers **Move this one to the bin** instead. If both copies are used for confirmed claims, nothing can be binned in one press: the notice names both reliefs, so you can open each copy and remove the claim that should not be there. You can still press **They are different**.
 
-**Which documents are copies of one bill.** Copies can be tied through another copy: a bill dated the 1st, its receipt dated the 4th and a photo dated the 7th are three copies, though the first and the last are more than three days apart. The notice on any of the three lists the other two. A document is never listed as a copy of the one you have open when:
+**Which documents are copies of one bill.** Copies can be tied through another copy: a bill dated the 1st, a photo of it that names no issuer dated the 4th and its receipt dated the 7th are three copies, though the first and the last are more than three days apart. The notice on any of the three lists the other two. A document is never listed as a copy of the one you have open when:
 
 - you said the two are different, even if a third document looks like both,
 - their dates are more than 7 days apart, however many copies lie between them, or
-- they name two different issuers. A photo that names nobody can be a copy of either, and does not make the two copies of each other.
+- they name two different issuers. A photo that names nobody can be a copy of either, and does not make the two copies of each other, or
+- they are receipts of a [regular bill](#possible-duplicates) with different dates.
 
-So each document has its own list. With RM 5 parking from the same operator every day for a month, the receipt of the 10th lists the ones from the 3rd to the 17th and no others, and the month is never one group.
+So each document has its own list. With a month of RM 5 parking photos that name no issuer, one for every day, the photo of the 10th lists the ones from the 3rd to the 17th and no others, and the month is never one group. When the receipts name the operator, none of them is marked.
 
 **Three or more copies.** The notice says how many times the bill may be kept, such as "This may be kept 4 times", and lists every other copy, each with who it is from, its date, its amount, whether it is a photo or a PDF and when it was added. A long list scrolls inside the notice. Nothing is hidden. **Open** beside a copy opens it to compare. Each copy has a tick box, and only ticked copies go to the bin:
 
 - A copy dated the same day as the document you have open is ticked for you. A copy with no date is ticked too.
-- A copy dated another day is not ticked, and says why: "Not ticked at first: dated 4 Oct, may be a separate bill". Tick it yourself if it is the same bill. With a bill paid every day nothing is ticked, so nothing goes to the bin unless you choose it.
+- A copy dated another day is not ticked, and says why: "Not ticked at first: dated 4 Oct, may be a separate bill". Tick it yourself if it is the same bill. With photos of a bill paid every day nothing is ticked, so nothing goes to the bin unless you choose it.
 - The button says exactly what it does: **Keep this one and move 3 to the bin**. Either all the ticked copies move or none does, each with the claims that were only suggested for it. Copies you did not tick stay, and the notice then lists only those.
 - With nothing ticked the button cannot be pressed, and the notice says to tick the copies that are the same bill or to press **This one is different**.
 - At most 20 copies go to the bin in one press. With more ticked, the button cannot be pressed until you untick some. Do the rest in a second press.

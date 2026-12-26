@@ -524,7 +524,8 @@ describe('the same bill kept twice', () => {
     const ids: string[] = []
     for (const [seed, documentDate] of [['issued', '2026-03-01'], ['paid', '2026-03-04'], ['photo', '2026-03-07']] as const) {
       const { id } = await save(seed)
-      await updateDocument(db, vault, id, { kind: 'receipt', ...bill, documentDate })
+      // Only the middle one names the issuer. Named on all three dates, it would be a regular bill and no chain.
+      await updateDocument(db, vault, id, { kind: 'receipt', ...bill, vendor: seed === 'paid' ? bill.vendor : null, documentDate })
       ids.push(id)
     }
     const [a, b, c] = ids
@@ -601,7 +602,8 @@ describe('the same bill kept twice', () => {
     const ids: string[] = []
     for (let n = 1; n <= 30; n++) {
       const { id } = await save(`parking ${n}`)
-      await updateDocument(db, vault, id, { kind: 'receipt', vendor: 'Parking Operator Sdn Bhd', totalSen: RM(5), documentDate: `2026-04-${String(n).padStart(2, '0')}` })
+      // Photos that name nobody. With the operator named these are a regular bill, and none is marked.
+      await updateDocument(db, vault, id, { kind: 'receipt', totalSen: RM(5), documentDate: `2026-04-${String(n).padStart(2, '0')}` })
       ids.push(id)
     }
     const listed = await listDocuments(db, vault, { personId: person, year: 2026 })
@@ -620,6 +622,24 @@ describe('the same bill kept twice', () => {
     expect(await binnedIds()).toEqual([])
     // One the person ticked themselves does go.
     expect((await binDuplicate(db, second, first)).binned).toEqual([second])
+  })
+
+  it('marks no receipt of a regular bill, the same amount from the same issuer day after day, so each can be claimed', async () => {
+    const ids: string[] = []
+    for (let n = 1; n <= 12; n++) {
+      const { id } = await save(`parking ${n}`)
+      await updateDocument(db, vault, id, { kind: 'receipt', vendor: 'Parking Operator Sdn Bhd', totalSen: RM(5), documentDate: `2026-04-${String(n).padStart(2, '0')}` })
+      ids.push(id)
+    }
+    expect(await pairs()).toEqual(Object.fromEntries(ids.map(id => [id, []])))
+    const [fifth, sixth] = [ids[4]!, ids[5]!]
+    await confirmClaim(db, (await suggest([fifth], 'suggested', RM(5))).id)
+    // The fifth kept twice: only those two are marked, and each names only the other.
+    const again = (await save('parking 5 again')).id
+    await updateDocument(db, vault, again, { kind: 'receipt', vendor: 'Parking Operator Sdn Bhd', totalSen: RM(5), documentDate: '2026-04-05' })
+    expect(await pairs()).toEqual({ ...Object.fromEntries(ids.map(id => [id, []])), [fifth]: [again], [again]: [fifth] })
+    await expect(confirmClaim(db, (await suggest([again], 'suggested', RM(5))).id)).rejects.toThrow(/kept twice/)
+    await expect(binDuplicate(db, sixth, fifth)).rejects.toMatchObject({ statusCode: 409 })
   })
 
   it('never ties two issuers through a copy that names nobody', async () => {
