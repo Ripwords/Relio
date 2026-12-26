@@ -41,6 +41,13 @@ const nothing: Record<RecordTab, string> = { needs: 'Nothing needs you', all: 'N
 const openId = computed(() => typeof route.query.document === 'string' ? route.query.document : null)
 const opened = computed(() => documents.value?.find(d => d.id === openId.value))
 const open = (id: string | null) => navigateTo({ path: '/records', query: id ? { document: id } : {} }, { replace: id === null })
+/** The other copies of the open document, when it may be kept twice. */
+const copies = computed(() => (documents.value ?? []).filter(d => opened.value?.duplicateOf.includes(d.id)))
+function openCopy(id: string): unknown {
+  const year = documents.value?.find(d => d.id === id)?.year
+  if (year !== undefined && year !== scope.year.value) scope.year.value = year
+  return open(id)
+}
 
 interface Entry extends RecordLine { key: string, date: string, go: () => unknown }
 const listed = computed<Entry[]>(() => filterRecords(documents.value ?? [], tab.value, relief.value).map(d => ({
@@ -123,7 +130,7 @@ const untouched = computed(() => !typed.value && !binned.value && !documents.val
     <UButton v-if="!binned && !untouched" label="Open the bin" color="neutral" variant="link" class="px-0" @click="binned = true; typed = ''; search = ''" />
 
     <USlideover :open="!!opened" :title="opened ? recordTitle(opened) : undefined" :description="opened ? `Added ${day(opened.receivedOn)}` : undefined" @update:open="(o: boolean) => { if (!o) open(null) }">
-      <template #body><DocumentPanel v-if="opened" :key="opened.id" :item="opened" :view="view" :years="scope.person.value?.years ?? []" :reading-on="!!settings?.reader" @moved="(year: number) => { scope.year.value = year }" @close="open(null)" /></template>
+      <template #body><DocumentPanel v-if="opened" :key="opened.id" :item="opened" :view="view" :years="scope.person.value?.years ?? []" :reading-on="!!settings?.reader" :copies="copies" @open="openCopy" @moved="(year: number) => { scope.year.value = year }" @close="open(null)" /></template>
     </USlideover>
   </div>
 </template>

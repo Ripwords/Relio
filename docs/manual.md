@@ -70,7 +70,7 @@ Relio accepts JPEG, PNG and HEIC photos and PDFs, up to 25 MB each. If a PDF con
 
 **Which year it goes to.** A document belongs to the year of the date on it. When Relio can read that date, it files the document there, even if you added it while looking at another year, and tells you. A payslip or EA form read by AI goes to the year the pay is for, so an EA form printed in February still lands in last year. Relio never moves a document after you choose its **Tax year** yourself, or once a claim uses it. If you correct **Date on it**, check **Tax year** too.
 
-Adding the same file twice keeps one copy. Relio opens the one you have, and says whose records and which year it is in.
+Adding the same file twice keeps one copy. Relio opens the one you have, and says whose records and which year it is in. The same bill in two different files, such as the PDF from an email and a photo of the paper, is kept as two documents. Relio marks them as a [possible duplicate](#possible-duplicates) so that the bill is not claimed twice.
 
 **Keep the paper originals too.** Relio's copy does not replace them.
 
@@ -126,7 +126,7 @@ What to know about the key:
 | **All** | Every document, and your income entries such as pay changes and bonuses |
 | **Receipts** | Receipts, whether a relief uses them or not |
 | **Payslips** | Payslips, EA forms and other proof of income |
-| **Tax payments** | Proof of tax paid to LHDN |
+| **Tax payments** | Proof of tax paid to LHDN: what you marked as **Tax payment**, and anything from LHDN that is neither income nor used for a claim |
 | **Other** | Anything you marked as **Other** |
 
 A chip with nothing under it is left out. Under **Receipts**, a second row has one chip for each relief your receipts are used for, and **No relief yet**. Press one to see only those receipts, and press it again to see them all.
@@ -139,14 +139,35 @@ A chip with nothing under it is left out. Under **Receipts**, a second row has o
 | **No relief yet** | A receipt no claim uses. Open it and press **Claim a relief with this**, or mark it as **Other** if it is not for a relief |
 | **Confirm claim** | A suggested claim is waiting. Open it, check the claim and press **Confirm** |
 | **File damaged** | Add the same file again from the original, or restore a backup |
+| **Possible duplicate** | It looks like another document you have. Open it and say which to keep. See [Possible duplicates](#possible-duplicates) |
 
-Payslips, tax payments and documents under **Other** never ask for anything.
+Payslips, tax payments and documents under **Other** ask for nothing else. A possible duplicate is listed under **Needs you** and also stays under its own chip.
+
+**Tax payments are recognised by who sent them.** A document from LHDN, however the name is written on it ("LHDN", "Lembaga Hasil Dalam Negeri", "HASiL", "Inland Revenue Board"), is listed under **Tax payments** even if you never chose **What is it?**, or chose **Receipt** or **Other**. It is not asked to be sorted, on Records or on Home. This stops once you mark it as **Income** or use it for a claim. An email that was found as a tax letter is [kept as a tax payment](#go-through-what-was-found) too.
 
 **What a row shows.** Each row leads with who the document is from, then its date and what it is used for, such as the relief. One issuer has one name even when its documents spell it differently, such as "Telco Mobile Sdn Bhd" and "TELCO MOBILE SDN. BHD. (12345-A)", or "LHDN" and "Lembaga Hasil Dalam Negeri": Relio shows the spelling most of them use. When nobody is named on a document, the row says what it is, such as "Receipt", with the file name underneath.
 
 **Search.** Search in **Records** looks through every year. It checks file names, shop names, amounts, the reliefs and income a document is linked to, and the text inside PDFs. It cannot search the words in a photo. A search starts on **All**, and the chips then count what was found.
 
 A payslip or EA form that [AI has read](#let-ai-read-a-receipt) says what it is on its row, with the tax, EPF and SOCSO taken from that pay, such as "Payslip for December · tax RM 317.50 · EPF RM 770 · SOCSO RM 41.65". The amount on the right is the gross pay, and says so. When the gross pay could not be read, it is the total on the document, which on a payslip is usually what reached your bank.
+
+### Possible duplicates
+
+The same bill often arrives twice: attached to an email and as a photo from your phone, or downloaded twice. Counting both would claim one expense twice. Relio compares the documents listed and marks two as a **Possible duplicate** when:
+
+- they have the same total and dates no more than 3 days apart, and are from the same issuer or one of them names no issuer, or
+- they are two payslips from the same employer for the same month, unless their amounts differ.
+
+Two documents are never marked when either has no total (or a total of RM 0) or no date, or when their dates are more than 7 days apart. A monthly bill of the same amount is therefore never marked against last month's. Documents in the bin are not compared. Three copies of one bill are each marked, and you settle them one pair at a time.
+
+Open either document. A notice at the top names the other copy by who it is from, its date and its amount, and says whether it is a photo or a PDF and when it was added. Press the name to open the other copy and compare. Then choose:
+
+- **Keep this one** moves the other copy to the [bin](#remove-a-document). A claim that was only suggested because of the other copy is removed with it. Claims you confirmed and claims the copy you keep also proves are not touched.
+- **They are different** keeps both, and Relio does not ask about these two again.
+
+If the other copy is already used for a claim you confirmed and this one is not, Relio does not offer to bin the claimed copy. The notice names the relief and offers **Move this one to the bin** instead. If both copies are used for confirmed claims, nothing can be binned in one press: the notice names both reliefs, so you can open each copy and remove the claim that should not be there. You can still press **They are different**.
+
+Each action shows a message with **Undo** for about 10 seconds. Undo brings the copy back from the bin with its suggested claims, or forgets that you said the two are different. After that, a binned copy can still be [restored from the bin](#remove-a-document) for 30 days, without its suggested claims.
 
 ### Remove a document
 
@@ -176,7 +197,7 @@ Open **Home** and press the line about emails. They are grouped by what they are
 1. Untick what is not for tax. The box beside a group's name unticks the whole group. To check an email first, press it to see its text and files.
 2. Press the button at the bottom. It says how many it will keep and how many it will set aside.
 
-- **Kept** emails go to Records: the attached files, or a PDF of the email if there are none. With [AI reading](#let-ai-read-a-receipt) on, Each file goes to the year of the date on it, not the year the email arrived, so a December payslip sent in January is filed under December's year. Relio then reads them and says how many claims it found. Nothing counts until you confirm it. Keep Relio open until it finishes reading.
+- **Kept** emails go to Records: the attached files, or a PDF of the email if there are none. With [AI reading](#let-ai-read-a-receipt) on, Each file goes to the year of the date on it, not the year the email arrived, so a December payslip sent in January is filed under December's year. Relio then reads them and says how many claims it found. Nothing counts until you confirm it. Keep Relio open until it finishes reading. The files of an email found as a tax letter, such as a PCB confirmation or a CP500 notice, are kept as **Tax payment**, so they need no sorting and are never offered as a claim. If a kept file is the same bill as a document you already have, it shows as a [possible duplicate](#possible-duplicates).
 - **Set aside** emails move to the bottom of the page for 30 days. Open one and press **Bring back** if you change your mind.
 - **Undo**, in the message that appears, puts everything back as it was.
 - **Skip this sender**, inside an email, sets aside everything from that address, now and later. To undo it, open the mailbox in **Settings**.

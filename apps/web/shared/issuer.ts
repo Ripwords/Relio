@@ -4,12 +4,15 @@ const ENDINGS = new Set(['sdn', 'sendirian', 'bhd', 'berhad', 'plt', 'ltd', 'lim
 const ASIDE = /\((?:[^()]*\d[^()]*|\s*m\s*|\s*malaysia\s*)\)/g
 const LHDN = /^(?:lhdnm?|hasil|irbm?)(?: malaysia)?$|\blhdnm?\b|lembaga hasil dalam negeri|inland revenue board/
 
+/** The key of the tax office, however a document names it. */
+export const TAX_OFFICE = 'lhdn'
+
 /** One key for every way an issuer's name is printed. Null when there is no name. */
 export function issuerKey(name: string | null | undefined): string | null {
   const plain = (text: string): string => text.replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
   const whole = plain((name ?? '').normalize('NFKC').toLowerCase())
   if (!whole) return null
-  if (LHDN.test(whole)) return 'lhdn'
+  if (LHDN.test(whole)) return TAX_OFFICE
   const words = plain((name ?? '').normalize('NFKC').toLowerCase().replace(ASIDE, ' ')).split(' ').filter(Boolean)
   while (words.length && ENDINGS.has(words.at(-1) ?? '')) words.pop()
   return words.join(' ') || whole

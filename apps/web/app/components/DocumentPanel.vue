@@ -1,12 +1,16 @@
 <script setup lang="ts">
 import { FetchError } from 'ofetch'
 import { filePremium } from '@relio/tax-rules'
-import type { DocumentItem } from '~~/server/services/documents'
+import type { DocumentItem, TakenClaim } from '~~/server/services/documents'
 import type { ReadResult } from '~~/server/services/reading'
 import type { YearView } from '~~/server/services/year'
 
-const { item, view, years, readingOn } = defineProps<{ item: DocumentItem, view: YearView, years: number[], readingOn: boolean }>()
-const emit = defineEmits<{ close: [], moved: [year: number] }>()
+const { item, view, years, readingOn, copies = [] } = defineProps<{
+  item: DocumentItem, view: YearView, years: number[], readingOn: boolean
+  /** The listed documents that look like this same bill kept twice. */
+  copies?: DocumentItem[]
+}>()
+const emit = defineEmits<{ close: [], moved: [year: number], open: [id: string] }>()
 const { act, busy } = useAct()
 const reader = useAct()
 
@@ -90,10 +94,59 @@ async function claimIt(): Promise<void> {
 async function bin(): Promise<void> {
   if (await act(() => send(`/api/documents/${item.id}`, 'DELETE'), 'Moved to the bin for 30 days')) emit('close')
 }
+
+/** One possible duplicate is settled at a time. The next one shows once this is. */
+const copy = computed(() => copies[0])
+const choice = computed(() => copy.value && duplicateChoice(item, copy.value))
+/** Says what was done, with a way back. The panel may be closed by the time Undo is pressed. */
+function done(title: string, description: string | undefined, undo: () => Promise<unknown>): void {
+  const id = `duplicate-${item.id}-${Date.now()}`
+  toast.add({ id, title, description, color: 'success', icon: 'i-lucide-check', duration: 10_000, actions: [{
+    label: 'Undo', size: 'md' as const, color: 'neutral' as const, variant: 'outline' as const,
+    onClick: () => { toast.remove(id); void act(undo, 'Put back as it was') },
+  }] })
+}
+/** Moves one copy to the bin because the other is kept. Its suggested claims go with it, and come back with Undo. */
+async function settle(binned: DocumentItem, kept: DocumentItem): Promise<boolean> {
+  let taken: TakenClaim[] = []
+  const ok = await act(async () => { taken = (await send<{ claims: TakenClaim[] }>(`/api/documents/${binned.id}/duplicate`, 'POST', { keptId: kept.id })).claims })
+  if (!ok) return false
+  done(
+    binned.id === item.id ? 'This copy moved to the bin' : 'The other copy moved to the bin',
+    [taken.length ? `${taken.length > 1 ? 'Its suggested claims' : 'Its suggested claim'} went with it.` : '', 'It is deleted for good after 30 days.'].filter(Boolean).join(' '),
+    () => send(`/api/documents/${binned.id}/duplicate-undo`, 'POST', { claims: taken }),
+  )
+  return true
+}
+const keepThis = (other: DocumentItem) => settle(other, item)
+async function binThis(other: DocumentItem): Promise<void> {
+  if (await settle(item, other)) emit('close')
+}
+async function different(other: DocumentItem): Promise<void> {
+  const say = (yes: boolean) => send(`/api/documents/${item.id}/distinct`, 'PUT', { otherId: other.id, different: yes })
+  if (await act(() => say(true))) done('Both kept', 'They will not be asked about again.', () => say(false))
+}
 </script>
 
 <template>
   <div class="space-y-5">
+    <section v-if="copy && choice && !item.binnedAt && !claiming" class="space-y-3 rounded-lg border border-warning/25 bg-warning/10 p-4 text-sm" aria-label="Possible duplicate">
+      <h3 class="flex items-center gap-2 text-base font-medium text-highlighted"><UIcon name="i-lucide-copy" class="size-5 shrink-0 text-warning" />This may be kept twice</h3>
+      <div class="min-w-0">
+        <p class="text-muted">It looks like the same {{ item.kind === 'income' ? 'pay document' : 'bill' }} as:</p>
+        <button type="button" class="min-h-10 text-left font-medium text-highlighted underline decoration-muted underline-offset-4 [overflow-wrap:anywhere] hover:decoration-inherit" @click="emit('open', copy.id)">{{ copyLine(copy).name }}</button>
+        <p class="text-muted">{{ copyLine(copy).how }}. Press it to compare.</p>
+      </div>
+      <p v-if="choice.action === 'binThis'" class="text-default">The other copy is already used for {{ choice.otherUsedFor }}, so it stays.</p>
+      <p v-else-if="choice.action === 'none'" class="text-default">Both are claimed: this one for {{ choice.usedFor }}, the other for {{ choice.otherUsedFor }}. Counting one bill twice claims too much. Open each and remove the claim that should not be there.</p>
+      <p v-else class="text-muted">Keeping this one moves the other copy to the bin, with any claim that was only suggested for it.</p>
+      <div class="flex flex-wrap gap-2">
+        <UButton v-if="choice.action === 'keepThis'" label="Keep this one" :loading="busy" @click="keepThis(copy)" />
+        <UButton v-else-if="choice.action === 'binThis'" label="Move this one to the bin" :loading="busy" @click="binThis(copy)" />
+        <UButton label="They are different" color="neutral" variant="outline" :loading="busy" @click="different(copy)" />
+      </div>
+      <p v-if="copies.length > 1" class="text-muted">{{ plural(copies.length - 1, 'more possible copy', 'more possible copies') }} after this one.</p>
+    </section>
     <UAlert v-if="item.damaged" color="error" variant="subtle" title="This file no longer matches what you added" description="Add it again from the original, or restore it from a backup." />
     <a v-if="isImage" :href="file" target="_blank" class="block"><img :src="file" :alt="item.fileName" class="max-h-80 w-full rounded-lg bg-elevated object-contain"></a>
     <UButton v-else :to="file" target="_blank" external label="Open the PDF" icon="i-lucide-external-link" color="neutral" variant="outline" block />

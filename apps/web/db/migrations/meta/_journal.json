@@ -85,6 +85,13 @@
       "when": 1798293350722,
       "tag": "0011_payslip_figures",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798294900894,
+      "tag": "0012_possible_duplicates",
+      "breakpoints": true
     }
   ]
 }
