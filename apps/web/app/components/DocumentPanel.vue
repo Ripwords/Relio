@@ -129,8 +129,9 @@ async function bin(): Promise<void> {
       </section>
       <form ref="fields" class="space-y-4" @submit.prevent="act(save, 'Saved')">
         <UFormField label="What is it?">
-          <URadioGroup v-model="form.kind" orientation="horizontal" :items="[{ label: 'Receipt', value: 'receipt' }, { label: 'Income', value: 'income' }, { label: 'Other', value: 'other' }]" />
+          <URadioGroup v-model="form.kind" orientation="horizontal" :ui="{ fieldset: 'flex-wrap gap-y-2' }" :items="[{ label: 'Receipt', value: 'receipt' }, { label: 'Income', value: 'income' }, { label: 'Tax payment', value: 'tax' }, { label: 'Other', value: 'other' }]" />
         </UFormField>
+        <p v-if="form.kind === 'tax'" class="text-sm text-muted">Proof of tax you paid to LHDN, such as a PCB or CP500 payment. It is kept as proof and never claimed as a relief.</p>
         <UFormField label="From"><UInput v-model="form.vendor" class="w-full" maxlength="120" placeholder="Shop, clinic or employer" /></UFormField>
         <div class="grid gap-4 sm:grid-cols-2">
           <UFormField label="Date on it"><UInput v-model="form.documentDate" type="date" class="w-full" /></UFormField>
@@ -156,7 +157,7 @@ async function bin(): Promise<void> {
         <UFormField label="Which income is it for?" class="min-w-0 grow"><USelect v-model="sourceId" :items="view.sources.map(s => ({ label: s.name, value: s.id }))" class="w-full" placeholder="Choose" /></UFormField>
         <UButton label="Attach" color="neutral" variant="outline" :disabled="!sourceId" @click="act(() => send(`/api/documents/${item.id}/link`, 'POST', { sourceId }), 'Attached')" />
       </div>
-      <div v-else-if="form.kind !== 'income' && linkable.length" class="flex items-end gap-2">
+      <div v-else-if="form.kind !== 'income' && form.kind !== 'tax' && linkable.length" class="flex items-end gap-2">
         <UFormField label="Attach to a claim you already have" class="min-w-0 grow"><USelect v-model="claimId" :items="linkable.map(c => ({ label: `${c.name}, ${rm(c.amountSen)}`, value: c.id }))" class="w-full" placeholder="Choose" /></UFormField>
         <UButton label="Attach" color="neutral" variant="outline" :disabled="!claimId" @click="act(() => send(`/api/documents/${item.id}/link`, 'POST', { claimId }), 'Attached')" />
       </div>

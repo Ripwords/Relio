@@ -7,6 +7,7 @@ import {
 } from 'drizzle-orm/pg-core'
 import type { AiServiceKind } from '../shared/ai-services'
 import type { MailProblem } from '../shared/mail'
+import type { RecordKind } from '../shared/records'
 import type { FiledSnapshot } from '../server/services/filing'
 
 const id = () => uuid('id').primaryKey().defaultRandom()
@@ -119,7 +120,7 @@ export const documents = pgTable('documents', {
   sizeBytes: integer('size_bytes').notNull(),
   fileName: text('file_name').notNull(),
   /** Null until someone has said what it is. */
-  kind: text('kind').$type<'receipt' | 'income' | 'other'>(),
+  kind: text('kind').$type<RecordKind>(),
   vendor: text('vendor'),
   documentDate: date('document_date', { mode: 'string' }),
   totalSen: sen('total_sen'),

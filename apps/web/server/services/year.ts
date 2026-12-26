@@ -1,5 +1,5 @@
 import {
-  TRAVEL_LEVY, ZAKAT, DONATION_APPROVED, GIFT_GOVERNMENT, describeCondition, findRelief, flattenReliefs, offCodes, ruleYears, rulesFor,
+  TRAVEL_LEVY, describeCondition, findRelief, flattenReliefs, offCodes, ruleYears, rulesFor,
   type DocumentKind, type FactKey, type RuleSet,
 } from '@relio/tax-rules'
 import {
@@ -14,7 +14,7 @@ import { unsortedDocuments } from './documents'
 import type { FilingType } from './filing'
 import { deductedFrom, sourcesIn, sourcesOf, type SourceInYear } from './income'
 import { childrenIn, getTaxpayer, personYear, type ChildInYear, type PersonYear } from './people'
-import { rulesIn, rulesOrRefuse } from './rules'
+import { otherClaimNames, rulesIn, rulesOrRefuse } from './rules'
 import { owedBy, type Owed } from './settling'
 
 /** Reliefs taken from pay, with the employee’s usual share, used only until the real figure is entered. */
@@ -22,13 +22,6 @@ const payReliefs = [
   { code: 'EPF_CONTRIBUTION', rate: 0.11, figure: 'epfSen' },
   { code: 'SOCSO_EIS', rate: 0.007, figure: 'socsoSen' },
 ] as const
-
-export const otherClaimNames: Record<string, string> = {
-  [DONATION_APPROVED]: 'Donation to an approved body',
-  [GIFT_GOVERNMENT]: 'Gift to the government',
-  [ZAKAT]: 'Zakat',
-  [TRAVEL_LEVY]: 'Departure levy for umrah or a pilgrimage',
-}
 
 export interface ClaimInYear {
   id: string
@@ -100,7 +93,8 @@ export interface YearView {
   /** The year before, when claims were confirmed for it and its last filing date passed without it being marked as filed. */
   unfiledYear: number | null
   missingEa: { id: string, name: string }[]
-  unsorted: { id: string, fileName: string }[]
+  /** Added, but nobody has said what they are. Who each is from and its amount are there to name it by. */
+  unsorted: { id: string, fileName: string, vendor: string | null, totalSen: number | null }[]
   children: ChildInYear[]
   /** Codes of the reliefs that are switched off, with everything inside them. */
   off: string[]

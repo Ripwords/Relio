@@ -1,9 +1,17 @@
 import {
-  applyEdits, findRelief, offCodes, ruleEditSchema, rulesFor, sameRule, targetName, valueIn, type AppliedEdits, type RuleEdit, type RuleSet,
+  DONATION_APPROVED, GIFT_GOVERNMENT, TRAVEL_LEVY, ZAKAT, applyEdits, findRelief, offCodes, ruleEditSchema, rulesFor, sameRule, targetName, valueIn, type AppliedEdits, type RuleEdit, type RuleSet,
 } from '@relio/tax-rules'
 import { and, asc, eq, isNull } from 'drizzle-orm'
 import { ruleEdits } from '../../db/schema'
 import { refuse, type Tx } from './common'
+
+/** Claims that are not reliefs, so the rules of a year do not name them. */
+export const otherClaimNames: Record<string, string> = {
+  [DONATION_APPROVED]: 'Donation to an approved body',
+  [GIFT_GOVERNMENT]: 'Gift to the government',
+  [ZAKAT]: 'Zakat',
+  [TRAVEL_LEVY]: 'Departure levy for umrah or a pilgrimage',
+}
 
 export interface RulesInUse extends AppliedEdits {
   shipped: RuleSet

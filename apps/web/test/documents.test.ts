@@ -16,6 +16,7 @@ import { addSource } from '../server/services/income'
 import { addChild, addTaxpayer, savePersonYear } from '../server/services/people'
 import { saveChange } from '../server/services/rule-edits'
 import { addHold, answerReview, releaseHold, retentionOf, reviewDue } from '../server/services/retention'
+import { claimNames, yearView } from '../server/services/year'
 import { RM, emptyTables, testDb } from './db'
 import { pdfText } from '../server/lib/pdf-text'
 
@@ -113,6 +114,51 @@ describe('storing', () => {
       'shop.png': null,
       'unread.png': null,
     })
+  })
+
+  it('says what each document is, which reliefs it is used for and who issued it', async () => {
+    const ids: Record<string, string> = {}
+    for (const name of ['slip', 'ea', 'tax', 'claimed', 'waiting', 'unused', 'kept', 'new', 'broken']) ids[name] = (await save(name)).id
+    const of = (name: string): string => ids[name] ?? ''
+    const set = (name: string, patch: Parameters<typeof updateDocument>[3]) => updateDocument(db, vault, of(name), patch)
+    await set('slip', { kind: 'income', vendor: 'Contoso Sdn Bhd' })
+    await set('ea', { kind: 'income' })
+    await db.insert(documentPay).values({ documentId: of('ea'), form: 'EA', period: null, year: 2026, employer: 'CONTOSO SDN. BHD. (12345-A)', grossSen: RM(84_000), pcbSen: null, epfSen: null, socsoSen: null })
+    await set('tax', { kind: 'tax', vendor: 'Lembaga Hasil Dalam Negeri (Malaysia)', totalSen: RM(317.5) })
+    await set('claimed', { vendor: 'Contoso Sdn Bhd' })
+    await addClaim(db, { personId: person, year: 2026, code: 'LIFESTYLE', amountSen: RM(10), claimant: 'self', status: 'confirmed', documentIds: [of('claimed')] })
+    await addClaim(db, { personId: person, year: 2026, code: 'LIFESTYLE_SPORTS', amountSen: RM(20), claimant: 'self', status: 'confirmed', documentIds: [of('claimed')] })
+    await addClaim(db, { personId: person, year: 2026, code: 'LIFESTYLE', amountSen: RM(5), claimant: 'self', status: 'confirmed', documentIds: [of('claimed')] })
+    await addClaim(db, { personId: person, year: 2026, code: 'MEDICAL_DENTAL', amountSen: RM(30), claimant: 'self', status: 'suggested', documentIds: [of('waiting')] })
+    await set('unused', { kind: 'receipt', vendor: 'LHDN' })
+    await set('kept', { kind: 'other', vendor: 'lhdn' })
+    await writeFile(join(vault.dir, sha(png('broken'))), 'not the file')
+    await checkDocuments(db, vault)
+
+    const listed = Object.fromEntries((await listDocuments(db, vault, { personId: person, year: 2026 })).map(d => [d.fileName.replace('.png', ''), d]))
+    expect(Object.fromEntries(Object.entries(listed).map(([name, d]) => [name, d.role]))).toEqual({
+      slip: 'payslip', ea: 'ea', tax: 'taxPayment', claimed: 'claimed', waiting: 'toConfirm', unused: 'unusedReceipt', kept: 'other', new: 'unsorted', broken: 'damaged',
+    })
+    const names = new Map((await claimNames(db, 2026)))
+    expect(listed.claimed?.reliefs).toEqual([{ code: 'LIFESTYLE', name: names.get('LIFESTYLE') }, { code: 'LIFESTYLE_SPORTS', name: names.get('LIFESTYLE_SPORTS') }])
+    expect(listed.waiting?.reliefs).toEqual([{ code: 'MEDICAL_DENTAL', name: names.get('MEDICAL_DENTAL') }])
+    expect([listed.tax?.reliefs, listed.new?.reliefs]).toEqual([[], []])
+    // One issuer however it is spelled, shown the way most of its documents spell it. An EA form is from the employer on it.
+    const contoso = { key: 'contoso', name: 'Contoso Sdn Bhd' }
+    expect([listed.slip?.issuer, listed.ea?.issuer, listed.claimed?.issuer]).toEqual([contoso, contoso, contoso])
+    expect(new Set([listed.tax?.issuer?.key, listed.unused?.issuer?.key, listed.kept?.issuer?.key])).toEqual(new Set(['lhdn']))
+    expect(listed.tax?.issuer?.name).toBe(listed.unused?.issuer?.name)
+    expect([listed.new?.issuer, listed.waiting?.issuer]).toEqual([null, null])
+    // Home names what is still to sort the same way, so it is told who it is from and how much it is for.
+    await set('new', { vendor: 'Telco Mobile', totalSen: RM(25) })
+    expect((await yearView(db, person, 2026, '2026-12-25')).unsorted).toContainEqual({ id: of('new'), fileName: 'new.png', vendor: 'Telco Mobile', totalSen: RM(25) })
+  })
+
+  it('names the relief a person added themselves', async () => {
+    const { id } = await save('desk')
+    const { target } = await saveChange(db, 2026, { action: 'add', parent: null, fields: { kind: 'relief', name: 'Home office', limit: { kind: 'fixed', sen: RM(500) }, covers: null, notes: null, claimants: null, conditions: [] } })
+    await addClaim(db, { personId: person, year: 2026, code: target, amountSen: RM(300), claimant: 'self', status: 'confirmed', documentIds: [id] })
+    expect((await listDocuments(db, vault, { personId: person, year: 2026 }))[0]?.reliefs).toEqual([{ code: target, name: 'Home office' }])
   })
 })
 

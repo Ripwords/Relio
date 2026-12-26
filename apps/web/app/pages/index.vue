@@ -16,6 +16,9 @@ const { data: retention } = await useFetch('/api/retention', { key: 'retention' 
 const { data: mailboxes } = await useFetch('/api/mailboxes', { key: 'mailboxes' })
 const { data: emails } = await useEmails(scope.person)
 
+/** Named as Records names it: who it is from, or else what it is and its amount. */
+const unsortedTitle = (item: { vendor: string | null, totalSen: number | null }): string =>
+  recordTitle({ issuer: item.vendor ? { name: item.vendor } : null, kind: null, pay: null, totalSen: item.totalSen })
 const waiting = computed(() => view.value?.claims.filter(c => c.status === 'suggested') ?? [])
 const notices = computed(() => {
   const list: { title: string, description: string, to: string, action: string }[] = []
@@ -68,8 +71,10 @@ const notices = computed(() => {
       <h2 class="font-medium text-highlighted">Say what {{ view.unsorted.length === 1 ? 'this document is' : `these ${view.unsorted.length} documents are` }} for</h2>
       <ul class="divide-y divide-default">
         <li v-for="item in view.unsorted.slice(0, 5)" :key="item.id">
-          <NuxtLink :to="{ path: '/records', query: { document: item.id } }" class="flex min-h-12 items-center gap-3">
-            <UIcon name="i-lucide-file" class="size-5 shrink-0 text-muted" /><span class="min-w-0 grow truncate">{{ item.fileName }}</span><UIcon name="i-lucide-chevron-right" class="size-5 shrink-0 text-dimmed" />
+          <NuxtLink :to="{ path: '/records', query: { document: item.id } }" class="flex min-h-12 items-center gap-3 py-1">
+            <UIcon name="i-lucide-file-question-mark" class="size-5 shrink-0 text-muted" />
+            <span class="min-w-0 grow"><span class="block truncate text-highlighted">{{ unsortedTitle(item) }}</span><span v-if="!item.vendor" class="block truncate text-sm text-muted">{{ item.fileName }}</span></span>
+            <UIcon name="i-lucide-chevron-right" class="size-5 shrink-0 text-dimmed" />
           </NuxtLink>
         </li>
       </ul>

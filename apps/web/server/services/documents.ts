@@ -5,11 +5,13 @@ import { findRelief } from '@relio/tax-rules'
 import { and, desc, eq, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm'
 import type { Db } from '../../db/client'
 import { claims, deletionLog, documentLinks, documentPay, documents, holds, incomeSources, type TypedField } from '../../db/schema'
+import { issuerKey, issuerNames } from '../../shared/issuer'
+import { roleOf, type RecordRole } from '../../shared/records'
 import { sniff, type DocumentMime } from '../lib/sniff'
 import { decryptBytes, decryptText, encryptBytes, encryptText } from '../utils/encryption'
 import { found, refuse, todayInMalaysia, type Tx } from './common'
 import { getTaxpayer } from './people'
-import { rulesIn } from './rules'
+import { otherClaimNames, rulesIn } from './rules'
 
 export const MAX_BYTES = 25 * 1024 * 1024
 export const BIN_DAYS = 30
@@ -179,6 +181,12 @@ export interface DocumentItem {
   sources: { id: string, name: string }[]
   /** The figures last read from a payslip or EA form. Null for anything that is not income. */
   pay: Omit<typeof documentPay.$inferSelect, 'documentId'> | null
+  /** What it is to the person: what it proves, or what it still needs from them. */
+  role: RecordRole
+  /** The reliefs its claims are under, each once, as the year's rules name them. */
+  reliefs: { code: string, name: string }[]
+  /** Who it is from. One key however the name is spelled, shown the way most of the listed documents spell it. */
+  issuer: { key: string, name: string } | null
 }
 
 const plainMoney = new Intl.NumberFormat('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -198,15 +206,18 @@ export async function listDocuments(db: Db, vault: Vault, filter: DocumentFilter
     .where(inArray(documentLinks.documentId, rows.map(r => r.id)))
   const payOf = new Map((await db.select().from(documentPay).where(inArray(documentPay.documentId, rows.filter(r => r.kind === 'income').map(r => r.id))))
     .map(({ documentId, ...figures }) => [documentId, figures]))
-  const rulesOf = new Map(await Promise.all([...new Set(words.length ? rows.map(r => r.year) : [])].map(async year => [year, await rulesIn(db, year)] as const)))
-  /** What a row shows besides its own text: the reliefs and income it proves, and its amount with and without commas. */
-  const shown = (r: Row): (string | null)[] => {
-    const rules = rulesOf.get(r.year)
-    return [
-      ...links.filter(l => l.documentId === r.id).flatMap(l => [l.sourceName, (rules && l.code && findRelief(rules, l.code)?.name) || null]),
-      ...(r.totalSen === null ? [] : [plainMoney.format(r.totalSen / 100), (r.totalSen / 100).toFixed(2)]),
-    ]
+  const rulesOf = new Map(await Promise.all([...new Set(rows.map(r => r.year))].map(async year => [year, await rulesIn(db, year)] as const)))
+  const reliefName = (year: number, code: string): string => {
+    const rules = rulesOf.get(year)
+    return (rules && findRelief(rules, code)?.name) ?? otherClaimNames[code] ?? code
   }
+  const from = (r: Row): string | null => r.vendor ?? payOf.get(r.id)?.employer ?? null
+  const issuers = issuerNames(rows.map(from))
+  /** What a row shows besides its own text: the reliefs and income it proves, and its amount with and without commas. */
+  const shown = (r: Row): (string | null)[] => [
+    ...links.filter(l => l.documentId === r.id).flatMap(l => [l.sourceName, l.code ? reliefName(r.year, l.code) : null]),
+    ...(r.totalSen === null ? [] : [plainMoney.format(r.totalSen / 100), (r.totalSen / 100).toFixed(2)]),
+  ]
   const matching = rows.filter((r) => {
     if (!words.length) return true
     const text = [r.fileName, r.vendor, ...shown(r), r.readText && decryptText(r.readText, vault.key)].join(' ').toLowerCase()
@@ -214,7 +225,7 @@ export async function listDocuments(db: Db, vault: Vault, filter: DocumentFilter
   })
   return matching.map((r) => {
     const own = links.filter(l => l.documentId === r.id)
-    return {
+    const item = {
       id: r.id, year: r.year, fileName: r.fileName, mime: r.mime, kind: r.kind, vendor: r.vendor, documentDate: r.documentDate,
       totalSen: r.totalSen, invoiceUrl: r.invoiceUrl, receivedOn: todayInMalaysia(r.receivedAt),
       binnedAt: r.binnedAt?.toISOString() ?? null, damaged: r.damagedAt !== null,
@@ -222,12 +233,18 @@ export async function listDocuments(db: Db, vault: Vault, filter: DocumentFilter
       sources: own.flatMap(l => (l.sourceId && l.sourceName ? [{ id: l.sourceId, name: l.sourceName }] : [])),
       pay: payOf.get(r.id) ?? null,
     }
+    const key = issuerKey(from(r))
+    return {
+      ...item, role: roleOf(item),
+      reliefs: [...new Set(item.claims.map(c => c.code))].map(code => ({ code, name: reliefName(r.year, code) })),
+      issuer: key ? { key, name: issuers.get(key) ?? key } : null,
+    }
   })
 }
 
 /** Added, but nobody has said what they are. */
 export const unsortedDocuments = (db: Db, personId: string, year: number) =>
-  db.select({ id: documents.id, fileName: documents.fileName }).from(documents)
+  db.select({ id: documents.id, fileName: documents.fileName, vendor: documents.vendor, totalSen: documents.totalSen }).from(documents)
     .where(and(eq(documents.personId, personId), eq(documents.year, year), isNull(documents.kind), isNull(documents.binnedAt)))
     .orderBy(documents.receivedAt)
 

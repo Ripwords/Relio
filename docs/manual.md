@@ -38,7 +38,7 @@ Home then asks for one thing at a time, such as your marital status and your inc
 |---|---|
 | **Home** | Your estimate and the next thing to do |
 | **Chat** | Say what you earned or paid, and check what it suggests |
-| **Records** | Every document and income entry, by month |
+| **Records** | Every document, by month, with what still needs you first. Income entries are under **All** |
 | **Year** | Reliefs, claims, income and filing figures for one tax year |
 | **Add** | New documents and claims, and a way to your income |
 | **Income** (from Home, Year or Add) | Every job, side gig and other income for one year |
@@ -58,12 +58,13 @@ After a year ends, Home keeps opening on that year until you mark it as filed or
 
 1. Open **Add**.
 2. Press **Take a photo** or **Choose files**. You can choose several files at once.
-3. Open the document in **Records**. Under **What is it?**, choose **Receipt**, **Income** or **Other**.
+3. Open the document in **Records**. Under **What is it?**, choose **Receipt**, **Income**, **Tax payment** or **Other**. **Tax payment** is for proof of tax you paid to LHDN, such as a PCB or CP500 payment receipt.
 4. Fill in or check **From**, **Date on it**, **Total** and **Tax year**, then press **Save**.
 5. Say what it is for:
    - For a new relief claim, press **Claim a relief with this**. This button is there for receipts. If one receipt covers two reliefs, such as a policy with life and medical parts, open it again and press **Claim another relief with this**.
    - For a claim you already made, choose it under **Attach to a claim you already have** and press **Attach**.
    - For income, such as a payslip or EA form, choose it under **Which income is it for?** and press **Attach**.
+   - A tax payment or anything under **Other** needs nothing more. It is kept as proof. A tax payment is never offered as a relief claim, and adds nothing to your tax paid: enter that under [Income](#monthly-tax-deductions-pcb) or [instalments](#instalments-paid-to-lhdn-cp500).
 
 Relio accepts JPEG, PNG and HEIC photos and PDFs, up to 25 MB each. If a PDF contains text, your own server looks for the date and total and fills them in. Check them, because they can be wrong. If the document has a MyInvois QR code, **Check the e-invoice with LHDN** opens the official copy. For a photo or a scanned PDF, type the details yourself or [let AI read it](#let-ai-read-a-receipt).
 
@@ -75,7 +76,7 @@ Adding the same file twice keeps one copy. Relio opens the one you have, and say
 
 ### Add from your phone
 
-Once your phone is set up, you can share a photo or PDF from any app straight to Relio. It is kept like any other document, in the year of the date on it, or the year Relio opens on when it cannot read a date. **Home** lists it under **Say what this document is for** until you do.
+Once your phone is set up, you can share a photo or PDF from any app straight to Relio. It is kept like any other document, in the year of the date on it, or the year Relio opens on when it cannot read a date. **Home** lists it under **Say what this document is for** until you do, named by who it is from, or as "Document to sort" with its amount and file name.
 
 ![The page after sharing files from an Android phone](images/share.png)
 
@@ -116,7 +117,34 @@ What to know about the key:
 
 ![The Records page](images/records.png)
 
-Search in **Records** looks through every year. It checks file names, shop names, amounts, the reliefs and income a document is linked to, and the text inside PDFs. It cannot search the words in a photo. Use the filter to show only documents or only income.
+
+**The chips.** Records shows one tax year. The row of chips under the search box chooses what is listed, and each chip shows how many documents are under it. On a phone, swipe the row sideways to see the rest.
+
+| Chip | What it lists |
+|---|---|
+| **Needs you** | Documents waiting for you. Records opens here whenever there are any |
+| **All** | Every document, and your income entries such as pay changes and bonuses |
+| **Receipts** | Receipts, whether a relief uses them or not |
+| **Payslips** | Payslips, EA forms and other proof of income |
+| **Tax payments** | Proof of tax paid to LHDN |
+| **Other** | Anything you marked as **Other** |
+
+A chip with nothing under it is left out. Under **Receipts**, a second row has one chip for each relief your receipts are used for, and **No relief yet**. Press one to see only those receipts, and press it again to see them all.
+
+**What needs you.** A row has a status only when there is something for you to do:
+
+| Status | What to do |
+|---|---|
+| **Sort this** | Open it and choose what it is under **What is it?** |
+| **No relief yet** | A receipt no claim uses. Open it and press **Claim a relief with this**, or mark it as **Other** if it is not for a relief |
+| **Confirm claim** | A suggested claim is waiting. Open it, check the claim and press **Confirm** |
+| **File damaged** | Add the same file again from the original, or restore a backup |
+
+Payslips, tax payments and documents under **Other** never ask for anything.
+
+**What a row shows.** Each row leads with who the document is from, then its date and what it is used for, such as the relief. One issuer has one name even when its documents spell it differently, such as "Telco Mobile Sdn Bhd" and "TELCO MOBILE SDN. BHD. (12345-A)", or "LHDN" and "Lembaga Hasil Dalam Negeri": Relio shows the spelling most of them use. When nobody is named on a document, the row says what it is, such as "Receipt", with the file name underneath.
+
+**Search.** Search in **Records** looks through every year. It checks file names, shop names, amounts, the reliefs and income a document is linked to, and the text inside PDFs. It cannot search the words in a photo. A search starts on **All**, and the chips then count what was found.
 
 A payslip or EA form that [AI has read](#let-ai-read-a-receipt) says what it is on its row, with the tax, EPF and SOCSO taken from that pay, such as "Payslip for December · tax RM 317.50 · EPF RM 770 · SOCSO RM 41.65". The amount on the right is the gross pay, and says so. When the gross pay could not be read, it is the total on the document, which on a payslip is usually what reached your bank.
 
@@ -388,7 +416,7 @@ You can use Anthropic Claude, OpenAI, Google Gemini, DeepSeek, xAI Grok, OpenRou
 
 Relio first asks the model to read a made-up receipt. If it cannot, nothing is saved. Some models read text but not pictures. Relio says so, and those models work only for PDFs with text you can select.
 
-To use it, open a document in **Records** and press **Read the details for me**. Check what it fills in. If it recognises a relief, it adds a suggested claim. Press **Confirm** to count it. An insurance statement is split by premium, so it can add several claims. Lines that do not count are listed with the reason. See [How insurance is split](#how-insurance-is-split). From a payslip or EA form, it also keeps the gross pay, the tax deducted (PCB), EPF, and SOCSO with EIS, in ringgit only. They show whenever you open the document and on its row in [Records](#find-a-document). Reading it again replaces them. They are for your reference: nothing is added to your income or your tax paid from them, so still enter the year's totals under [Income](#monthly-tax-deductions-pcb). If Relio cannot tell who the expense was for, it asks first. Open the claim to change or remove it. It does not replace details you typed yourself. If the date it reads is in another year, the document moves to [that year](#add-a-document) and Relio opens it there.
+To use it, open a document in **Records** and press **Read the details for me**. Check what it fills in. If it recognises a relief, it adds a suggested claim. Press **Confirm** to count it. A receipt for tax paid to LHDN is marked **Tax payment** and gets no claim. An insurance statement is split by premium, so it can add several claims. Lines that do not count are listed with the reason. See [How insurance is split](#how-insurance-is-split). From a payslip or EA form, it also keeps the gross pay, the tax deducted (PCB), EPF, and SOCSO with EIS, in ringgit only. They show whenever you open the document and on its row in [Records](#find-a-document). Reading it again replaces them. They are for your reference: nothing is added to your income or your tax paid from them, so still enter the year's totals under [Income](#monthly-tax-deductions-pcb). If Relio cannot tell who the expense was for, it asks first. Open the claim to change or remove it. It does not replace details you typed yourself. If the date it reads is in another year, the document moves to [that year](#add-a-document) and Relio opens it there.
 
 **What leaves your server.** Only the documents you ask it to read, one at a time, [emails that look like tax documents](#find-documents-in-your-email) if you connect a mailbox, what you use in [Chat](#what-chat-sends), and any text, PDF or LHDN change you ask it to [compare with the rules](#update-rules-from-a-text-or-pdf). They go only to the service in use. The service's own terms decide how long it keeps them and whether it trains on them, so read those first. With some Claude models, if the model declines to read a document, another Anthropic model may read it instead.
 

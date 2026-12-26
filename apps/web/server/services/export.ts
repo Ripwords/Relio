@@ -37,7 +37,7 @@ function incomeRows({ sources, year }: YearView): string[][] {
   ]
 }
 
-const kindName = { receipt: 'Receipt', income: 'Income', other: 'Other' } as const
+const kindName = { receipt: 'Receipt', income: 'Income', tax: 'Tax payment', other: 'Other' } as const
 
 function fileNameOf(item: DocumentItem, sha256: string, extension: string): string {
   const label = (item.vendor ?? item.fileName.replace(/\.[^.]+$/, '')).normalize('NFC').replace(/[^\p{L}\p{M}\p{N} ]+/gu, ' ')
