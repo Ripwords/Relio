@@ -240,6 +240,19 @@ describe('reading a stored document', () => {
     expect(await db.select().from(claims)).toHaveLength(1)
   })
 
+  it('suggests no claim from a tax payment, read as one or marked as one', async () => {
+    const id = await add(await receipt())
+    const result = await readWithProvider(db, vault, id, ask({ kind: 'tax', vendor: 'LHDN', total: '317.50' }), TODAY)
+    expect(result).toMatchObject({ code: null, claimIds: [] })
+    expect(await row()).toMatchObject({ kind: 'tax', vendor: 'LHDN', totalSen: 317_50 })
+    const other = await add(await pdf(['Bayaran cukai', 'Date 05/04/2026', 'Total RM 900.00']))
+    await saveDetails(db, vault, other, { kind: 'tax' })
+    const premium = { label: 'Medical card', kind: 'medical', insured: 'self', amount: '900.00' } as const
+    expect(await readWithProvider(db, vault, other, ask({ premiums: [premium] }), TODAY)).toMatchObject({ claimIds: [], unfiled: [{ label: 'Medical card' }] })
+    expect(await db.select().from(claims)).toHaveLength(0)
+    expect((await yearView(db, person, 2026, TODAY)).unsorted).toEqual([])
+  })
+
   it('suggests no claim without an amount, or when the person chose another year than its date', async () => {
     const id = await add(await pdf(['Sentosa Dental']))
     await readWithProvider(db, vault, id, ask({ total: null }), TODAY)

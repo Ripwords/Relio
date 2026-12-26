@@ -131,6 +131,16 @@ describe('reading with any service', () => {
     })
   })
 
+  it('takes a tax payment as its own kind, and a kind it does not know as other', async () => {
+    for (const [said, kind] of [['tax', 'tax'], ['income', 'income'], ['invoice', 'other'], [null, 'other']] as const) {
+      const net = network(() => says('deepseek', { ...answer, kind: said }))
+      expect((await askWith(service('deepseek'), net)(await question())).kind).toBe(kind)
+    }
+    const net = network(() => says('openai', answer))
+    await askWith(service('openai'), net)(await question())
+    expect(JSON.parse(net.sent[0]?.text ?? '').text.format.schema.properties.kind.enum).toEqual(['receipt', 'income', 'tax', 'other'])
+  })
+
   it('asks for every field, since some services refuse a shape with optional ones', async () => {
     const net = network(() => says('openai', answer))
     await askWith(service('openai'), net)(await question())

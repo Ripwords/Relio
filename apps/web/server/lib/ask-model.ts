@@ -42,8 +42,14 @@ const Pay = z.object({
   socso: printed('The employee\'s own SOCSO (PERKESO) and EIS contributions for the same period, digits only. Not the employer\'s.'),
 })
 
+const KINDS = ['receipt', 'income', 'tax', 'other'] as const
 const Answer = z.object({
-  kind: z.enum(['receipt', 'income', 'other']).describe('receipt: something paid for, including an insurance premium statement. income: a payslip, EA form, or proof of pay.'),
+  kind: z.preprocess(oneOf(KINDS, 'other'), z.enum(KINDS)).describe([
+    'receipt: something paid for, including an insurance premium statement.',
+    'income: a payslip, EA form, or proof of pay, even when it shows tax deducted.',
+    'tax: proof of income tax paid to LHDN itself, such as a PCB or CP500 payment receipt. Never a receipt.',
+    'other: anything else.',
+  ].join(' ')),
   vendor: z.string().nullable().describe('Who issued the document, as printed.'),
   date: z.string().nullable().describe('The date of payment or issue, as YYYY-MM-DD. For a yearly statement, the last day of the year it covers. Malaysian documents print the day first.'),
   total: z.string().nullable().describe('The final amount paid, digits only, such as 1234.50.'),
