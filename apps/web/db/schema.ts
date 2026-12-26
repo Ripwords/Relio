@@ -156,6 +156,8 @@ export const filings = pgTable('filings', {
   version: integer('version').notNull(),
   filedOn: date('filed_on', { mode: 'string' }).notNull(),
   snapshot: jsonb('snapshot').$type<FiledSnapshot>().notNull(),
+  /** What was paid to LHDN after this filing, or refunded when negative. Null until the owner says so. */
+  settledSen: sen('settled_sen'),
   createdAt: createdAt(),
 }, t => [primaryKey({ columns: [t.personId, t.year, t.version] })])
 

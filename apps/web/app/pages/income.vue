@@ -50,6 +50,12 @@ const go = (query: Record<string, string>, replace = false, card?: string) =>
 const openAdd = (change: Adding) => go({ change })
 const openCard = (source: string, change: IncomeAction, entry?: string) => go({ change, source, ...(entry ? { entry } : {}) }, false, source)
 const close = () => go({}, true)
+const confirm = useConfirm()
+const typed = ref(false)
+watch(() => route.fullPath, () => { typed.value = false })
+async function leave(): Promise<void> {
+  if (!typed.value || await confirm('Close without saving?', 'What you entered here is lost.', 'Close without saving')) await close()
+}
 // Removing an entry, or moving it to another year, takes its form away before the form can close itself.
 watch(form, (now) => { if (!now && asked('change')) void close() })
 
@@ -84,10 +90,10 @@ const partial = computed(() => sources.value.some(s => s.basis === 'unknown'))
       </div>
     </template>
 
-    <!-- A press outside must not throw away a half-filled form. Esc and the close button still work. -->
-    <UModal :open="!!form" :title="form?.title" :description="form?.description" :content="{ onPointerDownOutside: (e: Event) => e.preventDefault() }" @update:open="(open: boolean) => { if (!open) close() }">
+    <!-- A press outside must not throw away a half-filled form. Esc and the close button ask first once something is typed. -->
+    <UModal :open="!!form" :title="form?.title" :description="form?.description" :content="{ onPointerDownOutside: (e: Event) => e.preventDefault() }" @update:open="(open: boolean) => { if (!open) leave() }">
       <template #body>
-        <div v-if="form" :key="route.fullPath">
+        <div v-if="form" :key="route.fullPath" @input="typed = true" @change="typed = true">
           <ul v-if="form.is === 'add'" class="divide-y divide-default">
             <li v-for="k in kinds" :key="k.change">
               <button type="button" class="flex min-h-14 w-full items-center gap-3 py-2 text-left" @click="openAdd(k.change)">

@@ -36,6 +36,7 @@ const notices = computed(() => {
       <ScopeBar :scope="scope" />
     </div>
     <EstimateCard v-if="view.sources.length" :view="view" />
+    <OwedCard v-for="owed in view.owed" :key="`${view.person.id}:${owed.year}:${owed.version}`" :owed="owed" :person-id="view.person.id" :today="scope.today.value" />
     <NextCard v-if="!lastChance || view.next.kind !== 'nothing'" :view="view" />
     <YearEndCard v-if="lastChance" :found="lastChance" :year="view.year" @hide="hide" />
     <NuxtLink v-if="view.sources.length" to="/income" class="flex min-h-14 items-center gap-3 border-y border-default py-2">

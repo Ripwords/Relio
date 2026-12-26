@@ -5,7 +5,7 @@ import { filings } from '../../db/schema'
 import { refuse, type Tx } from './common'
 import { getTaxpayer, saveChildYear, savePersonYear } from './people'
 import { changedRuleNames, rulesOrRefuse } from './rules'
-import { prepare, type Prepared } from './year'
+import { deductedFrom, formFor, prepare, type Prepared } from './year'
 
 /** `jointWithSpouse`: this person's income is on their spouse's return. */
 export type FilingType = 'separate' | 'joint' | 'jointWithSpouse'
@@ -20,6 +20,10 @@ export interface FiledSnapshot {
   assessment: Assessment | null
   /** Names of the rules the owner had changed. */
   changedRules?: string[]
+  /** Absent in years filed before Relio kept them. */
+  form?: 'B' | 'BE'
+  /** Tax already taken from pay by everyone on this return. Null when a job's figure was missing. */
+  deductedSen?: number | null
 }
 
 export interface FileInput { personId: string, year: number, filedOn: string, type: FilingType }
@@ -37,8 +41,9 @@ export async function fileYear(db: Db, { personId, year, filedOn, type }: FileIn
   }
   const own = await prepare(db, personId, year)
   const changedRules = await changedRuleNames(db, year)
-  const snapshot = (from: Prepared, kind: FilingType, assessment: Assessment | null): FiledSnapshot => ({
+  const snapshot = (from: Prepared, kind: FilingType, assessment: Assessment | null, onReturn = from.sources): FiledSnapshot => ({
     type: kind, ruleRevision: rules.revision, engineVersion: ENGINE_VERSION, input: from.input, assessment,
+    form: formFor(from.sources), deductedSen: assessment && deductedFrom(onReturn),
     ...(changedRules.length && { changedRules }),
     sources: from.sources.map(({ name, kind: k, sen, basis }) => ({ name, kind: k, sen, basis })),
   })
@@ -60,7 +65,7 @@ export async function fileYear(db: Db, { personId, year, filedOn, type }: FileIn
   const { joint } = compareHousehold(rules, own.input, other.input)
   if (joint.available !== true) throw refuse('Filing together needs both of you to have income and to have lived together all year.')
   await db.transaction(async (tx) => {
-    await add(tx, personId, own, snapshot(own, 'joint', joint.underA))
+    await add(tx, personId, own, snapshot(own, 'joint', joint.underA, [...own.sources, ...other.sources]))
     await add(tx, spouseId, other, snapshot(other, 'jointWithSpouse', null))
   })
 }
