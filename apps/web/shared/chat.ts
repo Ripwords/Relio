@@ -50,7 +50,7 @@ export type ChatTools = {
   suggest_claims: { input: Record<string, unknown>, output: ClaimsResult | ToolProblem }
   suggest_premiums: { input: Record<string, unknown>, output: ClaimsResult | ToolProblem }
   suggest_income: { input: Record<string, unknown>, output: IncomeResult | ToolProblem }
-  withdraw_suggestion: { input: { claimId: string }, output: Done | ToolProblem }
+  withdraw_suggestion: { input: { id: string }, output: Done | ToolProblem }
 }
 
 export interface ChatMetadata {
@@ -63,9 +63,22 @@ export interface ChatMetadata {
 export type ChatMessage = UIMessage<ChatMetadata, never, ChatTools>
 
 export interface ChatSummary { id: string, title: string, updatedAt: string }
+/** What confirming a waiting claim would change, counted after the waiting claims above it on the same card. */
+export interface ClaimWorth {
+  /** Tax it takes off, on the income recorded so far. */
+  savesSen: number
+  /** How much of it would count. Null for what is not a relief, such as zakat, or when no income is recorded to limit it. */
+  countsSen: number | null
+  /** How much would count without the claims above it. */
+  aloneSen: number | null
+  /** Why none of it would count, whatever the limit. */
+  refused: string | null
+}
 export interface ClaimState {
   id: string, year: number, code: string, name: string, amountSen: number
   status: 'suggested' | 'confirmed'
+  /** Null when it is confirmed, or when an answer is needed first. */
+  worth: ClaimWorth | null
 }
 export interface IncomeState {
   id: string
@@ -83,4 +96,8 @@ export interface ChatView {
   claims: ClaimState[]
   incomes: IncomeState[]
 }
-export interface SendMessage { person: string, year: number, text: string, documentIds: string[] }
+export interface SendMessage {
+  person: string, year: number, text: string, documentIds: string[]
+  /** Answers the last message again, after a reply that failed or never came. */
+  again?: boolean
+}

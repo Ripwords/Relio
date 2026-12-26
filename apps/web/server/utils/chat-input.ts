@@ -7,4 +7,5 @@ export const zSendMessage = z.object({
   year: zYear,
   text: z.string().trim().max(CHAT_LIMITS.characters),
   documentIds: z.array(zId).max(CHAT_LIMITS.files).transform(ids => [...new Set(ids)]),
-}).refine(m => m.text || m.documentIds.length, { path: ['text'] })
+  again: z.boolean().optional(),
+}).refine(m => m.again ? !m.text && !m.documentIds.length : m.text || m.documentIds.length, { path: ['text'] })

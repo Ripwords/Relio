@@ -1,4 +1,4 @@
-import { CHAT_LIMITS, type ChatMessage, type ClaimSuggestion, type IncomeEntry, type IncomeState, type NewIncome, type NotCounted } from '../../shared/chat'
+import { CHAT_LIMITS, type ChatMessage, type ClaimState, type ClaimSuggestion, type IncomeEntry, type IncomeState, type NewIncome, type NotCounted } from '../../shared/chat'
 import type { ClaimInYear } from '../../server/services/year'
 import { day, plural, rm } from './format'
 
@@ -50,6 +50,33 @@ export function workingOn(messages: ChatMessage[]): string {
     case 'tool-withdraw_suggestion': return 'Taking back a suggestion'
     default: return 'Thinking'
   }
+}
+
+/** Why less than the full amount would count, or null when all of it would. */
+export function shortfall({ worth, amountSen }: Pick<ClaimState, 'worth' | 'amountSen'>): string | null {
+  if (!worth) return null
+  const { refused, countsSen, aloneSen } = worth
+  if (refused) return `This would not count. ${refused}`
+  if (countsSen === null || countsSen >= amountSen) return null
+  const above = (aloneSen ?? 0) > countsSen
+  if (countsSen <= 0) return above ? 'Nothing more would count. The claims above reach the limit.' : 'Nothing more would count. The limit is already reached.'
+  return `${rm(countsSen)} of this would count. That reaches the limit${above ? ' with the claims above' : ''}.`
+}
+
+/** What confirming everything still waiting on a card takes off the tax, or null when that is nothing or not known. */
+export function savingOf(open: ClaimState[]): string | null {
+  const sen = open.reduce((n, s) => n + (s.worth?.savesSen ?? 0), 0)
+  if (sen <= 0) return null
+  return `Confirming ${open.length > 1 ? 'all of them' : 'it'} takes ${open.some(s => !s.worth) ? 'at least ' : ''}${rm(sen)} off your tax, on the income recorded so far.`
+}
+
+/** A check that several claims share is said once, above them. The rest stay with their claim. */
+export function sharedChecks(waiting: Pick<ClaimSuggestion, 'label' | 'check'>[]): { check: string, text: string }[] {
+  return [...new Set(waiting.flatMap(c => c.check ?? []))].flatMap((check) => {
+    const labels = waiting.filter(c => c.check === check).map(c => c.label)
+    if (labels.length < 2) return []
+    return [{ check, text: labels.length === waiting.length ? check : `${new Intl.ListFormat('en-GB').format(labels)}: ${check}` }]
+  })
 }
 
 export interface IncomeWords { title: string, lines: string[], entries: { summary: string, lines: string[] } | null }

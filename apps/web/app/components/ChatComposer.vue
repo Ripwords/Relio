@@ -26,7 +26,10 @@ async function focus(): Promise<void> {
   await nextTick()
   box.value?.textareaRef?.focus()
 }
-defineExpose({ focus })
+const paperclip = useTemplateRef('paperclip')
+/** Opens the file picker. A browser allows that only during a press, so nothing may come before it. */
+const pick = (): void => { (paperclip.value?.$el as HTMLElement | undefined)?.click() }
+defineExpose({ focus, pick })
 </script>
 
 <template>
@@ -45,7 +48,7 @@ defineExpose({ focus })
         </ul>
       </template>
       <template #footer="{ open }">
-        <UButton icon="i-lucide-paperclip" color="neutral" variant="ghost" aria-label="Attach photos or PDFs" @click="refused = null; open()" />
+        <UButton ref="paperclip" icon="i-lucide-paperclip" color="neutral" variant="ghost" aria-label="Attach photos or PDFs" @click="refused = null; open()" />
         <UButton v-if="busy" key="stop" icon="i-lucide-square" color="neutral" variant="soft" aria-label="Stop" :disabled="stopping" @click="emit('stop')" />
         <UButton v-else key="send" type="submit" icon="i-lucide-arrow-up" aria-label="Send" :disabled="!ready" />
       </template>

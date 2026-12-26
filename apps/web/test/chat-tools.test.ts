@@ -239,13 +239,13 @@ describe('chat tools', () => {
   it('takes back only a waiting claim from this conversation', async () => {
     const [first] = ok(await suggest({})).suggested as ClaimsResult['suggested']
     shown.clear()
-    expect(problem(await tools().withdraw_suggestion.execute({ claimId: first!.claimId }, call))).toMatch(/Only a claim/)
+    expect(problem(await tools().withdraw_suggestion.execute({ id: first!.claimId }, call))).toMatch(/Only something/)
     shown.add(first!.claimId)
     await confirmClaim(db, first!.claimId)
-    expect(problem(await tools().withdraw_suggestion.execute({ claimId: first!.claimId }, call))).toMatch(/Only a claim/)
+    expect(problem(await tools().withdraw_suggestion.execute({ id: first!.claimId }, call))).toMatch(/Only something/)
     await removeClaim(db, first!.claimId)
     const [second] = ok(await suggest({})).suggested
-    expect(await tools().withdraw_suggestion.execute({ claimId: second!.claimId }, call)).toEqual({ done: true })
+    expect(await tools().withdraw_suggestion.execute({ id: second!.claimId }, call)).toEqual({ done: true })
     expect(await rows()).toHaveLength(0)
   })
 
@@ -262,6 +262,23 @@ describe('chat tools', () => {
       expect(await db.select().from(incomeSources)).toHaveLength(0)
       expect((await db.select().from(incomeSuggestions))[0]?.content).not.toContain('Freelance')
       expect(await incomeStates(db, vault.key, CHAT)).toMatchObject([{ status: 'open', sourceName: 'Freelance design', change: { startDate: '2026-01-01', total: { year: 2026, totalSen: RM(7150) } } }])
+    })
+
+    it('takes back only income suggested here and still waiting', async () => {
+      const set = tools()
+      const output = ok(await set.suggest_income.execute({ kind: 'source', source: 'side', name: 'Design', total: '500', year: 2026 }, call))
+      const id = output.suggestionId
+      // The service can only take back what it was told the ID of.
+      expect(set.suggest_income.toModelOutput({ toolCallId: 'call', output }).value).toContain(id)
+      const withdraw = (from = CHAT) => chatTools({ db, vault, ask, personId: aina, chatId: from, today: TODAY, files, shown }).withdraw_suggestion.execute({ id }, call)
+      expect(problem(await withdraw('22222222-2222-4222-8222-222222222222'))).toMatch(/Only something/)
+      expect(await withdraw()).toEqual({ done: true })
+      expect(await incomeStates(db, vault.key, CHAT)).toMatchObject([{ id, status: 'dismissed' }])
+      expect(problem(await withdraw())).toMatch(/Only something/)
+      expect(problem(await tools().withdraw_suggestion.execute({ id: 'nonsense' }, call))).toMatch(/Only something/)
+      const again = ok(await income({ kind: 'source', source: 'side', name: 'Design', total: '700', year: 2026 }))
+      await add(again.suggestionId)
+      expect(problem(await tools().withdraw_suggestion.execute({ id: again.suggestionId }, call))).toMatch(/Only something/)
     })
 
     it('adds a job with a promotion as one job, once', async () => {

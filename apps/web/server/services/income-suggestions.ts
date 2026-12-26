@@ -151,6 +151,13 @@ export async function dismissIncomeSuggestion(db: Db, id: string): Promise<void>
   })
 }
 
+/** Takes back a suggestion of this chat that nobody has answered yet. */
+export async function withdrawIncome(db: Db, chatId: string, id: string): Promise<boolean> {
+  const gone = await db.update(incomeSuggestions).set({ status: 'dismissed' })
+    .where(and(eq(incomeSuggestions.id, id), eq(incomeSuggestions.chatId, chatId), eq(incomeSuggestions.status, 'open'))).returning({ id: incomeSuggestions.id })
+  return gone.length > 0
+}
+
 export async function incomeStates(db: Db, key: string, chatId: string): Promise<IncomeState[]> {
   const rows = await db.select().from(incomeSuggestions)
     .where(eq(incomeSuggestions.chatId, chatId)).orderBy(asc(incomeSuggestions.createdAt), asc(incomeSuggestions.id))
