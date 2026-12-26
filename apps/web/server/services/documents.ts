@@ -163,7 +163,11 @@ export async function linkToSource(db: Tx, documentId: string, sourceId: string)
   await db.update(documents).set({ kind: 'income' }).where(eq(documents.id, documentId))
 }
 
-export interface DocumentFilter { personId: string, year?: number, search?: string, binned?: boolean }
+export interface DocumentFilter {
+  personId: string, year?: number, search?: string, binned?: boolean
+  /** Only these documents, when given. */
+  ids?: readonly string[]
+}
 
 export interface DocumentItem {
   id: string
@@ -188,7 +192,10 @@ export interface DocumentItem {
   reliefs: { code: string, name: string }[]
   /** Who it is from. One key however the name is spelled, shown the way most of the listed documents spell it. */
   issuer: { key: string, name: string } | null
-  /** The other listed documents that look like the same bill kept twice, less the ones the person said are different. Empty in the bin. */
+  /**
+   * The person's other documents that look like the same bill kept twice, less the ones the person said are different. Empty in the bin.
+   * They are looked for among everything the person keeps: one filed under another year, or one a search left out of the list, is named too.
+   */
   duplicateOf: string[]
 }
 
@@ -199,20 +206,30 @@ export const listDocuments = (db: Tx, vault: Vault, filter: DocumentFilter): Pro
 /** One year of a person's documents as Records lists them. Nothing is searched, so nothing is decrypted. */
 export const documentsIn = (db: Tx, personId: string, year: number): Promise<DocumentItem[]> => list(db, null, { personId, year })
 
+/** One document wherever it is filed, in the bin too, with whose it is. Null when there is no such document. */
+export async function findDocument(db: Tx, id: string): Promise<DocumentFound | null> {
+  const [row] = await db.select({ personId: documents.personId, binnedAt: documents.binnedAt }).from(documents).where(eq(documents.id, id))
+  if (!row) return null
+  const [item] = await list(db, null, { personId: row.personId, binned: row.binnedAt !== null, ids: [id] })
+  return item ? { personId: row.personId, item } : null
+}
+export interface DocumentFound { personId: string, item: DocumentItem }
+
 async function list(db: Tx, vault: Vault | null, filter: DocumentFilter): Promise<DocumentItem[]> {
-  const rows = await db.select().from(documents).where(and(
+  // Everything the person keeps, whatever is asked for: a copy is looked for among all of it, not only among what is listed.
+  const kept = await db.select().from(documents).where(and(
     eq(documents.personId, filter.personId),
-    filter.year === undefined ? undefined : eq(documents.year, filter.year),
     filter.binned ? isNotNull(documents.binnedAt) : isNull(documents.binnedAt),
   )).orderBy(desc(sql`coalesce(${documents.documentDate}, (${documents.receivedAt} at time zone 'Asia/Kuala_Lumpur')::date)`), desc(documents.receivedAt), desc(documents.id))
   const words = vault ? filter.search?.toLowerCase().split(/\s+/).filter(Boolean) ?? [] : []
+  const rows = kept.filter(r => (filter.year === undefined || r.year === filter.year) && (!filter.ids || filter.ids.includes(r.id)))
   if (!rows.length) return []
   const links = await db.select({
     documentId: documentLinks.documentId, claimId: claims.id, code: claims.code, status: claims.status,
     sourceId: incomeSources.id, sourceName: incomeSources.name,
   }).from(documentLinks).leftJoin(claims, eq(claims.id, documentLinks.claimId)).leftJoin(incomeSources, eq(incomeSources.id, documentLinks.sourceId))
     .where(inArray(documentLinks.documentId, rows.map(r => r.id)))
-  const payOf = new Map((await db.select().from(documentPay).where(inArray(documentPay.documentId, rows.filter(r => r.kind === 'income').map(r => r.id))))
+  const payOf = new Map((await db.select().from(documentPay).where(inArray(documentPay.documentId, kept.filter(r => r.kind === 'income').map(r => r.id))))
     .map(({ documentId, readAt: _, ...figures }) => [documentId, figures]))
   const rulesOf = new Map(await Promise.all([...new Set(rows.map(r => r.year))].map(async year => [year, await rulesIn(db, year)] as const)))
   const reliefName = (year: number, code: string): string => {
@@ -246,24 +263,25 @@ async function list(db: Tx, vault: Vault | null, filter: DocumentFilter): Promis
     return { ...item, role: roleOf(item), reliefs: [...new Set(item.claims.map(c => c.code))].map(code => ({ code, name: reliefName(r.year, code) })) }
   })
   // What is in the bin is on its way out, so it is nobody's duplicate.
-  const different = filter.binned ? [] : await db.select().from(documentDistinct).where(inArray(documentDistinct.a, listed.map(d => d.id)))
-  const copies = filter.binned ? new Map<string, string[]>() : likelyDuplicates(listed, different.map(({ a, b }) => [a, b] as const))
+  if (filter.binned) return listed.map(item => ({ ...item, duplicateOf: [] }))
+  // Compared before the year and the search narrow the list. The same bill filed under two years would be claimed twice just the same,
+  // and a search must not hide the notice of a document it finds. Confirming a claim asks this same list, so the two never disagree.
+  const different = await db.select({ a: documentDistinct.a, b: documentDistinct.b }).from(documentDistinct)
+    .innerJoin(documents, eq(documents.id, documentDistinct.a)).where(eq(documents.personId, filter.personId))
+  const copies = likelyDuplicates(kept.map((r) => {
+    const key = issuerKey(from(r))
+    return { id: r.id, kind: r.kind, documentDate: r.documentDate, totalSen: r.totalSen, issuer: key ? { key } : null, pay: payOf.get(r.id) ?? null }
+  }), different.map(({ a, b }) => [a, b] as const))
   return listed.map(item => ({ ...item, duplicateOf: copies.get(item.id) ?? [] }))
 }
 
 /**
- * Which of these documents look like another one kept twice. Each is held against the year it is filed under, as Records lists it,
- * so a claim's receipt filed under another year is checked too. What is in the bin, or another person's, is never one.
+ * Which of these documents look like another one kept twice. Each is held against everything the person keeps, whatever year it is
+ * filed under, exactly as Records lists it. What is in the bin, or another person's, is never one.
  */
 export async function keptTwice(db: Tx, personId: string, documentIds: readonly string[]): Promise<Set<string>> {
-  const twice = new Set<string>()
-  if (!documentIds.length) return twice
-  const rows = await db.select({ year: documents.year }).from(documents)
-    .where(and(inArray(documents.id, [...documentIds]), eq(documents.personId, personId), isNull(documents.binnedAt)))
-  for (const year of new Set(rows.map(r => r.year))) {
-    for (const item of await documentsIn(db, personId, year)) if (item.duplicateOf.length && documentIds.includes(item.id)) twice.add(item.id)
-  }
-  return twice
+  if (!documentIds.length) return new Set()
+  return new Set((await list(db, null, { personId, ids: documentIds })).filter(item => item.duplicateOf.length).map(item => item.id))
 }
 
 /** Added, but nobody has said what they are. What the tax office sent says so itself. */
@@ -342,22 +360,23 @@ export async function markDistinct(db: Db, id: string, otherId: string): Promise
 
 /**
  * Remembers, or forgets again, that each of these pairs of documents is two different ones, all in one step: every pair or none.
- * It settles a month with several payslips that may be one read twice, and its undo forgets exactly the pairs it was given.
+ * It settles a month with several payslips that may be one read twice. Remembering returns the pairs that were new: a pair the person
+ * had already called different, in Records, is not this step's to take back, so its undo is given only what is returned here.
  */
-export async function setDistinct(db: Db, pairs: readonly { a: string, b: string }[], different: boolean): Promise<void> {
+export async function setDistinct(db: Db, pairs: readonly { a: string, b: string }[], different: boolean): Promise<{ a: string, b: string }[]> {
   const named = pairs.map(({ a, b }) => pairOf(a, b))
   if (named.some(({ a, b }) => a === b)) throw refuse('A document cannot be compared with itself.')
-  if (!named.length) return
-  await db.transaction(async (tx) => {
+  if (!named.length) return []
+  return db.transaction(async (tx) => {
     if (!different) {
       for (const { a, b } of named) await tx.delete(documentDistinct).where(and(eq(documentDistinct.a, a), eq(documentDistinct.b, b)))
-      return
+      return []
     }
     // Held in one order, so two windows cannot wait on each other.
     const owners = new Set<string>()
     for (const id of [...new Set(named.flatMap(({ a, b }) => [a, b]))].sort()) owners.add((await lockDocument(tx, id)).personId)
     if (owners.size > 1) throw refuse('This document belongs to someone else in your household.')
-    await tx.insert(documentDistinct).values(named).onConflictDoNothing()
+    return tx.insert(documentDistinct).values(named).onConflictDoNothing().returning()
   })
 }
 

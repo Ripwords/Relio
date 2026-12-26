@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { DocumentItem } from '~~/server/services/documents'
 
 useHead({ title: 'Chat · Relio' })
 const scope = await useScope()
@@ -35,18 +34,8 @@ async function following(sending: () => Promise<void>): Promise<void> {
   await sending()
 }
 
-const toast = useToast()
-async function openDocument(id: string): Promise<void> {
-  const problem = (title: string) => toast.add({ title, color: 'error', icon: 'i-lucide-circle-alert' })
-  try {
-    // It can be filed under any year, and the chat does not say which.
-    const found = (await $fetch<DocumentItem[]>(`/api/documents?person=${scope.person.value?.id}`)).find(d => d.id === id)
-    if (!found) return void problem('This document is in the bin or was deleted.')
-    scope.year.value = found.year
-    await navigateTo({ path: '/records', query: { document: id } })
-  }
-  catch (e) { problem(problemOf(e)) }
-}
+/** Records finds the year it is filed under, and says so when it is in the bin or gone. */
+const openDocument = (id: string) => navigateTo({ path: '/records', query: { document: id } })
 </script>
 
 <template>

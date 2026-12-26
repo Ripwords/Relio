@@ -8,7 +8,7 @@ import type { YearView } from '~~/server/services/year'
 
 const { item, view, years, readingOn, copies = [], habit = null } = defineProps<{
   item: DocumentItem, view: YearView, years: number[], readingOn: boolean
-  /** The listed documents that look like this same bill kept twice. */
+  /** The documents that look like this same bill kept twice, listed or not: one can be filed under another year. */
   copies?: DocumentItem[]
   /** What the other bills from this issuer are claimed under, while this one waits for a relief. */
   habit?: NamedHabit | null
@@ -160,7 +160,7 @@ async function different(other: DocumentItem): Promise<void> {
       <div class="min-w-0">
         <p class="text-muted">It looks like the same {{ item.kind === 'income' ? 'pay document' : 'bill' }} as:</p>
         <button type="button" class="min-h-10 text-left font-medium text-highlighted underline decoration-muted underline-offset-4 [overflow-wrap:anywhere] hover:decoration-inherit" @click="emit('open', copy.id)">{{ copyLine(copy).name }}</button>
-        <p class="text-muted">{{ copyLine(copy).how }}. Press it to compare.</p>
+        <p class="text-muted">{{ copyLine(copy, item.year).how }}. Press it to compare.</p>
       </div>
       <p v-if="choice.action === 'binThis'" class="text-default">The other copy is already used for {{ choice.otherUsedFor }}, so it stays.</p>
       <p v-else-if="choice.action === 'none'" class="text-default">Both are claimed: this one for {{ choice.usedFor }}, the other for {{ choice.otherUsedFor }}. Counting one bill twice claims too much. Open each and remove the claim that should not be there.</p>

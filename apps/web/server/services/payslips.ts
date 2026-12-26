@@ -24,7 +24,7 @@ export interface PayslipMonth {
   grossSen: number | null
   /** The pairs of payslips that may be one read twice, which is why the month disagrees. Saying these are different settles it. Empty otherwise. */
   unclear: DocumentPair[]
-  /** The pairs counted as separate payslips only because the person said so. Forgetting these undoes it. */
+  /** The pairs counted as separate payslips only because the person said so, here or in Records. Forgetting one puts that pair in doubt again. */
   apart: DocumentPair[]
 }
 

@@ -49,12 +49,49 @@ export function recordLine(d: DocumentItem): RecordLine {
 }
 
 /** How the other copy of a possible duplicate is named: what it is, then what tells the two copies apart. */
-export function copyLine(d: DocumentItem): { name: string, how: string } {
+export function copyLine(d: DocumentItem, besideYear = d.year): { name: string, how: string } {
   const { title, amountSen } = recordLine(d)
   return {
     name: [title, ...(d.documentDate ? [day(d.documentDate)] : []), ...(amountSen === null ? [] : [rm(amountSen)])].join(', '),
-    how: `${d.mime.startsWith('image/') ? 'Photo' : 'PDF'} added ${day(d.receivedOn)}`,
+    // A copy can be filed under another year than the document it is named on.
+    how: `${d.mime.startsWith('image/') ? 'Photo' : 'PDF'} added ${day(d.receivedOn)}${d.year === besideYear ? '' : `, filed under ${d.year}`}`,
   }
+}
+
+/** A document a link asked for, as it was looked up: whose it is and where it is filed. Null when there is no such document. */
+export interface Looked { id: string, found: { personId: string, item: Pick<DocumentItem, 'year' | 'binnedAt'> } | null }
+
+export type OpenStep
+  = | { do: 'nothing' }
+    /** It is not in the list, so where it is has to be looked up. */
+    | { do: 'find' }
+    /** Show this person and year, where it is listed. */
+    | { do: 'go', personId: string, year: number, clearSearch: boolean, leaveBin: boolean }
+    /** It cannot be opened here. The page says why, with what to do about it. */
+    | { do: 'say', what: 'binned', personId: string }
+    | { do: 'say', what: 'gone' }
+
+/**
+ * What Records does about the document its address asks for, so a link to a document works whatever person, year, search or bin is in view.
+ * `listed` is what the page lists now, null until it has loaded. `seen` is true once this document has been open: one that then leaves
+ * the list, such as one just restored from the bin, closes and moves nothing.
+ */
+export function openStep(
+  asked: string | null, listed: readonly Pick<DocumentItem, 'id' | 'year'>[] | null | undefined, looked: Looked | null,
+  now: { personId: string, year: number, searching: boolean, binned: boolean, seen: boolean },
+): OpenStep {
+  if (!asked || !listed) return { do: 'nothing' }
+  const here = listed.find(d => d.id === asked)
+  // A search and the bin list every year. The panel shows the claims of the year in view, so that follows the document.
+  if (here) return here.year === now.year || now.binned ? { do: 'nothing' } : { do: 'go', personId: now.personId, year: here.year, clearSearch: false, leaveBin: false }
+  if (now.seen) return { do: 'nothing' }
+  if (looked?.id !== asked) return { do: 'find' }
+  if (!looked.found) return { do: 'say', what: 'gone' }
+  const { personId, item } = looked.found
+  if (item.binnedAt) return now.binned && personId === now.personId ? { do: 'nothing' } : { do: 'say', what: 'binned', personId }
+  // Already where it is filed: the list is about to show it.
+  if (personId === now.personId && item.year === now.year && !now.searching && !now.binned) return { do: 'nothing' }
+  return { do: 'go', personId, year: item.year, clearSearch: now.searching, leaveBin: now.binned }
 }
 
 type Claimed = Pick<DocumentItem, 'claims' | 'reliefs'>
