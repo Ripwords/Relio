@@ -225,7 +225,7 @@ A claim you add counts straight away. A claim suggested by [AI reading](#let-ai-
 
 To change or remove a claim, open it on the Year page. Removing a claim keeps its documents.
 
-A claim marked **Not counted** says why: you do not meet the conditions, the relief does not exist that year, you switched the relief off, or a question still needs an answer.
+A claim marked **Not counted** says why: it names the condition that is not met, such as the child's age, or says that the relief does not exist that year, that you switched it off, or that a question still needs an answer. Relio asks for its receipt only if it could count.
 
 ### Conditions to check yourself
 
