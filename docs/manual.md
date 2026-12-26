@@ -117,7 +117,6 @@ What to know about the key:
 
 ![The Records page](images/records.png)
 
-<!-- Screenshot to refresh: images/records.png, showing the chips with "Needs you" chosen and a few rows with a status. -->
 
 **The chips.** Records shows one tax year. The row of chips under the search box chooses what is listed, and each chip shows how many documents are under it. On a phone, swipe the row sideways to see the rest.
 
