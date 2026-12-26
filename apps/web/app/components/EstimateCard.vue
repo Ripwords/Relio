@@ -38,7 +38,7 @@ const noPcb = computed(() => view.missingPcb[0])
       </p>
       <p v-if="ranged" class="mt-2 text-sm text-muted">{{ why }}</p>
       <p v-if="partial" class="mt-2 text-sm text-muted">Some income has no amount yet, so this will go up.</p>
-      <p v-if="view.balance && !partial" class="mt-2 text-sm">{{ balanceText(view.balance) }}</p>
+      <p v-if="view.balance && !partial" class="mt-2 text-sm">{{ balanceText(view.balance, { deducted: view.pcbSen !== null, instalments: !!view.instalmentsSen }) }}</p>
       <p v-else-if="noPcb && !partial" class="mt-2 text-sm text-muted">
         <NuxtLink :to="{ path: '/income', query: { change: 'edit', source: noPcb.id } }" class="inline-block py-1 font-medium text-primary">Add the PCB taken by {{ noPcb.name }}</NuxtLink>
         <span class="block">Then you can see if you will get a refund.</span>

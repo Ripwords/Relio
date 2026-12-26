@@ -32,6 +32,13 @@ export const personYears = pgTable('person_years', {
   property: jsonb('property').$type<Partial<Property>>().notNull().default({}),
 }, t => [primaryKey({ columns: [t.personId, t.year] })])
 
+/** Tax someone paid to LHDN themselves during a year (CP500), all instalments together. */
+export const instalments = pgTable('instalments', {
+  personId: uuid('person_id').notNull().references(() => people.id, { onDelete: 'cascade' }),
+  year: integer('year').notNull(),
+  paidSen: sen('paid_sen').notNull(),
+}, t => [primaryKey({ columns: [t.personId, t.year] }), check('instalments_paid', sql`${t.paidSen} > 0`)])
+
 /** Years a relief was claimed before this app was used. An empty list means never. */
 export const priorClaims = pgTable('prior_claims', {
   personId: uuid('person_id').notNull().references(() => people.id, { onDelete: 'cascade' }),

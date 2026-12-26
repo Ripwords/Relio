@@ -183,7 +183,11 @@ Choose **Other income** for rent, royalties, taxable interest or something else.
 
 Your employer takes tax from your pay each month. Nothing is taken from side work, rent or other income. If that income adds to your tax, the Income page says **Keep about** how much **aside for tax**, and when it is due. The figure is the difference between your tax with this income and without it, and it changes with each payment you add. It uses the higher end of the estimate. It is not shown while a job or other income has no amount yet, or after you file.
 
-If LHDN has told you to pay instalments (CP500), take off what you have paid already. Relio does not track instalments.
+### Instalments paid to LHDN (CP500)
+
+If you have income that is not from a job, LHDN may send you a CP500 notice asking you to pay tax in instalments during the year. On the Income page, press **Instalments paid to LHDN** and enter the total you have paid for that year so far. The last one can fall in January of the next year. Leave it empty if you never got a notice.
+
+Relio takes them off the tax to keep aside, the estimate on Home and what is left to pay after you file. You can also add or correct them after filing. The total is listed under **Figures to file**.
 
 ### Monthly tax deductions (PCB)
 
@@ -295,7 +299,7 @@ Each regular side business has its own group. If you recorded its payments and c
 
 If you change something that affects that year's return afterwards, Relio tells you that your figures now differ. Changes to later years do not count. If you correct your return with LHDN, press **Mark as filed again**. Relio keeps every version.
 
-Home then shows the tax left to pay and its date, or the refund to expect. Press **I paid it** or **I received it** once the money has moved. To take that back, open **Figures to file** for that year and press **Undo**. If you file the year again, Home shows only the difference. The amount needs the PCB figure from every job, and it does not count tax instalments you paid to LHDN yourself.
+Home then shows the tax left to pay and its date, or the refund to expect. Press **I paid it** or **I received it** once the money has moved. To take that back, open **Figures to file** for that year and press **Undo**. If you file the year again, Home shows only the difference. The amount needs the PCB figure from every job. If you paid [instalments](#instalments-paid-to-lhdn-cp500), add them too.
 
 **Download everything** gives you a ZIP file with your original documents, a list of them, a summary PDF and `income.csv`, which lists your pay, bonuses, payments, costs and totals. Chats are not included. If you filed together, the summary shows the joint return as you filed it, with both incomes, whichever of you downloads it. Until you file, the summary also lists claims that are recorded but not counted, such as one you have not confirmed. Keep a copy somewhere safe.
 

@@ -2,7 +2,7 @@ import type { EducationLevel, MaritalStatus } from '@relio/tax-rules'
 import { emptyFacts, type Dependent, type Facts, type Property } from '@relio/tax-engine'
 import { and, asc, eq, inArray, or } from 'drizzle-orm'
 import type { Db } from '../../db/client'
-import { childYears, claims, documents, filings, incomeSources, people, personYears, priorClaims } from '../../db/schema'
+import { childYears, claims, documents, filings, incomeSources, instalments, people, personYears, priorClaims } from '../../db/schema'
 import { found, refuse, yearOf, type Tx } from './common'
 
 type Person = typeof people.$inferSelect
@@ -160,6 +160,14 @@ export async function savePersonYear(db: Tx, personId: string, year: number, pat
   }
   await db.insert(personYears).values({ personId, year, ...values })
     .onConflictDoUpdate({ target: [personYears.personId, personYears.year], set: values })
+}
+
+/** Kept apart from the year's answers, because saving those confirms the ones carried from another year. */
+export async function saveInstalments(db: Db, personId: string, year: number, sen: number | null): Promise<void> {
+  await getTaxpayer(db, personId)
+  if (!sen) await db.delete(instalments).where(and(eq(instalments.personId, personId), eq(instalments.year, year)))
+  else await db.insert(instalments).values({ personId, year, paidSen: sen })
+    .onConflictDoUpdate({ target: [instalments.personId, instalments.year], set: { paidSen: sen } })
 }
 
 /** `years` lists earlier claims made before this app was used. An empty list means there were none. */

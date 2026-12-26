@@ -13,7 +13,7 @@ const settle = () => act(() => send('/api/filings/settled', 'PUT', { personId, y
       <h2 :id="`owed-${owed.year}`" class="font-medium text-highlighted">{{ refund ? `Expect a ${rm(-owed.sen)} refund for ${owed.year}` : `Pay ${rm(owed.sen)} for ${owed.year}` }}</h2>
       <p v-if="refund" class="mt-1 text-sm text-muted">LHDN pays it into the bank account on your return.</p>
       <p v-else class="mt-1 text-sm" :class="today > owed.due ? 'text-warning' : 'text-muted'">{{ today > owed.due ? `It was due on ${day(owed.due)}.` : `Pay LHDN by ${day(owed.due)}.` }}</p>
-      <p v-if="owed.form === 'B'" class="mt-1 text-sm text-muted">This does not count any instalments you paid to LHDN yourself.</p>
+      <p v-if="owed.form === 'B' && !owed.hasInstalments" class="mt-1 text-sm text-muted">If you paid instalments to LHDN (CP500), add them on the Income page for {{ owed.year }} first.</p>
     </div>
     <UButton :label="refund ? 'I received it' : 'I paid it'" color="neutral" variant="outline" :loading="busy" @click="settle" />
   </section>

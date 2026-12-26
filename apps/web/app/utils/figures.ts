@@ -17,11 +17,11 @@ const some = (rows: FigureRow[]): FigureRow[] => rows.filter(r => r.sen > 0)
 const total = (list: { sen: number }[]): number => list.reduce((n, s) => n + s.sen, 0)
 
 /** The figures for MyTax: what you type, grouped by its screens, then what it should show at the end. */
-export function figuresToFile({ sources, confirmed: a, pcbSen }: { sources: YearView['sources'], confirmed: Assessment, pcbSen: number | null }): FigureGroup[] {
+export function figuresToFile({ sources, confirmed: a, pcbSen, instalmentsSen, balance }: Pick<YearView, 'sources' | 'pcbSen' | 'instalmentsSen' | 'balance'> & { confirmed: Assessment }): FigureGroup[] {
   const businesses = sources.filter(s => s.kind === 'side' && s.isRegular === true)
   const jobs = sources.filter(s => s.kind === 'job')
   const others = sources.filter(s => !businesses.includes(s) && !jobs.includes(s))
-  const leftSen = pcbSen === null ? null : a.taxSen - pcbSen
+  const leftSen = balance?.highSen ?? null
 
   const groups: FigureGroup[] = [
     ...businesses.map((s) => {
@@ -43,6 +43,7 @@ export function figuresToFile({ sources, confirmed: a, pcbSen }: { sources: Year
         typed('Employment income', total(jobs)),
         ...others.map(s => typed(s.name, s.sen)),
         typed('Monthly tax deductions (PCB)', pcbSen ?? 0),
+        typed('Instalments paid (CP500)', instalmentsSen ?? 0),
         typed('Approved donations', a.donations.allowedSen),
       ]),
     },
