@@ -26,15 +26,19 @@ const openId = computed(() => typeof route.query.document === 'string' ? route.q
 const opened = computed(() => documents.value?.find(d => d.id === openId.value))
 const open = (id: string | null) => navigateTo({ path: '/records', query: id ? { document: id } : {} }, { replace: id === null })
 
-interface Entry { key: string, date: string, title: string, detail: string, amountSen: number | null, icon: string, go: () => unknown }
+interface Entry { key: string, date: string, title: string, detail: string, amountSen: number | null, /** What the amount is, when it is not simply the total on the document. */ amountOf?: string, icon: string, go: () => unknown }
 const entries = computed<Entry[]>(() => {
   const list: Entry[] = []
   if (show.value !== 'income') {
     for (const d of documents.value ?? []) {
       const used = [...new Set([...d.claims.map(c => view.value?.claims.find(v => v.id === c.id)?.name), ...d.sources.map(s => s.name)])].filter(Boolean).join(', ')
+      const status = d.damaged ? 'File damaged' : used || (d.kind === 'other' || d.claims.length ? '' : 'Not used yet')
+      // The total on a payslip is what reached the bank, so the amount shown is the pay before anything was taken off.
+      const gross = d.pay?.grossSen ?? null
       list.push({
-        key: d.id, date: d.documentDate ?? d.receivedOn, title: d.vendor ?? d.fileName, amountSen: d.totalSen,
-        detail: d.damaged ? 'File damaged' : used || (d.kind === 'other' || d.claims.length ? '' : 'Not used yet'),
+        key: d.id, date: d.documentDate ?? d.receivedOn, title: d.vendor ?? d.pay?.employer ?? d.fileName,
+        ...(gross === null ? { amountSen: d.totalSen } : { amountSen: gross, amountOf: 'gross pay' }),
+        detail: d.pay && !d.damaged ? [payWhat(d.pay, d.documentDate ?? d.receivedOn), ...payFigures(d.pay), used].filter(Boolean).join(' · ') : status,
         icon: d.damaged ? 'i-lucide-file-warning' : d.mime === 'application/pdf' ? 'i-lucide-file-text' : 'i-lucide-image', go: () => { if (d.year !== scope.year.value) scope.year.value = d.year; return open(d.id) },
       })
     }
@@ -96,7 +100,7 @@ const untouched = computed(() => !typed.value && show.value === 'all' && !binned
           <button type="button" class="flex min-h-14 w-full items-center gap-3 py-2 text-left" @click="entry.go()">
             <UIcon :name="entry.icon" class="size-5 shrink-0 text-muted" />
             <span class="min-w-0 grow"><span class="block truncate text-highlighted">{{ entry.title }}</span><span class="block text-sm text-muted">{{ day(entry.date) }}<template v-if="entry.detail">, {{ entry.detail }}</template></span></span>
-            <span v-if="entry.amountSen !== null" class="shrink-0 tabular-nums">{{ rm(entry.amountSen) }}</span>
+            <span v-if="entry.amountSen !== null" class="shrink-0 text-right tabular-nums">{{ rm(entry.amountSen) }}<span v-if="entry.amountOf" class="block text-sm text-muted">{{ entry.amountOf }}</span></span>
           </button>
         </li>
       </ul>

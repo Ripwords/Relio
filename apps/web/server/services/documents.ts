@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { findRelief } from '@relio/tax-rules'
 import { and, desc, eq, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm'
 import type { Db } from '../../db/client'
-import { claims, deletionLog, documentLinks, documents, holds, incomeSources, type TypedField } from '../../db/schema'
+import { claims, deletionLog, documentLinks, documentPay, documents, holds, incomeSources, type TypedField } from '../../db/schema'
 import { sniff, type DocumentMime } from '../lib/sniff'
 import { decryptBytes, decryptText, encryptBytes, encryptText } from '../utils/encryption'
 import { found, refuse, todayInMalaysia, type Tx } from './common'
@@ -177,6 +177,8 @@ export interface DocumentItem {
   damaged: boolean
   claims: { id: string, code: string, status: 'suggested' | 'confirmed' }[]
   sources: { id: string, name: string }[]
+  /** The figures last read from a payslip or EA form. Null for anything that is not income. */
+  pay: Omit<typeof documentPay.$inferSelect, 'documentId'> | null
 }
 
 const plainMoney = new Intl.NumberFormat('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -194,6 +196,8 @@ export async function listDocuments(db: Db, vault: Vault, filter: DocumentFilter
     sourceId: incomeSources.id, sourceName: incomeSources.name,
   }).from(documentLinks).leftJoin(claims, eq(claims.id, documentLinks.claimId)).leftJoin(incomeSources, eq(incomeSources.id, documentLinks.sourceId))
     .where(inArray(documentLinks.documentId, rows.map(r => r.id)))
+  const payOf = new Map((await db.select().from(documentPay).where(inArray(documentPay.documentId, rows.filter(r => r.kind === 'income').map(r => r.id))))
+    .map(({ documentId, ...figures }) => [documentId, figures]))
   const rulesOf = new Map(await Promise.all([...new Set(words.length ? rows.map(r => r.year) : [])].map(async year => [year, await rulesIn(db, year)] as const)))
   /** What a row shows besides its own text: the reliefs and income it proves, and its amount with and without commas. */
   const shown = (r: Row): (string | null)[] => {
@@ -216,6 +220,7 @@ export async function listDocuments(db: Db, vault: Vault, filter: DocumentFilter
       binnedAt: r.binnedAt?.toISOString() ?? null, damaged: r.damagedAt !== null,
       claims: own.flatMap(l => (l.claimId && l.code && l.status ? [{ id: l.claimId, code: l.code, status: l.status }] : [])),
       sources: own.flatMap(l => (l.sourceId && l.sourceName ? [{ id: l.sourceId, name: l.sourceName }] : [])),
+      pay: payOf.get(r.id) ?? null,
     }
   })
 }

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { Canvas, PDFDocument, loadImage } from '@napi-rs/canvas'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Db } from '../db/client'
-import { claims, documents, incomeSources } from '../db/schema'
+import { claims, documentPay, documents, incomeSources } from '../db/schema'
 import { photoForReader, shrink, toJpeg } from '../server/lib/photo'
 import { readFile as readDocumentFile } from '../server/lib/read-file'
 import { pixelsIn } from '../server/lib/image-size'
@@ -251,7 +251,7 @@ describe('reading a stored document', () => {
 
   describe('the year it is filed under', () => {
     const dated = async (line: string) => ({ personId: person, year: 2026, fileName: 'a.pdf', bytes: await pdf([line, 'Total RM 250.00']) })
-    const pay = (year: string | null, form: 'EA' | 'payslip' = 'payslip') => ({ employer: 'Contoh Sdn Bhd', form, year, gross: '5000.00', pcb: null, epf: null, socso: null })
+    const pay = (year: string | null, form: 'EA' | 'payslip' = 'payslip') => ({ employer: 'Contoh Sdn Bhd', form, period: null, year, gross: '5000.00', pcb: null, epf: null, socso: null })
 
     it('is the year of the date on it, not the year it was added to', async () => {
       const saved = await addDocument(db, vault, await dated('Payslip 31 Dec 2025'), TODAY)
@@ -454,15 +454,83 @@ describe('reading a stored document', () => {
   })
 
   it('reads pay figures without filing anything', async () => {
-    const pay = { employer: ' Contoh Sdn Bhd ', form: 'EA', year: '2025', gross: 'RM 72,000.00', pcb: '2,310.40', epf: '7920', socso: 'n/a' } as const
+    const pay = { employer: ' Contoh Sdn Bhd ', form: 'EA', period: null, year: '2025', gross: 'RM 72,000.00', pcb: '2,310.40', epf: '7920', socso: 'n/a' } as const
     const income = ask({ kind: 'income', total: null, reliefCode: null, pay })
     const id = await add(await receipt())
     expect(await readWithProvider(db, vault, id, income, TODAY)).toEqual({
       year: 2025, code: null, claimIds: [], unfiled: [], premiums: [],
-      pay: { employer: 'Contoh Sdn Bhd', form: 'EA', year: 2025, totalSen: 72_000_00, pcbSen: 2310_40, epfSen: 7920_00, socsoSen: null },
+      pay: { employer: 'Contoh Sdn Bhd', form: 'EA', period: null, year: 2025, totalSen: 72_000_00, pcbSen: 2310_40, epfSen: 7920_00, socsoSen: null },
     })
-    const empty = ask({ pay: { employer: null, form: 'other', year: null, gross: null, pcb: null, epf: null, socso: null } })
+    const empty = ask({ pay: { employer: null, form: 'other', period: null, year: null, gross: null, pcb: null, epf: null, socso: null } })
     expect((await readWithProvider(db, vault, id, empty, TODAY)).pay).toBeNull()
     expect(await row()).toMatchObject({ kind: 'income' })
+  })
+
+  describe('the figures on a payslip', () => {
+    const slip = { employer: 'Contoso Sdn Bhd', form: 'payslip', period: '2025-12', year: '2025', gross: '7000.00', pcb: '317.50', epf: '770.00', socso: '41.65' } as const
+    const payslip = (over: Partial<Awaited<ReturnType<AskModel>>> = {}) => ask({ kind: 'income', vendor: 'Contoso Sdn Bhd', date: '2025-12-31', total: '5870.85', reliefCode: null, pay: slip, ...over })
+    const kept = () => db.select().from(documentPay)
+
+    it('are kept with the document', async () => {
+      const id = await add(await receipt())
+      const result = await readWithProvider(db, vault, id, payslip(), TODAY)
+      expect(await kept()).toEqual([{ documentId: id, form: 'payslip', period: '2025-12', year: 2025, employer: 'Contoso Sdn Bhd', grossSen: 7000_00, pcbSen: 317_50, epfSen: 770_00, socsoSen: 41_65 }])
+      expect(result.pay).toMatchObject({ period: '2025-12', totalSen: 7000_00 })
+      // The total on a payslip is what was paid out, which is not the pay.
+      expect(await row()).toMatchObject({ totalSen: 5870_85 })
+    })
+
+    it('are replaced by a newer reading', async () => {
+      const id = await add(await receipt())
+      await readWithProvider(db, vault, id, payslip(), TODAY)
+      await readWithProvider(db, vault, id, payslip({ pay: { ...slip, pcb: '320.00', socso: null } }), TODAY)
+      expect(await kept()).toMatchObject([{ documentId: id, pcbSen: 320_00, epfSen: 770_00, socsoSen: null }])
+    })
+
+    it('stay when a later reading finds none, until the document is no longer income', async () => {
+      const id = await add(await receipt())
+      await readWithProvider(db, vault, id, payslip(), TODAY)
+      await readWithProvider(db, vault, id, payslip({ pay: null }), TODAY)
+      expect(await kept()).toMatchObject([{ pcbSen: 317_50 }])
+      await saveDetails(db, vault, id, { kind: 'receipt' })
+      await readWithProvider(db, vault, id, payslip({ pay: null }), TODAY)
+      expect(await kept()).toEqual([])
+    })
+
+    it('are not kept for a document the person says is not income', async () => {
+      const id = await add(await receipt())
+      await saveDetails(db, vault, id, { kind: 'other' })
+      await readWithProvider(db, vault, id, payslip(), TODAY)
+      expect(await kept()).toEqual([])
+    })
+
+    it('are not kept in another currency', async () => {
+      const id = await add(await receipt())
+      await readWithProvider(db, vault, id, payslip({ currency: 'SGD' }), TODAY)
+      expect(await kept()).toEqual([])
+    })
+
+    it('are for the month of the date on a payslip when the reading names no month', async () => {
+      const id = await add(await receipt())
+      await readWithProvider(db, vault, id, payslip({ pay: { ...slip, period: null } }), TODAY)
+      expect(await kept()).toMatchObject([{ period: '2025-12', year: 2025 }])
+      await readWithProvider(db, vault, id, payslip({ pay: { ...slip, period: 'December' } }), TODAY)
+      expect(await kept()).toMatchObject([{ period: '2025-12' }])
+    })
+
+    it('have no month when the date is in another year than the pay, or on a yearly statement', async () => {
+      const id = await add(await receipt())
+      await readWithProvider(db, vault, id, payslip({ date: '2026-01-05', pay: { ...slip, period: null } }), TODAY)
+      expect(await kept()).toMatchObject([{ period: null, year: 2025 }])
+      await readWithProvider(db, vault, id, payslip({ pay: { ...slip, form: 'EA', period: '2025-12' } }), TODAY)
+      expect(await kept()).toMatchObject([{ form: 'EA', period: null, year: 2025 }])
+    })
+
+    it('go when the document is deleted', async () => {
+      const id = await add(await receipt())
+      await readWithProvider(db, vault, id, payslip(), TODAY)
+      await db.delete(documents)
+      expect(await kept()).toEqual([])
+    })
   })
 })

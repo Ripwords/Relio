@@ -136,6 +136,22 @@ export const documents = pgTable('documents', {
   index('documents_year').on(t.personId, t.year),
 ])
 
+export type PayForm = 'EA' | 'payslip' | 'other'
+
+/** The figures an AI reading found on a payslip or EA form. Kept as read: nothing is counted from here. */
+export const documentPay = pgTable('document_pay', {
+  documentId: uuid('document_id').primaryKey().references(() => documents.id, { onDelete: 'cascade' }),
+  form: text('form').$type<PayForm>().notNull(),
+  /** The month the pay is for, as YYYY-MM. Null for a yearly statement, or when it is not known. */
+  period: text('period'),
+  year: integer('year').notNull(),
+  employer: text('employer'),
+  grossSen: sen('gross_sen'),
+  pcbSen: sen('pcb_sen'),
+  epfSen: sen('epf_sen'),
+  socsoSen: sen('socso_sen'),
+})
+
 export const documentLinks = pgTable('document_links', {
   id: id(),
   documentId: uuid('document_id').notNull().references(() => documents.id, { onDelete: 'cascade' }),
