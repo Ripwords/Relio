@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { confirmStep, copyLine, duplicateChoice, openStep, monthLabel, receiptsFor, recordLine, recordTitle, spendLine } from '../app/utils/records'
+import { confirmStep, copyLine, duplicateChoice, noSuchDocument, openStep, monthLabel, personNotice, receiptsFor, recordLine, recordTitle, spendLine } from '../app/utils/records'
 import type { DocumentItem } from '../server/services/documents'
 import { MIN_BAR, NO_RELIEF, activeTab, byMonth, filterRecords, needsYou, reliefChips, roleOf, tabChips, tabCounts, tabOf, waitsForYou } from '../shared/records'
 
@@ -355,6 +355,22 @@ describe('opening a document by its link', () => {
     expect(openStep('d9', listed, { id: 'd9', found: null }, now)).toEqual({ do: 'say', what: 'gone' })
     // In that person's bin it is about to be listed.
     expect(openStep('d9', listed, at('d9', 'p1', 2025, '2026-12-01T00:00:00.000Z'), { ...now, binned: true })).toEqual({ do: 'nothing' })
+  })
+
+  it('takes an address that names no document as one that is gone, a malformed one too, and anything else as a failure to try again', () => {
+    expect([400, 404, 422].map(noSuchDocument)).toEqual([true, true, true])
+    expect([401, 403, 500, 503, undefined].map(noSuchDocument)).toEqual([false, false, false, false, false])
+  })
+
+  it('says whose records are shown when a link changes the person, and nothing when it does not', () => {
+    const people = [{ id: 'p1', name: 'Aina' }, { id: 'p2', name: 'Farid' }]
+    const go = { do: 'go', year: 2026, clearSearch: false, leaveBin: false } as const
+    expect(personNotice({ ...go, personId: 'p2' }, 'p1', people)).toBe('Showing Farid\u2019s records')
+    // Another year of the same person is in plain view on the year selector.
+    expect(personNotice({ ...go, personId: 'p1', year: 2024 }, 'p1', people)).toBeNull()
+    // Someone who is no longer in the household cannot be shown.
+    expect(personNotice({ ...go, personId: 'p3' }, 'p1', people)).toBeNull()
+    for (const step of [{ do: 'nothing' }, { do: 'find' }, { do: 'say', what: 'gone' }, { do: 'say', what: 'binned', personId: 'p2' }] as const) expect(personNotice(step, 'p1', people)).toBeNull()
   })
 
   it('leaves the page alone when a document that was open is no longer listed, such as one just restored from the bin', () => {

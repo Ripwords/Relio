@@ -3,9 +3,13 @@ import { mkdtemp, readFile, readdir, rm, utimes, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { unzipSync, strFromU8 } from 'fflate'
+import { PGlite } from '@electric-sql/pglite'
+import { drizzle } from 'drizzle-orm/pglite'
+import { migrate } from 'drizzle-orm/pglite/migrator'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Db } from '../db/client'
+import * as schema from '../db/schema'
 import { claims, deletionLog, documentDistinct, documentLinks, documentPay, documents } from '../db/schema'
 import { addClaim, claimsIn, confirmClaim } from '../server/services/claims'
 import {
@@ -204,6 +208,43 @@ describe('the same bill kept twice', () => {
     const listed = await listDocuments(db, vault, { personId: person, year: 2026 })
     expect(listed.find(d => d.id === pdf)?.role).toBe('unusedReceipt')
     expect(listed.find(d => d.id === photo)?.role).toBe('unsorted')
+  })
+
+  it('reads the text inside a document only for a search, and only of the documents nothing else settles', async () => {
+    const logged: string[] = []
+    const watched: Db = drizzle(new PGlite(), { schema, logger: { logQuery: query => logged.push(query) } })
+    await migrate(watched, { migrationsFolder: './db/migrations' })
+    const owner = (await addTaxpayer(watched, { name: 'Aina', birthDate: '1990-05-01', gender: 'female' })).id
+    const add = async (text: string, readText: string, year = 2026) => {
+      const { id } = await saveDocument(watched, vault, { personId: owner, year, fileName: `${text}.png`, bytes: png(text) })
+      await updateDocument(watched, vault, id, { readText })
+      return id
+    }
+    const [dental, gym, old] = [await add('scan-1', 'Klinik Pergigian Sentosa'), await add('gym-membership', 'annual fee'), await add('scan-2', 'Klinik Pergigian Sentosa', 2025)]
+    // What cannot be decrypted is in nobody's way until its text is searched.
+    await watched.update(documents).set({ readText: 'not what the vault wrote' }).where(eq(documents.id, gym))
+    const textReads = async <T>(run: () => Promise<T>): Promise<{ result: T, reads: number }> => {
+      logged.length = 0
+      const result = await run()
+      return { result, reads: logged.filter(query => query.includes('"read_text"')).length }
+    }
+    const ids = (items: { id: string }[]) => items.map(d => d.id).sort()
+
+    const listed = await textReads(() => listDocuments(watched, vault, { personId: owner, year: 2026 }))
+    expect([ids(listed.result), listed.reads]).toEqual([[dental, gym].sort(), 0])
+    const one = await textReads(() => findDocument(watched, gym))
+    expect([one.result?.item.id, one.reads]).toEqual([gym, 0])
+    expect((await textReads(() => yearView(watched, owner, 2026, '2026-12-25'))).reads).toBe(0)
+
+    // Its file name settles it, so its own text is left alone, undecryptable or not. The others are read in one go.
+    const named = await textReads(() => listDocuments(watched, vault, { personId: owner, search: 'GYM' }))
+    expect([ids(named.result), named.reads]).toEqual([[gym], 1])
+    await watched.update(documents).set({ readText: null }).where(eq(documents.id, gym))
+    // Every year is searched, in one read of the text.
+    logged.length = 0
+    expect(ids(await listDocuments(watched, vault, { personId: owner, search: 'pergigian scan' }))).toEqual([dental, old].sort())
+    expect(logged.filter(query => query.includes('"read_text"'))).toHaveLength(1)
+    expect(await listDocuments(watched, vault, { personId: owner, search: 'pergigian', year: 2025 })).toHaveLength(1)
   })
 
   it('names the other copy whatever is searched for, so a search that finds one copy still shows its notice', async () => {

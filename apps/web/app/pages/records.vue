@@ -68,8 +68,8 @@ const { data: looked, error: lookFailed, refresh: lookAgain } = await useAsyncDa
     return { id, found: await $fetch<DocumentFound>(`/api/documents/${id}`) }
   }
   catch (error) {
-    // An address that names no document is one that is gone.
-    if (error instanceof FetchError && (error.statusCode === 404 || error.statusCode === 422)) return { id, found: null }
+    // An address that names no document is one that is gone, however it is malformed.
+    if (error instanceof FetchError && noSuchDocument(error.statusCode)) return { id, found: null }
     throw error
   }
 }, { watch: [unlisted, documents], server: false })
@@ -81,10 +81,14 @@ function leaveSearch(): void {
   typed.value = ''
   search.value = ''
 }
+const toast = useToast()
 // The page goes to where the document is filed, so every link to a document opens it.
 if (import.meta.client) {
   watch(step, (to) => {
     if (to.do !== 'go') return
+    // Whose records are open also decides where the next thing added is filed, so a change of person is said.
+    const notice = personNotice(to, scope.person.value?.id, scope.people.value)
+    if (notice) toast.add({ id: 'records-person', title: notice, description: 'The document you opened is filed there.', icon: 'i-lucide-user-round', color: 'neutral', duration: 10_000 })
     if (to.personId !== scope.person.value?.id) scope.choosePerson(to.personId)
     if (to.leaveBin) binned.value = false
     if (to.clearSearch) leaveSearch()
@@ -186,7 +190,6 @@ const { data: habits } = await useAsyncData('repeat-habits', async () => scope.p
 const repeats = computed(() => !binned.value && !search.value && tab.value === 'needs' ? repeatOffer(documents.value ?? [], habits.value ?? []) : null)
 const repeatsFull = computed(() => !!repeats.value && reliefFull(view.value?.confirmed.reliefs ?? [], repeats.value.habit.code))
 const { act, busy } = useAct()
-const toast = useToast()
 /** Claims the bills on offer, then says what was done, with a way back. */
 async function claimRepeats(): Promise<void> {
   const [offer, personId] = [repeats.value, scope.person.value?.id]
