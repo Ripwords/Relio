@@ -20,7 +20,7 @@ const eqId = (id: string) => eq(claims.id, id)
 const telco = { key: 'telco mobile', name: 'Telco Mobile' }
 const gym = { key: 'gym', name: 'Gym' }
 let n = 0
-const bill = (over: Partial<Parameters<typeof repeatOffer>[0][number]> = {}) => ({ id: `d${n++}`, role: 'unusedReceipt' as RecordRole, issuer: telco, totalSen: RM(25), duplicateOf: [] as string[], ...over })
+const bill = (over: Partial<Parameters<typeof repeatOffer>[0][number]> = {}) => ({ id: `d${n++}`, role: 'unusedReceipt' as RecordRole, issuer: telco, totalSen: RM(25), duplicateOf: [] as string[], year: 2026, documentDate: '2026-03-12' as string | null, ...over })
 const past = (over: Partial<PastClaim> = {}): PastClaim => ({ issuer: telco.key, year: 2026, code: 'LIFESTYLE', claimant: 'self', childId: null, ...over })
 const claimable = ['LIFESTYLE', 'MEDICAL_DENTAL', ...BY_PREMIUM]
 const lifestyle = { issuer: telco.key, code: 'LIFESTYLE', claimant: 'self' as const, childId: null }
@@ -63,7 +63,7 @@ describe('the offer to claim repeat bills together', () => {
 
   it('gathers the waiting receipts of one issuer, with what they add up to', () => {
     const bills = [bill(), bill(), bill({ totalSen: RM(30.5) })]
-    expect(repeatOffer(bills, [lifestyle])).toEqual({ issuer: telco, habit: lifestyle, documentIds: bills.map(b => b.id), totalSen: RM(80.5), noTotal: 0 })
+    expect(repeatOffer(bills, [lifestyle])).toEqual({ issuer: telco, habit: lifestyle, documentIds: bills.map(b => b.id), totalSen: RM(80.5), noTotal: 0, otherYear: 0, noDate: 0 })
   })
 
   it('is not made without a habit, an issuer, or a receipt that waits for a relief', () => {
@@ -83,6 +83,16 @@ describe('the offer to claim repeat bills together', () => {
   it('counts apart the receipts with no total, and is not made when none has one', () => {
     expect(repeatOffer([bill({ id: 'x' }), bill({ totalSen: null }), bill({ totalSen: 0 })], habits)).toMatchObject({ documentIds: ['x'], totalSen: RM(25), noTotal: 2 })
     expect(repeatOffer([bill({ totalSen: null }), bill({ totalSen: 0 })], habits)).toBeNull()
+  })
+
+  it('leaves out a receipt dated in another year than the one it is filed under, or with no date, and counts each apart', () => {
+    const [good, lastYear, nextYear, undated] = [bill({ id: 'good' }), bill({ documentDate: '2025-12-28' }), bill({ documentDate: '2027-01-02' }), bill({ documentDate: null })]
+    expect(repeatOffer([good, lastYear, nextYear, undated], habits)).toMatchObject({ documentIds: ['good'], totalSen: RM(25), otherYear: 2, noDate: 1, noTotal: 0 })
+    // The date is looked at before the total: a bill of another year is not this year's to add a total to.
+    expect(repeatOffer([good, bill({ documentDate: '2025-12-28', totalSen: null })], habits)).toMatchObject({ otherYear: 1, noTotal: 0 })
+    // The year it is filed under decides, not the year on screen.
+    expect(repeatOffer([bill({ id: 'filed', year: 2025, documentDate: '2025-12-28' })], habits)).toMatchObject({ documentIds: ['filed'], otherYear: 0 })
+    expect(repeatOffer([lastYear, undated], habits)).toBeNull()
   })
 
   it('is for one issuer at a time: the one with the most waiting, then the most money', () => {
@@ -121,7 +131,7 @@ describe('a relief that is already at its limit', () => {
 })
 
 describe('what the offer says', () => {
-  const offer = (count: number, noTotal = 0) => ({ issuer: telco, habit: { ...lifestyle, name: 'Lifestyle' }, documentIds: Array.from({ length: count }, (_, i) => `d${i}`), totalSen: RM(25) * count, noTotal })
+  const offer = (count: number, noTotal = 0, otherYear = 0, noDate = 0) => ({ issuer: telco, habit: { ...lifestyle, name: 'Lifestyle' }, documentIds: Array.from({ length: count }, (_, i) => `d${i}`), totalSen: RM(25) * count, noTotal, otherYear, noDate })
 
   it('names the issuer, the relief and the amount on one button', () => {
     expect(repeatLines(offer(5), false)).toEqual({ title: '5 more bills from Telco Mobile. Your others are under Lifestyle.', notes: [], button: 'Claim all 5 under Lifestyle (RM 125)', full: false })
@@ -133,6 +143,15 @@ describe('what the offer says', () => {
       notes: ['Lifestyle is already at its limit, so these will not lower your tax.', '1 other has no total yet. Open it to add one.'], full: true,
     })
     expect(repeatLines(offer(2, 3), false).notes).toEqual(['3 others have no total yet. Open each to add one.'])
+  })
+
+  it('says when bills are left out because of their date, and what to do about them', () => {
+    expect(repeatLines(offer(2, 0, 1), false).notes).toEqual(['1 other is dated in another year, so it is left out. Open it to check its date and its tax year.'])
+    expect(repeatLines(offer(2, 0, 3, 2), false).notes).toEqual([
+      '3 others are dated in another year, so they are left out. Open each to check its date and its tax year.',
+      '2 others have no date, so they are left out. Open each to add one.',
+    ])
+    expect(repeatLines(offer(2, 0, 0, 1), false).notes).toEqual(['1 other has no date, so it is left out. Open it to add one.'])
   })
 
   it('says what was claimed and names what was left out', () => {
@@ -296,6 +315,20 @@ describe('with the records', () => {
       [twin[0]!]: 'It may be kept twice.', [twin[1]!]: 'It may be kept twice.', [elsewhere]: 'It no longer waits for a relief.',
     })
     expect(await db.select().from(claims)).toHaveLength(3)
+  })
+
+  it('does not claim a bill dated in another year than it is filed under, or one with no date', async () => {
+    await claimed('jan', { documentDate: month(1) })
+    const good = await receipt('feb', { documentDate: month(2) })
+    // A December bill typed into this year, and one nobody could read a date on.
+    const lastYear = await receipt('dec', { documentDate: month(12, 2025) })
+    const undated = await receipt('blank')
+    expect(await offer()).toMatchObject({ documentIds: [good], totalSen: RM(25), otherYear: 1, noDate: 1 })
+    // Even when a page that still listed them asks for them.
+    const done = await claimRepeats(db, { personId: person, year: 2026, issuer: 'telco mobile', documentIds: [good, lastYear, undated] })
+    expect(done.created.map(c => c.documentId)).toEqual([good])
+    expect(Object.fromEntries(done.skipped.map(s => [s.documentId, s.reason]))).toEqual({ [lastYear]: 'It is dated 2025, not 2026.', [undated]: 'It has no date.' })
+    expect((await yearView(db, person, 2026, '2026-12-25')).claims).toHaveLength(2)
   })
 
   it('refuses when the issuer no longer has one relief, and for someone else’s records', async () => {

@@ -3,7 +3,7 @@ import { and, eq, inArray, isNull } from 'drizzle-orm'
 import type { Db } from '../../db/client'
 import { claims, documentLinks, documents } from '../../db/schema'
 import { issuerKey } from '../../shared/issuer'
-import { habitsOf, waitsForRelief, type IssuerHabit } from '../../shared/repeat-bills'
+import { datedElsewhere, habitsOf, waitsForRelief, type IssuerHabit } from '../../shared/repeat-bills'
 import { addClaim } from './claims'
 import { refuse, type Tx } from './common'
 import { documentsIn } from './documents'
@@ -52,6 +52,7 @@ export interface RepeatResult {
 
 /**
  * Claims the waiting bills of one issuer under the relief its other bills are under: one confirmed claim for each, for the total on it.
+ * A bill dated in another year than it is filed under, or with no date, is skipped: it is not known to be this year's.
  * Every claim goes through `addClaim`, so whatever that refuses is skipped and the rest are still claimed. All of it is saved together or not at all.
  */
 export async function claimRepeats(db: Db, input: RepeatInput): Promise<RepeatResult> {
@@ -70,6 +71,8 @@ export async function claimRepeats(db: Db, input: RepeatInput): Promise<RepeatRe
       if (!item) skip(`It is no longer in your ${year} records.`)
       else if (item.duplicateOf.length) skip('It may be kept twice.')
       else if (!waitsForRelief(item) || item.issuer?.key !== habit.issuer) skip('It no longer waits for a relief.')
+      else if (datedElsewhere(item) === 'none') skip('It has no date.')
+      else if (datedElsewhere(item) !== null) skip(`It is dated ${datedElsewhere(item)}, not ${year}.`)
       else if (!item.totalSen) skip('It has no total.')
       else {
         try {

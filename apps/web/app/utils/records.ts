@@ -2,6 +2,7 @@ import type { DocumentItem } from '~~/server/services/documents'
 import { askOf, whatOf, type MonthSpend, type RecordAsk, type RecordRole } from '../../shared/records'
 import type { RepeatOffer } from '../../shared/repeat-bills'
 import type { NamedHabit, RepeatResult } from '~~/server/services/repeat-bills'
+import type { JudgedClaim } from '~~/server/services/year'
 import { day, monthName, plural, rm } from './format'
 import { payFigures, payWhat } from './payslip'
 
@@ -95,6 +96,17 @@ export function receiptsFor(claimId: string, documents: readonly DocumentItem[])
   return [...fits.filter(d => !d.claims.length), ...fits.filter(d => d.claims.length)]
 }
 
+/**
+ * What pressing Confirm on a suggested claim does. `check`: its document may be kept twice, so that is opened first, where the
+ * notice says which copy to keep. Confirming both copies would count one bill twice. `ask`: nobody has said who it was for, which
+ * changes whether it counts. `confirm`: it counts at once.
+ * @param besideNotice The claim is shown in its own document, under the notice about the copy.
+ */
+export function confirmStep({ keptTwice, claimant, childId }: Pick<JudgedClaim, 'keptTwice' | 'claimant' | 'childId'>, besideNotice: boolean): 'check' | 'ask' | 'confirm' {
+  if (keptTwice && !besideNotice) return 'check'
+  return claimant === null || (claimant === 'child' && !childId) ? 'ask' : 'confirm'
+}
+
 /** The one line on Home for what else waits in Records. Null when nothing does. */
 export function waitingLine({ noRelief, duplicates }: { noRelief: number, duplicates: number }): string | null {
   const parts = [
@@ -105,12 +117,14 @@ export function waitingLine({ noRelief, duplicates }: { noRelief: number, duplic
 }
 
 /** The offer to claim an issuer's waiting bills in one press. `full`: the relief is at its limit, so the press is not the thing to push. */
-export function repeatLines({ issuer, habit, documentIds, totalSen, noTotal }: RepeatOffer<NamedHabit>, full: boolean): { title: string, notes: string[], button: string, full: boolean } {
+export function repeatLines({ issuer, habit, documentIds, totalSen, noTotal, otherYear, noDate }: RepeatOffer<NamedHabit>, full: boolean): { title: string, notes: string[], button: string, full: boolean } {
   const count = documentIds.length
   return {
     title: `${plural(count, 'more bill')} from ${issuer.name}. Your others are under ${habit.name}.`,
     notes: [
       ...(full ? [`${habit.name} is already at its limit, so these will not lower your tax.`] : []),
+      ...(otherYear ? [otherYear === 1 ? '1 other is dated in another year, so it is left out. Open it to check its date and its tax year.' : `${otherYear} others are dated in another year, so they are left out. Open each to check its date and its tax year.`] : []),
+      ...(noDate ? [noDate === 1 ? '1 other has no date, so it is left out. Open it to add one.' : `${noDate} others have no date, so they are left out. Open each to add one.`] : []),
       ...(noTotal ? [noTotal === 1 ? '1 other has no total yet. Open it to add one.' : `${noTotal} others have no total yet. Open each to add one.`] : []),
     ],
     button: `Claim ${count === 1 ? 'it' : `all ${count}`} under ${habit.name} (${rm(totalSen)})`,

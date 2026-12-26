@@ -2,7 +2,10 @@
 const ENDINGS = new Set(['sdn', 'sendirian', 'bhd', 'berhad', 'plt', 'ltd', 'limited'])
 /** In brackets: a registration number, or "(M)" for Malaysia. */
 const ASIDE = /\((?:[^()]*\d[^()]*|\s*m\s*|\s*malaysia\s*)\)/g
-const LHDN = /^(?:lhdnm?|hasil|irbm?)(?: malaysia)?$|\blhdnm?\b|lembaga hasil dalam negeri|inland revenue board/
+/** The names the tax office goes by. One of them inside a longer name, such as a staff co-operative's or a tax agent's, is somebody else. */
+const OFFICE = '(?:lhdnm?|hasil|irbm?|lembaga hasil dalam negeri|inland revenue board)'
+/** The whole name: what it goes by, said once or in both its long and short forms, with or without the country, and then at most one of its branches. */
+const LHDN = new RegExp(`^${OFFICE}(?: (?:${OFFICE}|of malaysia|malaysia))*(?: (?:cawangan|pusat bayaran|branch|payment centre) .+)?$`)
 
 /** The key of the tax office, however a document names it. */
 export const TAX_OFFICE = 'lhdn'

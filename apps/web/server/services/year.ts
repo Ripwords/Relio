@@ -42,7 +42,11 @@ export interface ClaimInYear {
 }
 
 /** `unmet`: what would have to be true for a refused claim to count, in words. */
-export type JudgedClaim = ClaimInYear & { unmet: string | null }
+export type JudgedClaim = ClaimInYear & {
+  unmet: string | null
+  /** The document of this claim that looks like another one kept twice, to be settled before the claim is confirmed. Null when none does. */
+  keptTwice: string | null
+}
 
 export type NextStep =
   | { kind: 'addIncome' | 'done' | 'nothing' }
@@ -409,12 +413,14 @@ export async function yearView(db: Db, personId: string, year: number, today: st
   const off = offCodes(rules)
   const awaited = payReliefs.filter(({ code }) => findRelief(rules, code) && !off.has(code) && !own.some(c => c.code === code && c.status === 'confirmed'))
     .map(r => r.figure)
+  const listed = await documentsIn(db, personId, year)
+  const twice = new Set(listed.filter(d => d.duplicateOf.length).map(d => d.id))
   const view: Omit<YearView, 'next'> = {
     year,
     person: { id: person.id, name: person.name, birthDate: person.birthDate, gender: person.gender, spouseId: person.spouseId, ...answers, facts: input.facts, fromSpouse },
     carriedFrom: answers.carriedFrom,
     rules: { status: rules.status, revision: rules.revision, checkedOn: rules.checkedOn, changes: rules.changes },
-    sources, payslips: await payslipMonths(db, personId, year, today), unreadPayslips: await unreadPayslips(db, personId, year), claims: own.map(c => ({ ...c, unmet: isRefused(c) ? whyRefused(rules, input, c) : null })), suggested, confirmed, possible,
+    sources, payslips: await payslipMonths(db, personId, year, today), unreadPayslips: await unreadPayslips(db, personId, year), claims: own.map(c => ({ ...c, unmet: isRefused(c) ? whyRefused(rules, input, c) : null, keptTwice: c.documentIds.find(id => twice.has(id)) ?? null })), suggested, confirmed, possible,
     taxBands: { confirmed: taxByBand(rules.bands, confirmed.chargeableSen), possible: taxByBand(rules.bands, possible.chargeableSen) },
     claimable: flattenReliefs(rules.reliefs).filter(r => !r.automatic && r.claimable !== false && !off.has(r.code)).map(r => r.code),
     pcbSen, instalmentsSen,
@@ -426,7 +432,7 @@ export async function yearView(db: Db, personId: string, year: number, today: st
     unfiledYear: await neverFiled(db, personId, year - 1, today) ? year - 1 : null,
     missingEa: today > `${year}-12-31` ? jobs.filter(s => s.basis !== 'ea' || awaited.some(key => s.figures[key] === null)).map(({ id, name }) => ({ id, name })) : [],
     unsorted: await unsortedDocuments(db, personId, year),
-    recordsWaiting: waitingCounts(await documentsIn(db, personId, year)),
+    recordsWaiting: waitingCounts(listed),
     children,
     off: [...off],
     questions: questionsFor(possible),

@@ -5,6 +5,7 @@ import { claims, documentLinks, documentPay, documents, type PayForm } from '../
 import type { AskModel, ModelAnswer } from '../lib/ask-model'
 import { photoForReader } from '../lib/photo'
 import { pdfLock } from '../lib/pdf-text'
+import { TAX_OFFICE, issuerKey } from '../../shared/issuer'
 import { BY_PREMIUM } from '../../shared/repeat-bills'
 import { readFile, type FileContents } from '../lib/read-file'
 import { invoiceUrlIn, realDate, receiptDetails, senFrom } from '../lib/receipt-text'
@@ -180,8 +181,11 @@ export async function readWithProvider(db: Db, vault: Vault, id: string, ask: As
     const documentDate = pick(row, 'documentDate', read)
     const totalSen = pick(row, 'totalSen', read)
     const insurance = answer.premiums.length > 0
-    const kind = row.kind ?? (insurance && answer.kind === 'other' ? 'receipt' : answer.kind)
-    await updateDocument(tx, vault, id, { year: row.year, vendor: pick(row, 'vendor', read), documentDate, totalSen, kind })
+    const vendor = pick(row, 'vendor', read)
+    const readAs = insurance && answer.kind === 'other' ? 'receipt' : answer.kind
+    // What the tax office sends is proof of tax paid, never something bought. Only the person can say it is a receipt.
+    const kind = row.kind ?? (readAs === 'receipt' && issuerKey(vendor) === TAX_OFFICE ? 'tax' : readAs)
+    await updateDocument(tx, vault, id, { year: row.year, vendor, documentDate, totalSen, kind })
 
     const pay = payIn(answer)
     const result: ReadResult = { year: row.year, kind, code: null, claimIds: [], unfiled: [], premiums: [], pay: pay && { ...pay, period: periodOf(pay, documentDate) } }

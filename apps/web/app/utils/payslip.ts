@@ -2,7 +2,7 @@ import type { DocumentItem } from '~~/server/services/documents'
 import type { JobPayslips } from '~~/server/services/payslips'
 import type { YearView } from '~~/server/services/year'
 import type { PayMismatch } from '../../shared/pay-mismatch'
-import { PAY_FIGURES, type PayFigure, type PayFigures, type TotalsOffer } from '../../shared/payslip-totals'
+import { PAY_FIGURES, disagreeWhat, type PayFigure, type TotalsOffer } from '../../shared/payslip-totals'
 import { monthName, plural, rm } from './format'
 
 type Pay = NonNullable<DocumentItem['pay']>
@@ -23,8 +23,13 @@ const whole = (sen: number): string => rm(sen).replace(/ /g, '\u00A0')
 export const payFigures = (pay: Pick<Pay, 'pcbSen' | 'epfSen' | 'socsoSen'>): string[] => ([['tax', pay.pcbSen], ['EPF', pay.epfSen], ['SOCSO', pay.socsoSen]] as const)
   .flatMap(([name, sen]) => sen === null ? [] : [`${name} ${whole(sen)}`])
 
-/** How many of a job's payslips are kept, and what they add up to. */
-export const payslipLine = (job: JobPayslips): string => [`${job.found} of ${plural(job.expected, 'payslip')}`, ...payFigures(job)].join(' · ')
+/** How many of a job's payslips are kept, and what they add up to. A figure some month lacks has no total, so it is not here. */
+export const payslipLine = (job: Pick<JobPayslips, 'found' | 'expected' | PayFigure>): string => [`${job.found} of ${plural(job.expected, 'payslip')}`, ...payFigures(job)].join(' · ')
+
+/** The months with more than one payslip counted, such as pay and a bonus paid apart, so the person can see they were added. Null when there are none. */
+export function addedLine({ months }: Pick<JobPayslips, 'months'>): string | null {
+  return months.flatMap((m, i) => m.state === 'found' && m.slips > 1 ? [`${monthName(i + 1)}: ${m.slips} payslips added together.`] : []).join(' ') || null
+}
 
 /** The months a payslip is due for and not kept, or null when there are none. */
 export function missingMonths({ months }: Pick<JobPayslips, 'months'>): string | null {
@@ -51,11 +56,37 @@ export function offerLine(offer: TotalsOffer): string | null {
   }).join(' · ')
 }
 
-/** The figures no payslip showed, which accepting the totals leaves alone. Null when every one was shown. */
-export function unknownLine(slips: PayFigures): string | null {
-  const unknown = PAY_FIGURES.filter(key => slips[key] === null).map(key => figureName[key])
-  if (!unknown.length) return null
-  return `No payslip showed ${listed(unknown, 'or')}, so ${unknown.length > 1 ? 'those figures are left as they are' : 'that figure is left as it is'}.`
+/** Which payslips lack a figure, in words: one month's, a few named, or how many. Null when none lacks it, or none shows it at all. */
+export function lackingWhere({ found, lacking }: Pick<JobPayslips, 'found' | 'lacking'>, key: PayFigure): string | null {
+  const months = lacking[key]
+  if (!months.length || months.length >= found) return null
+  if (months.length === 1) return `${monthName(months[0] ?? 0)}\u2019s payslip`
+  return months.length <= 3 ? `the payslips for ${listed(months.map(monthName), 'and')}` : `${months.length} payslips`
+}
+
+/** The figures that only some payslips show, with which payslips lack each. They have no total until those are read again. Null when there are none. */
+export function lackingLine(slips: Pick<JobPayslips, 'found' | 'lacking'>): string | null {
+  return PAY_FIGURES.flatMap((key) => {
+    const where = lackingWhere(slips, key)
+    return where ? [`${figureName[key]} is missing on ${where}, so it is left out.`.replace(/^t/, 'T')] : []
+  }).join(' ') || null
+}
+
+/** What a month's box says to someone who cannot see it. */
+export function monthState({ state, slips }: Pick<JobPayslips['months'][number], 'state' | 'slips'>): string {
+  if (state === 'found') return slips > 1 ? `${slips} payslips kept, added together` : 'payslip kept'
+  return state === 'disagree' ? `${slips} payslips that disagree` : state === 'missing' ? 'payslip missing' : 'none expected'
+}
+
+/**
+ * The figures the totals leave out, each with why: some payslips lack it, so adding the rest would pass part of a year off as
+ * the whole, or no payslip showed it at all. Accepting the totals writes none of these. Null when every payslip shows every figure.
+ */
+export function unknownLine(slips: Pick<JobPayslips, 'found' | 'lacking'>): string | null {
+  const partial = lackingLine(slips)
+  const unknown = PAY_FIGURES.filter(key => slips.found > 0 && slips.lacking[key].length >= slips.found).map(key => figureName[key])
+  const none = unknown.length ? [`No payslip showed ${listed(unknown, 'or')}, so ${unknown.length > 1 ? 'those figures are left as they are' : 'that figure is left as it is'}.`] : []
+  return [...(partial ? [partial] : []), ...none].join(' ') || null
 }
 
 interface Way { path: string, query?: Record<string, string>, hash?: string }
@@ -79,14 +110,23 @@ export function pcbPrompt({ missingPcb, payslips, unreadPayslips }: Pick<YearVie
   const slips = payslips.find(p => p.sourceId === job.id)
   const edit: Way = { path: '/income', query: { change: 'edit', source: job.id } }
   const after = 'Then you can see if you will get a refund.'
-  if (!slips?.found || (slips.complete && slips.pcbSen === null)) return { lead: null, link: { label: `Add the PCB taken by ${job.name}`, to: edit }, after, typeIt: null }
-  if (slips.complete) return { lead: `All ${plural(slips.found, 'payslip')} from ${job.name} are read.`, link: { label: 'Use their totals', to: { path: '/income', hash: `#income-${job.id}` } }, after, typeIt: null }
+  const card: Way = { path: '/income', hash: `#income-${job.id}` }
+  const disagree = slips ? disagreeWhat(slips.months) : null
+  // Some payslips show the tax and others do not, so what was taken cannot be added up.
+  const lacks = slips ? lackingWhere(slips, 'pcbSen') : null
+  if (!slips || (!slips.found && !disagree) || (slips.complete && slips.pcbSen === null)) return { lead: lacks ? `Tax is missing on ${lacks}.` : null, link: { label: `Add the PCB taken by ${job.name}`, to: edit }, after, typeIt: null }
+  if (slips.complete) return { lead: `All ${plural(slips.found, 'payslip')} from ${job.name} are read.`, link: { label: 'Use their totals', to: card }, after, typeIt: null }
   if (!slips.over) {
+    if (disagree) return { lead: disagree, link: { label: 'Open them to check', to: card }, after: null, typeIt: null }
     const from = plural(slips.found, 'payslip')
-    return { lead: slips.pcbSen === null ? `No tax taken from pay so far, on ${from}.` : `${whole(slips.pcbSen)} tax taken from pay so far, from ${from}.`, link: null, after: null, typeIt: null }
+    const lead = lacks ? `Tax is missing on ${lacks}, so the tax taken so far is not known.`
+      : slips.pcbSen === null ? `No tax taken from pay so far, on ${from}.` : `${whole(slips.pcbSen)} tax taken from pay so far, from ${from}.`
+    return { lead, link: null, after: null, typeIt: null }
   }
   const missing = slips.months.flatMap((m, i) => m.state === 'missing' ? [monthName(i + 1)] : [])
   const read = `${slips.found} of ${plural(slips.expected, 'payslip')} from ${job.name} read.`
+  // Two payslips that may be one are settled first: until then that month is not counted at all.
+  if (disagree) return { lead: `${read} ${disagree}`, link: { label: 'Open them to check', to: card }, after, typeIt: edit }
   const few = missing.length > 0 && missing.length <= 3
   if (unreadPayslips > 0) {
     const gap = few ? `${listed(missing, 'and')} ${missing.length > 1 ? 'are' : 'is'} missing.` : `${plural(slips.expected - slips.found, 'month')} are missing.`

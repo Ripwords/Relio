@@ -2,7 +2,7 @@
 import type { SourceInYear } from '~~/server/services/income'
 import type { AcceptedTotals, JobPayslips } from '~~/server/services/payslips'
 import { payMismatch } from '~~/shared/pay-mismatch'
-import { totalsOffer } from '~~/shared/payslip-totals'
+import { disagreeLine, totalsOffer } from '~~/shared/payslip-totals'
 import { payIn } from '~~/shared/pay'
 
 export type IncomeAction = 'pay' | 'bonus' | 'leftJob' | 'payment' | 'cost' | 'edit'
@@ -31,19 +31,37 @@ const lines = computed((): Line[] => [
 // A job's pay lines come first and matter most, so only long lists of payments are shortened.
 const hidden = computed(() => source.kind === 'job' || all.value || lines.value.length <= 6 ? 0 : lines.value.length - 5)
 const overridden = computed(() => source.basis === 'entered' && source.entriesSen !== null)
-const slipState = { found: 'payslip kept', missing: 'payslip missing', outside: 'none expected' } as const
 const missing = computed(() => payslips && missingMonths(payslips))
+/** What brings a figure back that only some payslips show. */
+const lackingFix = 'To count it, open that month\u2019s payslip above and read it again, or enter the year\u2019s total under Edit.'
+/** One box for each month. A month with a payslip filed under this year opens it, or the first of several. */
+const boxes = computed(() => (payslips?.months ?? []).map((m, i) => ({
+  key: i, letter: monthName(i + 1).slice(0, 1), state: m.state, says: `${monthName(i + 1)}: ${monthState(m)}`,
+  to: m.documentIds[0] ? { path: '/records', query: { document: m.documentIds[0] } } : null,
+  look: m.state === 'found' ? 'bg-primary text-inverted' : m.state === 'disagree' ? 'border border-warning bg-warning/15 text-warning' : m.state === 'missing' ? 'border border-dashed border-inverted' : 'bg-elevated/60',
+  icon: m.state === 'found' ? 'i-lucide-check' : m.state === 'disagree' ? 'i-lucide-triangle-alert' : null,
+})))
+/** The first month whose payslips may be one payslip read twice. It is not counted, and the totals are not offered, until the person settles it. */
+const disagree = computed(() => {
+  const at = payslips?.months.findIndex(m => m.state === 'disagree') ?? -1
+  const month = payslips?.months[at]
+  const line = payslips && disagreeLine(payslips.months)
+  return month && line ? { line, month: monthName(at + 1), documentIds: month.documentIds, both: month.slips === 2 && month.documentIds.length === 2 } : null
+})
 /** What the payslips can do for the year's figures. Nothing is counted until the person accepts it here. */
 const offer = computed(() => payslips ? totalsOffer(payslips, source.figures, source.basis === 'ea') : null)
 const accepting = computed(() => offer.value && 'write' in offer.value ? offer.value : null)
 /** Why the totals cannot be used yet. */
 const waitingFor = computed(() => {
   if (!payslips || offer.value?.state !== 'incomplete') return null
-  if (payslips.complete) return 'None of these payslips shows tax, EPF or SOCSO, so there is nothing to count. Enter the year\u2019s totals under Edit.'
-  const when = !payslips.over ? `${year} is over and every month is read` : missing.value ? 'every month is read' : 'the last month\u2019s payslip is read'
+  if (payslips.complete) return lacking.value ? `${unknown.value} That leaves nothing to count. ${lackingFix}` : 'None of these payslips shows tax, EPF or SOCSO, so there is nothing to count. Enter the year\u2019s totals under Edit.'
+  const when = !payslips.over ? `${year} is over and every month is read` : missing.value ? 'every month is read' : disagree.value ? `${disagree.value.month} is settled` : 'the last month\u2019s payslip is read'
   return `You can use these totals once ${when}. Until then nothing here is counted. You can also enter the year\u2019s totals under Edit.`
 })
 const unknown = computed(() => payslips ? unknownLine(payslips) : null)
+/** A figure only some payslips show has no total. Reading those payslips again is what brings it back. */
+const lacking = computed(() => payslips ? lackingLine(payslips) : null)
+const added = computed(() => payslips ? addedLine(payslips) : null)
 /** The latest payslips show a steady pay that is not the one recorded. Nothing changes until the person saves the form this opens. */
 const mismatch = computed(() => payslips && source.kind === 'job' ? payMismatch(year, payslips.months, source) : null)
 function updatePay(): void {
@@ -60,6 +78,19 @@ async function countTotals(): Promise<void> {
   toast.add({ id, title: `Payslip totals now count for ${year}`, description: `${offerLine({ ...accepted, state: 'use' })}, from ${source.name}.`, color: 'success', icon: 'i-lucide-check', duration: 10_000, actions: [{
     label: 'Undo', size: 'md' as const, color: 'neutral' as const, variant: 'outline' as const,
     onClick: () => { toast.remove(id); void act(() => send(`/api/income/${source.id}/year/${year}`, 'PUT', previous), 'Put back as it was') },
+  }] })
+}
+/** Counts both payslips of a month, because the person says they are two and not one read twice. Undo forgets that again. */
+async function countBoth(): Promise<void> {
+  const settled = disagree.value
+  const [one, other] = settled?.documentIds ?? []
+  if (!settled?.both || !one || !other) return
+  const say = (different: boolean) => send(`/api/documents/${one}/distinct`, 'PUT', { otherId: other, different })
+  if (!await act(() => say(true))) return
+  const id = `payslips-apart-${one}-${Date.now()}`
+  toast.add({ id, title: `Both ${settled.month} payslips are counted`, description: 'They are added together.', color: 'success', icon: 'i-lucide-check', duration: 10_000, actions: [{
+    label: 'Undo', size: 'md' as const, color: 'neutral' as const, variant: 'outline' as const,
+    onClick: () => { toast.remove(id); void act(() => say(false), 'Put back as it was') },
   }] })
 }
 const actions = computed((): { action: IncomeAction, label: string }[] => source.kind !== 'job'
@@ -108,20 +139,31 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
     <section v-if="payslips?.found" class="space-y-2" :aria-label="`Payslips for ${year}`">
       <h3 class="text-sm font-medium text-highlighted">Payslips</h3>
       <ol class="grid grid-cols-12 gap-1">
-        <li v-for="(m, i) in payslips.months" :key="i" class="min-w-0 text-center text-sm" :class="m.state === 'outside' ? 'text-dimmed' : 'text-muted'">
-          <NuxtLink v-if="m.documentId" :to="{ path: '/records', query: { document: m.documentId } }" :aria-label="`${monthName(i + 1)}: ${slipState[m.state]}. Open it`" :title="`${monthName(i + 1)}: ${slipState[m.state]}`" class="block rounded-sm outline-primary focus-visible:outline-2 focus-visible:outline-offset-2">
-            <span class="flex h-7 items-center justify-center rounded-sm bg-primary text-inverted"><UIcon name="i-lucide-check" class="size-4" /></span>
-            <span aria-hidden="true">{{ monthName(i + 1).slice(0, 1) }}</span>
+        <li v-for="box in boxes" :key="box.key" class="min-w-0 text-center text-sm" :class="box.state === 'outside' ? 'text-dimmed' : 'text-muted'">
+          <NuxtLink v-if="box.to" :to="box.to" :aria-label="`${box.says}. Open it`" :title="box.says" class="block rounded-sm outline-primary focus-visible:outline-2 focus-visible:outline-offset-2">
+            <span class="flex h-7 items-center justify-center rounded-sm" :class="box.look"><UIcon v-if="box.icon" :name="box.icon" class="size-4" /></span>
+            <span aria-hidden="true">{{ box.letter }}</span>
           </NuxtLink>
-          <div v-else :title="`${monthName(i + 1)}: ${slipState[m.state]}`">
-            <span class="flex h-7 items-center justify-center rounded-sm" :class="m.state === 'found' ? 'bg-primary text-inverted' : m.state === 'missing' ? 'border border-dashed border-inverted' : 'bg-elevated/60'"><UIcon v-if="m.state === 'found'" name="i-lucide-check" class="size-4" /></span>
-            <span aria-hidden="true">{{ monthName(i + 1).slice(0, 1) }}</span>
-            <span class="sr-only">{{ monthName(i + 1) }}: {{ slipState[m.state] }}</span>
+          <div v-else :title="box.says">
+            <span class="flex h-7 items-center justify-center rounded-sm" :class="box.look"><UIcon v-if="box.icon" :name="box.icon" class="size-4" /></span>
+            <span aria-hidden="true">{{ box.letter }}</span>
+            <span class="sr-only">{{ box.says }}</span>
           </div>
         </li>
       </ol>
       <p class="text-sm text-default">{{ payslipLine(payslips) }}</p>
       <p v-if="missing" class="text-sm text-default">{{ missing }}</p>
+      <p v-if="added" class="text-sm text-muted">{{ added }}</p>
+      <!-- Two payslips for one month that may be one read twice. Neither is counted until the person says which it is. -->
+      <div v-if="disagree" class="flex flex-col items-start gap-2 rounded-lg border border-warning/25 bg-warning/10 p-3">
+        <p class="text-sm text-default">{{ disagree.line }}</p>
+        <div class="flex flex-wrap gap-2">
+          <UButton v-for="(id, i) in disagree.documentIds" :key="id" :to="{ path: '/records', query: { document: id } }" :label="`Open payslip ${i + 1}`" color="neutral" variant="outline" />
+        </div>
+        <p class="text-sm text-muted">They show the same pay with different figures, so they may be one payslip read twice. {{ disagree.month }} is not counted until this is settled. If one is a copy, open it and move it to the bin.<template v-if="disagree.both"> If they are two payslips, such as pay in two parts, say so here and both are added.</template></p>
+        <UButton v-if="disagree.both" label="They are two payslips" color="neutral" variant="ghost" :loading="busy" @click="countBoth" />
+      </div>
+      <p v-if="lacking && !accepting && !(payslips.complete && waitingFor)" class="text-sm text-muted">{{ lacking }} {{ lackingFix }}</p>
       <div v-if="accepting" class="flex flex-col items-start gap-2 rounded-lg bg-elevated p-3">
         <p class="text-sm text-default">
           <template v-if="accepting.state === 'use'">Every month is read. Use these as the {{ year }} figures for {{ source.name }}:</template>
@@ -131,6 +173,7 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
         <UButton :label="accepting.state === 'use' ? 'Use these totals' : 'Update from payslips'" variant="soft" :loading="busy" @click="countTotals" />
         <p v-if="unknown || source.basis !== 'ea'" class="text-sm text-muted">
           <template v-if="unknown">{{ unknown }} </template>
+          <template v-if="lacking">{{ lackingFix }} </template>
           <template v-if="source.basis !== 'ea'">Your pay stays an estimate until you enter the EA form.</template>
         </p>
       </div>

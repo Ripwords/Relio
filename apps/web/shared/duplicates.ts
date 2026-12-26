@@ -16,29 +16,79 @@ const NEAR_DAYS = 3
 const FAR_DAYS = 7
 const DAY = 86_400_000
 
-/** Whole days between two dates. Null when either is missing. */
-const daysApart = (a: string | null, b: string | null): number | null => a === null || b === null ? null : Math.abs(Date.parse(a) - Date.parse(b)) / DAY
-
 /** Two amounts that are both known and not the same. */
 const differ = (a: number | null, b: number | null): boolean => a !== null && b !== null && a !== b
 
-/** A total of nothing says no more than a missing one. */
-const totalOf = (copy: Copy): number | null => copy.totalSen || null
+/**
+ * Whether two pay documents for one month show different amounts, in the pay or in what was paid out. Then they are two payslips,
+ * such as pay and a bonus paid apart, and never two copies of one. Adding up a job's payslips goes by this too, so the two never disagree.
+ */
+export const paidApart = (a: { grossSen: number | null, totalSen: number | null }, b: { grossSen: number | null, totalSen: number | null }): boolean =>
+  differ(a.grossSen, b.grossSen) || differ(a.totalSen || null, b.totalSen || null)
 
-const samePay = (a: Copy, b: Copy): boolean => a.kind === 'income' && b.kind === 'income' && a.pay !== null && b.pay !== null
-  && a.pay.form !== 'EA' && a.pay.form === b.pay.form && a.pay.period !== null && a.pay.period === b.pay.period
-  && a.issuer !== null && a.issuer.key === b.issuer?.key
-  // A bonus paid in the same month has a payslip of its own.
-  && !differ(a.pay.grossSen, b.pay.grossSen) && !differ(totalOf(a), totalOf(b))
-
-function alike(a: Copy, b: Copy): boolean {
-  const apart = daysApart(a.documentDate, b.documentDate)
-  if (apart !== null && apart > FAR_DAYS) return false
-  if (samePay(a, b)) return true
-  const total = totalOf(a)
-  if (total === null || total !== totalOf(b) || apart === null || apart > NEAR_DAYS) return false
-  return a.issuer === null || b.issuer === null || a.issuer.key === b.issuer.key
+/** What is compared of one document, worked out once however many others it is held against. */
+interface Keyed {
+  copy: Copy
+  /** Its date, counted in days. Null when it has none. */
+  day: number | null
+  /** A total of nothing says no more than a missing one. */
+  total: number | null
+  /** The month, kind of statement and employer of a pay document, as one text. Null for anything else, an EA form included. */
+  pay: string | null
 }
+
+function keyed(copy: Copy): Keyed {
+  const { kind, pay, issuer } = copy
+  return {
+    copy,
+    day: copy.documentDate === null ? null : Date.parse(copy.documentDate) / DAY,
+    total: copy.totalSen || null,
+    pay: kind === 'income' && pay !== null && pay.form !== 'EA' && pay.period !== null && issuer !== null ? JSON.stringify([pay.form, pay.period, issuer.key]) : null,
+  }
+}
+
+function alike(a: Keyed, b: Keyed): boolean {
+  const apart = a.day === null || b.day === null ? null : Math.abs(a.day - b.day)
+  if (apart !== null && apart > FAR_DAYS) return false
+  // A bonus paid in the same month has a payslip of its own.
+  if (a.pay !== null && a.pay === b.pay && !paidApart({ grossSen: a.copy.pay?.grossSen ?? null, totalSen: a.total }, { grossSen: b.copy.pay?.grossSen ?? null, totalSen: b.total })) return true
+  if (a.total === null || a.total !== b.total || apart === null || apart > NEAR_DAYS) return false
+  return a.copy.issuer === null || b.copy.issuer === null || a.copy.issuer.key === b.copy.issuer.key
+}
+
+/** Where each value of a key is found in the list, leaving out the values only one document has. */
+function shared<K>(all: readonly Keyed[], key: (item: Keyed) => K | null): number[][] {
+  const groups = new Map<K, number[]>()
+  all.forEach((item, at) => {
+    const value = key(item)
+    if (value === null) return
+    const group = groups.get(value)
+    if (group) group.push(at)
+    else groups.set(value, [at])
+  })
+  return [...groups.values()].filter(group => group.length > 1)
+}
+
+/**
+ * The only pairs that can be the same paper, by where each is in the list: two pay documents for one month from one employer,
+ * and two documents with the same total. Each pair comes once, so a year of bills with different totals costs nothing to compare.
+ */
+function* pairsOf(all: readonly Keyed[]): Generator<[number, number]> {
+  for (const group of shared(all, item => item.pay)) {
+    for (const [n, a] of group.entries()) for (const b of group.slice(n + 1)) yield [a, b]
+  }
+  for (const group of shared(all, item => item.total)) {
+    for (const [n, a] of group.entries()) {
+      for (const b of group.slice(n + 1)) {
+        // Already given above.
+        if (all[a]?.pay === null || all[a]?.pay !== all[b]?.pay) yield [a, b]
+      }
+    }
+  }
+}
+
+/** The pairs of documents that are compared at all, by where each is in the list. */
+export const candidatePairs = (items: readonly Copy[]): Generator<[number, number]> => pairsOf(items.map(keyed))
 
 /** One way to write a pair, whichever document is named first. */
 export const pairOf = (one: string, other: string): { a: string, b: string } => one < other ? { a: one, b: other } : { a: other, b: one }
@@ -50,10 +100,23 @@ const nameOf = (one: string, other: string): string => Object.values(pairOf(one,
  */
 export function likelyDuplicates(items: readonly Copy[], distinct: Iterable<readonly [string, string]> = []): Map<string, string[]> {
   const apart = new Set([...distinct].map(([one, other]) => nameOf(one, other)))
+  const all = items.map(keyed)
+  const like = new Map<number, number[]>()
+  const note = (at: number, other: number): void => {
+    const others = like.get(at)
+    if (others) others.push(other)
+    else like.set(at, [other])
+  }
+  for (const [a, b] of pairsOf(all)) {
+    const [one, other] = [all[a], all[b]]
+    if (!one || !other || one.copy.id === other.copy.id || !alike(one, other) || apart.has(nameOf(one.copy.id, other.copy.id))) continue
+    note(a, b)
+    note(b, a)
+  }
   const found = new Map<string, string[]>()
-  for (const item of items) {
-    const others = items.filter(other => other.id !== item.id && !apart.has(nameOf(item.id, other.id)) && alike(item, other)).map(other => other.id)
-    if (others.length) found.set(item.id, others)
+  for (const at of [...like.keys()].sort((a, b) => a - b)) {
+    const item = items[at]
+    if (item) found.set(item.id, [...(like.get(at) ?? [])].sort((a, b) => a - b).flatMap(other => items[other]?.id ?? []))
   }
   return found
 }

@@ -119,7 +119,8 @@ export async function removeSource(db: Db, id: string): Promise<void> {
   await db.delete(incomeSources).where(eq(incomeSources.id, id))
 }
 
-async function lockSource(tx: Tx, id: string): Promise<Source> {
+/** Holds an income until the end of the transaction, so that what is checked about it is still true when it is written. */
+export async function lockSource(tx: Tx, id: string): Promise<Source> {
   const [row] = await tx.select().from(incomeSources).where(eq(incomeSources.id, id)).for('update')
   return found(row, 'income')
 }
@@ -188,9 +189,9 @@ export async function removeEvent(db: Db, id: string): Promise<void> {
   })
 }
 
-export async function setSourceYear(db: Db, sourceId: string, year: number, figures: YearFigures): Promise<void> {
-  const [source] = await db.select().from(incomeSources).where(eq(incomeSources.id, sourceId))
-  found(source, 'income')
+export async function setSourceYear(db: Tx, sourceId: string, year: number, figures: YearFigures): Promise<void> {
+  // Waits for anything that holds the job while it checks these figures and then writes them, such as accepting the payslip totals.
+  await lockSource(db, sourceId)
   await db.insert(sourceYears).values({ sourceId, year, ...figures })
     .onConflictDoUpdate({ target: [sourceYears.sourceId, sourceYears.year], set: figures })
 }
@@ -215,7 +216,7 @@ export interface SourceInYear {
   figures: { totalSen: number | null, pcbSen: number | null, epfSen: number | null, socsoSen: number | null }
 }
 
-export async function sourcesOf(db: Db, personId: string) {
+export async function sourcesOf(db: Tx, personId: string) {
   const sources = await db.select().from(incomeSources).where(eq(incomeSources.personId, personId))
     .orderBy(asc(incomeSources.startDate), asc(incomeSources.createdAt), asc(incomeSources.id))
   const ids = sources.map(s => s.id)
@@ -226,7 +227,7 @@ export async function sourcesOf(db: Db, personId: string) {
   return { sources, events, totals }
 }
 
-export async function sourcesIn(db: Db, personId: string, year: number): Promise<SourceInYear[]> {
+export async function sourcesIn(db: Tx, personId: string, year: number): Promise<SourceInYear[]> {
   const { sources, events, totals } = await sourcesOf(db, personId)
   return sources.flatMap((source): SourceInYear[] => {
     const own = events.filter(e => e.sourceId === source.id)

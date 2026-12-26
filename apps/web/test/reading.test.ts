@@ -253,6 +253,19 @@ describe('reading a stored document', () => {
     expect((await yearView(db, person, 2026, TODAY)).unsorted).toEqual([])
   })
 
+  it('keeps a document from the tax office as a tax payment when the reading calls it a receipt, unless the person did', async () => {
+    const id = await add(await receipt())
+    const result = await readWithProvider(db, vault, id, ask({ vendor: 'Lembaga Hasil Dalam Negeri Malaysia', reliefCode: 'LIFESTYLE' }), TODAY)
+    expect(result).toMatchObject({ kind: 'tax', code: null, claimIds: [] })
+    expect(await row()).toMatchObject({ kind: 'tax' })
+    // A staff co-operative named after the tax office sells things, and the person marking a receipt decides.
+    const coop = await add(await pdf(['Koperasi', 'Date 05/04/2026', 'Total RM 80.00']))
+    expect(await readWithProvider(db, vault, coop, ask({ vendor: 'Koperasi Kakitangan LHDN Berhad', total: '80.00', reliefCode: 'LIFESTYLE' }), TODAY)).toMatchObject({ kind: 'receipt', code: 'LIFESTYLE' })
+    const marked = await add(await pdf(['Buku panduan', 'Date 06/04/2026', 'Total RM 30.00']))
+    await saveDetails(db, vault, marked, { kind: 'receipt' })
+    expect(await readWithProvider(db, vault, marked, ask({ vendor: 'LHDN', total: '30.00', reliefCode: 'LIFESTYLE' }), TODAY)).toMatchObject({ kind: 'receipt', code: 'LIFESTYLE' })
+  })
+
   it('suggests no claim without an amount, or when the person chose another year than its date', async () => {
     const id = await add(await pdf(['Sentosa Dental']))
     await readWithProvider(db, vault, id, ask({ total: null }), TODAY)
@@ -491,6 +504,17 @@ describe('reading a stored document', () => {
       expect(result.pay).toMatchObject({ period: '2025-12', totalSen: 7000_00 })
       // The total on a payslip is what was paid out, which is not the pay.
       expect(await row()).toMatchObject({ totalSen: 5870_85 })
+    })
+
+    it('keep a printed zero as zero and a figure that was not read as nothing, so the two are never mixed up', async () => {
+      const id = await add(await receipt())
+      // Pay under the threshold: no tax taken, and the payslip says so. The SOCSO line could not be read.
+      const result = await readWithProvider(db, vault, id, payslip({ pay: { ...slip, gross: '2800.00', pcb: '0.00', epf: '0', socso: null } }), TODAY)
+      expect(await kept()).toMatchObject([{ grossSen: 2800_00, pcbSen: 0, epfSen: 0, socsoSen: null }])
+      expect(result.pay).toMatchObject({ pcbSen: 0, epfSen: 0, socsoSen: null })
+      // Words where a number should be are not a figure either.
+      await readWithProvider(db, vault, id, payslip({ pay: { ...slip, pcb: 'N/A', epf: '', socso: '-' } }), TODAY)
+      expect(await kept()).toMatchObject([{ pcbSen: null, epfSen: null, socsoSen: null }])
     })
 
     it('are replaced by a newer reading', async () => {

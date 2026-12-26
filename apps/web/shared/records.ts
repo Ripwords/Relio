@@ -11,9 +11,12 @@ interface Facts {
   issuer: { key: string } | null
 }
 
-/** Proof of tax paid: marked as one, or sent by the tax office and neither claimed nor income. Nobody has to sort those by hand. */
+/**
+ * Proof of tax paid: marked as one, or sent by the tax office and not yet said to be anything else. Nobody has to sort those by hand.
+ * What the person marked as a receipt or as income is that, and so is anything a claim uses.
+ */
 const isTaxPayment = ({ kind, claims, issuer }: Pick<Facts, 'kind' | 'claims' | 'issuer'>): boolean =>
-  kind === 'tax' || (kind !== 'income' && !claims.length && issuer?.key === TAX_OFFICE)
+  kind === 'tax' || ((kind === null || kind === 'other') && !claims.length && issuer?.key === TAX_OFFICE)
 
 /** What a document is to the person: what it proves, or what it still needs from them. */
 export function roleOf({ kind, damaged, claims, pay, issuer }: Facts): RecordRole {

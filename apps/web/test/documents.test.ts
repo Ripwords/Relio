@@ -145,7 +145,7 @@ describe('storing', () => {
 
     const listed = Object.fromEntries((await listDocuments(db, vault, { personId: person, year: 2026 })).map(d => [d.fileName.replace('.png', ''), d]))
     expect(Object.fromEntries(Object.entries(listed).map(([name, d]) => [name, d.role]))).toEqual({
-      slip: 'payslip', ea: 'ea', tax: 'taxPayment', claimed: 'claimed', waiting: 'toConfirm', unused: 'taxPayment', kept: 'taxPayment', new: 'unsorted', broken: 'damaged',
+      slip: 'payslip', ea: 'ea', tax: 'taxPayment', claimed: 'claimed', waiting: 'toConfirm', unused: 'unusedReceipt', kept: 'taxPayment', new: 'unsorted', broken: 'damaged',
       spare: 'unusedReceipt', misc: 'other', notice: 'taxPayment', refund: 'claimed',
     })
     expect(Object.values(listed).flatMap(d => d.duplicateOf)).toEqual([])
@@ -207,6 +207,19 @@ describe('the same bill kept twice', () => {
     // Only what is listed: a search that finds one copy does not point at one it left out.
     await updateDocument(db, vault, pdf, { readText: 'reference 778899' })
     expect((await listDocuments(db, vault, { personId: person, search: '778899' })).map(d => d.duplicateOf)).toEqual([[]])
+  })
+
+  it('tells the year which claims rest on a document that may be kept twice, so Home and Year can warn before one is confirmed', async () => {
+    const { pdf, photo, other } = await copies()
+    const [first, second, alone, bare] = [await suggest([pdf]), await suggest([photo]), await suggest([other]), await suggest([])]
+    const twice = async () => Object.fromEntries((await yearView(db, person, 2026, '2026-12-25')).claims.map(c => [c.id, c.keptTwice]))
+    expect(await twice()).toEqual({ [first.id]: pdf, [second.id]: photo, [alone.id]: null, [bare.id]: null })
+    // Said to be different, or with one copy in the bin, there is nothing left to warn about.
+    await markDistinct(db, pdf, photo)
+    expect(await twice()).toEqual({ [first.id]: null, [second.id]: null, [alone.id]: null, [bare.id]: null })
+    await forgetDistinct(db, pdf, photo)
+    await binDocument(db, photo)
+    expect((await twice())[first.id]).toBeNull()
   })
 
   it('pairs two payslips for the same month by the employer read from them', async () => {
