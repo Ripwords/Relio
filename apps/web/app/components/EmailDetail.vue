@@ -1,18 +1,27 @@
 <script setup lang="ts">
-import type { viewFind } from '~~/server/services/mailboxes'
-
-const { find, aside } = defineProps<{ find: EmailItem, aside: boolean }>()
+const { find, aside, personId } = defineProps<{ find: EmailItem, aside: boolean, personId: string }>()
 const emit = defineEmits<{ close: [] }>()
 const { decide, undo, act, busy } = useEmailDecisions()
 const confirm = useConfirm()
+const toast = useToast()
 
-const { data: mail, error, status, refresh } = useLazyAsyncData(`email-${find.id}`, () => $fetch<Awaited<ReturnType<typeof viewFind>>>(`/api/emails/${find.id}`), { server: false })
+const { data: mail, error, status, refresh } = useLazyAsyncData(`email-${find.id}`, () => $fetch<EmailView>(`/api/emails/${find.id}`), { server: false })
 const facts = computed(() => [
   { label: 'From', value: find.senderName ? `${find.senderName}, ${find.sender}` : find.sender },
   { label: 'Sent', value: day(find.sentOn) },
   ...(find.totalSen === null ? [] : [{ label: 'Amount', value: rm(find.totalSen) }]),
   ...(find.relief ? [{ label: 'May fit', value: find.relief }] : []),
 ])
+/** A password often fits other files from the same sender, so nobody has to type it again for those. */
+async function unlocked(files: EmailFiles): Promise<void> {
+  if (mail.value) mail.value = { ...mail.value, files }
+  await refreshNuxtData('emails')
+  // The file asked for is open. Whether others fit is a bonus, so trouble here is not worth a message.
+  const { opened } = await send<{ opened: number }>('/api/emails/unlock', 'POST', { person: personId }).catch(() => ({ opened: 0 }))
+  if (!opened) return
+  await refreshNuxtData('emails')
+  toast.add({ title: `The same password opened ${plural(opened, 'other email')}`, color: 'success', icon: 'i-lucide-lock-open' })
+}
 async function finish(run: Promise<unknown>): Promise<void> {
   await run
   emit('close')
@@ -41,10 +50,8 @@ async function skip(): Promise<void> {
     <div v-else-if="status !== 'success' || !mail" class="space-y-3" role="status" aria-label="Opening the email"><USkeleton class="h-9 w-full" /><USkeleton class="h-4 w-3/4" /><USkeleton class="h-4 w-1/2" /></div>
     <template v-else>
       <div v-if="mail.files.length" class="space-y-2">
-        <UButton
-          v-for="(file, i) in mail.files" :key="i" :to="`/api/emails/${find.id}/files/${i}`" target="_blank" external block color="neutral" variant="outline"
-          :icon="file.locked ? 'i-lucide-lock' : 'i-lucide-file-text'" trailing-icon="i-lucide-external-link" :label="file.name" :ui="{ base: 'justify-start', label: 'grow text-left truncate' }"
-        />
+        <p v-if="mail.files.some(f => f.locked)" class="text-sm text-muted">You can keep a locked file without its password, but Relio cannot read it.</p>
+        <EmailFile v-for="(file, i) in mail.files" :key="i" :file="file" :address="`/api/emails/${find.id}/files/${i}`" @unlocked="unlocked" />
       </div>
       <p v-if="mail.text.trim()" class="text-sm whitespace-pre-line wrap-anywhere">{{ mail.text.trim() }}</p>
       <p v-else-if="!mail.files.length" class="text-sm text-muted">This email has no text.</p>

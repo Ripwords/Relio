@@ -31,4 +31,5 @@ function parsed<T extends z.ZodTypeAny>(schema: T, value: unknown): z.output<T> 
 export const bodyOf = async <T extends z.ZodTypeAny>(event: H3Event, schema: T): Promise<z.output<T>> => parsed(schema, await readBody(event))
 export const queryOf = <T extends z.ZodTypeAny>(event: H3Event, schema: T): z.output<T> => parsed(schema, getQuery(event))
 export const idOf = (event: H3Event): string => parsed(zId, getRouterParam(event, 'id'))
+export const fileNumberOf = (event: H3Event): number => parsed(z.coerce.number().int().min(0).max(99), getRouterParam(event, 'file'))
 export const yearParam = (event: H3Event): number => parsed(zYear, getRouterParam(event, 'year'))

@@ -10,7 +10,7 @@ const lines = computed(() => emailLines(find))
       <span class="block truncate text-highlighted">{{ lines.lead }}</span>
       <span class="block truncate text-sm text-muted">{{ lines.detail }}</span>
     </span>
-    <UIcon v-if="find.locked" name="i-lucide-lock" class="size-4 shrink-0 text-muted" aria-label="Locked file" />
+    <span v-if="find.locked" class="flex shrink-0 items-center gap-1 text-sm text-muted"><UIcon name="i-lucide-lock" class="size-4" />Locked</span>
     <span v-if="find.totalSen !== null" class="shrink-0 whitespace-nowrap tabular-nums" :class="{ 'opacity-60': faded }">{{ rm(find.totalSen) }}</span>
     <UIcon name="i-lucide-chevron-right" class="size-4 shrink-0 text-dimmed" />
   </button>

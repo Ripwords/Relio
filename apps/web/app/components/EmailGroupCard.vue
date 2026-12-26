@@ -8,6 +8,11 @@ const all = ref(false)
 /** Two more rows are not worth a button. */
 const folds = computed(() => group.finds.length > FEW + 2)
 const shown = computed(() => folds.value && !all.value ? group.finds.slice(0, FEW) : group.finds)
+const more = computed(() => {
+  const hidden = group.finds.slice(FEW)
+  const locked = hidden.filter(f => f.locked).length
+  return `Show ${hidden.length} more${locked ? `, ${locked} locked` : ''}`
+})
 const ticked = computed(() => group.finds.filter(f => !unticked.value.has(f.id)).length)
 const headBox = computed(() => ticked.value === group.finds.length ? true : ticked.value ? 'indeterminate' : false)
 function tick(finds: EmailItem[], on: boolean): void {
@@ -39,7 +44,7 @@ function tick(finds: EmailItem[], on: boolean): void {
       </li>
     </ul>
     <UButton
-      v-if="folds" class="ml-11" :label="all ? 'Show fewer' : `Show ${group.finds.length - FEW} more`" color="neutral" variant="ghost"
+      v-if="folds" class="ml-11" :label="all ? 'Show fewer' : more" color="neutral" variant="ghost"
       :trailing-icon="all ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" @click="all = !all"
     />
   </section>

@@ -16,8 +16,8 @@ import { pdfText } from '../server/lib/pdf-text'
 import type { Vault } from '../server/services/documents'
 import { rememberPassword } from '../server/services/file-passwords'
 import {
-  addMailbox, checkMailbox, dismissFinds, findFile, forgetFinds, keepFinds, keptToRead, listFinds, listMailboxes, mailboxesToCheck, MOST_PER_CHECK,
-  readKept, removeMailbox, restoreFinds, unlockFinds, unskipSender, viewFind,
+  addMailbox, checkMailbox, dismissFinds, findFile, forgetFinds, keepFinds, keptToRead, listFinds, listMailboxes, mailboxesToCheck, MOST_PER_CHECK, openLocked,
+  readKept, removeMailbox, restoreFinds, unlockFile, unskipSender, viewFind,
 } from '../server/services/mailboxes'
 import { addTaxpayer } from '../server/services/people'
 import { yearView } from '../server/services/year'
@@ -37,15 +37,17 @@ function pdf(line: string): Buffer {
   return doc.close()
 }
 
-interface Sent { from?: string, to?: string, subject: string, date?: string, id?: string | null, body?: string, file?: { name: string, bytes: Buffer } }
-function eml({ from = 'Shop <shop@example.com>', to = 'me@example.org', subject, id = `<${subject}@example.com>`, body = 'Hello', file }: Sent): Buffer {
+interface Sent { from?: string, to?: string, subject: string, date?: string, id?: string | null, body?: string, file?: { name: string, bytes: Buffer }, second?: { name: string, bytes: Buffer } }
+function eml({ from = 'Shop <shop@example.com>', to = 'me@example.org', subject, id = `<${subject}@example.com>`, body = 'Hello', file, second }: Sent): Buffer {
   const head = [`From: ${from}`, `To: ${to}`, `Subject: ${subject}`, ...(id ? [`Message-ID: ${id}`] : []), 'MIME-Version: 1.0']
   const text = ['Content-Type: text/plain; charset=utf-8', '', body]
   if (!file) return Buffer.from([...head, ...text].join('\r\n'))
   return Buffer.from([
     ...head, 'Content-Type: multipart/mixed; boundary=XX', '', '--XX', ...text, '--XX',
-    `Content-Type: application/pdf; name="${file.name}"`, 'Content-Transfer-Encoding: base64', `Content-Disposition: attachment; filename="${file.name}"`, '',
-    file.bytes.toString('base64').replace(/.{76}/g, '$&\r\n'), '--XX--', '',
+    ...[file, ...(second ? [second] : [])].flatMap(({ name, bytes }, i) => [
+      ...(i ? ['--XX'] : []), `Content-Type: application/pdf; name="${name}"`, 'Content-Transfer-Encoding: base64', `Content-Disposition: attachment; filename="${name}"`, '',
+      bytes.toString('base64').replace(/.{76}/g, '$&\r\n'),
+    ]), '--XX--', '',
   ].join('\r\n'))
 }
 
@@ -283,7 +285,7 @@ describe('a connected mailbox', () => {
     inbox(receipt('Your receipt'))
     await check()
     const [id = ''] = await waiting()
-    expect(await keepFinds(db, vault, [id], deps())).toEqual({ kept: [id], gone: 0, toRead: [id] })
+    expect(await keepFinds(db, vault, [id], deps())).toEqual({ kept: [id], gone: 0, locked: 0, toRead: [id] })
     expect(await db.select().from(documents)).toMatchObject([{ personId: me, fileName: 'Your receipt.pdf', year: 2026 }])
     expect(await finds()).toEqual([])
     expect(await readKept(db, vault, id, laptop, TODAY)).toEqual({ claims: 1, unread: 0 })
@@ -352,7 +354,7 @@ describe('a connected mailbox', () => {
     await expect(viewFind(db, KEY, ids[0]!, mail.with)).rejects.toThrow('could not be reached')
     mail.fails = null
     mail.folders.INBOX!.mail = []
-    expect(await keepFinds(db, vault, ids, deps())).toEqual({ kept: [], gone: 1, toRead: [] })
+    expect(await keepFinds(db, vault, ids, deps())).toEqual({ kept: [], gone: 1, locked: 0, toRead: [] })
     await expect(viewFind(db, KEY, ids[0]!, mail.with)).rejects.toThrow('no longer in the mailbox')
     expect(await waiting()).toEqual(ids)
   })
@@ -443,7 +445,7 @@ describe('a connected mailbox', () => {
     await check()
     const ids = await waiting()
     await keepFinds(db, vault, ids, deps(false))
-    expect(await keepFinds(db, vault, ids, deps(false))).toEqual({ kept: [], gone: 0, toRead: [] })
+    expect(await keepFinds(db, vault, ids, deps(false))).toEqual({ kept: [], gone: 0, locked: 0, toRead: [] })
     expect(await dismissFinds(db, KEY, ids, false)).toEqual([])
     await restoreFinds(db, KEY, ids)
     expect((await db.select().from(documents))[0]?.binnedAt).not.toBeNull()
@@ -474,14 +476,45 @@ describe('a connected mailbox', () => {
     })
     const pay: Verdict = { what: 'pay', vendor: 'Employer', totalSen: null, reliefCode: null }
 
-    it('takes one password for all of them and never keeps it readable', async () => {
+    it('opens the one file a password was typed for, and never keeps it readable', async () => {
+      inbox(slip('January'), slip('February', 'another'))
+      await check(judged(pay, pay).judge)
+      const january = (await finds()).find(f => f.subject === 'Payslip January')!.id
+      await expect(unlockFile(db, KEY, january, 0, 'another', mail.with)).rejects.toThrow('does not open this file')
+      expect((await db.execute('select * from file_passwords')).rows).toEqual([])
+      await unlockFile(db, KEY, january, 0, '900101', mail.with)
+      expect((await finds()).filter(f => f.locked).map(f => f.subject)).toEqual(['Payslip February'])
+      expect((await viewFind(db, KEY, january, mail.with)).files).toEqual([{ name: 'January.pdf', locked: false }])
+      expect(JSON.stringify((await db.execute('select * from file_passwords')).rows)).not.toContain('900101')
+    })
+
+    it('keeps an email locked until each of its files is open', async () => {
+      inbox({ ...slip('January'), second: { name: 'other.pdf', bytes: lockedPdf(['Bonus'], 'another') } })
+      await check(judged(pay).judge)
+      const id = (await finds())[0]!.id
+      await unlockFile(db, KEY, id, 0, '900101', mail.with)
+      expect((await viewFind(db, KEY, id, mail.with)).files.map(f => f.locked)).toEqual([false, true])
+      expect((await finds())[0]!.locked).toBe(true)
+      await unlockFile(db, KEY, id, 1, 'another', mail.with)
+      expect((await finds())[0]!.locked).toBe(false)
+    })
+
+    it('then opens others with the same password, and leaves the rest alone', async () => {
       inbox(slip('January'), slip('February'), slip('March', 'another'))
       await check(judged(pay, pay, pay).judge)
-      expect((await finds()).map(f => f.locked)).toEqual([true, true, true])
-      await expect(unlockFinds(db, KEY, me, 'wrong', mail.with)).rejects.toThrow('does not open')
-      expect(await unlockFinds(db, KEY, me, '900101', mail.with)).toEqual({ opened: 2, left: 1 })
+      await unlockFile(db, KEY, (await finds()).find(f => f.subject === 'Payslip January')!.id, 0, '900101', mail.with)
+      expect(await openLocked(db, KEY, me, mail.with)).toBe(1)
       expect((await finds()).filter(f => f.locked).map(f => f.subject)).toEqual(['Payslip March'])
-      expect(JSON.stringify((await db.execute('select * from file_passwords')).rows)).not.toContain('900101')
+      expect(await openLocked(db, KEY, me, mail.with)).toBe(0)
+    })
+
+    it('can unlock one that was set aside', async () => {
+      inbox(slip('January'))
+      await check(judged(pay).judge)
+      const ids = await waiting()
+      await dismissFinds(db, KEY, ids, false)
+      await unlockFile(db, KEY, ids[0]!, 0, '900101', mail.with)
+      expect((await listFinds(db, KEY, me)).aside[0]?.locked).toBe(false)
     })
 
     it('opens the next one by itself, so what it says can be sorted and read', async () => {
@@ -502,7 +535,7 @@ describe('a connected mailbox', () => {
       inbox(slip('May'))
       await check(judged(pay).judge)
       const ids = await waiting()
-      expect(await keepFinds(db, vault, ids, deps())).toEqual({ kept: ids, gone: 0, toRead: [] })
+      expect(await keepFinds(db, vault, ids, deps())).toEqual({ kept: ids, gone: 0, locked: 1, toRead: [] })
     })
   })
 

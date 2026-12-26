@@ -224,23 +224,25 @@ async function openFind(db: Db, secret: string, id: string, withMail: WithMail):
   return openMail(source, await passwordsFor(db, secret, row.personId))
 }
 
+const listed = (files: OpenedMail['files']) => files.map(({ name, locked }) => ({ name, locked }))
+
 /** What the email says, fetched when someone wants to look before deciding. */
 export async function viewFind(db: Db, secret: string, id: string, withMail: WithMail) {
   const { text, files } = await openFind(db, secret, id, withMail)
-  return { text, files: files.map(({ name, locked }) => ({ name, locked })) }
+  return { text, files: listed(files) }
 }
 export async function findFile(db: Db, secret: string, id: string, index: number, withMail: WithMail) {
   const { name, bytes } = found((await openFind(db, secret, id, withMail)).files[index], 'file')
   return { name, bytes, mime: found(sniff(bytes) ?? undefined, 'file') }
 }
 
-/** reads says whether an AI service will go over the files afterwards, with readKept. */
+/** reads says whether an AI service will go over the files afterwards, with readKept. locked counts the files it cannot. */
 export interface KeepDeps { withMail: WithMail, reads: boolean, today: string }
-export interface KeepResult { kept: string[], gone: number, toRead: string[] }
+export interface KeepResult { kept: string[], gone: number, locked: number, toRead: string[] }
 
 /** Fetches the emails again and saves their files. Those that left the mailbox stay on the list. */
 export async function keepFinds(db: Db, vault: Vault, ids: string[], { withMail, reads, today }: KeepDeps): Promise<KeepResult> {
-  const result: KeepResult = { kept: [], gone: 0, toRead: [] }
+  const result: KeepResult = { kept: [], gone: 0, locked: 0, toRead: [] }
   for (const [mailboxId, rows] of byMailbox(await waitingFinds(db, ids))) {
     await inMailbox(db, vault.key, mailboxId, withMail, async (fetch) => {
       for (const row of rows) {
@@ -265,6 +267,7 @@ export async function keepFinds(db: Db, vault: Vault, ids: string[], { withMail,
           .where(and(eq(mailFinds.id, row.id), eq(mailFinds.status, 'waiting'))).returning({ id: mailFinds.id })
         if (!changed) continue
         result.kept.push(row.id)
+        if (reads) result.locked += files.filter(f => f.locked).length
         if (status === 'reading') result.toRead.push(row.id)
       }
     })
@@ -330,23 +333,36 @@ export async function forgetFinds(db: Db, now: Date): Promise<number> {
   return rows.length
 }
 
-/** Tries a password on everything locked that is waiting, and remembers it if it opens anything. */
-export async function unlockFinds(db: Db, secret: string, personId: string, password: string, withMail: WithMail): Promise<{ opened: number, left: number }> {
+const withLock = (find: Find, locked: boolean, secret: string): string => encryptText(JSON.stringify({ ...find, locked }), secret)
+
+/** Opens one file of an email. Senders choose their own passwords, so it says nothing about any other file. Returns how its files now stand. */
+export async function unlockFile(db: Db, secret: string, id: string, index: number, password: string, withMail: WithMail) {
+  const row = found((await db.select().from(mailFinds).where(eq(mailFinds.id, id)))[0], 'email')
+  const find = readFind(row.content, secret)
+  const source = await inMailbox(db, secret, row.mailboxId, withMail, fetch => fetch(find))
+  if (!source) throw refuse(GONE)
+  if (found((await openMail(source, [password])).files[index], 'file').locked) throw refuse('That password does not open this file.')
+  await rememberPassword(db, secret, row.personId, password)
+  const { files } = await openMail(source, await passwordsFor(db, secret, row.personId))
+  await db.update(mailFinds).set({ content: withLock(find, files.some(f => f.locked), secret) }).where(and(eq(mailFinds.id, id), isNotNull(mailFinds.content)))
+  return listed(files)
+}
+
+/** Tries the passwords already known on every locked email waiting. Says how many opened. */
+export async function openLocked(db: Db, secret: string, personId: string, withMail: WithMail): Promise<number> {
   const waiting = await db.select().from(mailFinds).where(and(eq(mailFinds.personId, personId), eq(mailFinds.status, 'waiting')))
   const locked = waiting.map(row => ({ ...row, find: readFind(row.content, secret) })).filter(r => r.find.locked)
-  const passwords = [...await passwordsFor(db, secret, personId), password]
+  const passwords = await passwordsFor(db, secret, personId)
   let opened = 0
   for (const [mailboxId, rows] of byMailbox(locked)) {
     await inMailbox(db, secret, mailboxId, withMail, async (fetch) => {
       for (const { id, find } of rows) {
         const source = await fetch(find)
         if (!source || (await openMail(source, passwords)).files.some(f => f.locked)) continue
-        await db.update(mailFinds).set({ content: encryptText(JSON.stringify({ ...find, locked: false }), secret) }).where(and(eq(mailFinds.id, id), eq(mailFinds.status, 'waiting')))
+        await db.update(mailFinds).set({ content: withLock(find, false, secret) }).where(and(eq(mailFinds.id, id), eq(mailFinds.status, 'waiting')))
         opened++
       }
     })
   }
-  if (!opened) throw refuse('That password does not open any of these files.')
-  await rememberPassword(db, secret, personId, password)
-  return { opened, left: locked.length - opened }
+  return opened
 }

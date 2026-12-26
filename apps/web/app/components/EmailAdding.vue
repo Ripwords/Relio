@@ -80,7 +80,7 @@ onUnmounted(() => clearInterval(timer))
           <UFormField v-if="!adding.again" label="Email address"><UInput v-model="adding.address" type="email" autocomplete="off" class="w-full" required maxlength="254" @update:model-value="addressTyped" /></UFormField>
           <template v-if="adding.host">
             <UFormField label="Mail server"><UInput v-model="adding.host" autocomplete="off" autocapitalize="off" spellcheck="false" class="w-full" required maxlength="253" @update:model-value="typedHost = true" /></UFormField>
-            <UFormField :label="isGoogle(adding.host) ? 'App password' : 'Password'"><UInput v-model="adding.password" type="password" autocomplete="off" class="w-full" required maxlength="500" /></UFormField>
+            <UFormField :label="isGoogle(adding.host) ? 'App password' : 'Password'"><SecretInput v-model="adding.password" class="w-full" required maxlength="500" /></UFormField>
             <p v-if="isGoogle(adding.host)" class="text-sm text-muted">
               Google needs a password made just for Relio, not your usual one. Turn on 2-Step Verification, then
               <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener" class="text-primary underline">make an app password</a> and paste it here.
