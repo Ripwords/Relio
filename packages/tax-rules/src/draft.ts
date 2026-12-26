@@ -1,5 +1,8 @@
 import { z } from 'zod'
+import { hasFigure, plain, quoteProblem, showFigure, toSen, type Unit } from './figures'
 import { ruleSetSchema, type ReliefRule, type RuleSet } from './schema'
+
+export { showFigure }
 
 /** One figure an official document changes. Ringgit or per cent, as printed, never sen. */
 export const figureChangeSchema = z.object({
@@ -29,14 +32,10 @@ export interface Figure {
   field: string
   name: string
   label: string
-  unit: 'rm' | 'percent'
+  unit: Unit
   value: number
   set: (value: number) => void
 }
-
-const amount = (n: number): string => n.toLocaleString('en-MY', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })
-export const showFigure = (unit: Figure['unit'], value: number): string => unit === 'rm' ? `RM ${amount(value)}` : `${value}%`
-const toSen = (rm: number): number => Number((rm * 100).toFixed(6))
 
 /** Every figure a draft may change. Wording, eligibility, dates and new reliefs need a person to edit the file. */
 export function figuresIn(rules: RuleSet): Figure[] {
@@ -92,34 +91,15 @@ export function applyChanges(rules: RuleSet, changes: Pick<FigureChange, 'code' 
   return copy
 }
 
-/** Line breaks, curly quotes and dash styles differ between a PDF and what is copied from it. */
-const plain = (text: string): string => text.normalize('NFKC').replace(/\u00AD/g, '')
-  .replace(/[‘’‛]/g, '\'').replace(/[“”‟]/g, '"').replace(/[‐-―−]/g, '-').replace(/\s+/g, ' ').trim()
-
-const NUMBER = /(?:(RM)\s*|(?<![\w.,]))(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?!\d|,\d{3}|\.\d)(?:\s*(million|juta)\b)?(?:\s*(%|per\s?cent\b|peratus\b))?/gi
-
-function hasFigure(quote: string, value: number, unit: Figure['unit']): boolean {
-  for (const [, rm, whole = '', decimals = '', million, percent] of quote.matchAll(NUMBER)) {
-    if (unit === 'rm' ? percent : rm || million) continue
-    if (Number((Number(whole.replaceAll(',', '') + decimals) * (million ? 1_000_000 : 1)).toFixed(2)) === value) return true
-  }
-  return false
-}
-
-const MIN_LETTERS = 12
-const MAX_QUOTE = 600
-
 function problemWith(rules: RuleSet, figures: Figure[], change: FigureChange, document: string): string | null {
   if (!figures.some(f => f.code === change.code)) return `This relief is not in the ${rules.year} rules.`
   const figure = figureFor(figures, change)
   if (!figure) return 'This detail cannot be changed from a draft.'
   if (change.old !== figure.value) return `The current figure is ${showFigure(figure.unit, figure.value)}, not ${showFigure(figure.unit, change.old)}.`
   if (change.new === figure.value) return 'This is already the figure in the rules.'
-  const quote = plain(change.quote)
-  if ((quote.match(/\p{L}/gu) ?? []).length < MIN_LETTERS) return 'The quoted words are too short to show what the figure is for.'
-  if (quote.length > MAX_QUOTE) return 'The quoted words are too long to check.'
-  if (!document.includes(quote)) return 'The quoted words are not in the document.'
-  if (!hasFigure(quote, change.new, figure.unit)) return 'The new figure is not in the quoted words.'
+  const problem = quoteProblem(change.quote, document)
+  if (problem) return problem
+  if (!hasFigure(plain(change.quote), change.new, figure.unit)) return 'The new figure is not in the quoted words.'
   try { applyChanges(rules, [change]) }
   catch { return 'The rules cannot hold this figure.' }
   return null
