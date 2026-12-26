@@ -10,6 +10,7 @@ import { found } from './common'
 import { listDocuments, openDocument, type DocumentItem, type Vault } from './documents'
 import type { FiledSnapshot } from './filing'
 import { listPeople } from './people'
+import { changedRuleNames } from './rules'
 import { yearView, type YearView } from './year'
 
 const ringgit = (sen: number): string => (sen / 100).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -58,18 +59,21 @@ interface Figures {
   filedOn: string | null
   /** Whose return it was, when filed together. */
   jointUnder: string | null
+  /** Names of the rules the owner had changed. */
+  changedRules: string[]
 }
-
-const asEstimate = (view: YearView): Figures => ({ assessment: view.confirmed, sources: view.sources, filedOn: null, jointUnder: null })
 
 /** What the latest filing says. A joint return covers both spouses, so either of them gets the whole of it. */
 async function figuresFor(db: Db, view: YearView): Promise<Figures> {
   const [own] = await db.select().from(filings).where(and(eq(filings.personId, view.person.id), eq(filings.year, view.year)))
     .orderBy(desc(filings.version)).limit(1)
-  if (!own) return asEstimate(view)
+  if (!own) {
+    return { assessment: view.confirmed, sources: view.sources, filedOn: null, jointUnder: null, changedRules: await changedRuleNames(db, view.year) }
+  }
   const { filedOn, snapshot } = own
+  const changedRules = snapshot.changedRules ?? []
   if (snapshot.type === 'separate') {
-    return { assessment: found(snapshot.assessment ?? undefined, 'filing'), sources: snapshot.sources, filedOn, jointUnder: null }
+    return { assessment: found(snapshot.assessment ?? undefined, 'filing'), sources: snapshot.sources, filedOn, jointUnder: null, changedRules }
   }
   const otherType: FiledSnapshot['type'] = snapshot.type === 'joint' ? 'jointWithSpouse' : 'joint'
   // Both halves are saved together, with one filing date.
@@ -84,10 +88,11 @@ async function figuresFor(db: Db, view: YearView): Promise<Figures> {
     sources: [main, second].flatMap(f => f.snapshot.sources.map(s => ({ name: `${s.name} (${names.get(f.personId) ?? ''})`, sen: s.sen }))),
     filedOn,
     jointUnder: names.get(main.personId) ?? null,
+    changedRules,
   }
 }
 
-function summary(view: YearView, { assessment: a, sources, filedOn, jointUnder }: Figures): SummaryLine[] {
+function summary(view: YearView, { assessment: a, sources, filedOn, jointUnder, changedRules }: Figures): SummaryLine[] {
   const rebates: [string, number][] = [
     ['Rebate for yourself', a.rebates.selfSen], ['Rebate for your spouse', a.rebates.spouseSen],
     ['Zakat', a.rebates.zakatSen], ['Departure levy', a.rebates.levySen],
@@ -99,6 +104,7 @@ function summary(view: YearView, { assessment: a, sources, filedOn, jointUnder }
     { kind: 'title', text: `${view.person.name}, year of assessment ${view.year}` },
     { kind: 'note', text: filedOn ? `Figures as filed on ${filedOn}.` : 'An estimate. This year is not marked as filed.' },
     ...(jointUnder ? [{ kind: 'note' as const, text: `Filed together on ${jointUnder}’s return. The figures below are for both of you.` }] : []),
+    ...(changedRules.length ? [{ kind: 'note' as const, text: `Worked out with rules you changed: ${changedRules.join(', ')}.` }] : []),
     { kind: 'note', text: 'All amounts are in ringgit.' },
     { kind: 'heading', text: 'Income' },
     ...sources.map(s => row(s.name, s.sen)), row('Total income', a.incomeSen, 'total'),

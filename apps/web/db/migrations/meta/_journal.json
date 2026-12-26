@@ -29,6 +29,13 @@
       "when": 1798247979855,
       "tag": "0003_chat",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798249490256,
+      "tag": "0004_editable_rules",
+      "breakpoints": true
     }
   ]
 }

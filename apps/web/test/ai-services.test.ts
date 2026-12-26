@@ -3,7 +3,7 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Db } from '../db/client'
 import { aiServices } from '../db/schema'
 import { ReadingFailed, listModels, type ServiceModel } from '../server/lib/ai-service'
-import { askForChangesWith, askWith, type Question } from '../server/lib/ask-model'
+import { askForProposalsWith, askWith, type Question } from '../server/lib/ask-model'
 import { checkModel } from '../server/lib/check-model'
 import { SAMPLE_TOTAL } from '../server/lib/sample-receipt'
 import { addService, changeModel, listServices, modelsOf, removeService, serviceInUse, useService } from '../server/services/ai-services'
@@ -191,11 +191,14 @@ describe('reading with any service', () => {
   })
 
   it('compares an official document through either kind of service', async () => {
-    const changes = [{ code: 'LIFESTYLE', field: 'cap', old: 2500, new: 3000, quote: 'RM3,000' }]
+    const quote = 'The limit is RM3,000'
+    const proposals = [{
+      action: 'change', code: 'LIFESTYLE', parent: null, wording: [], limits: [{ kind: 'fixed', homeUpTo: null, amount: 3000, quote }], claimants: null,
+      conditions: [], checkYourself: [], rates: [], rebates: [], donations: null, offQuote: null,
+    }]
     for (const kind of ['google', 'other'] as const) {
-      const net = network(() => says(kind, { changes }))
-      const figures = [{ code: 'LIFESTYLE', field: 'cap', name: 'Lifestyle', label: 'limit', unit: 'rm' as const, value: 2500 }]
-      expect(await askForChangesWith(service(kind), net)({ year: 2027, text: 'The limit is RM3,000', figures })).toEqual(changes)
+      const net = network(() => says(kind, { proposals }))
+      expect(await askForProposalsWith(service(kind), net)({ year: 2027, text: quote, rules: '- LIFESTYLE: Lifestyle', about: null })).toEqual(proposals)
       expect(net.sent[0]?.text).toContain('The limit is RM3,000')
     }
   })

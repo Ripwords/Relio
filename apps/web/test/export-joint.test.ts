@@ -11,6 +11,7 @@ import { exportYear } from '../server/services/export'
 import { fileYear } from '../server/services/filing'
 import { addSource } from '../server/services/income'
 import { addTaxpayer, savePersonYear } from '../server/services/people'
+import { ruleDetail, saveChange } from '../server/services/rule-edits'
 import { yearView } from '../server/services/year'
 import { RM, emptyTables, testDb } from './db'
 
@@ -76,4 +77,17 @@ it('can be filed on the other spouse’s return, from either side', async () => 
     expect(text).toContain('Bella’s return')
     expect(text).toContain('You are registered as disabled')
   }
+})
+
+it('names the rules the person changed, as they were when the year was filed', async () => {
+  const { id } = await addTaxpayer(db, { name: 'Adam', birthDate: '1988-01-01', gender: 'male' })
+  await addSource(db, { personId: id, kind: 'job', name: 'Bakery', startDate: '2026-01-01', monthlySen: RM(8000) })
+  expect(await summaryOf(id)).not.toContain('rules you changed')
+  const { name } = await ruleDetail(db, 2026, 'LIFESTYLE')
+  await saveChange(db, 2026, { action: 'off', target: 'LIFESTYLE' })
+  const line = `Worked out with rules you changed: ${name}.`
+  expect(await summaryOf(id)).toContain(line)
+  await fileYear(db, { personId: id, year: 2026, filedOn: '2027-02-01', type: 'separate' }, '2027-03-02')
+  await saveChange(db, 2026, { action: 'on', target: 'LIFESTYLE' })
+  expect(await summaryOf(id)).toContain(line)
 })

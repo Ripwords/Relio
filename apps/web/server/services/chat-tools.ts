@@ -20,7 +20,8 @@ import type { Vault } from './documents'
 import { suggestIncome } from './income-suggestions'
 import { childrenIn, getTaxpayer, type ChildInYear } from './people'
 import { readWithProvider } from './reading'
-import { claimChoices, rulesOrRefuse, yearView } from './year'
+import { offReason, rulesOrRefuse } from './rules'
+import { claimChoices, claimNames, yearView } from './year'
 
 export interface ToolContext {
   db: Db
@@ -224,6 +225,7 @@ async function yearTold({ db, personId, today }: ToolContext, year: number) {
   const children = await childrenOf(db, personId, year)
   const possible = new Map(flat(view.possible.reliefs).map(r => [r.code, r]))
   const status = new Map(view.possible.claims.map(c => [c.id, c.status]))
+  const off = new Set(view.off)
   return {
     year,
     rules: view.rules.status,
@@ -237,10 +239,10 @@ async function yearTold({ db, personId, today }: ToolContext, year: number) {
     children: children.map(c => ({ childId: c.id, name: c.name, birthDate: c.birthDate, education: c.education, sharePercent: c.shares[personId] ?? 0 })),
     claims: view.claims.map(c => ({
       claimId: c.id, code: c.code, name: c.name, label: c.note, amount: ringgit(c.amountSen), for: c.claimant, childId: c.childId,
-      state: c.status === 'confirmed' ? 'confirmed' : 'waiting for the person to confirm', check: status.get(c.id), hasFile: c.documentIds.length > 0,
+      state: c.status === 'confirmed' ? 'confirmed' : 'waiting for the person to confirm', check: off.has(c.code) ? 'switched off in this year’s rules, so it counts for nothing' : status.get(c.id), hasFile: c.documentIds.length > 0,
     })),
     estimatedFromPay: view.suggested.map(s => ({ code: s.code, name: s.name, amount: ringgit(s.amountSen) })),
-    reliefs: flat(view.confirmed.reliefs).map((r) => {
+    reliefs: flat(view.confirmed.reliefs).filter(r => !off.has(r.code)).map((r) => {
       const later = possible.get(r.code)
       return {
         code: r.code, name: r.name, automatic: r.automatic, limit: ringgit(r.capSen),
@@ -272,10 +274,11 @@ async function readFileFor(context: ToolContext, documentId: string): Promise<{ 
   const linked = await db.select({ id: claims.id, code: claims.code, amountSen: claims.amountSen, status: claims.status, note: claims.note }).from(claims)
     .innerJoin(documentLinks, and(eq(documentLinks.claimId, claims.id), eq(documentLinks.documentId, documentId)))
     .where(eq(claims.personId, personId)).orderBy(asc(claims.createdAt), asc(claims.id))
-  const names = new Map(claimChoices(row.year).map(r => [r.code, r.name]))
+  const names = await claimNames(db, row.year)
+  const rules = await rulesOrRefuse(db, row.year)
   const filed = read.premiums.flatMap(({ label, ...premium }) => {
     const result = filePremium(row.year, premium)
-    return result.counts ? [{ label, full: premium.amountSen, ...result }] : []
+    return result.counts && !offReason(rules, result.code) ? [{ label, full: premium.amountSen, ...result }] : []
   })
   const uncounted = filed.filter(p => p.amountSen < p.full)
     .map(({ label, full, amountSen, reason }): NotCounted => ({ label, amountSen: full - amountSen, reason, ask: null }))
@@ -374,13 +377,12 @@ export function chatTools(context: ToolContext) {
       description: 'Puts claims in front of the person to confirm. Not for life, medical or education insurance: use suggest_premiums for those.',
       inputSchema: ClaimLines,
       run: async ({ year, claims: lines }): Promise<{ output: ClaimsResult }> => {
-        rulesOrRefuse(year)
-        const choices = new Map(claimChoices(year).map(r => [r.code, r]))
+        const choices = new Map((await claimChoices(db, year)).map(r => [r.code, r]))
         const children = await childrenOf(db, personId, year)
         const checked: NewLine[] = []
         for (const { code, amount, label, claimant, childId, documentId } of lines) {
           if (PREMIUMS_ONLY.includes(code)) throw refuse('Insurance is filed one premium at a time. Use suggest_premiums.')
-          checkClaimable(year, code)
+          await checkClaimable(db, year, code)
           const who = claimantFor(label, claimant ?? null, choices.get(code)?.claimants ?? null)
           checked.push({
             code, label, check: null, claimant: who, amountSen: amountIn(amount), documentId: await checkFile(documentId),
@@ -395,8 +397,8 @@ export function chatTools(context: ToolContext) {
       description: 'Files insurance premiums, one line for each kind of cover and insured person. The app decides which relief each belongs to and how much of it counts, and says what does not count. Give every premium in full.',
       inputSchema: PremiumLines,
       run: async ({ year, premiums }): Promise<{ output: ClaimsResult }> => {
-        rulesOrRefuse(year)
-        const choices = new Map(claimChoices(year).map(r => [r.code, r]))
+        const rules = await rulesOrRefuse(db, year)
+        const choices = new Map((await claimChoices(db, year)).map(r => [r.code, r]))
         const children = await childrenOf(db, personId, year)
         const checked: NewLine[] = []
         const notCounted: NotCounted[] = []
@@ -406,6 +408,11 @@ export function chatTools(context: ToolContext) {
           const filed = filePremium(year, { kind, insured: insured ?? null, amountSen })
           if (!filed.counts) {
             notCounted.push({ label, amountSen, reason: filed.reason, ask: filed.ask })
+            continue
+          }
+          const off = offReason(rules, filed.code)
+          if (off) {
+            notCounted.push({ label, amountSen, reason: off, ask: null })
             continue
           }
           const who = choices.get(filed.code)?.claimants?.find(c => c === insured) ?? null

@@ -1,5 +1,5 @@
 import {
-  DONATION_APPROVED, GIFT_GOVERNMENT, TRAVEL_LEVY, ZAKAT, flattenReliefs, otherClaimCodes,
+  DONATION_APPROVED, GIFT_GOVERNMENT, TRAVEL_LEVY, ZAKAT, flattenReliefs, offCodes, otherClaimCodes,
   type ReliefRule, type RuleSet,
 } from '@relio/tax-rules'
 import { couldQualify, evaluate, levyTripsLeft, uniqueMissing, type Verdict } from './eligibility'
@@ -39,10 +39,10 @@ interface Change {
 }
 
 /** Children already given a relief from each exclusive group. */
-function exclusiveWinners(reliefs: ReliefRule[], input: YearInput): Map<string, string> {
+function exclusiveWinners(rules: RuleSet, input: YearInput, off: Set<string>): Map<string, string> {
   const winners = new Map<string, string>()
-  const ranked = flattenReliefs(reliefs)
-    .flatMap(r => (r.exclusive ? [{ relief: r, ...r.exclusive }] : []))
+  const ranked = flattenReliefs(rules.reliefs)
+    .flatMap(r => (r.exclusive && !off.has(r.code) ? [{ relief: r, ...r.exclusive }] : []))
     .sort((a, b) => b.priority - a.priority)
   for (const dependent of input.dependents) {
     for (const { relief, group } of ranked) {
@@ -78,17 +78,18 @@ export function calculate(
 ): Assessment {
   if (rules.year !== input.year) throw new Error(`Rules for ${rules.year} cannot assess ${input.year}`)
 
+  const off = offCodes(rules)
   const ruleByCode = new Map(flattenReliefs(rules.reliefs).map(r => [r.code, r]))
   const without = change.without === undefined ? undefined : ruleByCode.get(change.without)
   const leftOut = new Set(without ? flattenReliefs([without]).map(r => r.code) : [])
   // What a child qualifies as is not a choice, so leaving out their relief does not hand them to a lower one.
-  const winners = exclusiveWinners(rules.reliefs, input)
+  const winners = exclusiveWinners(rules, input, off)
   const judged = new Map<string, Judged[]>()
   const claims: Assessment['claims'] = []
   for (const claim of input.claims) {
     if (claim.amountSen < 0) throw new Error('A claim cannot be negative')
     const relief = ruleByCode.get(claim.code)
-    if (relief && !relief.automatic && relief.claimable !== false) {
+    if (relief && !off.has(relief.code) && !relief.automatic && relief.claimable !== false) {
       const result = judge(claim, relief, input)
       judged.set(claim.code, [...(judged.get(claim.code) ?? []), result])
       const { value, missing } = result.verdict
@@ -140,6 +141,7 @@ export function calculate(
   }
 
   function compute(relief: ReliefRule): ReliefResult {
+    if (off.has(relief.code)) return { ...blank(relief), status: 'notEligible', capSen: 0, children: (relief.children ?? []).map(compute) }
     if (relief.cap.kind === 'perDependent') return perDependent(relief, relief.cap.sen)
     const result = blank(relief)
     const capSen = capOf(relief, input)
@@ -150,7 +152,7 @@ export function calculate(
     const open = own.filter(c => c.verdict.value === null)
 
     result.children = (relief.children ?? []).map(compute)
-    for (const filler of relief.children?.filter(c => c.fillsInto) ?? []) {
+    for (const filler of relief.children?.filter(c => c.fillsInto && !off.has(c.code)) ?? []) {
       const target = result.children.find(c => c.code === filler.code)
       if (!target) continue
       const room = sum(result.children

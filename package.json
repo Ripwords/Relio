@@ -8,7 +8,6 @@
     "test": "pnpm -r --workspace-concurrency=1 test",
     "typecheck": "pnpm -r --workspace-concurrency=1 typecheck",
     "dev": "pnpm --filter web dev",
-    "build": "pnpm --filter web build",
-    "rules:apply": "pnpm --filter @relio/tax-rules apply-draft"
+    "build": "pnpm --filter web build"
   }
 }

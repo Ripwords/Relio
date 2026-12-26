@@ -1,106 +1,12 @@
 import { createHash } from 'node:crypto'
-import {
-  changesSince, checkChanges, figureChangeSchema, figuresIn, rejectedChangeSchema, ruleYears, rulesFor, showFigure,
-  type DraftFile, type FigureChange, type RejectedChange, type RuleSet,
-} from '@relio/tax-rules'
-import { and, desc, eq, isNull } from 'drizzle-orm'
+import { changesSince, ruleYears, rulesFor, type RuleSet } from '@relio/tax-rules'
+import { desc, eq, isNull } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db } from '../../db/client'
-import { claims, incomeSources, ruleDrafts, ruleNotices, settings } from '../../db/schema'
-import type { AskForChanges } from '../lib/ask-model'
+import { claims, incomeSources, ruleNotices, settings } from '../../db/schema'
 import { CLIENT_NAME, reliefNews, reliefYears, robotsAllow, taxLinks } from '../lib/official-pages'
-import { pdfText } from '../lib/pdf-text'
-import { sniff } from '../lib/sniff'
-import { decryptText, encryptText } from '../utils/encryption'
 import { found, refuse, todayInMalaysia } from './common'
 import { getSetting, setSetting } from './settings'
-import { rulesOrRefuse } from './year'
-
-// ---- Drafts from an official document
-
-/** About 150 pages. Longer files are whole Acts, where a comparison would be costly and poor. */
-const MAX_TEXT = 400_000
-const MIN_TEXT = 200
-const MAX_CHANGES = 100
-
-type Draft = typeof ruleDrafts.$inferSelect
-const changesOf = (d: Draft): FigureChange[] => z.array(figureChangeSchema).parse(d.changes)
-const rejectedOf = (d: Draft): RejectedChange[] => z.array(rejectedChangeSchema).parse(d.rejected)
-
-export interface NewDraft { year: number, fileName: string, bytes: Uint8Array }
-
-export async function draftFromPdf(db: Db, secret: string, { year, fileName, bytes }: NewDraft, ask: AskForChanges): Promise<string> {
-  const rules = rulesOrRefuse(year)
-  if (sniff(bytes) !== 'application/pdf') throw refuse('Choose a PDF file.')
-  const sha256 = createHash('sha256').update(bytes).digest('hex')
-  const [same] = await db.select({ id: ruleDrafts.id }).from(ruleDrafts).where(and(eq(ruleDrafts.sha256, sha256), eq(ruleDrafts.year, year)))
-  if (same) return same.id
-
-  const text = await pdfText(bytes)
-  if (text === null) throw refuse('This PDF could not be opened.')
-  if (text.length < MIN_TEXT) throw refuse('This PDF has too little text to read. It may be a scan. Look for a version with text you can select.')
-  if (text.length > MAX_TEXT) throw refuse('This PDF is too long to compare. Look for the summary or the part about individuals.')
-
-  const figures = figuresIn(rules).map(({ code, field, name, label, unit, value }) => ({ code, field, name, label, unit, value }))
-  const drafted = z.array(figureChangeSchema).parse(await ask({ year, text, figures }))
-  const { accepted, rejected } = checkChanges(rules, drafted.slice(0, MAX_CHANGES), text)
-  const [row] = await db.insert(ruleDrafts).values({ year, fileName, sha256, readText: encryptText(text, secret), changes: accepted, rejected }).returning({ id: ruleDrafts.id })
-  return found(row, 'draft').id
-}
-
-async function draftById(db: Db, id: string): Promise<Draft> {
-  return found((await db.select().from(ruleDrafts).where(eq(ruleDrafts.id, id)))[0], 'draft')
-}
-
-/** Checked again here, because the rules may have changed since it was drafted. */
-export async function approveDraft(db: Db, secret: string, id: string, leaveOut: number[] = []): Promise<void> {
-  const draft = await draftById(db, id)
-  if (draft.approvedAt) return
-  const all = changesOf(draft)
-  const { accepted, rejected } = checkChanges(rulesOrRefuse(draft.year), all.filter((_, i) => !leaveOut.includes(i)), decryptText(draft.readText, secret))
-  if (rejected.length) throw refuse('The rules have changed since this was drafted. Remove it and add the PDF again.', 409)
-  if (!accepted.length) throw refuse('Choose at least one change to approve.')
-  const left = all.filter((_, i) => leaveOut.includes(i)).map((c): RejectedChange => ({ ...c, reason: 'You left this out.' }))
-  await db.update(ruleDrafts).set({ approvedAt: new Date(), changes: accepted, rejected: [...rejectedOf(draft), ...left] })
-    .where(and(eq(ruleDrafts.id, id), isNull(ruleDrafts.approvedAt)))
-}
-
-/** Carries the document's text, so the quotes can be checked again where the file is applied. */
-export async function draftFile(db: Db, secret: string, id: string): Promise<DraftFile> {
-  const draft = await draftById(db, id)
-  if (!draft.approvedAt) throw refuse('Approve the changes first.', 409)
-  return {
-    format: 'relio-rule-draft', version: 1, year: draft.year, approvedAt: draft.approvedAt.toISOString(),
-    document: { name: draft.fileName, sha256: draft.sha256, text: decryptText(draft.readText, secret) },
-    changes: changesOf(draft),
-  }
-}
-
-export async function removeDraft(db: Db, id: string): Promise<void> {
-  found((await db.delete(ruleDrafts).where(eq(ruleDrafts.id, id)).returning({ id: ruleDrafts.id }))[0], 'draft')
-}
-
-function draftView(draft: Draft) {
-  const rules = rulesFor(draft.year)
-  const figures = rules ? figuresIn(rules) : []
-  const show = (c: FigureChange) => {
-    const figure = figures.find(f => f.code === c.code && f.field === c.field)
-    const unit = figure?.unit ?? 'rm'
-    return {
-      code: c.code, field: c.field, name: (figure ?? figures.find(f => f.code === c.code))?.name ?? 'Unknown relief', label: figure?.label ?? 'unknown detail',
-      from: showFigure(unit, c.old), to: showFigure(unit, c.new), quote: c.quote, current: figure?.value,
-    }
-  }
-  const changes = changesOf(draft)
-  const shown = changes.map(show)
-  const inUse = changes.length > 0 && changes.every((c, i) => shown[i]?.current === c.new)
-  return {
-    id: draft.id, year: draft.year, fileName: draft.fileName, sha256: draft.sha256, addedAt: draft.createdAt.toISOString(),
-    state: inUse ? 'inUse' as const : draft.approvedAt ? 'approved' as const : 'waiting' as const,
-    changes: shown, rejected: rejectedOf(draft).map(r => ({ ...show(r), reason: r.reason })),
-  }
-}
-export type DraftView = ReturnType<typeof draftView>
 
 // ---- What the owner sees
 
@@ -115,7 +21,7 @@ async function startFrom(db: Db, today: string, all: RuleSet[]): Promise<void> {
     ...all.map(r => ({ key: seenKey(r.year), value: String(r.revision) })),
   ]).onConflictDoNothing()
 }
-const everyRuleSet = (): RuleSet[] => ruleYears().map(rulesOrRefuse)
+const everyRuleSet = (): RuleSet[] => ruleYears().flatMap(year => rulesFor(year) ?? [])
 
 /** The owner is asked to look only when Relio has not managed to for a month. */
 async function lhdnCheck(db: Db, today: string) {
@@ -134,10 +40,11 @@ export async function dismissNotice(db: Db, id: string): Promise<void> {
 
 export async function ruleUpdates(db: Db, today: string) {
   await startFrom(db, today, everyRuleSet())
-  const [notices, drafts, watch, lhdn] = await Promise.all([
-    newNotices(db), db.select().from(ruleDrafts).orderBy(desc(ruleDrafts.createdAt)), watchState(db), lhdnCheck(db, today),
-  ])
-  return { years: ruleYears(), notices, drafts: drafts.map(draftView), watch: watch && { checkedAt: watch.checkedAt, state: watch.state }, lhdn }
+  const [notices, watch, lhdn, table] = await Promise.all([newNotices(db), watchState(db), lhdnCheck(db, today), lhdnState(db)])
+  return {
+    years: ruleYears(), notices: notices.map(n => ({ ...n, canDraft: tableFor(n, table) !== null })),
+    watch: watch && { checkedAt: watch.checkedAt, state: watch.state }, lhdn,
+  }
 }
 
 /** What changed in a year's rules since the owner last looked, and at most one reminder. */
@@ -190,6 +97,28 @@ type LhdnWatch = z.infer<typeof lhdnSchema>
 async function lhdnState(db: Db): Promise<LhdnWatch | null> {
   const stored = await getSetting(db, 'lhdnWatch')
   return stored === null ? null : lhdnSchema.parse(JSON.parse(stored))
+}
+
+export interface LhdnTable { year: number, url: string, text: string }
+
+/** What a notice about LHDN's table of reliefs can be compared with: that year's table as last read. Null for every other notice. */
+function tableFor({ url, title }: { url: string, title: string }, watch: LhdnWatch | null): LhdnTable | null {
+  const [page = ''] = url.split('#')
+  if (!page.startsWith(LHDN_HOST + LHDN_PAGE)) return null
+  // Only the words before the first colon are ours. A relief's own name may hold another year.
+  const year = Number(/^LHDN [a-z0-9 ]+ for (\d{4})(?::|$)/.exec(title)?.[1])
+  const rows = watch?.years.find(y => y.year === year)?.rows
+  if (!rows?.length || !rulesFor(year)) return null
+  // A relief LHDN removed is only in the notice.
+  return { year, url: page, text: [title, `LHDN reliefs for ${year}`, ...rows.map(r => `${r.name}: ${r.amount}`)].join('\n') }
+}
+
+export async function lhdnNotice(db: Db, id: string): Promise<LhdnTable & { title: string }> {
+  const [row] = await db.select({ url: ruleNotices.url, title: ruleNotices.title }).from(ruleNotices).where(eq(ruleNotices.id, id))
+  const notice = found(row, 'page')
+  const table = tableFor(notice, await lhdnState(db))
+  if (!table) throw refuse('Only a change in LHDN’s list of reliefs can be drafted from here. Open the page and paste its text instead.')
+  return { ...table, title: notice.title }
 }
 
 export interface Page { status: number, location: string | null, text: string }

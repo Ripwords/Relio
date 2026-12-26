@@ -7,7 +7,7 @@ import { decryptText, encryptText } from '../utils/encryption'
 import { canonical, found, refuse, yearOf, type Tx } from './common'
 import { addEvent, addSource, setSourceYear, updateSource } from './income'
 import { getTaxpayer } from './people'
-import { rulesOrRefuse } from './year'
+import { checkYear } from './rules'
 
 type Row = typeof incomeSuggestions.$inferSelect
 interface Contents { change: IncomeChange, sourceName: string }
@@ -46,13 +46,13 @@ function checkNew({ source, name, startDate, endDate, isRegular, pay, bonuses, e
   for (const bonus of bonuses) checkEntry({ ...bonus, label: null })
   for (const entry of entries) {
     checkEntry(entry)
-    rulesOrRefuse(yearOf(entry.date))
+    checkYear(yearOf(entry.date))
   }
   if ([...pay.map(p => p.from), ...bonuses.map(b => b.date), ...entries.map(e => e.date)].some(date => date < startDate)) throw refuse(`A payment is dated before "${name}" started, on ${startDate}.`)
   if (endDate !== null && pay.some(p => p.from > endDate)) throw refuse(`A pay change is dated after "${name}" ended, on ${endDate}.`)
   if (new Set(pay.map(p => p.from)).size < pay.length) throw refuse('Two monthly pay amounts start on the same day.')
   if (total) {
-    rulesOrRefuse(total.year)
+    checkYear(total.year)
     checkAmounts(total.totalSen)
     if (yearOf(startDate) > total.year || (endDate !== null && yearOf(endDate) < total.year)) throw refuse(`"${name}" was not running in ${total.year}.`)
   }
@@ -68,7 +68,7 @@ async function checkChange(db: Tx, personId: string, change: IncomeChange): Prom
   const source = found(row, 'income')
   if (change.kind === 'year') {
     const { year, totalSen, pcbSen, epfSen, socsoSen } = change
-    rulesOrRefuse(year)
+    checkYear(year)
     checkAmounts(totalSen, pcbSen, epfSen, socsoSen)
     if ([totalSen, pcbSen, epfSen, socsoSen].every(a => a === null)) throw refuse('Give at least one figure for the year.')
     if (source.kind !== 'job' && [pcbSen, epfSen, socsoSen].some(a => a !== null)) throw refuse('Only a job has tax, EPF and SOCSO taken from pay.')
@@ -81,7 +81,7 @@ async function checkChange(db: Tx, personId: string, change: IncomeChange): Prom
   if (change.kind === 'end') return source.name
   if (change.kind === 'entry') {
     checkEntry(change.entry)
-    rulesOrRefuse(yearOf(date))
+    checkYear(yearOf(date))
     if (source.kind === 'job') throw refuse('A job has pay changes and bonuses, not separate payments and costs.')
     return source.name
   }

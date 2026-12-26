@@ -7,7 +7,7 @@ if (!scope.person.value) await navigateTo('/')
 const reliefs = computed(() => view.value?.possible.reliefs ?? [])
 const inUse = computed(() => reliefs.value.filter(r => r.allowedSen > 0))
 const available = computed(() => reliefs.value.filter(r => r.allowedSen === 0 && !r.automatic && r.status !== 'notEligible'))
-const closed = computed(() => reliefs.value.filter(r => r.status === 'notEligible'))
+const closed = computed(() => reliefs.value.filter(r => r.status === 'notEligible' && !view.value?.off.includes(r.code)))
 const nameOf = (id: string): string => scope.people.value.find(p => p.id === id)?.name ?? 'your spouse'
 const childName = (id: string): string => view.value?.children.find(c => c.id === id)?.name ?? 'your child'
 const following = computed(() => (scope.person.value?.years ?? []).includes(scope.year.value + 1) ? scope.year.value + 1 : null)

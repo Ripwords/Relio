@@ -1,10 +1,4 @@
-import { z } from 'zod'
 import { getDb } from '../../../../../db/client'
-import { approveDraft } from '../../../../services/rule-updates'
+import { approveDraft } from '../../../../services/rule-drafts'
 
-const Body = z.object({ leaveOut: z.array(z.number().int().nonnegative()).max(100) })
-
-export default defineEventHandler(async (event) => {
-  await approveDraft(getDb(), encryptionKey(), idOf(event), (await bodyOf(event, Body)).leaveOut)
-  return { ok: true }
-})
+export default defineEventHandler(async event => approveDraft(getDb(), encryptionKey(), idOf(event), (await bodyOf(event, zTargets)).targets))

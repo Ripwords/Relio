@@ -25,7 +25,7 @@ const reminder = computed(() => {
     </UAlert>
     <UAlert
       v-else-if="reminder" color="neutral" variant="subtle" :title="reminder.title" :description="reminder.description"
-      :actions="[{ label: 'Take a look', size: 'md', to: '/settings#rules', color: 'neutral', variant: 'outline' }]"
+      :actions="[{ label: 'Take a look', size: 'md', to: '/rules#news', color: 'neutral', variant: 'outline' }]"
     />
   </template>
 </template>

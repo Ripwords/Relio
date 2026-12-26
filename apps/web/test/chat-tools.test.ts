@@ -13,6 +13,7 @@ import { binDocument, saveDocument, type Vault } from '../server/services/docume
 import { addSource, setSourceYear } from '../server/services/income'
 import { addIncomeSuggestion, dismissIncomeSuggestion, incomeStates } from '../server/services/income-suggestions'
 import { addChild, addTaxpayer } from '../server/services/people'
+import { saveChange } from '../server/services/rule-edits'
 import { readDocument } from '../server/services/reading'
 import type { ClaimsResult, ToolProblem } from '../shared/chat'
 import { emptyTables, RM, testDb } from './db'
@@ -67,7 +68,7 @@ describe('chat tools', () => {
     root = await mkdtemp(join(tmpdir(), 'relio-chat-'))
     vault = { dir: join(root, 'documents'), key: 'k'.repeat(32), backupRunningFile: join(root, 'running') }
     const { claimChoices } = await import('../server/services/year')
-    code = claimChoices(2026).find(r => r.claimants === null)?.code ?? ''
+    code = (await claimChoices(db, 2026)).find(r => r.claimants === null)?.code ?? ''
   })
   beforeEach(async () => {
     await emptyTables(db)
@@ -97,6 +98,25 @@ describe('chat tools', () => {
   it('saves nothing when one line is wrong', async () => {
     expect(problem(await suggest({}, { code: 'NOT_A_RELIEF' }))).toMatch(/does not exist/)
     expect(await rows()).toHaveLength(0)
+  })
+
+  it('leaves out a relief that is switched off, and says why', async () => {
+    ok(await suggest({}))
+    await saveChange(db, 2026, { action: 'off', target: code })
+    await saveChange(db, 2026, { action: 'off', target: 'LIFE_INSURANCE' })
+    expect(problem(await suggest({ label: 'Pen' }))).toMatch(/switched off in your 2026 rules/)
+    const result = ok(await file(premium({ label: 'Life', kind: 'life', amount: '2000' })))
+    expect(result.suggested).toEqual([])
+    expect(result.notCounted).toMatchObject([{ label: 'Life', reason: expect.stringContaining('switched off in your 2026 rules') }])
+    expect(await rows()).toHaveLength(1)
+  })
+
+  it('takes claims under a relief the person added', async () => {
+    const { target } = await saveChange(db, 2026, {
+      action: 'add', parent: null, fields: { kind: 'relief', name: 'Bicycle', limit: { kind: 'fixed', sen: RM(1000) }, covers: null, notes: null, claimants: null, conditions: [] },
+    })
+    ok(await suggest({ code: target }))
+    expect((await rows()).map(c => c.code)).toEqual([target])
   })
 
   it('sends insurance to the premium tool', async () => {
@@ -153,7 +173,7 @@ describe('chat tools', () => {
 
   it('asks who a claim is for when it could be several people', async () => {
     const { claimChoices } = await import('../server/services/year')
-    const relief = claimChoices(2026).find(r => (r.claimants?.length ?? 0) > 1 && r.claimants?.includes('child') && !['LIFE_INSURANCE', 'INSURANCE_EDU_MEDICAL'].includes(r.code))!
+    const relief = (await claimChoices(db, 2026)).find(r => (r.claimants?.length ?? 0) > 1 && r.claimants?.includes('child') && !['LIFE_INSURANCE', 'INSURANCE_EDU_MEDICAL'].includes(r.code))!
     expect(problem(await suggest({ code: relief.code }))).toMatch(/Who is "Books" for/)
     for (const name of ['Mei', 'Jun']) await addChild(db, { name, birthDate: '2020-01-01', claimedBy: aina })
     expect(problem(await suggest({ code: relief.code, claimant: 'child' }))).toMatch(/Which child(?=.*Mei)(?=.*Jun)/)

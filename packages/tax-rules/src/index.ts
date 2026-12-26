@@ -3,10 +3,11 @@ import ya2024 from '../data/ya-2024.json' with { type: 'json' }
 import ya2025 from '../data/ya-2025.json' with { type: 'json' }
 import ya2026 from '../data/ya-2026.json' with { type: 'json' }
 import ya2027 from '../data/ya-2027.json' with { type: 'json' }
-import { ruleSetSchema, type ReliefRule, type RuleSet } from './schema'
+import { ruleSetSchema, type RuleSet } from './schema'
 
 export * from './schema'
-export * from './draft'
+export * from './find'
+export * from './edits'
 export * from './premiums'
 
 const byYear = new Map<number, RuleSet>(
@@ -30,11 +31,3 @@ export const GIFT_GOVERNMENT = 'GIFT_GOVERNMENT'
 export const ZAKAT = 'ZAKAT'
 export const TRAVEL_LEVY = 'TRAVEL_LEVY'
 export const otherClaimCodes = [DONATION_APPROVED, GIFT_GOVERNMENT, ZAKAT, TRAVEL_LEVY] as const
-
-export function flattenReliefs(reliefs: ReliefRule[]): ReliefRule[] {
-  return reliefs.flatMap(r => [r, ...flattenReliefs(r.children ?? [])])
-}
-
-export function findRelief(rules: RuleSet, code: string): ReliefRule | null {
-  return flattenReliefs(rules.reliefs).find(r => r.code === code) ?? null
-}

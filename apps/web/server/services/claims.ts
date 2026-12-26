@@ -1,10 +1,11 @@
-import { findRelief, otherClaimCodes, rulesFor, type Claimant, type Predicate } from '@relio/tax-rules'
+import { findRelief, otherClaimCodes, type Claimant, type Predicate } from '@relio/tax-rules'
 import { and, asc, eq, isNull } from 'drizzle-orm'
 import type { Db } from '../../db/client'
 import { claims, documentLinks, documents, people } from '../../db/schema'
 import { found, refuse, type Tx } from './common'
 import { linkToClaim } from './documents'
 import { getTaxpayer } from './people'
+import { offReason, rulesIn, rulesOrRefuse } from './rules'
 
 export type ClaimRow = typeof claims.$inferSelect
 
@@ -21,14 +22,15 @@ export interface NewClaim {
   documentIds?: string[]
 }
 
-export function checkClaimable(year: number, code: string): void {
-  const rules = rulesFor(year)
-  if (!rules) throw refuse(`There are no rules for ${year} yet.`)
+export async function checkClaimable(db: Tx, year: number, code: string): Promise<void> {
+  const rules = await rulesOrRefuse(db, year)
   if (otherClaimCodes.some(c => c === code)) return
   const relief = findRelief(rules, code)
   if (!relief) throw refuse(`This relief does not exist in ${year}.`)
   if (relief.automatic) throw refuse('This relief is given automatically. There is nothing to claim.')
   if (relief.claimable === false) throw refuse('Choose one of the items inside this relief.')
+  const off = offReason(rules, code)
+  if (off) throw refuse(off)
 }
 
 /** Who a relief can be for. Null when the rules do not ask, which means the taxpayer. */
@@ -40,8 +42,8 @@ export function claimantsIn(rule: Predicate | undefined): Claimant[] | null {
 }
 
 /** With only one possible answer there is nothing to ask. */
-function onlyClaimant(year: number, code: string): Claimant | null {
-  const rules = rulesFor(year)
+async function onlyClaimant(db: Tx, year: number, code: string): Promise<Claimant | null> {
+  const rules = await rulesIn(db, year)
   const allowed = rules && claimantsIn(findRelief(rules, code)?.eligibility)
   if (!allowed) return 'self'
   return allowed.length === 1 ? allowed[0] ?? null : null
@@ -55,12 +57,12 @@ async function checkChild(db: Tx, childId: string | null | undefined): Promise<v
 
 export async function addClaim(db: Tx, input: NewClaim): Promise<ClaimRow> {
   const { documentIds = [], ...claim } = input
-  checkClaimable(claim.year, claim.code)
+  await checkClaimable(db, claim.year, claim.code)
   if (!Number.isSafeInteger(claim.amountSen) || claim.amountSen <= 0) throw refuse('Enter an amount above zero.')
   await getTaxpayer(db, claim.personId)
   await checkChild(db, claim.childId)
   return db.transaction(async (tx) => {
-    const [row] = await tx.insert(claims).values({ ...claim, claimant: claim.claimant ?? onlyClaimant(claim.year, claim.code) }).returning()
+    const [row] = await tx.insert(claims).values({ ...claim, claimant: claim.claimant ?? await onlyClaimant(tx, claim.year, claim.code) }).returning()
     const added = found(row, 'claim')
     for (const id of documentIds) await linkToClaim(tx, id, added.id)
     return added
@@ -72,10 +74,10 @@ export type ClaimPatch = Partial<Pick<ClaimRow, 'code' | 'amountSen' | 'claimant
 export async function updateClaim(db: Db, id: string, patch: ClaimPatch): Promise<void> {
   const [row] = await db.select().from(claims).where(eq(claims.id, id))
   const claim = found(row, 'claim')
-  if (patch.code) checkClaimable(claim.year, patch.code)
+  if (patch.code && patch.code !== claim.code) await checkClaimable(db, claim.year, patch.code)
   await checkChild(db, patch.childId)
   const next = { ...claim, ...patch }
-  await db.update(claims).set({ ...patch, claimant: next.claimant ?? onlyClaimant(claim.year, next.code) }).where(eq(claims.id, id))
+  await db.update(claims).set({ ...patch, claimant: next.claimant ?? await onlyClaimant(db, claim.year, next.code) }).where(eq(claims.id, id))
 }
 
 export async function confirmClaim(db: Db, id: string): Promise<void> {

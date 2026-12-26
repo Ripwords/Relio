@@ -93,7 +93,7 @@ describe('chat replies', () => {
     await all(await send('Hi'))
     expect(sent[0]?.redirect).toBe('error')
     expect(sent[0]?.messages[0]).toMatchObject({ role: 'system' })
-    for (const words of ['2026-12-25', 'Aina', claimChoices(2026)[0]!.code]) expect(sent[0]?.raw).toContain(words)
+    for (const words of ['2026-12-25', 'Aina', (await claimChoices(db, 2026))[0]!.code]) expect(sent[0]?.raw).toContain(words)
     expect(sent[0]?.tools).toHaveLength(6)
   })
 
@@ -171,7 +171,7 @@ describe('chat replies', () => {
   })
 
   it('uses tools, and shows the claims as they are now', async () => {
-    const { code } = claimChoices(2026).find(r => r.claimants === null)!
+    const { code } = (await claimChoices(db, 2026)).find(r => r.claimants === null)!
     turns = [uses('suggest_claims', { year: 2026, claims: [{ code, amount: '99.90', label: 'Novel' }] }), says('Please check the card.')]
     await all(await send('I bought a novel for RM99.90'))
     const { claims: states } = await view()

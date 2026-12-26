@@ -14,6 +14,7 @@ import { exportYear } from '../server/services/export'
 import { fileYear } from '../server/services/filing'
 import { addSource } from '../server/services/income'
 import { addChild, addTaxpayer, savePersonYear } from '../server/services/people'
+import { saveChange } from '../server/services/rule-edits'
 import { addHold, answerReview, releaseHold, retentionOf, reviewDue } from '../server/services/retention'
 import { RM, emptyTables, testDb } from './db'
 import { pdfText } from '../server/lib/pdf-text'
@@ -84,6 +85,13 @@ describe('storing', () => {
     await updateDocument(db, vault, id, { totalSen: RM(2699) })
     await addClaim(db, { personId: person, year: 2026, code: 'LIFESTYLE_SPORTS', amountSen: RM(2699), claimant: 'self', status: 'confirmed', documentIds: [id] })
     for (const search of ['2,699', '2699', 'gym']) expect((await listDocuments(db, vault, { personId: person, search })).map(d => d.id)).toEqual([id])
+  })
+
+  it('finds a document by the name the person gave its relief', async () => {
+    const { id } = await save('desk')
+    const { target } = await saveChange(db, 2026, { action: 'add', parent: null, fields: { kind: 'relief', name: 'Home office', limit: { kind: 'fixed', sen: RM(500) }, covers: null, notes: null, claimants: null, conditions: [] } })
+    await addClaim(db, { personId: person, year: 2026, code: target, amountSen: RM(300), claimant: 'self', status: 'confirmed', documentIds: [id] })
+    expect((await listDocuments(db, vault, { personId: person, search: 'home office' })).map(d => d.id)).toEqual([id])
   })
 })
 

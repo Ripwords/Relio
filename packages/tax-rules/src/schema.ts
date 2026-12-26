@@ -84,10 +84,13 @@ export interface ReliefRule {
   /** Amount claimed here uses the unused limits of these siblings, in order. */
   fillsInto?: string[]
   source: string
+  /** Switched off by the owner, with everything inside it. It stays listed so its claims can be shown, but counts for nothing. */
+  off?: boolean
   children?: ReliefRule[]
 }
 
-export const reliefSchema: z.ZodType<ReliefRule> = z.lazy(() => z.object({
+/** A relief on its own: without what is inside it, or whether it is switched off. */
+export const reliefValueSchema = z.object({
   code: z.string().regex(/^[A-Z][A-Z0-9_]+$/),
   name: z.string().min(1),
   covers: z.string().optional(),
@@ -101,8 +104,19 @@ export const reliefSchema: z.ZodType<ReliefRule> = z.lazy(() => z.object({
   exclusive: z.object({ group: z.string(), priority: z.number().int() }).strict().optional(),
   fillsInto: z.array(z.string()).optional(),
   source: z.string(),
+}).strict()
+export type ReliefValue = z.infer<typeof reliefValueSchema>
+
+export const reliefSchema: z.ZodType<ReliefRule> = z.lazy(() => reliefValueSchema.extend({
+  off: z.boolean().optional(),
   children: z.array(reliefSchema).optional(),
-}).strict())
+}))
+
+export const bandsSchema = z.array(z.object({ fromSen: sen, rateBp: z.number().int().min(0).max(10_000) }).strict()).min(1)
+export const donationsSchema = z.object({ capPercentOfIncome: z.number().int(), source: z.string() }).strict()
+export const rebatesSchema = z.object({
+  chargeableLimitSen: sen, selfSen: sen, spouseSen: sen, source: z.string(),
+}).strict()
 
 export const ruleSetSchema = z.object({
   year: z.number().int(),
@@ -114,13 +128,12 @@ export const ruleSetSchema = z.object({
   changes: z.array(z.string()),
   /** The same for older revisions, for anyone who has not looked since. */
   earlier: z.array(z.object({ revision: z.number().int().positive(), changes: z.array(z.string()) }).strict()).optional(),
-  sources: z.record(z.object({ title: z.string(), url: z.string().url() }).strict()),
-  bands: z.array(z.object({ fromSen: sen, rateBp: z.number().int().min(0).max(10_000) }).strict()).min(1),
+  /** No address when the owner typed or pasted the change. */
+  sources: z.record(z.object({ title: z.string(), url: z.string().url().nullable() }).strict()),
+  bands: bandsSchema,
   reliefs: z.array(reliefSchema),
-  donations: z.object({ capPercentOfIncome: z.number().int(), source: z.string() }).strict(),
-  rebates: z.object({
-    chargeableLimitSen: sen, selfSen: sen, spouseSen: sen, source: z.string(),
-  }).strict(),
+  donations: donationsSchema,
+  rebates: rebatesSchema,
   filing: z.object({
     BE: z.object({ due: z.string().date(), online: z.string().date().nullable() }).strict(),
     B: z.object({ due: z.string().date(), online: z.string().date().nullable() }).strict(),

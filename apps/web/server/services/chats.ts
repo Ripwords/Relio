@@ -6,7 +6,8 @@ import { decryptText, encryptText } from '../utils/encryption'
 import { found, refuse, type Tx } from './common'
 import { incomeStates } from './income-suggestions'
 import { getTaxpayer } from './people'
-import { claimChoices, rulesOrRefuse } from './year'
+import { checkYear } from './rules'
+import { claimNames } from './year'
 
 type Parts = ChatMessage['parts']
 interface Contents { parts: Parts, metadata?: ChatMetadata }
@@ -49,7 +50,7 @@ export async function messagesOf(db: Db, key: string, chatId: string): Promise<C
 
 /** Saves what the person sent, and starts the chat with its first message. */
 export async function saveQuestion(db: Db, key: string, chatId: string, { person, year, text, documentIds }: SendMessage): Promise<void> {
-  rulesOrRefuse(year)
+  checkYear(year)
   await db.transaction(async (tx) => {
     await getTaxpayer(tx, person)
     const rows = documentIds.length
@@ -87,7 +88,8 @@ async function claimStates(db: Db, personId: string, ids: string[]): Promise<Cla
   if (!ids.length) return []
   const rows = await db.select({ id: claims.id, year: claims.year, code: claims.code, amountSen: claims.amountSen, status: claims.status }).from(claims)
     .where(and(inArray(claims.id, ids), eq(claims.personId, personId))).orderBy(asc(claims.createdAt), asc(claims.id))
-  const names = new Map([...new Set(rows.map(r => r.year))].map(year => [year, new Map(claimChoices(year).map(r => [r.code, r.name]))]))
+  const names = new Map<number, Map<string, string>>()
+  for (const year of new Set(rows.map(r => r.year))) names.set(year, await claimNames(db, year))
   return rows.map(row => ({ ...row, name: names.get(row.year)?.get(row.code) ?? row.code }))
 }
 

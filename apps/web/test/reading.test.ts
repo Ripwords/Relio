@@ -13,6 +13,7 @@ import type { AskModel } from '../server/lib/ask-model'
 import { saveDetails, saveDocument, type Vault } from '../server/services/documents'
 import { addTaxpayer } from '../server/services/people'
 import { readDocument, readWithProvider } from '../server/services/reading'
+import { saveChange } from '../server/services/rule-edits'
 import { yearView } from '../server/services/year'
 import { emptyTables, testDb } from './db'
 import { qrPng } from './qr'
@@ -230,6 +231,19 @@ describe('reading a stored document', () => {
     expect(await db.select().from(claims)).toHaveLength(0)
   })
 
+  it('neither offers nor files a relief that is switched off', async () => {
+    await saveChange(db, 2026, { action: 'off', target: 'MEDICAL_DENTAL' })
+    const id = await add(await pdf(['Sentosa Dental']))
+    let offered: string[] = []
+    const result = await readWithProvider(db, vault, id, async (q) => {
+      offered = q.reliefs.map(r => r.code)
+      return ask()(q)
+    }, TODAY)
+    expect(offered).toContain('LIFESTYLE')
+    expect(offered).not.toContain('MEDICAL_DENTAL')
+    expect(result).toMatchObject({ code: null, claimIds: [] })
+  })
+
   it('drops answers that cannot be true', async () => {
     const id = await add(await receipt())
     const result = await readWithProvider(db, vault, id, ask({ reliefCode: 'NOT_A_RELIEF', date: '2026-02-31', total: '-5', vendor: ' ' }), TODAY)
@@ -267,6 +281,12 @@ describe('reading a stored document', () => {
     it('keeps two premiums under one relief apart, and files 60% of a package', async () => {
       await read(statement([card, premium('Critical illness', 'criticalIllness', '2400.00'), premium('Term and critical illness', 'criticalIllnessPackage', '100.00')]))
       expect((await filed()).map(c => c[1]).sort()).toEqual([2400_00, 2400_00, 60_00].sort())
+    })
+
+    it('says when a premium’s relief is switched off', async () => {
+      await saveChange(db, 2026, { action: 'off', target: 'LIFE_INSURANCE' })
+      const result = await read(statement([premium('Life', 'life', '2000.00')]))
+      expect(result).toMatchObject({ claimIds: [], unfiled: [{ label: 'Life', reason: expect.stringContaining('switched off in your 2026 rules') }] })
     })
 
     it('never files its whole total under one relief', async () => {

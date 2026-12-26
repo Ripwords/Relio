@@ -229,14 +229,30 @@ export const ruleNotices = pgTable('rule_notices', {
   dismissedAt: at('dismissed_at'),
 })
 
-export const ruleDrafts = pgTable('rule_drafts', {
+/** The owner's changes to a year's rules. Undone ones are kept, so nothing is lost. */
+export const ruleEdits = pgTable('rule_edits', {
   id: id(),
   year: integer('year').notNull(),
-  fileName: text('file_name').notNull(),
-  sha256: text('sha256').notNull(),
-  readText: text('read_text').notNull(),
-  changes: jsonb('changes').$type<unknown>().notNull(),
-  rejected: jsonb('rejected').$type<unknown>().notNull(),
-  approvedAt: at('approved_at'),
+  target: text('target').notNull(),
+  action: text('action').notNull(),
+  value: jsonb('value').$type<unknown>(),
+  base: jsonb('base').$type<unknown>(),
+  parent: text('parent'),
+  source: jsonb('source').$type<unknown>().notNull(),
   createdAt: createdAt(),
-})
+  undoneAt: at('undone_at'),
+}, t => [index('rule_edits_year').on(t.year)])
+
+/** A text an AI read for changes to the rules, and its raw answer, waiting for the owner. */
+export const ruleProposals = pgTable('rule_proposals', {
+  id: id(),
+  year: integer('year').notNull(),
+  title: text('title').notNull(),
+  url: text('url'),
+  /** Encrypted. */
+  readText: text('read_text').notNull(),
+  proposals: jsonb('proposals').$type<unknown>().notNull(),
+  /** Of the text and the year. */
+  sha256: text('sha256').notNull(),
+  createdAt: createdAt(),
+}, t => [uniqueIndex('rule_proposals_sha256').on(t.sha256)])
