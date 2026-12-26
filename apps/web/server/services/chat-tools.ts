@@ -239,7 +239,7 @@ async function yearTold({ db, personId, today }: ToolContext, year: number) {
     children: children.map(c => ({ childId: c.id, name: c.name, birthDate: c.birthDate, education: c.education, sharePercent: c.shares[personId] ?? 0 })),
     claims: view.claims.map(c => ({
       claimId: c.id, code: c.code, name: c.name, label: c.note, amount: ringgit(c.amountSen), for: c.claimant, childId: c.childId,
-      state: c.status === 'confirmed' ? 'confirmed' : 'waiting for the person to confirm', check: off.has(c.code) ? 'switched off in this year’s rules, so it counts for nothing' : status.get(c.id), hasFile: c.documentIds.length > 0,
+      state: c.status === 'confirmed' ? 'confirmed' : 'waiting for the person to confirm', check: off.has(c.code) ? 'switched off in this year’s rules, so it counts for nothing' : c.unmet ? `not counted, because it counts only if ${c.unmet}` : status.get(c.id), hasFile: c.documentIds.length > 0,
     })),
     estimatedFromPay: view.suggested.map(s => ({ code: s.code, name: s.name, amount: ringgit(s.amountSen) })),
     reliefs: flat(view.confirmed.reliefs).filter(r => !off.has(r.code)).map((r) => {

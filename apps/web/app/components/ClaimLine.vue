@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import type { ClaimInYear, YearView } from '~~/server/services/year'
+import type { JudgedClaim, YearView } from '~~/server/services/year'
 
-const { claim, view } = defineProps<{ claim: ClaimInYear, view: YearView }>()
+const { claim, view } = defineProps<{ claim: JudgedClaim, view: YearView }>()
 const { act, busy } = useAct()
 const confirm = useConfirm()
 const editing = ref(false)
-const needs = computed(() => claim.status === 'confirmed' && !view.off.includes(claim.code) && !claim.documentIds.length ? claim.expects.map(k => documentLabels[k].toLowerCase()).join(' and ') : '')
+const needs = computed(() => claim.status === 'confirmed' && result.value !== 'ineligible' && result.value !== 'notInThisYear' && !claim.documentIds.length ? claim.expects.map(k => documentLabels[k].toLowerCase()).join(' and ') : '')
 /** Who it was for changes whether it counts, so confirming asks when nobody has said. */
 const unsure = computed(() => claim.status === 'suggested' && (claim.claimant === null || (claim.claimant === 'child' && !claim.childId)))
 const result = computed(() => (claim.status === 'confirmed' ? view.confirmed : view.possible).claims.find(c => c.id === claim.id)?.status)
@@ -28,7 +28,7 @@ async function remove(): Promise<void> {
       <span class="block text-highlighted">{{ claim.name }}</span>
       <span v-if="note" class="block text-sm text-muted">{{ note }}</span>
       <span v-if="view.off.includes(claim.code)" class="block text-sm text-muted">Not counted. You switched this relief off.</span>
-      <span v-else-if="result === 'ineligible'" class="block text-sm text-warning">Not counted. You do not meet the conditions.</span>
+      <span v-else-if="claim.unmet" class="block text-sm text-warning">Not counted. It counts only if {{ claim.unmet }}.</span>
       <span v-else-if="result === 'notInThisYear'" class="block text-sm text-warning">Not counted. This relief does not exist in {{ view.year }}.</span>
       <span v-else-if="result === 'needsInfo' && !unsure" class="block text-sm text-muted">Not counted until a question is answered.</span>
       <span v-if="needs" class="block text-sm text-muted">Still needs: {{ needs }}</span>

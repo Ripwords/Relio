@@ -184,6 +184,19 @@ describe('claims', () => {
     expect((await yearView(db, p.id, 2026, TODAY)).confirmed.claims.find(x => x.id === c.id)?.status).toBe('counted')
     await add(2025)
     expect((await yearView(db, p.id, 2026, TODAY)).confirmed.claims.find(x => x.id === c.id)?.status).toBe('ineligible')
+    const why = async (id: string) => (await yearView(db, p.id, 2026, TODAY)).claims.find(x => x.id === id)?.unmet
+    expect(await why(c.id)).toBe('it is claimed at most once every 2 years')
+    expect(await why((await addClaim(db, { personId: p.id, year: 2026, code: 'ZAKAT', amountSen: RM(50), claimant: 'self', childId: null, status: 'confirmed' })).id)).toBeNull()
+  })
+
+  it('says that only two trips in a lifetime get the departure levy back', async () => {
+    const id = await single()
+    const trip = await addClaim(db, { personId: id, year: 2026, code: 'TRAVEL_LEVY', amountSen: RM(50), claimant: 'self', childId: null, status: 'confirmed' })
+    const why = async () => (await yearView(db, id, 2026, TODAY)).claims.find(x => x.id === trip.id)?.unmet
+    await savePriorClaims(db, id, 'TRAVEL_LEVY', [2019])
+    expect(await why()).toBeNull()
+    await savePriorClaims(db, id, 'TRAVEL_LEVY', [2019, 2023])
+    expect(await why()).toBe('it is for one of your first two trips')
   })
 })
 

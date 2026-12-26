@@ -1,8 +1,8 @@
 import {
-  DONATION_APPROVED, GIFT_GOVERNMENT, TRAVEL_LEVY, ZAKAT, flattenReliefs, offCodes, otherClaimCodes,
-  type ReliefRule, type RuleSet,
+  DONATION_APPROVED, GIFT_GOVERNMENT, TRAVEL_LEVY, ZAKAT, clausesOf, findRelief, flattenReliefs, offCodes, otherClaimCodes,
+  type Predicate, type ReliefRule, type RuleSet,
 } from '@relio/tax-rules'
-import { couldQualify, evaluate, levyTripsLeft, uniqueMissing, type Verdict } from './eligibility'
+import { couldQualify, evaluate, levyTripsLeft, uniqueMissing, type Subject, type Verdict } from './eligibility'
 import type { Assessment, BeforeReliefs, Claim, ClaimStatus, Missing, ReliefResult, YearInput } from './types'
 
 const sum = (list: number[]): number => list.reduce((a, b) => a + b, 0)
@@ -75,9 +75,22 @@ function exclusiveWinners(rules: RuleSet, input: YearInput, off: Set<string>): M
 type Judged = Claim & { verdict: Verdict }
 
 function judge(claim: Claim, relief: ReliefRule, input: YearInput): Judged {
-  if (!relief.eligibility) return { ...claim, verdict: { value: true, missing: [] } }
-  const dependent = input.dependents.find(d => d.id === claim.dependentId) ?? 'unspecified'
-  return { ...claim, verdict: evaluate(relief.eligibility, input, { code: relief.code, claimant: claim.claimant, dependent }) }
+  return { ...claim, verdict: relief.eligibility ? evaluate(relief.eligibility, input, subjectOf(claim, input)) : { value: true, missing: [] } }
+}
+
+const subjectOf = ({ code, claimant, dependentId }: Claim, input: YearInput): Subject =>
+  ({ code, claimant, dependent: input.dependents.find(d => d.id === dependentId) ?? 'unspecified' })
+
+/** The conditions of its relief that a claim fails. Empty when it counts, or could once a question is answered. */
+export function unmetConditions(rules: RuleSet, input: YearInput, claim: Claim): Predicate[] {
+  const subject = subjectOf(claim, input)
+  return clausesOf(findRelief(rules, claim.code)?.eligibility)
+    .map((of): Predicate => ({ op: 'any', of }))
+    .filter(p => evaluate(p, input, subject).value === false)
+    // The relief does cover a spouse. What fails is having one.
+    .map(p => claim.claimant === 'spouse' && evaluate(p, { ...input, maritalStatus: 'married' }, subject).value === true
+      ? { op: 'maritalStatus', in: ['married'] }
+      : p)
 }
 
 function capOf(relief: ReliefRule, input: YearInput): number | null {

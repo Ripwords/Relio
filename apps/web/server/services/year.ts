@@ -1,9 +1,9 @@
 import {
-  TRAVEL_LEVY, ZAKAT, DONATION_APPROVED, GIFT_GOVERNMENT, findRelief, flattenReliefs, offCodes, ruleYears, rulesFor,
+  TRAVEL_LEVY, ZAKAT, DONATION_APPROVED, GIFT_GOVERNMENT, describeCondition, findRelief, flattenReliefs, offCodes, ruleYears, rulesFor,
   type DocumentKind, type FactKey, type RuleSet,
 } from '@relio/tax-rules'
 import {
-  assess, compareHousehold, dependsOnHistory, historyStops, type Assessment, type Claim, type Facts, type Missing, type ReliefResult, type YearInput,
+  assess, compareHousehold, dependsOnHistory, historyStops, unmetConditions, type Assessment, type Claim, type Facts, type Missing, type ReliefResult, type YearInput,
 } from '@relio/tax-engine'
 import { and, desc, eq, lt, max, min } from 'drizzle-orm'
 import type { Db } from '../../db/client'
@@ -45,6 +45,9 @@ export interface ClaimInYear {
   expects: DocumentKind[]
 }
 
+/** `unmet`: what would have to be true for a refused claim to count, in words. */
+export type JudgedClaim = ClaimInYear & { unmet: string | null }
+
 export type NextStep =
   | { kind: 'addIncome' | 'done' | 'nothing' }
   | { kind: 'payMissing' | 'sideIncomeMissing' | 'regularMissing', sourceId: string, name: string }
@@ -72,7 +75,7 @@ export interface YearView {
   carriedFrom: number | null
   rules: Pick<RuleSet, 'status' | 'revision' | 'checkedOn' | 'changes'>
   sources: SourceInYear[]
-  claims: ClaimInYear[]
+  claims: JudgedClaim[]
   /** Worked out from pay, and not counted until the EA form is entered. */
   suggested: { code: string, name: string, amountSen: number }[]
   confirmed: Assessment
@@ -236,9 +239,7 @@ export async function prepare(db: Db, personId: string, year: number, refused: R
     name: findRelief(rules, r.code)?.name ?? otherClaimNames[r.code] ?? r.code,
     expects: findRelief(rules, r.code)?.documents ?? ['officialReceipt'],
   }))
-  const toEngine = (list: ClaimInYear[]): Claim[] => list.map(c => ({
-    id: c.id, code: c.code, amountSen: c.amountSen, claimant: c.claimant, dependentId: c.childId,
-  }))
+  const toEngine = (list: ClaimInYear[]): Claim[] => list.map(engineClaim)
 
   const off = offCodes(rules)
   const taken: Claim[] = []
@@ -294,6 +295,13 @@ export async function prepare(db: Db, personId: string, year: number, refused: R
   }
   return { input, withSuggested, sources, claims: own, suggested, answers, fromSpouse, children }
 }
+
+const engineClaim = (c: ClaimInYear): Claim => ({ id: c.id, code: c.code, amountSen: c.amountSen, claimant: c.claimant, dependentId: c.childId })
+
+const whyRefused = (rules: RuleSet, input: YearInput, claim: ClaimInYear): string =>
+  claim.code === TRAVEL_LEVY
+    ? 'it is for one of your first two trips'
+    : describeCondition({ op: 'all', of: unmetConditions(rules, input, engineClaim(claim)) })
 
 const flat = (list: ReliefResult[]): ReliefResult[] => list.flatMap(r => [r, ...flat(r.children)])
 
@@ -352,6 +360,8 @@ export async function yearView(db: Db, personId: string, year: number, today: st
   const { input, withSuggested, sources, claims: own, suggested, answers, fromSpouse, children } = await prepare(db, personId, year)
   const confirmed = assess(rules, input)
   const possible = assess(rules, withSuggested)
+  const isRefused = (c: ClaimInYear): boolean =>
+    (c.status === 'confirmed' ? confirmed : possible).claims.find(x => x.id === c.id)?.status === 'ineligible'
 
   let household: HouseholdView | null = null
   if (person.spouseId && answers.maritalStatus === 'married') {
@@ -378,7 +388,7 @@ export async function yearView(db: Db, personId: string, year: number, today: st
     person: { id: person.id, name: person.name, birthDate: person.birthDate, gender: person.gender, spouseId: person.spouseId, ...answers, facts: input.facts, fromSpouse },
     carriedFrom: answers.carriedFrom,
     rules: { status: rules.status, revision: rules.revision, checkedOn: rules.checkedOn, changes: rules.changes },
-    sources, claims: own, suggested, confirmed, possible, pcbSen, instalmentsSen,
+    sources, claims: own.map(c => ({ ...c, unmet: isRefused(c) ? whyRefused(rules, input, c) : null })), suggested, confirmed, possible, pcbSen, instalmentsSen,
     balance: paidSen === null ? null : { lowSen: Math.min(possible.taxSen, confirmed.taxSen) - paidSen, highSen: confirmed.taxSen - paidSen },
     missingPcb: jobs.filter(s => s.figures.pcbSen === null).map(({ id, name }) => ({ id, name })),
     asideSen: Math.max(0, confirmed.taxSen - assess(rules, { ...input, businessLossSen: 0, income: { ...input.income, businessSen: 0, otherSen: 0 } }).taxSen),

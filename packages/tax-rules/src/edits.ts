@@ -95,7 +95,7 @@ const isGroup = (p: Predicate): p is Group => p.op === 'all' || p.op === 'any'
 export type Clause = Leaf[]
 
 /** Every clause must hold. Any tree of all and any can be written this way. */
-function clausesOf(p: Predicate | undefined): Clause[] {
+export function clausesOf(p: Predicate | undefined): Clause[] {
   if (!p) return []
   if (!isGroup(p)) return [[p]]
   if (p.op === 'all') return p.of.flatMap(clausesOf)
