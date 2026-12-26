@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { recordLine, recordTitle } from '../app/utils/records'
+import { copyLine, duplicateChoice, recordLine, recordTitle } from '../app/utils/records'
 import type { DocumentItem } from '../server/services/documents'
-import { NO_RELIEF, activeTab, filterRecords, needsYou, reliefChips, roleOf, tabChips, tabCounts, tabOf } from '../shared/records'
+import { NO_RELIEF, activeTab, filterRecords, needsYou, reliefChips, roleOf, tabChips, tabCounts, tabOf, waitsForYou } from '../shared/records'
 
 type Facts = Parameters<typeof roleOf>[0]
-const facts = (over: Partial<Facts> = {}): Facts => ({ kind: 'receipt', damaged: false, claims: [], pay: null, ...over })
+const facts = (over: Partial<Facts> = {}): Facts => ({ kind: 'receipt', damaged: false, claims: [], pay: null, issuer: null, ...over })
+const lhdn = { key: 'lhdn', name: 'LHDN' }
 const suggested = { status: 'suggested' } as const
 const confirmed = { status: 'confirmed' } as const
 
@@ -13,7 +14,7 @@ let n = 0
 function doc(over: Partial<DocumentItem> = {}): DocumentItem {
   const item = {
     id: String(n++), year: 2026, fileName: 'E-receipt.pdf', mime: 'application/pdf', kind: 'receipt' as const, vendor: null, documentDate: '2026-03-12', totalSen: 16_50, invoiceUrl: null,
-    receivedOn: '2026-03-13', binnedAt: null, damaged: false, claims: [], sources: [], pay: null, reliefs: [], issuer: null, ...over,
+    receivedOn: '2026-03-13', binnedAt: null, damaged: false, claims: [], sources: [], pay: null, reliefs: [], issuer: null, duplicateOf: [], ...over,
   }
   return { ...item, role: over.role ?? roleOf(item) }
 }
@@ -44,6 +45,16 @@ describe('what a document is', () => {
     for (const kind of ['tax', 'income', 'other'] as const) expect(needsYou(roleOf(facts({ kind })))).toBe(false)
   })
 
+  it('is a tax payment when it is from the tax office, whatever it was sorted as, until it is claimed or is income', () => {
+    for (const kind of ['receipt', 'other', null] as const) expect(roleOf(facts({ kind, issuer: lhdn }))).toBe('taxPayment')
+    expect(roleOf(facts({ issuer: lhdn, claims: [confirmed] }))).toBe('claimed')
+    expect(roleOf(facts({ issuer: lhdn, claims: [suggested] }))).toBe('toConfirm')
+    expect(roleOf(facts({ kind: 'income', issuer: lhdn }))).toBe('payslip')
+    expect(roleOf(facts({ issuer: lhdn, damaged: true }))).toBe('damaged')
+    expect(roleOf(facts({ kind: null, issuer: { key: 'telco mobile', name: 'Telco Mobile' } }))).toBe('unsorted')
+    expect(needsYou(roleOf(facts({ kind: null, issuer: lhdn })))).toBe(false)
+  })
+
   it('needs the person when it is unsorted, unused, waiting to be confirmed, or damaged', () => {
     const roles = ['payslip', 'ea', 'taxPayment', 'claimed', 'toConfirm', 'unusedReceipt', 'other', 'unsorted', 'damaged'] as const
     expect(roles.filter(needsYou)).toEqual(['toConfirm', 'unusedReceipt', 'unsorted', 'damaged'])
@@ -60,6 +71,23 @@ describe('the chips on Records', () => {
 
   it('puts each document under one kind, damaged or not, and the unsorted under none', () => {
     expect(items.map(tabOf)).toEqual([null, 'receipts', 'receipts', 'receipts', 'receipts', 'payslips', 'payslips', 'payslips', 'tax', 'tax', 'other'])
+  })
+
+  it('files what the tax office sent under Tax payments, and no longer asks for it to be sorted', () => {
+    const sent = [doc({ kind: null, issuer: lhdn }), doc({ issuer: lhdn }), doc({ kind: 'other', issuer: lhdn }), doc({ issuer: lhdn, claims: [claim('LIFESTYLE')], reliefs: [lifestyle] }), doc({ kind: 'income', issuer: lhdn })]
+    expect(sent.map(tabOf)).toEqual(['tax', 'tax', 'tax', 'receipts', 'payslips'])
+    expect(tabCounts(sent)).toEqual({ needs: 0, all: 5, receipts: 1, payslips: 1, tax: 3, other: 0 })
+    expect(recordLine(sent[0] ?? doc())).toMatchObject({ title: 'LHDN', badge: null, icon: 'i-lucide-landmark' })
+  })
+
+  it('counts a possible duplicate under Needs you, and still under what it is', () => {
+    const copies = [doc({ kind: 'tax', duplicateOf: ['x'] }), doc({ claims: [claim('LIFESTYLE')], reliefs: [lifestyle], duplicateOf: ['x'] }), doc({ kind: 'income', pay: slip, duplicateOf: ['x', 'y'] }), doc({ kind: 'other' })]
+    expect(copies.map(d => d.role)).toEqual(['taxPayment', 'claimed', 'payslip', 'other'])
+    expect(copies.map(waitsForYou)).toEqual([true, true, true, false])
+    expect(tabCounts(copies)).toEqual({ needs: 3, all: 4, receipts: 1, payslips: 1, tax: 1, other: 1 })
+    expect(filterRecords(copies, 'needs', null)).toEqual(copies.slice(0, 3))
+    expect(filterRecords(copies, 'tax', null)).toEqual(copies.slice(0, 1))
+    expect(activeTab(null, tabCounts(copies))).toBe('needs')
   })
 
   it('counts what is under each chip', () => {
@@ -122,7 +150,6 @@ describe('a row on Records', () => {
   })
 
   it('never nags about a payslip, a tax payment or something else kept', () => {
-    const lhdn = { key: 'lhdn', name: 'LHDN' }
     for (const item of [doc({ kind: 'income', issuer: telco }), doc({ kind: 'tax', issuer: lhdn }), doc({ kind: 'other', issuer: telco }), doc({ issuer: telco, claims: [claim('LIFESTYLE')], reliefs: [lifestyle] })]) {
       expect(recordLine(item)).toMatchObject({ badge: null, detail: item.reliefs[0]?.name ?? '' })
     }
@@ -141,6 +168,14 @@ describe('a row on Records', () => {
     expect(recordLine(doc({ damaged: true })).title).toBe('Receipt')
   })
 
+  it('says a document may be kept twice before anything else it asks, but not over a damaged file', () => {
+    expect(recordLine(doc({ issuer: telco, duplicateOf: ['x'], claims: [claim('LIFESTYLE')], reliefs: [lifestyle] }))).toMatchObject({ badge: 'Possible duplicate', icon: 'i-lucide-receipt', detail: 'Lifestyle' })
+    expect(recordLine(doc({ kind: null, duplicateOf: ['x'] })).badge).toBe('Possible duplicate')
+    expect(recordLine(doc({ kind: 'income', pay: slip, duplicateOf: ['x'] })).badge).toBe('Possible duplicate')
+    expect(recordLine(doc({ damaged: true, duplicateOf: ['x'] })).badge).toBe('File damaged')
+    expect(recordLine(doc({ duplicateOf: ['x'], binnedAt: '2026-03-14T00:00:00.000Z' })).badge).toBeNull()
+  })
+
   it('asks for nothing in the bin', () => {
     expect(recordLine(doc({ kind: null, binnedAt: '2026-03-14T00:00:00.000Z' }))).toMatchObject({ title: 'Document to sort', badge: null })
   })
@@ -150,5 +185,29 @@ describe('a row on Records', () => {
     expect(recordTitle({ issuer: null, kind: null, pay: null, totalSen: 25_00 })).toBe('Document to sort, RM 25')
     expect(recordTitle({ issuer: null, kind: null, pay: null, totalSen: null })).toBe('Document to sort')
     expect(recordTitle({ issuer: { name: 'Telco Mobile' }, kind: null, pay: null, totalSen: 25_00 })).toBe('Telco Mobile')
+  })
+})
+
+describe('the other copy of a possible duplicate', () => {
+  const telco = { key: 'telco mobile', name: 'Telco Mobile Sdn Bhd' }
+
+  it('is named by who it is from, its date and its amount, then by how to tell the two apart', () => {
+    expect(copyLine(doc({ issuer: telco, totalSen: 25_00, mime: 'image/jpeg', receivedOn: '2026-03-14' }))).toEqual({ name: 'Telco Mobile Sdn Bhd, 12 Mar 2026, RM 25', how: 'Photo added 14 Mar 2026' })
+    expect(copyLine(doc({ kind: null, totalSen: 25_00, documentDate: null }))).toEqual({ name: 'Document to sort, RM 25', how: 'PDF added 13 Mar 2026' })
+    expect(copyLine(doc({ kind: 'income', issuer: telco, pay: slip, totalSen: null })).name).toBe('Telco Mobile Sdn Bhd, 12 Mar 2026, RM 7,000')
+  })
+
+  it('offers to keep the open one, unless the other is the one a confirmed claim uses', () => {
+    const used = { claims: [claim('LIFESTYLE')], reliefs: [lifestyle] }
+    const waiting = { claims: [claim('MEDICAL_DENTAL', 'suggested')], reliefs: [medical] }
+    expect(duplicateChoice(doc(), doc())).toEqual({ action: 'keepThis' })
+    expect(duplicateChoice(doc(used), doc(waiting))).toEqual({ action: 'keepThis' })
+    expect(duplicateChoice(doc(waiting), doc(waiting))).toEqual({ action: 'keepThis' })
+    // The claimed copy is never the one offered for the bin.
+    expect(duplicateChoice(doc(), doc(used))).toEqual({ action: 'binThis', otherUsedFor: 'Lifestyle' })
+    expect(duplicateChoice(doc(waiting), doc({ claims: [claim('LIFESTYLE'), claim('MEDICAL_DENTAL'), claim('MEDICAL_DENTAL', 'suggested')], reliefs: [lifestyle, medical] })))
+      .toEqual({ action: 'binThis', otherUsedFor: 'Lifestyle and Medical and dental' })
+    // Both claimed: nothing goes to the bin in one tap.
+    expect(duplicateChoice(doc(used), doc({ claims: [claim('MEDICAL_DENTAL')], reliefs: [medical] }))).toEqual({ action: 'none', usedFor: 'Lifestyle', otherUsedFor: 'Medical and dental' })
   })
 })

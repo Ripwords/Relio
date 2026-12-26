@@ -153,6 +153,12 @@ export const documentPay = pgTable('document_pay', {
   socsoSen: sen('socso_sen'),
 })
 
+/** Two documents that look like the same bill, which the person said are different. Stored once, with the lower ID first. */
+export const documentDistinct = pgTable('document_distinct', {
+  a: uuid('a').notNull().references(() => documents.id, { onDelete: 'cascade' }),
+  b: uuid('b').notNull().references(() => documents.id, { onDelete: 'cascade' }),
+}, t => [primaryKey({ columns: [t.a, t.b] }), index('document_distinct_b').on(t.b), check('document_distinct_order', sql`${t.a} < ${t.b}`)])
+
 export const documentLinks = pgTable('document_links', {
   id: id(),
   documentId: uuid('document_id').notNull().references(() => documents.id, { onDelete: 'cascade' }),

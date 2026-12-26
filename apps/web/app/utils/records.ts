@@ -1,6 +1,6 @@
 import type { DocumentItem } from '~~/server/services/documents'
 import { whatOf, type RecordRole } from '../../shared/records'
-import { rm } from './format'
+import { day, rm } from './format'
 import { payFigures, payWhat } from './payslip'
 
 type Named = Pick<DocumentItem, 'kind' | 'totalSen'> & { issuer: { name: string } | null, pay: { form: string } | null }
@@ -37,8 +37,37 @@ export function recordLine(d: DocumentItem): RecordLine {
   return {
     title: d.issuer?.name ?? whatOf(d),
     detail: [...about, ...(d.issuer ? [] : [d.fileName])].join(' · '),
-    badge: d.binnedAt ? null : asks[d.role] ?? null,
+    // Sorting or claiming a copy that is about to go is wasted, so this is asked first. A damaged file cannot be compared by eye.
+    badge: d.binnedAt ? null : d.duplicateOf.length && !d.damaged ? 'Possible duplicate' : asks[d.role] ?? null,
     icon: icons[d.role],
     ...(gross === null ? { amountSen: d.totalSen } : { amountSen: gross, amountOf: 'gross pay' }),
   }
+}
+
+/** How the other copy of a possible duplicate is named: what it is, then what tells the two copies apart. */
+export function copyLine(d: DocumentItem): { name: string, how: string } {
+  const { title, amountSen } = recordLine(d)
+  return {
+    name: [title, ...(d.documentDate ? [day(d.documentDate)] : []), ...(amountSen === null ? [] : [rm(amountSen)])].join(', '),
+    how: `${d.mime.startsWith('image/') ? 'Photo' : 'PDF'} added ${day(d.receivedOn)}`,
+  }
+}
+
+type Claimed = Pick<DocumentItem, 'claims' | 'reliefs'>
+/** The reliefs a document's confirmed claims are under, in words. Empty when it has none. */
+function usedFor({ claims, reliefs }: Claimed): string {
+  const codes = new Set(claims.filter(c => c.status === 'confirmed').map(c => c.code))
+  return new Intl.ListFormat('en', { type: 'conjunction' }).format(reliefs.filter(r => codes.has(r.code)).map(r => r.name))
+}
+
+export type DuplicateChoice
+  = | { action: 'keepThis' }
+    | { action: 'binThis', otherUsedFor: string }
+    | { action: 'none', usedFor: string, otherUsedFor: string }
+
+/** What to offer for a possible duplicate. A copy with a confirmed claim is never the one offered for the bin. */
+export function duplicateChoice(open: Claimed, other: Claimed): DuplicateChoice {
+  const [usedHere, usedThere] = [usedFor(open), usedFor(other)]
+  if (!usedThere) return { action: 'keepThis' }
+  return usedHere ? { action: 'none', usedFor: usedHere, otherUsedFor: usedThere } : { action: 'binThis', otherUsedFor: usedThere }
 }

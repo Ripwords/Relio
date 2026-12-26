@@ -3,12 +3,14 @@ import { mkdtemp, readFile, readdir, rm, utimes, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { unzipSync, strFromU8 } from 'fflate'
+import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Db } from '../db/client'
-import { deletionLog, documentPay, documents } from '../db/schema'
+import { claims, deletionLog, documentDistinct, documentLinks, documentPay, documents } from '../db/schema'
 import { addClaim, claimsIn } from '../server/services/claims'
 import {
-  binDocument, checkDocuments, linkToClaim, listDocuments, openDocument, purgeDocuments, restoreDocument, saveDetails, saveDocument, updateDocument, type Vault,
+  binDocument, binDuplicate, checkDocuments, forgetDistinct, linkToClaim, listDocuments, markDistinct, openDocument, purgeDocuments, restoreDocument, restoreDuplicate,
+  saveDetails, saveDocument, updateDocument, type Vault,
 } from '../server/services/documents'
 import { exportYear } from '../server/services/export'
 import { fileYear } from '../server/services/filing'
@@ -118,7 +120,7 @@ describe('storing', () => {
 
   it('says what each document is, which reliefs it is used for and who issued it', async () => {
     const ids: Record<string, string> = {}
-    for (const name of ['slip', 'ea', 'tax', 'claimed', 'waiting', 'unused', 'kept', 'new', 'broken']) ids[name] = (await save(name)).id
+    for (const name of ['slip', 'ea', 'tax', 'claimed', 'waiting', 'unused', 'kept', 'new', 'broken', 'spare', 'misc', 'notice', 'refund']) ids[name] = (await save(name)).id
     const of = (name: string): string => ids[name] ?? ''
     const set = (name: string, patch: Parameters<typeof updateDocument>[3]) => updateDocument(db, vault, of(name), patch)
     await set('slip', { kind: 'income', vendor: 'Contoso Sdn Bhd' })
@@ -132,13 +134,21 @@ describe('storing', () => {
     await addClaim(db, { personId: person, year: 2026, code: 'MEDICAL_DENTAL', amountSen: RM(30), claimant: 'self', status: 'suggested', documentIds: [of('waiting')] })
     await set('unused', { kind: 'receipt', vendor: 'LHDN' })
     await set('kept', { kind: 'other', vendor: 'lhdn' })
+    await set('spare', { kind: 'receipt' })
+    await set('misc', { kind: 'other', vendor: 'Telco Mobile' })
+    // Nobody sorted this one. The tax office sent it, which says what it is.
+    await set('notice', { vendor: 'HASiL' })
+    await set('refund', { kind: 'receipt', vendor: 'LHDN Malaysia' })
+    await addClaim(db, { personId: person, year: 2026, code: 'LIFESTYLE', amountSen: RM(1), claimant: 'self', status: 'confirmed', documentIds: [of('refund')] })
     await writeFile(join(vault.dir, sha(png('broken'))), 'not the file')
     await checkDocuments(db, vault)
 
     const listed = Object.fromEntries((await listDocuments(db, vault, { personId: person, year: 2026 })).map(d => [d.fileName.replace('.png', ''), d]))
     expect(Object.fromEntries(Object.entries(listed).map(([name, d]) => [name, d.role]))).toEqual({
-      slip: 'payslip', ea: 'ea', tax: 'taxPayment', claimed: 'claimed', waiting: 'toConfirm', unused: 'unusedReceipt', kept: 'other', new: 'unsorted', broken: 'damaged',
+      slip: 'payslip', ea: 'ea', tax: 'taxPayment', claimed: 'claimed', waiting: 'toConfirm', unused: 'taxPayment', kept: 'taxPayment', new: 'unsorted', broken: 'damaged',
+      spare: 'unusedReceipt', misc: 'other', notice: 'taxPayment', refund: 'claimed',
     })
+    expect(Object.values(listed).flatMap(d => d.duplicateOf)).toEqual([])
     const names = new Map((await claimNames(db, 2026)))
     expect(listed.claimed?.reliefs).toEqual([{ code: 'LIFESTYLE', name: names.get('LIFESTYLE') }, { code: 'LIFESTYLE_SPORTS', name: names.get('LIFESTYLE_SPORTS') }])
     expect(listed.waiting?.reliefs).toEqual([{ code: 'MEDICAL_DENTAL', name: names.get('MEDICAL_DENTAL') }])
@@ -151,7 +161,10 @@ describe('storing', () => {
     expect([listed.new?.issuer, listed.waiting?.issuer]).toEqual([null, null])
     // Home names what is still to sort the same way, so it is told who it is from and how much it is for.
     await set('new', { vendor: 'Telco Mobile', totalSen: RM(25) })
-    expect((await yearView(db, person, 2026, '2026-12-25')).unsorted).toContainEqual({ id: of('new'), fileName: 'new.png', vendor: 'Telco Mobile', totalSen: RM(25) })
+    const { unsorted } = await yearView(db, person, 2026, '2026-12-25')
+    expect(unsorted).toContainEqual({ id: of('new'), fileName: 'new.png', vendor: 'Telco Mobile', totalSen: RM(25) })
+    // What the tax office sent is not asked about there either.
+    expect(unsorted.map(u => u.id)).not.toContain(of('notice'))
   })
 
   it('names the relief a person added themselves', async () => {
@@ -159,6 +172,142 @@ describe('storing', () => {
     const { target } = await saveChange(db, 2026, { action: 'add', parent: null, fields: { kind: 'relief', name: 'Home office', limit: { kind: 'fixed', sen: RM(500) }, covers: null, notes: null, claimants: null, conditions: [] } })
     await addClaim(db, { personId: person, year: 2026, code: target, amountSen: RM(300), claimant: 'self', status: 'confirmed', documentIds: [id] })
     expect((await listDocuments(db, vault, { personId: person, year: 2026 }))[0]?.reliefs).toEqual([{ code: target, name: 'Home office' }])
+  })
+})
+
+describe('the same bill kept twice', () => {
+  const bill = { vendor: 'Telco Mobile Sdn Bhd', documentDate: '2026-03-12', totalSen: RM(25) }
+  /** A bill kept as the PDF from an email and as a photo of the paper, and another bill. */
+  async function copies(): Promise<{ pdf: string, photo: string, other: string }> {
+    const [pdf, photo, other] = [(await save('from the email')).id, (await save('photo of the paper')).id, (await save('another bill')).id]
+    await updateDocument(db, vault, pdf, { kind: 'receipt', ...bill })
+    await updateDocument(db, vault, photo, { ...bill, vendor: 'TELCO MOBILE SDN. BHD. (12345-A)', documentDate: '2026-03-13' })
+    await updateDocument(db, vault, other, { kind: 'receipt', ...bill, documentDate: '2026-04-12' })
+    return { pdf, photo, other }
+  }
+  const pairs = async (binned = false) => Object.fromEntries((await listDocuments(db, vault, { personId: person, year: 2026, binned })).map(d => [d.id, d.duplicateOf]))
+  const suggest = (documentIds: string[], status: 'suggested' | 'confirmed' = 'suggested', amountSen = RM(25)) =>
+    addClaim(db, { personId: person, year: 2026, code: 'LIFESTYLE', amountSen, claimant: 'self', status, documentIds })
+  /** Everything a resolved duplicate can change. */
+  const state = async () => ({
+    claims: await db.select().from(claims).orderBy(claims.id),
+    links: (await db.select({ documentId: documentLinks.documentId, claimId: documentLinks.claimId }).from(documentLinks)).sort((x, y) => `${x.documentId}${x.claimId}` < `${y.documentId}${y.claimId}` ? -1 : 1),
+    documents: await db.select().from(documents).orderBy(documents.id),
+    distinct: await db.select().from(documentDistinct),
+  })
+  /** What the page sends back is what it was sent, as text. */
+  const sent = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T
+
+  it('says which listed documents look like the same bill, and leaves each what it was', async () => {
+    const { pdf, photo, other } = await copies()
+    expect(await pairs()).toEqual({ [pdf]: [photo], [photo]: [pdf], [other]: [] })
+    const listed = await listDocuments(db, vault, { personId: person, year: 2026 })
+    expect(listed.find(d => d.id === pdf)?.role).toBe('unusedReceipt')
+    expect(listed.find(d => d.id === photo)?.role).toBe('unsorted')
+    // Only what is listed: a search that finds one copy does not point at one it left out.
+    await updateDocument(db, vault, pdf, { readText: 'reference 778899' })
+    expect((await listDocuments(db, vault, { personId: person, search: '778899' })).map(d => d.duplicateOf)).toEqual([[]])
+  })
+
+  it('pairs two payslips for the same month by the employer read from them', async () => {
+    const [first, second] = [(await save('march payslip')).id, (await save('march payslip again')).id]
+    for (const id of [first, second]) await updateDocument(db, vault, id, { kind: 'income' })
+    const figures = { form: 'payslip' as const, period: '2026-03', year: 2026, grossSen: RM(7000), pcbSen: null, epfSen: null, socsoSen: null }
+    await db.insert(documentPay).values([{ documentId: first, employer: 'Contoso Sdn Bhd', ...figures }, { documentId: second, employer: 'CONTOSO SDN. BHD.', ...figures }])
+    expect(await pairs()).toEqual({ [first]: [second], [second]: [first] })
+  })
+
+  it('remembers that two are different, once however it is said, and can forget it', async () => {
+    const { pdf, photo, other } = await copies()
+    await markDistinct(db, pdf, photo)
+    await markDistinct(db, photo, pdf)
+    expect(await db.select().from(documentDistinct)).toHaveLength(1)
+    expect(await pairs()).toEqual({ [pdf]: [], [photo]: [], [other]: [] })
+    await forgetDistinct(db, photo, pdf)
+    expect(await db.select().from(documentDistinct)).toEqual([])
+    expect(await pairs()).toEqual({ [pdf]: [photo], [photo]: [pdf], [other]: [] })
+    // Forgotten with either document when it is deleted for good.
+    await markDistinct(db, pdf, photo)
+    await binDocument(db, photo)
+    await purgeDocuments(db, vault, new Date(Date.now() + 31 * DAY))
+    expect(await db.select().from(documentDistinct)).toEqual([])
+    await expect(markDistinct(db, pdf, pdf)).rejects.toThrow()
+    await expect(markDistinct(db, pdf, photo)).rejects.toThrow(/no longer exists/)
+  })
+
+  it('never calls a copy in the bin a duplicate', async () => {
+    const { pdf, photo, other } = await copies()
+    await binDocument(db, photo)
+    expect(await pairs()).toEqual({ [pdf]: [], [other]: [] })
+    expect(await pairs(true)).toEqual({ [photo]: [] })
+    await binDocument(db, pdf)
+    expect(await pairs(true)).toEqual({ [pdf]: [], [photo]: [] })
+  })
+
+  it('keeps one: the other goes to the bin with only its own suggested claims', async () => {
+    const { pdf, photo, other } = await copies()
+    const kept = await suggest([pdf], 'confirmed')
+    const own = await suggest([photo])
+    const shared = await suggest([photo, pdf], 'suggested', RM(5))
+    const elsewhere = await suggest([other])
+    const removed = await binDuplicate(db, photo, pdf)
+    expect(removed.claims.map(c => c.id)).toEqual([own.id])
+    expect((await db.select().from(claims)).map(c => c.id).sort()).toEqual([kept.id, shared.id, elsewhere.id].sort())
+    expect((await db.select().from(documents).where(eq(documents.id, photo)))[0]?.binnedAt).not.toBeNull()
+    expect(await pairs()).toEqual({ [pdf]: [], [other]: [] })
+    // Pressed twice, or in two windows: nothing more happens.
+    expect(await binDuplicate(db, photo, pdf)).toEqual({ claims: [] })
+  })
+
+  it('undoes it without losing anything', async () => {
+    const { pdf, photo } = await copies()
+    await suggest([pdf], 'confirmed')
+    await suggest([photo])
+    await suggest([photo], 'suggested', RM(7))
+    await suggest([photo, pdf], 'suggested', RM(5))
+    await db.update(claims).set({ note: 'March bill' })
+    const before = await state()
+    const removed = sent(await binDuplicate(db, photo, pdf))
+    expect(removed.claims).toHaveLength(2)
+    expect(await state()).not.toEqual(before)
+    await restoreDuplicate(db, photo, removed.claims)
+    expect(await state()).toEqual(before)
+    expect(await pairs()).toMatchObject({ [pdf]: [photo], [photo]: [pdf] })
+    // Undo pressed twice puts nothing back twice.
+    await restoreDuplicate(db, photo, removed.claims)
+    expect(await state()).toEqual(before)
+  })
+
+  it('undoing "different" leaves everything as it was', async () => {
+    const { pdf, photo } = await copies()
+    const before = await state()
+    await markDistinct(db, photo, pdf)
+    await forgetDistinct(db, photo, pdf)
+    expect(await state()).toEqual(before)
+  })
+
+  it('never bins a copy with a confirmed claim, a copy of nothing, or someone else’s copy', async () => {
+    const { pdf, photo } = await copies()
+    await suggest([pdf], 'confirmed')
+    await suggest([pdf])
+    const before = await state()
+    await expect(binDuplicate(db, pdf, photo)).rejects.toThrow(/confirmed/)
+    await expect(binDuplicate(db, pdf, pdf)).rejects.toThrow()
+    // The other copy went to the bin in another window: binning this one too would leave none.
+    await binDocument(db, pdf)
+    await expect(binDuplicate(db, photo, pdf)).rejects.toThrow(/bin/)
+    await restoreDocument(db, pdf)
+    const spouse = (await addTaxpayer(db, { name: 'Badrul', birthDate: '1988-01-01', gender: 'male' })).id
+    const theirs = (await saveDocument(db, vault, { personId: spouse, year: 2026, fileName: 'theirs.png', bytes: png('theirs') })).id
+    await expect(binDuplicate(db, theirs, pdf)).rejects.toThrow(/someone else/)
+    await expect(markDistinct(db, theirs, pdf)).rejects.toThrow(/someone else/)
+    expect(await state()).toMatchObject({ claims: before.claims, links: before.links, distinct: [] })
+    // A suggestion put back for another person's document is refused.
+    const settled = await state()
+    const removed = sent(await binDuplicate(db, photo, pdf))
+    await expect(restoreDuplicate(db, theirs, [{ ...before.claims[0]!, id: crypto.randomUUID(), status: 'suggested', createdAt: new Date().toISOString() }])).rejects.toThrow()
+    await restoreDuplicate(db, photo, removed.claims)
+    expect(await state()).toEqual(settled)
   })
 })
 

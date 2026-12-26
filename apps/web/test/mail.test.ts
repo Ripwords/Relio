@@ -297,6 +297,29 @@ describe('a connected mailbox', () => {
     expect((await check())?.found).toBe(0)
   })
 
+  it('keeps a tax email as a tax payment, which no reading turns into a claim', async () => {
+    inbox(receipt('CP500 notice'), receipt('Your receipt'))
+    await checkMailbox(db, KEY, box, { withMail: mail.with, judge: judged({ what: 'tax', vendor: 'LHDN', totalSen: RM(3200), reliefCode: null }).judge, today: TODAY })
+    const ids = await waiting()
+    await keepFinds(db, vault, ids, deps())
+    const kinds = async () => Object.fromEntries((await db.select().from(documents)).map(d => [d.fileName, d.kind]))
+    expect(await kinds()).toEqual({ 'CP500 notice.pdf': 'tax', 'Your receipt.pdf': null })
+    for (const id of ids) await readKept(db, vault, id, laptop, TODAY)
+    expect(await kinds()).toEqual({ 'CP500 notice.pdf': 'tax', 'Your receipt.pdf': 'receipt' })
+    expect(await suggested()).toHaveLength(1)
+  })
+
+  it('leaves a file the person already sorted as it is when a tax email brings it back from the bin', async () => {
+    inbox(receipt('CP500 notice'))
+    await checkMailbox(db, KEY, box, { withMail: mail.with, judge: judged({ what: 'tax', vendor: 'LHDN', totalSen: RM(3200), reliefCode: null }).judge, today: TODAY })
+    const [id = ''] = await waiting()
+    await keepFinds(db, vault, [id], deps(false))
+    await db.update(documents).set({ kind: 'other' })
+    await restoreFinds(db, KEY, [id])
+    await keepFinds(db, vault, [id], deps(false))
+    expect(await db.select().from(documents)).toMatchObject([{ kind: 'other', binnedAt: null }])
+  })
+
   it('keeps many at once with one sign-in, and carries on past one that is gone', async () => {
     inbox(receipt('Receipt A'), receipt('Receipt B'), receipt('Receipt C'))
     await check()

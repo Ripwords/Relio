@@ -246,7 +246,8 @@ export async function keepFinds(db: Db, vault: Vault, ids: string[], { withMail,
   for (const [mailboxId, rows] of byMailbox(await waitingFinds(db, ids))) {
     await inMailbox(db, vault.key, mailboxId, withMail, async (fetch) => {
       for (const row of rows) {
-        const source = await fetch(readFind(row.content, vault.key))
+        const content = readFind(row.content, vault.key)
+        const source = await fetch(content)
         if (!source) {
           result.gone++
           continue
@@ -260,6 +261,8 @@ export async function keepFinds(db: Db, vault: Vault, ids: string[], { withMail,
           const saved = await addDocument(db, vault, { personId: row.personId, year: yearOf(row.sentOn), fileName: name, bytes }, today)
           if (saved.duplicate && !(saved.fromBin && saved.personId === row.personId)) continue
           added.push(saved.id)
+          // The email was sorted as a tax letter, so nobody has to sort its files again. What the person already chose stays.
+          if (content.what === 'tax') await db.update(documents).set({ kind: 'tax' }).where(and(eq(documents.id, saved.id), isNull(documents.kind)))
           if (saved.year !== yearOf(row.sentOn)) elsewhere.push(saved.year)
           readable ||= !locked
         }

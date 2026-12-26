@@ -1,3 +1,5 @@
+import { TAX_OFFICE } from './issuer'
+
 export type RecordKind = 'receipt' | 'income' | 'tax' | 'other'
 export type RecordRole = 'payslip' | 'ea' | 'taxPayment' | 'claimed' | 'toConfirm' | 'unusedReceipt' | 'other' | 'unsorted' | 'damaged'
 
@@ -6,12 +8,17 @@ interface Facts {
   damaged: boolean
   claims: readonly { status: 'suggested' | 'confirmed' }[]
   pay: { form: string } | null
+  issuer: { key: string } | null
 }
 
+/** Proof of tax paid: marked as one, or sent by the tax office and neither claimed nor income. Nobody has to sort those by hand. */
+const isTaxPayment = ({ kind, claims, issuer }: Pick<Facts, 'kind' | 'claims' | 'issuer'>): boolean =>
+  kind === 'tax' || (kind !== 'income' && !claims.length && issuer?.key === TAX_OFFICE)
+
 /** What a document is to the person: what it proves, or what it still needs from them. */
-export function roleOf({ kind, damaged, claims, pay }: Facts): RecordRole {
+export function roleOf({ kind, damaged, claims, pay, issuer }: Facts): RecordRole {
   if (damaged) return 'damaged'
-  if (kind === 'tax') return 'taxPayment'
+  if (isTaxPayment({ kind, claims, issuer })) return 'taxPayment'
   if (kind === 'income') return pay?.form === 'EA' ? 'ea' : 'payslip'
   if (claims.some(c => c.status === 'suggested')) return 'toConfirm'
   if (claims.length) return 'claimed'
@@ -24,17 +31,20 @@ export const needsYou = (role: RecordRole): boolean => NEEDS.includes(role)
 
 export type RecordTab = 'needs' | 'all' | 'receipts' | 'payslips' | 'tax' | 'other'
 export interface Chip<T extends string = string> { value: T, label: string, count: number }
-interface Listed extends Omit<Facts, 'pay'> { role: RecordRole, reliefs: readonly { code: string, name: string }[] }
+interface Listed extends Omit<Facts, 'pay'> { role: RecordRole, reliefs: readonly { code: string, name: string }[], duplicateOf: readonly string[] }
+
+/** Whether a document is under "Needs you": it asks for something itself, or it may be kept twice. */
+export const waitsForYou = ({ role, duplicateOf }: Pick<Listed, 'role' | 'duplicateOf'>): boolean => needsYou(role) || duplicateOf.length > 0
 
 /** The kind of paper it is, which damage does not change. Null until someone says. */
-export function tabOf({ kind, claims }: Pick<Listed, 'kind' | 'claims'>): Exclude<RecordTab, 'needs' | 'all'> | null {
-  if (kind === 'tax') return 'tax'
+export function tabOf({ kind, claims, issuer }: Pick<Listed, 'kind' | 'claims' | 'issuer'>): Exclude<RecordTab, 'needs' | 'all'> | null {
+  if (isTaxPayment({ kind, claims, issuer })) return 'tax'
   if (kind === 'income') return 'payslips'
   if (claims.length || kind === 'receipt') return 'receipts'
   return kind === 'other' ? 'other' : null
 }
 
-const under = (item: Listed, tab: RecordTab): boolean => tab === 'all' || (tab === 'needs' ? needsYou(item.role) : tabOf(item) === tab)
+const under = (item: Listed, tab: RecordTab): boolean => tab === 'all' || (tab === 'needs' ? waitsForYou(item) : tabOf(item) === tab)
 
 export function tabCounts(items: readonly Listed[]): Record<RecordTab, number> {
   const counts = { needs: 0, all: 0, receipts: 0, payslips: 0, tax: 0, other: 0 }
