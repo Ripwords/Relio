@@ -5,7 +5,7 @@ import { findRelief } from '@relio/tax-rules'
 import { and, desc, eq, inArray, isNotNull, isNull, lt, notExists, notInArray, sql } from 'drizzle-orm'
 import type { Db } from '../../db/client'
 import { claims, deletionLog, documentDistinct, documentLinks, documentPay, documents, holds, incomeSources, type TypedField } from '../../db/schema'
-import { likelyDuplicates, pairOf } from '../../shared/duplicates'
+import { copiesOf, pairOf } from '../../shared/duplicates'
 import { TAX_OFFICE, issuerKey, issuerNames } from '../../shared/issuer'
 import { roleOf, type RecordRole } from '../../shared/records'
 import { sniff, type DocumentMime } from '../lib/sniff'
@@ -193,7 +193,8 @@ export interface DocumentItem {
   /** Who it is from. One key however the name is spelled, shown the way most of the listed documents spell it. */
   issuer: { key: string, name: string } | null
   /**
-   * The person's other documents that look like the same bill kept twice, less the ones the person said are different. Empty in the bin.
+   * Every other copy of the same bill among the person's documents: the ones this looks like, and the ones those look like in turn,
+   * less the pairs the person said are different. Empty in the bin.
    * They are looked for among everything the person keeps: one filed under another year, or one a search left out of the list, is named too.
    */
   duplicateOf: string[]
@@ -284,7 +285,7 @@ async function list(db: Tx, vault: Vault | null, filter: DocumentFilter): Promis
   // and a search must not hide the notice of a document it finds. Confirming a claim asks this same list, so the two never disagree.
   const different = await db.select({ a: documentDistinct.a, b: documentDistinct.b }).from(documentDistinct)
     .innerJoin(documents, eq(documents.id, documentDistinct.a)).where(eq(documents.personId, filter.personId))
-  const copies = likelyDuplicates(kept.map((r) => {
+  const copies = copiesOf(kept.map((r) => {
     const key = issuerKey(from(r))
     return { id: r.id, kind: r.kind, documentDate: r.documentDate, totalSen: r.totalSen, issuer: key ? { key } : null, pay: payOf.get(r.id) ?? null }
   }), different.map(({ a, b }) => [a, b] as const))
@@ -339,7 +340,8 @@ export type TakenClaim = Omit<typeof claims.$inferSelect, 'createdAt' | 'status'
 export interface BinnedCopies { claims: TakenClaim[], binned: string[] }
 
 /**
- * Settles a possible duplicate: these copies go to the bin, all or none, because the other one is kept.
+ * Settles a possible duplicate: these copies go to the bin, all or none, because the other one is kept. Each must still be a copy of
+ * the kept one as Records lists it, whatever the page that asked was showing.
  * The claims only suggested because of these copies go with them, and are returned so that it can be undone. A claim the kept copy,
  * or any other document, also proves stays. `binned` is the copies this moved: one already in the bin is not this step's to bring back.
  */
@@ -351,6 +353,9 @@ export async function binDuplicate(db: Db, id: string | readonly string[], keptI
     const going = ids.filter(one => !rows.get(one)?.binnedAt)
     if (!going.length) return { claims: [], binned: [] }
     if (rows.get(keptId)?.binnedAt) throw refuse('The other copy is in the bin, so this one stays. Restore the other copy first if it is the one to keep.', 409)
+    // The page may be behind: in another window the person said one is different, or corrected a total. A list that was made up is caught here too.
+    const [kept] = await list(tx, null, { personId: found(rows.get(keptId), 'document').personId, ids: [keptId] })
+    if (going.some(one => !kept?.duplicateOf.includes(one))) throw refuse('These are no longer copies of each other. Reopen the document.', 409)
     const linked = await tx.select({ id: claims.id, status: claims.status, documentId: documentLinks.documentId }).from(documentLinks).innerJoin(claims, eq(claims.id, documentLinks.claimId))
       .where(inArray(documentLinks.documentId, going))
     if (linked.some(c => c.status === 'confirmed')) throw refuse('This copy is used for a claim you confirmed, so it stays. Remove the claim first, or keep both copies.', 409)

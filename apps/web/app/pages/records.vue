@@ -113,7 +113,7 @@ const cannotOpen = computed(() => {
   return null
 })
 
-/** The other copies of the open document, when it may be kept twice. One can be filed under another year, or left out by a search, so it is not always listed. */
+/** Every other copy of the open document's bill, as the server groups them, so the notice names and settles the same copies the list counts. One can be filed under another year, or left out by a search, so it is not always listed. */
 const copyIds = computed(() => opened.value?.duplicateOf ?? [])
 const notListed = computed(() => copyIds.value.filter(id => !documents.value?.some(d => d.id === id)))
 const { data: fetched } = await useAsyncData('document-copies', async () =>
