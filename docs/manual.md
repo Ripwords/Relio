@@ -17,6 +17,7 @@ To install Relio, back it up or update its tax rules, see the [README](../README
 - [File your tax](#file-your-tax)
 - [Keep documents for 7 years](#keep-documents-for-7-years)
 - [Let AI read a receipt](#let-ai-read-a-receipt)
+- [Chat](#chat)
 - [Keep up with rule changes](#keep-up-with-rule-changes)
 - [Settings](#settings)
 - [What the estimate leaves out](#what-the-estimate-leaves-out)
@@ -35,9 +36,11 @@ Home then asks for one thing at a time, such as your marital status and your inc
 | Page | What it is for |
 |---|---|
 | **Home** | Your estimate and the next thing to do |
+| **Chat** | Say what you earned or paid, and check what it suggests |
 | **Records** | Every document and income entry, by month |
 | **Year** | Reliefs, claims, income and filing figures for one tax year |
-| **Add** | New documents, income changes and claims |
+| **Add** | New documents and claims, and a way to your income |
+| **Income** (from Home, Year or Add) | Every job, side gig and other income for one year |
 | **Settings** (the gear) | People, keeping documents, AI reading, tax rules, backup |
 
 If you have added your spouse, choose whose tax you are looking at. If there is more than one year, choose the year too.
@@ -77,49 +80,66 @@ Open it and press **Move to bin**. It stays in the bin for 30 days and is then d
 
 ## Add your income
 
-Open **Add** and look under **Something changed**. Relio asks one question per screen.
+All your income for a year is on one page, **Income**. Open it from Home, the Year page or **Add**. Each job, side gig or freelance project has its own card, with the total at the bottom.
+
+Press **Add income** and choose **A job**, **Freelance or side gigs** or **Other income**. You stay on the page after saving, so you can add the next one straight away.
 
 ### Your job
 
-Choose **New job**. Enter the employer, the day you started, and your monthly pay before deductions. You can leave the pay empty and add it later, but the estimate will be too low until you do.
+1. Enter the employer.
+2. Under **From**, enter the day you started. If that was before this year, 1 January is enough.
+3. Enter your monthly pay before deductions. You can leave it empty and add it later, but the estimate will be too low until you do.
+4. Add any bonuses, and tick **I no longer work here** if you have left.
 
 Part of a month is counted by the day. If you start on 16 June, June counts as 15 days of pay out of 30.
 
+### A promotion or pay change
+
+A promotion at the same employer is a pay change, not a new job.
+
+- **While adding the job**, press **Add a promotion or pay change**. Enter the day the new pay starts and the new monthly amount. Relio shows the dates each pay covers, such as "1 Jan to 30 Jun".
+- **Later**, press **Pay changed** on the job's card.
+
+### A bonus
+
+Press **Bonus** on the job's card and enter the date it was paid. It counts in the year it was paid, so a bonus paid on 1 January belongs to the new year. This is true even if you have left the job.
+
 ### When you change jobs
 
-1. Choose **Left a job** and enter your last day.
-2. Choose **New job** and enter the new employer.
+1. Press **I left** on the old job's card and enter your last day.
+2. Press **Add income**, then **A job**, and enter the new employer.
 
-If the two jobs overlap, both count for those days. The old job stays in your records, and Relio will ask for an EA form from each employer.
+If the two jobs overlap, both count for those days. The old job stays in your records, and Relio will ask for an EA form from each employer. If you have two jobs at once, add each one. Relio adds them together.
 
-### Two jobs at once
+### Side gigs and freelance work
 
-Add each one with **New job**. Relio adds them together.
+Choose **Freelance or side gigs**. Say what you do and whether it is regular or a one-off. One entry can hold payments from any number of clients. Add a second entry if you do a different kind of work.
 
-### A bonus or a pay change
+Then choose how to enter the money:
 
-- **Bonus**: enter the date it was paid. It counts in the year it was paid, so a bonus paid on 1 January belongs to the new year. This is true even if you have left the job.
-- **Pay change**: enter the date the new pay starts and the new monthly amount.
+- **Each payment and cost**: a date, an amount and, if you like, what it was for. Relio takes the costs off the payments. Use **Add payment** and **Add cost** on the card as the year goes on.
+- **I only know the total**: one figure for the year, after costs.
 
-### Side income
+If you enter both, the total is used and the card says so. Press **Use payments and costs** to go back to them.
 
-Choose **Side income**. Say what you do, when you started, and whether it is regular or a one-off. Then enter what you earned after costs.
+What to know:
 
-- **Regular** work counts as a business. You file Form B, due 30 June.
-- **One-off** work is added to your other income. It does not move you to Form B. It counts only in the year you did it.
-- For one-off work, Relio also asks why. The reason is optional and is kept with your records in case LHDN asks.
-- **If you made a loss, enter 0.** Relio counts a side-income loss as zero and does not take it off your salary or carry it to another year.
-- If you do not know the amount yet, leave it empty. Relio will ask later.
+- **Regular** work counts as a business. You file Form B, due 30 June. Date a payment on the day you finished or billed the work, or the day you were paid if that came first.
+- **One-off** work is added to your other income. It does not move you to Form B. Use the day you were paid. Relio also asks why it was a one-off. The reason is optional and is kept with your records in case LHDN asks.
+- **Costs** are only what you spent to earn that income. Use the day you were charged.
+- **The date decides the year.** A payment dated in another year counts in that year.
+- **If costs are more than payments**, the income counts as zero. Relio does not take a loss off your salary or carry it to another year. If you enter a total yourself, enter 0 for a loss.
+- If you have no amounts yet, save it without any. Relio will ask later.
 
 ### Other income
 
-Choose **Other income** for rent, royalties, taxable interest or something else. Some kinds show "The estimate does not cover this" and cannot be added. See [What the estimate leaves out](#what-the-estimate-leaves-out).
+Choose **Other income** for rent, royalties, taxable interest or something else. Enter payments and costs, or one total, as for side work. Some kinds show "The estimate does not cover this" and cannot be added. See [What the estimate leaves out](#what-the-estimate-leaves-out).
 
 ### When your EA form arrives
 
 Your employer gives you an EA form by the end of February. Until then, Relio works from your monthly pay and bonuses.
 
-1. Open the job from **Records** or the Year page.
+1. On the job's card, press **Enter EA form**. It appears once the year is over. Before that, press **Edit** and open **EA form figures**.
 2. Copy in **Total pay for the year**, **Monthly tax deductions (PCB)**, **EPF you paid** and **SOCSO and EIS you paid**.
 3. Press **Save**.
 
@@ -129,7 +149,7 @@ Relio keeps estimating EPF and SOCSO until you fill in those two boxes, and Home
 
 ### Correct or remove income
 
-Open the income from **Records** or the Year page. You can change its name, last day and figures, or remove a bonus or pay change. **Remove** deletes the whole entry.
+On the Income page, press any pay, bonus, payment or cost to change or remove it. Press **Edit** on a card to change the name, dates and yearly figures. **Remove** there deletes the whole income with everything in it, in every year.
 
 ## Claim a relief
 
@@ -141,7 +161,7 @@ Start from a document with **Claim a relief with this**, or choose **Relief with
 4. Read any note shown for that relief. It may list conditions Relio cannot check.
 5. Press **Add claim**.
 
-A claim you add counts straight away. A claim suggested by [AI reading](#let-ai-read-a-receipt) waits on Home and on its document, and counts only after you press **Confirm**.
+A claim you add counts straight away. A claim suggested by [AI reading](#let-ai-read-a-receipt) waits on Home and on its document. One suggested in [Chat](#chat) waits in the chat too. Either counts only after you press **Confirm**.
 
 To change or remove a claim, open it on the Year page. Removing a claim keeps its documents.
 
@@ -177,7 +197,7 @@ The Year page holds everything for one tax year. Some parts are closed until you
 
 - **See your reliefs.** Each one shows how much you have used and its limit. You can also see reliefs you have not used and those that are not for you this year.
 - **Check your claims**, and change or remove them. “Still needs” names the document to find.
-- **Check your income** and enter figures from your EA form.
+- **Check your income.** Press one to open it on the Income page.
 - **Change your details for the year**, such as marital status. A change applies to that year only.
 - **Get the figures to file.** See [File your tax](#file-your-tax).
 
@@ -218,7 +238,7 @@ Home shows which form to use and when it is due.
 
 If you change something that affects that year's return afterwards, Relio tells you that your figures now differ. Changes to later years do not count. If you correct your return with LHDN, press **Mark as filed again**. Relio keeps every version.
 
-**Download everything** gives you a ZIP file with your original documents, a list of them and a summary PDF. If you filed together, the summary shows the joint return as you filed it, with both incomes, whichever of you downloads it. Until you file, the summary also lists claims that are recorded but not counted, such as one you have not confirmed. Keep a copy somewhere safe.
+**Download everything** gives you a ZIP file with your original documents, a list of them, a summary PDF and `income.csv`, which lists your pay, bonuses, payments, costs and totals. Chats are not included. If you filed together, the summary shows the joint return as you filed it, with both incomes, whichever of you downloads it. Until you file, the summary also lists claims that are recorded but not counted, such as one you have not confirmed. Keep a copy somewhere safe.
 
 ## Keep documents for 7 years
 
@@ -235,7 +255,7 @@ To keep a year for longer, press **Keep longer** beside it and choose a reason: 
 
 ## Let AI read a receipt
 
-This is optional and off until you add a service. It fills in the shop, date and total for you, which is most useful for photos.
+This is optional and off until you add a service. It fills in the shop, date and total for you, which is most useful for photos. The same service answers in [Chat](#chat).
 
 You can use Anthropic Claude, OpenAI, Google Gemini, DeepSeek, xAI Grok, OpenRouter, or another service that offers an OpenAI-compatible API. To turn it on:
 
@@ -246,11 +266,53 @@ You can use Anthropic Claude, OpenAI, Google Gemini, DeepSeek, xAI Grok, OpenRou
 
 Relio first asks the model to read a made-up receipt. If it cannot, nothing is saved. Some models read text but not pictures. Relio says so, and those models work only for PDFs with text you can select.
 
-To use it, open a document in **Records** and press **Read the details for me**. Check what it fills in. If it recognises a relief, it adds a suggested claim. Press **Confirm** to count it. If Relio cannot tell who the expense was for, it asks first. Open the claim to change or remove it. It does not replace details you typed yourself.
+To use it, open a document in **Records** and press **Read the details for me**. Check what it fills in. If it recognises a relief, it adds a suggested claim. Press **Confirm** to count it. An insurance statement is split by premium, so it can add several claims. Lines that do not count are listed with the reason. See [How insurance is split](#how-insurance-is-split). From a payslip or EA form, it may also show the pay figures it read. If Relio cannot tell who the expense was for, it asks first. Open the claim to change or remove it. It does not replace details you typed yourself.
 
-**What leaves your server.** Only the documents you choose, one at a time, and only to the service in use. The service's own terms decide how long it keeps them and whether it trains on them, so read those first. With some Claude models, if the model declines to read a document, another Anthropic model may read it instead.
+**What leaves your server.** Only the documents you ask it to read, one at a time, what you use in [Chat](#what-chat-sends), and any official PDF you [compare with the rules](#compare-an-official-pdf-with-the-rules). They go only to the service in use. The service's own terms decide how long it keeps them and whether it trains on them, so read those first. With some Claude models, if the model declines to read a document, another Anthropic model may read it instead.
 
-**More than one service.** You can save several, but only one is in use. Press a service to change its model, use it, or remove it with its key. To replace a key, remove the service and add it again. **Turn off** stops AI reading and keeps your saved services.
+**More than one service.** You can save several, but only one is in use. Press a service to change its model, use it, or remove it with its key. To replace a key, remove the service and add it again. **Turn off** stops AI reading and Chat, and keeps your saved services.
+
+## Chat
+
+Say what happened in your own words, and Chat works out what to record. It needs an AI service, the same one that [reads receipts](#let-ai-read-a-receipt).
+
+1. Open **Chat**. If you have a spouse in Relio or more than one year, choose the person and the year.
+2. Type a message, such as "I was promoted in July, from RM5,500 to RM6,500 a month" or "I bought a laptop for RM3,500". Press Enter to send, or Shift and Enter for a new line.
+3. To add photos or PDFs, press the paperclip, paste them or drop them on the box. They are saved in **Records** when you send.
+4. Check what it suggests. Nothing counts until you accept it.
+
+A message can have up to 4,000 characters and 10 files. If a file cannot be added, nothing is sent and your message stays in the box.
+
+**Claims.** Press **Confirm** to count a claim, **Edit** to correct it first, or **Remove**. With two or more, **Confirm all** does them together. If Relio does not know who a claim was for, it asks before it counts. Read any line under a claim, because it is something Relio cannot check. **Not counted** lists what gives no relief, and why.
+
+**Income.** Each suggestion lists what would be recorded, such as a job and its monthly pay from each date. Press **Add** or **Dismiss**. With two or more, **Add all** does them together. To correct income after adding it, see [Correct or remove income](#correct-or-remove-income).
+
+**Stop.** Press the square button to stop a reply. What it has already suggested stays. If you close the page instead, the reply is still finished and saved.
+
+**Past chats.** **New chat** starts again. **Past chats** opens or deletes earlier ones. Deleting a chat keeps its documents, its claims and any income you added. Income suggestions you have not added go with it.
+
+Chats are not part of **Download everything**. They are in the [server backup](../README.md#back-up).
+
+### How insurance is split
+
+One policy can hold premiums for different reliefs. Relio files each premium on its own, whether you type it in Chat or it reads the statement.
+
+| Premium | Relief | How much | Who is insured |
+|---|---|---|---|
+| Life cover, family takaful, or the basic plan of an investment-linked policy | Life insurance | All | You or your spouse. A child from 2026 |
+| Medical card, on its own or as a rider | Education and medical insurance | All | You, your spouse or a child |
+| Critical illness rider with its own premium | Education and medical insurance | All | You, your spouse or a child |
+| Critical illness sold at one price with term life or accident cover | Education and medical insurance | 60% | You, your spouse or a child |
+| Education policy | Education and medical insurance | All | You, your spouse or a child |
+| Deferred annuity | PRS and annuity | All | You or your spouse |
+| Waiver of premium rider, travel cover | None | | |
+| Accident cover alone, or anything else | Not filed | | |
+
+If you have only one total for life and medical together, Relio does not guess. Ask your insurer for the split, usually shown on the yearly premium statement. If it is not clear who is insured, Relio asks.
+
+### What Chat sends
+
+Your messages, the files you attach and the records it looks up go to the service in use. Each reply uses up to the last 40 messages of that chat. Leave out anything you do not want the service to see.
 
 ## Keep up with rule changes
 

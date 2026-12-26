@@ -13,17 +13,24 @@ const next = computed(() => view.next)
     <QuestionForm v-if="next.kind === 'question'" :key="JSON.stringify(next.question)" :question="next.question" :view="view" />
     <div v-else-if="next.kind === 'addIncome'" class="space-y-4">
       <div><h2 class="font-medium text-highlighted">Add your income for {{ view.year }}</h2><p class="mt-1 text-sm text-muted">A job, side income, or anything else you were paid for.</p></div>
-      <UButton to="/add" label="Add income" />
+      <UButton to="/income?change=add" label="Add income" />
     </div>
     <div v-else-if="next.kind === 'payMissing'" class="space-y-4">
       <h2 class="font-medium text-highlighted">What does {{ next.name }} pay you?</h2>
       <div class="flex flex-wrap gap-2">
-        <UButton :to="{ path: '/add', query: { change: 'pay', source: next.sourceId } }" label="Enter monthly pay" />
+        <UButton :to="{ path: '/income', query: { change: 'pay', source: next.sourceId } }" label="Enter monthly pay" />
         <UButton label="I have the EA form" color="neutral" variant="outline" @click="editing = next.sourceId" />
       </div>
     </div>
-    <div v-else-if="next.kind === 'sideIncomeMissing' || next.kind === 'regularMissing'" class="space-y-4">
-      <h2 class="font-medium text-highlighted">{{ next.kind === 'regularMissing' ? `Do you do ${next.name} regularly?` : `How much did ${next.name} make in ${view.year}?` }}</h2>
+    <div v-else-if="next.kind === 'sideIncomeMissing'" class="space-y-4">
+      <h2 class="font-medium text-highlighted">How much did {{ next.name }} make in {{ view.year }}?</h2>
+      <div class="flex flex-wrap gap-2">
+        <UButton :to="{ path: '/income', query: { change: 'payment', source: next.sourceId } }" label="Add payments" />
+        <UButton label="I only know the total" color="neutral" variant="outline" @click="editing = next.sourceId" />
+      </div>
+    </div>
+    <div v-else-if="next.kind === 'regularMissing'" class="space-y-4">
+      <h2 class="font-medium text-highlighted">Do you do {{ next.name }} regularly?</h2>
       <UButton label="Answer" @click="editing = next.sourceId" />
     </div>
     <div v-else-if="next.kind === 'eaMissing'" class="space-y-4">
@@ -53,7 +60,7 @@ const next = computed(() => view.next)
       <p class="mt-1 text-sm text-muted">Add receipts as you get them.</p>
     </div>
     <UModal :open="!!source" :title="source?.name" :description="`Figures for ${view.year}`" @update:open="(open: boolean) => { if (!open) editing = null }">
-      <template #body><SourceForm v-if="source" :source="source" :year="view.year" @done="editing = null" /></template>
+      <template #body><SourceForm v-if="source" :source="source" :year="view.year" ea-open @done="editing = null" /></template>
     </UModal>
   </section>
 </template>

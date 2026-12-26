@@ -1,0 +1,103 @@
+<script setup lang="ts">
+import type { IncomeAction } from '~/components/IncomeCard.vue'
+
+useHead({ title: 'Income · Relio' })
+const route = useRoute()
+const scope = await useScope()
+const { view } = await useYear(scope)
+if (!scope.person.value) await navigateTo('/')
+
+const kinds = [
+  { change: 'newJob', label: 'A job', detail: 'Monthly pay, promotions and bonuses', icon: 'i-lucide-briefcase' },
+  { change: 'side', label: 'Freelance or side gigs', detail: 'Payments and what you spent', icon: 'i-lucide-store' },
+  { change: 'other', label: 'Other income', detail: 'Rent, royalties and anything else', icon: 'i-lucide-coins' },
+] as const
+type Adding = 'add' | typeof kinds[number]['change']
+const entryKind = { pay: 'rate', bonus: 'bonus', payment: 'paid', cost: 'cost' } as const
+const isEntryAction = (action: string): action is keyof typeof entryKind => action in entryKind
+
+const sources = computed(() => view.value?.sources ?? [])
+const asked = (name: string): string | undefined => {
+  const value = route.query[name]
+  return typeof value === 'string' ? value : undefined
+}
+
+/** What the address asks for, or null when it no longer fits the records. */
+const form = computed(() => {
+  const change = asked('change')
+  if (!change) return null
+  if (change === 'add' || kinds.some(k => k.change === change)) {
+    const title = { add: 'Add income', newJob: 'Add a job', side: 'Add freelance or side work', other: 'Add other income' }[change as Adding]
+    return { is: change as Adding, title, description: change === 'add' ? 'What sort of income is it?' : `For ${scope.year.value}` }
+  }
+  const source = sources.value.find(s => s.id === asked('source'))
+  if (!source) return null
+  if (change === 'edit') return { is: 'edit' as const, source, title: source.name, description: `Details and figures for ${scope.year.value}` }
+  if (change === 'leftJob') return source.kind === 'job' ? { is: 'leftJob' as const, source, title: `When did you leave ${source.name}?`, description: undefined } : null
+  if (!isEntryAction(change) || (source.kind === 'job') !== (change === 'pay' || change === 'bonus')) return null
+  const kind = entryKind[change]
+  const id = asked('entry')
+  const pay = source.pay.find(p => p.id === id)
+  const entry = kind === 'rate' ? pay && { id: pay.id, date: pay.from, amountSen: pay.monthlySen, label: null } : source.events.find(e => e.id === id && e.kind === kind)
+  if (id && !entry) return null
+  const title = { rate: source.pay.length && !entry ? 'Pay changed' : 'Monthly pay', bonus: 'Bonus', paid: entry ? 'Payment' : 'Add a payment', cost: entry ? 'Cost' : 'Add a cost' }[kind]
+  return { is: 'entry' as const, source, kind, entry, title, description: source.name }
+})
+
+// Coming from the Year page the address ends in one card's ID. Without one, the router would jump to the top.
+const go = (query: Record<string, string>, replace = false, card?: string) =>
+  navigateTo({ path: '/income', query, hash: route.hash && card ? `#income-${card}` : route.hash }, { replace })
+const openAdd = (change: Adding) => go({ change })
+const openCard = (source: string, change: IncomeAction, entry?: string) => go({ change, source, ...(entry ? { entry } : {}) }, false, source)
+const close = () => go({}, true)
+// Removing an entry, or moving it to another year, takes its form away before the form can close itself.
+watch(form, (now) => { if (!now && asked('change')) void close() })
+
+const total = computed(() => sources.value.reduce((n, s) => n + s.sen, 0))
+const partial = computed(() => sources.value.some(s => s.basis === 'unknown'))
+</script>
+
+<template>
+  <div v-if="view && scope.person.value" class="space-y-6">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h1 class="text-xl font-semibold text-highlighted">{{ sources.length ? `Income in ${view.year}` : `Add your income for ${view.year}` }}</h1>
+      <div class="flex flex-wrap items-center gap-2">
+        <ScopeBar :scope="scope" />
+        <UButton v-if="sources.length" label="Add income" icon="i-lucide-plus" @click="openAdd('add')" />
+      </div>
+    </div>
+
+    <div v-if="!sources.length" class="flex flex-col items-start gap-4">
+      <p class="text-muted">Add each job, side gig and freelance project, and Relio adds them together.</p>
+      <UButton label="Add income" size="lg" @click="openAdd('add')" />
+    </div>
+    <template v-else>
+      <IncomeCard v-for="s in sources" :key="`${s.id}:${view.year}`" :source="s" :year="view.year" :today="scope.today.value" @open="(action: IncomeAction, entry?: string) => openCard(s.id, action, entry)" />
+      <p v-if="sources.length > 1" class="flex items-baseline justify-between gap-4 px-4 font-medium text-highlighted">
+        <span class="min-w-0">{{ partial ? 'Total so far' : 'Total' }}</span><span class="whitespace-nowrap tabular-nums">{{ rm(total) }}</span>
+      </p>
+    </template>
+
+    <!-- A press outside must not throw away a half-filled form. Esc and the close button still work. -->
+    <UModal :open="!!form" :title="form?.title" :description="form?.description" :content="{ onPointerDownOutside: (e: Event) => e.preventDefault() }" @update:open="(open: boolean) => { if (!open) close() }">
+      <template #body>
+        <div v-if="form" :key="route.fullPath">
+          <ul v-if="form.is === 'add'" class="divide-y divide-default">
+            <li v-for="k in kinds" :key="k.change">
+              <button type="button" class="flex min-h-14 w-full items-center gap-3 py-2 text-left" @click="openAdd(k.change)">
+                <UIcon :name="k.icon" class="size-5 shrink-0 text-muted" />
+                <span class="min-w-0 grow"><span class="block text-highlighted">{{ k.label }}</span><span class="block text-sm text-muted">{{ k.detail }}</span></span>
+                <UIcon name="i-lucide-chevron-right" class="size-5 shrink-0 text-dimmed" />
+              </button>
+            </li>
+          </ul>
+          <JobForm v-else-if="form.is === 'newJob'" :person-id="scope.person.value.id" :year="view.year" :today="scope.today.value" @done="close" />
+          <WorkForm v-else-if="form.is === 'side' || form.is === 'other'" :kind="form.is" :person-id="scope.person.value.id" :year="view.year" @done="close" />
+          <LastDayForm v-else-if="form.is === 'leftJob'" :source="form.source" @done="close" />
+          <EntryForm v-else-if="form.is === 'entry'" :source="form.source" :kind="form.kind" :entry="form.entry" :year="view.year" @done="close" />
+          <SourceForm v-else-if="form.is === 'edit'" :source="form.source" :year="view.year" :ea-open="scope.today.value > `${view.year}-12-31`" @done="close" />
+        </div>
+      </template>
+    </UModal>
+  </div>
+</template>

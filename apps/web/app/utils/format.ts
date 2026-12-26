@@ -17,7 +17,9 @@ export function senFromInput(text: string): number | null | undefined {
 }
 
 const dayFormat = new Intl.DateTimeFormat('en-MY', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+const shortDayFormat = new Intl.DateTimeFormat('en-MY', { day: 'numeric', month: 'short', timeZone: 'UTC' })
 const monthFormat = new Intl.DateTimeFormat('en-MY', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 export const day = (date: string): string => dayFormat.format(new Date(date.slice(0, 10)))
+export const shortDay = (date: string): string => shortDayFormat.format(new Date(date.slice(0, 10)))
 export const month = (date: string): string => monthFormat.format(new Date(date.slice(0, 10)))
 export const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`

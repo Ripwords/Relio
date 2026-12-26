@@ -1,25 +1,38 @@
 import { employmentIncome, type Job } from '@relio/tax-engine'
-import { and, asc, eq, inArray } from 'drizzle-orm'
+import { rulesFor } from '@relio/tax-rules'
+import { and, asc, eq, inArray, ne } from 'drizzle-orm'
 import type { Db } from '../../db/client'
 import { incomeEvents, incomeSources, sourceYears } from '../../db/schema'
-import { found, refuse, yearOf } from './common'
+import type { IncomeEntry } from '../../shared/chat'
+import { found, refuse, yearOf, type Tx } from './common'
 import { getTaxpayer } from './people'
 
 type Source = typeof incomeSources.$inferSelect
 type SourceEvent = typeof incomeEvents.$inferSelect
 type SourceYear = typeof sourceYears.$inferSelect
 
+export type YearFigures = Partial<Pick<SourceYear, 'totalSen' | 'pcbSen' | 'epfSen' | 'socsoSen'>>
+
 export interface NewSource {
   personId: string
   kind: Source['kind']
   name: string
-  startDate: string
+  /** Left out, it is the first pay line or entry, or 1 January of `year`. */
+  startDate?: string | null
   endDate?: string | null
   /** Jobs: pay per month from the start date. */
   monthlySen?: number | null
+  /** Jobs: pay per month from each date, so a promotion is a second line. */
+  pay?: { from: string, monthlySen: number }[]
+  bonuses?: { date: string, amountSen: number }[]
+  /** Jobs: figures from the EA form. */
+  figures?: { year: number } & YearFigures
   isRegular?: boolean | null
   oneOffReason?: string | null
-  /** Side and other income: net amount for `year`. */
+  /** Side and other income: separate payments and costs. */
+  entries?: IncomeEntry[]
+  /** Side and other income: net amount for a year. */
+  total?: { year: number, totalSen: number } | null
   year?: number
   totalSen?: number | null
 }
@@ -28,25 +41,61 @@ function checkDates(startDate: string, endDate: string | null): void {
   if (endDate !== null && endDate < startDate) throw refuse('The end date is before the start date.')
 }
 
+export interface NewEvent { kind: SourceEvent['kind'], date: string, amountSen: number, label?: string | null }
+
+const isEntry = (kind: SourceEvent['kind']): boolean => kind === 'paid' || kind === 'cost'
+const labelOf = (event: { label?: string | null }): string | null => event.label?.trim() || null
+
+function checkEvent(source: Pick<Source, 'kind' | 'startDate' | 'endDate'>, { kind, date }: Pick<NewEvent, 'kind' | 'date'>): void {
+  if (source.kind === 'job' && isEntry(kind)) throw refuse('A job has pay changes and bonuses, not separate payments and costs.')
+  if (source.kind !== 'job' && !isEntry(kind)) throw refuse('Only a job has pay changes and bonuses.')
+  if (isEntry(kind)) {
+    // It would show in no year, so a mistyped date could never be found and corrected.
+    if (!rulesFor(yearOf(date))) throw refuse(`There are no tax rules for ${yearOf(date)}, so nothing can be dated then.`)
+    return
+  }
+  if (date < source.startDate) throw refuse('That date is before this job started.')
+  if (kind === 'rate' && source.endDate !== null && date > source.endDate) throw refuse('That date is after this job ended.')
+}
+
+const earliest = (dates: string[]): string | undefined => [...dates].sort()[0]
+
 export async function addSource(db: Db, input: NewSource): Promise<Source> {
   await getTaxpayer(db, input.personId)
+  const { kind, name, pay = [], bonuses = [], entries = [], figures } = input
+  const job = kind === 'job'
+  if (job && (input.total || input.totalSen != null)) throw refuse('A job has monthly pay and bonuses, not one total.')
+  if (!job && figures) throw refuse('Only a job has an EA form.')
+  const totalYear = input.total?.year ?? input.year
+  const first = earliest([...pay.map(p => p.from), ...entries.map(e => e.date)])
+  // Work paid before the date given had already started by then.
+  const given = !job && input.startDate && first && first < input.startDate ? first : input.startDate
+  const startDate = given || first || (!job && totalYear ? `${totalYear}-01-01` : null)
+  if (!startDate) throw refuse('Say when this income started.')
   const endDate = input.endDate ?? null
-  checkDates(input.startDate, endDate)
+  checkDates(startDate, endDate)
+  const rates = [...pay]
+  if (job && input.monthlySen != null) rates.push({ from: startDate, monthlySen: input.monthlySen })
+  if (new Set(rates.map(r => r.from)).size < rates.length) throw refuse('Two pay amounts start on the same date.')
+  const events: NewEvent[] = [
+    ...rates.map(r => ({ kind: 'rate' as const, date: r.from, amountSen: r.monthlySen })),
+    ...bonuses.map(b => ({ kind: 'bonus' as const, ...b })),
+    ...entries,
+  ]
+  for (const event of events) checkEvent({ kind, startDate, endDate }, event)
+  const totals = figures ?? (input.total || (!job && input.totalSen != null ? { year: totalYear ?? yearOf(startDate), totalSen: input.totalSen } : null))
+
   return db.transaction(async (tx) => {
     const [row] = await tx.insert(incomeSources).values({
-      personId: input.personId, kind: input.kind, name: input.name, startDate: input.startDate, endDate,
-      isRegular: input.kind === 'side' ? input.isRegular ?? null : null,
-      oneOffReason: input.kind === 'side' ? input.oneOffReason ?? null : null,
+      personId: input.personId, kind, name, startDate, endDate,
+      isRegular: kind === 'side' ? input.isRegular ?? null : null,
+      oneOffReason: kind === 'side' ? input.oneOffReason ?? null : null,
     }).returning()
     const source = found(row, 'income')
-    if (input.kind === 'job') {
-      if (input.monthlySen != null) {
-        await tx.insert(incomeEvents).values({ sourceId: source.id, kind: 'rate', date: input.startDate, amountSen: input.monthlySen })
-      }
+    if (events.length) {
+      await tx.insert(incomeEvents).values(events.map(e => ({ sourceId: source.id, kind: e.kind, date: e.date, amountSen: e.amountSen, label: labelOf(e) })))
     }
-    else if (input.totalSen != null) {
-      await tx.insert(sourceYears).values({ sourceId: source.id, year: input.year ?? yearOf(input.startDate), totalSen: input.totalSen })
-    }
+    if (totals) await tx.insert(sourceYears).values({ sourceId: source.id, ...totals })
     return source
   })
 }
@@ -58,6 +107,10 @@ export async function updateSource(db: Db, id: string, patch: SourcePatch): Prom
     const [row] = await tx.select().from(incomeSources).where(eq(incomeSources.id, id)).for('update')
     const next = { ...found(row, 'income'), ...patch }
     checkDates(next.startDate, next.endDate)
+    if (patch.startDate !== undefined && next.kind !== 'job') {
+      const first = earliest(await entryDates(tx, id))
+      if (first && first < next.startDate) throw refuse(`The first payment or cost is dated ${first}. The start cannot be after it.`)
+    }
     await tx.update(incomeSources).set(patch).where(eq(incomeSources.id, id))
   })
 }
@@ -66,28 +119,74 @@ export async function removeSource(db: Db, id: string): Promise<void> {
   await db.delete(incomeSources).where(eq(incomeSources.id, id))
 }
 
-export interface NewEvent { kind: SourceEvent['kind'], date: string, amountSen: number }
+async function lockSource(tx: Tx, id: string): Promise<Source> {
+  const [row] = await tx.select().from(incomeSources).where(eq(incomeSources.id, id)).for('update')
+  return found(row, 'income')
+}
+
+const entryDates = async (tx: Tx, sourceId: string): Promise<string[]> =>
+  (await tx.select({ date: incomeEvents.date }).from(incomeEvents)
+    .where(and(eq(incomeEvents.sourceId, sourceId), inArray(incomeEvents.kind, ['paid', 'cost'])))).map(e => e.date)
+
+/**
+ * Keeps the start of side work on or before its first entry. `was` is an entry's old date: a start that came
+ * from it moves along, so a mistyped year does not leave empty years behind.
+ */
+async function followEntries(tx: Tx, source: Source, was?: string): Promise<void> {
+  if (source.kind === 'job') return
+  const first = earliest(await entryDates(tx, source.id))
+  if (!first || (first >= source.startDate && was !== source.startDate)) return
+  const startDate = source.endDate !== null && first > source.endDate ? source.endDate : first
+  if (startDate !== source.startDate) await tx.update(incomeSources).set({ startDate }).where(eq(incomeSources.id, source.id))
+}
 
 export async function addEvent(db: Db, sourceId: string, event: NewEvent): Promise<void> {
   await db.transaction(async (tx) => {
-    const [row] = await tx.select().from(incomeSources).where(eq(incomeSources.id, sourceId)).for('update')
-    const source = found(row, 'job')
-    if (source.kind !== 'job') throw refuse('Only a job has pay changes and bonuses.')
-    if (event.date < source.startDate) throw refuse('That date is before this job started.')
+    const source = await lockSource(tx, sourceId)
+    checkEvent(source, event)
     if (event.kind === 'rate') {
-      if (source.endDate !== null && event.date > source.endDate) throw refuse('That date is after this job ended.')
       await tx.delete(incomeEvents).where(and(
         eq(incomeEvents.sourceId, sourceId), eq(incomeEvents.kind, 'rate'), eq(incomeEvents.date, event.date)))
     }
-    await tx.insert(incomeEvents).values({ sourceId, ...event })
+    await tx.insert(incomeEvents).values({ sourceId, kind: event.kind, date: event.date, amountSen: event.amountSen, label: labelOf(event) })
+    await followEntries(tx, source)
+  })
+}
+
+/** The event with its income locked, so two changes to one income wait for each other. */
+async function lockEvent(tx: Tx, id: string): Promise<{ source: Source, event: SourceEvent } | null> {
+  const [seen] = await tx.select({ sourceId: incomeEvents.sourceId }).from(incomeEvents).where(eq(incomeEvents.id, id))
+  if (!seen) return null
+  const source = await lockSource(tx, seen.sourceId)
+  const [event] = await tx.select().from(incomeEvents).where(eq(incomeEvents.id, id))
+  return event ? { source, event } : null
+}
+
+export async function updateEvent(db: Db, id: string, change: Omit<NewEvent, 'kind'>): Promise<void> {
+  await db.transaction(async (tx) => {
+    const { source, event } = found(await lockEvent(tx, id) ?? undefined, 'entry')
+    // The first pay can be older than a start date that was corrected later.
+    if (change.date !== event.date) {
+      checkEvent(source, { kind: event.kind, date: change.date })
+      if (event.kind === 'rate') {
+        const [same] = await tx.select({ id: incomeEvents.id }).from(incomeEvents).where(and(
+          eq(incomeEvents.sourceId, source.id), eq(incomeEvents.kind, 'rate'), eq(incomeEvents.date, change.date), ne(incomeEvents.id, id)))
+        if (same) throw refuse('Another pay amount starts on the same date.')
+      }
+    }
+    await tx.update(incomeEvents).set({ date: change.date, amountSen: change.amountSen, label: labelOf(change) }).where(eq(incomeEvents.id, id))
+    await followEntries(tx, source, event.date)
   })
 }
 
 export async function removeEvent(db: Db, id: string): Promise<void> {
-  await db.delete(incomeEvents).where(eq(incomeEvents.id, id))
+  await db.transaction(async (tx) => {
+    const locked = await lockEvent(tx, id)
+    if (!locked) return
+    await tx.delete(incomeEvents).where(eq(incomeEvents.id, id))
+    await followEntries(tx, locked.source, locked.event.date)
+  })
 }
-
-export type YearFigures = Partial<Pick<SourceYear, 'totalSen' | 'pcbSen' | 'epfSen' | 'socsoSen'>>
 
 export async function setSourceYear(db: Db, sourceId: string, year: number, figures: YearFigures): Promise<void> {
   const [source] = await db.select().from(incomeSources).where(eq(incomeSources.id, sourceId))
@@ -105,10 +204,14 @@ export interface SourceInYear {
   isRegular: boolean | null
   oneOffReason: string | null
   sen: number
-  /** `ea`: from the EA form. `entered`: a net figure you typed. `estimate`: worked out from pay. */
-  basis: 'ea' | 'entered' | 'estimate' | 'unknown'
+  /** `ea`: from the EA form. `entered`: a net figure you typed. `entries`: payments less costs. `estimate`: worked out from pay. */
+  basis: 'ea' | 'entered' | 'entries' | 'estimate' | 'unknown'
+  /** Payments less costs, below zero for a loss. Null without any this year. A typed total still wins. */
+  entriesSen: number | null
   monthlySen: number | null
-  events: { id: string, kind: SourceEvent['kind'], date: string, amountSen: number }[]
+  /** Every pay line of a job, whatever the year. */
+  pay: { id: string, from: string, monthlySen: number }[]
+  events: { id: string, kind: SourceEvent['kind'], date: string, amountSen: number, label: string | null }[]
   figures: { totalSen: number | null, pcbSen: number | null, epfSen: number | null, socsoSen: number | null }
 }
 
@@ -129,13 +232,17 @@ export async function sourcesIn(db: Db, personId: string, year: number): Promise
     const own = events.filter(e => e.sourceId === source.id)
     const row = totals.find(t => t.sourceId === source.id && t.year === year)
     const rates = own.filter(e => e.kind === 'rate')
+    const entries = own.filter(e => isEntry(e.kind))
+    const inYear = entries.filter(e => yearOf(e.date) === year)
+    const entriesSen = inYear.length ? inYear.reduce((n, e) => n + (e.kind === 'cost' ? -e.amountSen : e.amountSen), 0) : null
     const oneOff = source.kind === 'side' && source.isRegular === false
     const running = oneOff
-      ? yearOf(source.startDate) === year
+      // Once its money is recorded, it belongs only to the years it was paid in.
+      ? yearOf(source.startDate) === year && !entries.length && !totals.some(t => t.sourceId === source.id && t.totalSen !== null)
       : yearOf(source.startDate) <= year && (source.endDate === null || yearOf(source.endDate) >= year)
-    let sen = row?.totalSen ?? 0
-    let basis: SourceInYear['basis'] = row?.totalSen != null ? 'entered' : 'unknown'
-    let active = running || row?.totalSen != null
+    let sen = row?.totalSen ?? Math.max(0, entriesSen ?? 0)
+    let basis: SourceInYear['basis'] = row?.totalSen != null ? 'entered' : entriesSen !== null ? 'entries' : 'unknown'
+    let active = running || basis !== 'unknown'
     if (source.kind === 'job') {
       const job: Job = {
         id: source.id, startDate: source.startDate, endDate: source.endDate,
@@ -148,9 +255,10 @@ export async function sourcesIn(db: Db, personId: string, year: number): Promise
     if (!active) return []
     return [{
       id: source.id, kind: source.kind, name: source.name, startDate: source.startDate, endDate: source.endDate,
-      isRegular: source.isRegular, oneOffReason: source.oneOffReason, sen, basis,
+      isRegular: source.isRegular, oneOffReason: source.oneOffReason, sen, basis, entriesSen,
       monthlySen: rates.filter(r => yearOf(r.date) <= year).at(-1)?.amountSen ?? rates[0]?.amountSen ?? null,
-      events: own.filter(e => yearOf(e.date) === year).map(({ id, kind, date, amountSen }) => ({ id, kind, date, amountSen })),
+      pay: rates.map(r => ({ id: r.id, from: r.date, monthlySen: r.amountSen })),
+      events: own.filter(e => yearOf(e.date) === year).map(({ id, kind, date, amountSen, label }) => ({ id, kind, date, amountSen, label })),
       figures: {
         totalSen: row?.totalSen ?? null, pcbSen: row?.pcbSen ?? null,
         epfSen: row?.epfSen ?? null, socsoSen: row?.socsoSen ?? null,

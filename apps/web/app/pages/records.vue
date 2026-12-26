@@ -24,8 +24,6 @@ const { data: documents } = await useAsyncData('documents', async () => scope.pe
 const openId = computed(() => typeof route.query.document === 'string' ? route.query.document : null)
 const opened = computed(() => documents.value?.find(d => d.id === openId.value))
 const open = (id: string | null) => navigateTo({ path: '/records', query: id ? { document: id } : {} }, { replace: id === null })
-const editing = ref<string | null>(null)
-const source = computed(() => view.value?.sources.find(s => s.id === editing.value))
 
 interface Entry { key: string, date: string, title: string, detail: string, amountSen: number | null, icon: string, go: () => unknown }
 const entries = computed<Entry[]>(() => {
@@ -43,12 +41,17 @@ const entries = computed<Entry[]>(() => {
   if (show.value !== 'documents' && !binned.value) {
     const wanted = search.value.toLowerCase()
     for (const s of view.value?.sources ?? []) {
-      if (wanted && !s.name.toLowerCase().includes(wanted)) continue
-      const go = (): void => { editing.value = s.id }
+      const matches = (text: string): boolean => text.toLowerCase().includes(wanted)
+      const named = matches(s.name)
+      const go = () => navigateTo({ path: '/income', hash: `#income-${s.id}` })
       const inYear = (date: string): boolean => date.startsWith(String(view.value?.year))
-      list.push({ key: s.id, date: inYear(s.startDate) ? s.startDate : `${view.value?.year}-01-01`, title: s.name, detail: inYear(s.startDate) ? 'Started' : 'Continued from last year', amountSen: s.basis === 'unknown' ? null : s.sen, icon: s.kind === 'job' ? 'i-lucide-briefcase' : 'i-lucide-coins', go })
-      for (const e of s.events) if (inYear(e.date) && !(e.kind === 'rate' && e.date === s.startDate)) list.push({ key: e.id, date: e.date, title: s.name, detail: e.kind === 'bonus' ? 'Bonus' : 'New monthly pay', amountSen: e.amountSen, icon: e.kind === 'bonus' ? 'i-lucide-gift' : 'i-lucide-trending-up', go })
-      if (s.endDate && inYear(s.endDate)) list.push({ key: `${s.id}-end`, date: s.endDate, title: s.name, detail: 'Ended', amountSen: null, icon: 'i-lucide-log-out', go })
+      if (named) list.push({ key: s.id, date: inYear(s.startDate) ? s.startDate : `${view.value?.year}-01-01`, title: s.name, detail: inYear(s.startDate) ? 'Started' : 'Continued from last year', amountSen: s.basis === 'unknown' ? null : s.sen, icon: s.kind === 'job' ? 'i-lucide-briefcase' : 'i-lucide-coins', go })
+      for (const e of s.events) {
+        if ((e.kind === 'rate' && e.date === s.startDate) || !(named || matches(e.label ?? ''))) continue
+        const { label, icon } = incomeEvent[e.kind]
+        list.push({ key: e.id, date: e.date, title: s.name, detail: e.label ? `${label}, ${e.label}` : label, amountSen: e.kind === 'cost' ? -e.amountSen : e.amountSen, icon, go })
+      }
+      if (named && s.endDate && inYear(s.endDate)) list.push({ key: `${s.id}-end`, date: s.endDate, title: s.name, detail: 'Ended', amountSen: null, icon: 'i-lucide-log-out', go })
     }
   }
   return list.sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0)
@@ -99,8 +102,5 @@ const untouched = computed(() => !typed.value && show.value === 'all' && !binned
     <USlideover :open="!!opened" :title="opened?.vendor ?? opened?.fileName" :description="opened ? `Added ${day(opened.receivedOn)}` : undefined" @update:open="(o: boolean) => { if (!o) open(null) }">
       <template #body><DocumentPanel v-if="opened" :key="opened.id" :item="opened" :view="view" :years="scope.person.value?.years ?? []" :reading-on="!!settings?.reader" @moved="(year: number) => { scope.year.value = year }" @close="open(null)" /></template>
     </USlideover>
-    <UModal :open="!!source" :title="source?.name" :description="`Figures for ${view.year}`" @update:open="(o: boolean) => { if (!o) editing = null }">
-      <template #body><SourceForm v-if="source" :source="source" :year="view.year" @done="editing = null" /></template>
-    </UModal>
   </div>
 </template>
