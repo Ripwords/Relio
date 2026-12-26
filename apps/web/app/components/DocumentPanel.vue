@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { FetchError } from 'ofetch'
 import { filePremium, type Claimant } from '@relio/tax-rules'
-import type { DocumentItem, TakenClaim } from '~~/server/services/documents'
+import type { BinnedCopies, DocumentItem } from '~~/server/services/documents'
 import type { ReadResult } from '~~/server/services/reading'
 import type { NamedHabit } from '~~/server/services/repeat-bills'
 import type { YearView } from '~~/server/services/year'
@@ -100,9 +100,19 @@ async function bin(): Promise<void> {
   if (await act(() => send(`/api/documents/${item.id}`, 'DELETE'), 'Moved to the bin for 30 days')) emit('close')
 }
 
-/** One possible duplicate is settled at a time. The next one shows once this is. */
-const copy = computed(() => copies[0])
-const choice = computed(() => copy.value && duplicateChoice(item, copy.value))
+/** Every likely copy of this bill is settled in one choice, however many times it is kept. */
+const choice = computed(() => copies.length ? duplicateChoice(item, copies) : null)
+const several = computed(() => copies.length > 1)
+/** The copies a confirmed claim uses, with what for. They are the ones that stay, so they are named first. */
+const claimedFor = computed(() => {
+  const to = choice.value
+  const used: [string, string][] = to?.action === 'none' ? to.claimed.map(c => [c.copy.id, c.usedFor]) : to?.action === 'binThis' ? [[to.keep.id, to.otherUsedFor]] : []
+  return new Map(used)
+})
+const allShown = ref(false)
+const ordered = computed(() => [...copies.filter(c => claimedFor.value.has(c.id)), ...copies.filter(c => !claimedFor.value.has(c.id))])
+/** A long list is cut to three, and never hides a claimed copy. */
+const shown = computed(() => allShown.value ? ordered.value : ordered.value.slice(0, Math.max(3, claimedFor.value.size)))
 /**
  * What was just done about a possible duplicate, with a way back. It is said here while the panel stays open:
  * an open panel hides the rest of the page, toasts included, from the keyboard and from screen readers.
@@ -123,26 +133,46 @@ function done(title: string, description: string | undefined, undo: () => Promis
     onClick: () => { toast.remove(id); void act(undo, 'Put back as it was') },
   }] })
 }
-/** Moves one copy to the bin because the other is kept. Its suggested claims go with it, and come back with Undo. */
-async function settle(binned: DocumentItem, kept: DocumentItem): Promise<boolean> {
-  let taken: TakenClaim[] = []
-  const ok = await act(async () => { taken = (await send<{ claims: TakenClaim[] }>(`/api/documents/${binned.id}/duplicate`, 'POST', { keptId: kept.id })).claims })
-  if (!ok) return false
+/** Moves copies to the bin, all in one step, because another is kept. Their suggested claims go with them, and come back with Undo. */
+async function settle(binned: DocumentItem[], kept: DocumentItem): Promise<boolean> {
+  const [first, ...rest] = binned
+  if (!first) return false
+  let did: BinnedCopies | undefined
+  const ok = await act(async () => { did = await send<BinnedCopies>(`/api/documents/${first.id}/duplicate`, 'POST', { keptId: kept.id, alsoIds: rest.map(c => c.id) }) })
+  if (!ok || !did) return false
+  const { claims: taken, binned: [moved, ...also] } = did
+  // Another window got there first: nothing was moved, so there is nothing to say or undo.
+  if (!moved) return true
+  const [self, many] = [binned.includes(item), also.length > 0]
   done(
-    binned.id === item.id ? 'This copy moved to the bin' : 'The other copy moved to the bin',
-    [taken.length ? `${taken.length > 1 ? 'Its suggested claims' : 'Its suggested claim'} went with it.` : '', 'It is deleted for good after 30 days.'].filter(Boolean).join(' '),
-    () => send(`/api/documents/${binned.id}/duplicate-undo`, 'POST', { claims: taken }),
-    binned.id === item.id,
+    self
+      ? many ? `This and ${plural(also.length, 'other copy', 'other copies')} moved to the bin` : 'This copy moved to the bin'
+      : many ? `The other ${also.length + 1} copies moved to the bin` : 'The other copy moved to the bin',
+    [
+      taken.length ? many ? `${plural(taken.length, 'suggested claim')} went with them.` : `${taken.length > 1 ? 'Its suggested claims' : 'Its suggested claim'} went with it.` : '',
+      many ? 'They are deleted for good after 30 days.' : 'It is deleted for good after 30 days.',
+    ].filter(Boolean).join(' '),
+    () => send(`/api/documents/${moved}/duplicate-undo`, 'POST', { claims: taken, alsoIds: also }),
+    self,
   )
   return true
 }
-const keepThis = (other: DocumentItem) => settle(other, item)
-async function binThis(other: DocumentItem): Promise<void> {
-  if (await settle(item, other)) emit('close')
+const keepThis = (others: DocumentItem[]) => settle(others, item)
+/** The claimed copy is the one kept. This one goes, and the other unclaimed copies with it. */
+async function binThis(kept: DocumentItem, others: DocumentItem[]): Promise<void> {
+  if (await settle([item, ...others], kept)) emit('close')
 }
-async function different(other: DocumentItem): Promise<void> {
-  const say = (yes: boolean) => send(`/api/documents/${item.id}/distinct`, 'PUT', { otherId: other.id, different: yes })
-  if (await act(() => say(true))) done('Both kept', 'They will not be asked about again.', () => say(false))
+/** Says this document is a different bill from every copy named, in one step. Undo forgets only the pairs that step made. */
+async function different(others: DocumentItem[]): Promise<void> {
+  const say = (otherIds: string[], yes: boolean) => send<{ created: { a: string, b: string }[] }>(`/api/documents/${item.id}/distinct`, 'PUT', { otherIds, different: yes })
+  const many = others.length > 1
+  let made: string[] = []
+  if (!await act(async () => { made = (await say(others.map(c => c.id), true)).created.map(({ a, b }) => a === item.id ? b : a) })) return
+  done(
+    many ? 'Kept as a different bill' : 'Both kept',
+    many ? `It will not be compared with those ${others.length} copies again.` : 'They will not be asked about again.',
+    async () => { if (made.length) await say(made, false) },
+  )
 }
 </script>
 
@@ -155,22 +185,33 @@ async function different(other: DocumentItem): Promise<void> {
       </div>
       <UButton label="Undo" color="neutral" variant="outline" :loading="busy" @click="undoLast" />
     </section>
-    <section v-if="copy && choice && !item.binnedAt && !claiming" class="space-y-3 rounded-lg border border-warning/25 bg-warning/10 p-4 text-sm" aria-label="Possible duplicate">
-      <h3 class="flex items-center gap-2 text-base font-medium text-highlighted"><UIcon name="i-lucide-copy" class="size-5 shrink-0 text-warning" />This may be kept twice</h3>
+    <section v-if="choice && !item.binnedAt && !claiming" class="space-y-3 rounded-lg border border-warning/25 bg-warning/10 p-4 text-sm" aria-label="Possible duplicate">
+      <h3 class="flex items-center gap-2 text-base font-medium text-highlighted"><UIcon name="i-lucide-copy" class="size-5 shrink-0 text-warning" />{{ several ? `This may be kept ${copies.length + 1} times` : 'This may be kept twice' }}</h3>
       <div class="min-w-0">
         <p class="text-muted">It looks like the same {{ item.kind === 'income' ? 'pay document' : 'bill' }} as:</p>
-        <button type="button" class="min-h-10 text-left font-medium text-highlighted underline decoration-muted underline-offset-4 [overflow-wrap:anywhere] hover:decoration-inherit" @click="emit('open', copy.id)">{{ copyLine(copy).name }}</button>
-        <p class="text-muted">{{ copyLine(copy, item.year).how }}. Press it to compare.</p>
+        <ul :class="several ? 'space-y-1' : ''">
+          <li v-for="copy in shown" :key="copy.id">
+            <button type="button" class="min-h-10 text-left font-medium text-highlighted underline decoration-muted underline-offset-4 [overflow-wrap:anywhere] hover:decoration-inherit" @click="emit('open', copy.id)">{{ copyLine(copy).name }}</button>
+            <p class="text-muted">{{ copyLine(copy, item.year).how }}.<template v-if="several && claimedFor.has(copy.id)"> Used for {{ claimedFor.get(copy.id) }}.</template><template v-if="!several"> Press it to compare.</template></p>
+          </li>
+        </ul>
+        <button v-if="shown.length < copies.length" type="button" class="min-h-10 text-left text-default underline decoration-muted underline-offset-4 hover:decoration-inherit" @click="allShown = true">and {{ copies.length - shown.length }} more</button>
+        <p v-if="several" class="text-muted">Press one to compare.</p>
       </div>
-      <p v-if="choice.action === 'binThis'" class="text-default">The other copy is already used for {{ choice.otherUsedFor }}, so it stays.</p>
-      <p v-else-if="choice.action === 'none'" class="text-default">Both are claimed: this one for {{ choice.usedFor }}, the other for {{ choice.otherUsedFor }}. Counting one bill twice claims too much. Open each and remove the claim that should not be there.</p>
-      <p v-else class="text-muted">Keeping this one moves the other copy to the bin, with any claim that was only suggested for it.</p>
+      <template v-if="choice.action === 'binThis'">
+        <p v-if="several" class="text-default">One copy is already used for {{ choice.otherUsedFor }}, so it stays. Moving this one to the bin also moves {{ choice.bin.length === 1 ? 'the other unclaimed copy' : `the other ${choice.bin.length} unclaimed copies` }}, with any claim that was only suggested for them.</p>
+        <p v-else class="text-default">The other copy is already used for {{ choice.otherUsedFor }}, so it stays.</p>
+      </template>
+      <template v-else-if="choice.action === 'none'">
+        <p v-if="several" class="text-default">{{ choice.usedFor ? `This one is used for ${choice.usedFor}, and ${plural(choice.claimed.length, 'other copy is', 'other copies are')} claimed too` : `${choice.claimed.length} of the copies are claimed` }}, so nothing goes to the bin in one press. Counting one bill twice claims too much. Open each claimed copy and remove the claim that should not be there.</p>
+        <p v-else class="text-default">Both are claimed: this one for {{ choice.usedFor }}, the other for {{ choice.claimed[0]?.usedFor }}. Counting one bill twice claims too much. Open each and remove the claim that should not be there.</p>
+      </template>
+      <p v-else class="text-muted">{{ several ? `Keeping this one moves the other ${copies.length} copies to the bin, with any claim that was only suggested for them.` : 'Keeping this one moves the other copy to the bin, with any claim that was only suggested for it.' }}</p>
       <div class="flex flex-wrap gap-2">
-        <UButton v-if="choice.action === 'keepThis'" label="Keep this one" :loading="busy" @click="keepThis(copy)" />
-        <UButton v-else-if="choice.action === 'binThis'" label="Move this one to the bin" :loading="busy" @click="binThis(copy)" />
-        <UButton label="They are different" color="neutral" variant="outline" :loading="busy" @click="different(copy)" />
+        <UButton v-if="choice.action === 'keepThis'" label="Keep this one" :loading="busy" @click="keepThis(choice.bin)" />
+        <UButton v-else-if="choice.action === 'binThis'" :label="several ? `Move this and ${plural(choice.bin.length, 'other copy', 'other copies')} to the bin` : 'Move this one to the bin'" :loading="busy" class="max-w-full text-left" :ui="{ label: 'text-clip whitespace-normal' }" @click="binThis(choice.keep, choice.bin)" />
+        <UButton :label="several ? 'This one is different' : 'They are different'" color="neutral" variant="outline" :loading="busy" @click="different(copies)" />
       </div>
-      <p v-if="copies.length > 1" class="text-muted">{{ plural(copies.length - 1, 'more possible copy', 'more possible copies') }} after this one.</p>
     </section>
     <UAlert v-if="item.damaged" color="error" variant="subtle" title="This file no longer matches what you added" description="Add it again from the original, or restore it from a backup." />
     <a v-if="isImage" :href="file" target="_blank" class="block"><img :src="file" :alt="item.fileName" class="max-h-80 w-full rounded-lg bg-elevated object-contain"></a>

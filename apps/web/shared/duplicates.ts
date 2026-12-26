@@ -133,3 +133,26 @@ export function likelyDuplicates(items: readonly Copy[], distinct: Iterable<read
   }
   return found
 }
+
+/**
+ * The copies of one bill as one group: each document with every other it is tied to, directly or through a copy between them.
+ * Every document of a group is given the same list, by its id. A copy that is not listed, such as one filed under another year, is counted in.
+ */
+export function copyGroups(items: readonly { id: string, duplicateOf: readonly string[] }[]): Map<string, string[]> {
+  const groups = new Map<string, string[]>()
+  for (const { id, duplicateOf } of items) {
+    if (!duplicateOf.length) continue
+    let group = groups.get(id)
+    if (!group) groups.set(id, group = [id])
+    for (const other of duplicateOf) {
+      const theirs = groups.get(other)
+      if (theirs === group) continue
+      // Two groups that turn out to be one bill become one.
+      for (const member of theirs ?? [other]) {
+        group.push(member)
+        groups.set(member, group)
+      }
+    }
+  }
+  return groups
+}

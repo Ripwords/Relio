@@ -1,5 +1,5 @@
 import type { DocumentItem } from '~~/server/services/documents'
-import { askOf, whatOf, type MonthSpend, type RecordAsk, type RecordRole } from '../../shared/records'
+import { askOf, whatOf, type CopyMark, type MonthSpend, type RecordAsk, type RecordRole } from '../../shared/records'
 import type { RepeatOffer } from '../../shared/repeat-bills'
 import type { NamedHabit, RepeatResult } from '~~/server/services/repeat-bills'
 import type { JudgedClaim } from '~~/server/services/year'
@@ -111,17 +111,35 @@ function usedFor({ claims, reliefs }: Claimed): string {
   return new Intl.ListFormat('en', { type: 'conjunction' }).format(reliefs.filter(r => codes.has(r.code)).map(r => r.name))
 }
 
-export type DuplicateChoice
-  = | { action: 'keepThis' }
-    | { action: 'binThis', otherUsedFor: string }
-    | { action: 'none', usedFor: string, otherUsedFor: string }
+export type DuplicateChoice<T>
+  /** No other copy is claimed: every other copy can go. */
+  = | { action: 'keepThis', bin: T[] }
+    /** One other copy is claimed, so it is the one kept. `bin` is the other unclaimed copies, which go with the open one. */
+    | { action: 'binThis', keep: T, bin: T[], otherUsedFor: string }
+    /** Two or more are claimed. `usedFor` is empty when the open one is not among them. */
+    | { action: 'none', usedFor: string, claimed: { copy: T, usedFor: string }[] }
 
-/** What to offer for a possible duplicate. A copy with a confirmed claim is never the one offered for the bin. */
-export function duplicateChoice(open: Claimed, other: Claimed): DuplicateChoice {
-  const [usedHere, usedThere] = [usedFor(open), usedFor(other)]
-  if (!usedThere) return { action: 'keepThis' }
-  return usedHere ? { action: 'none', usedFor: usedHere, otherUsedFor: usedThere } : { action: 'binThis', otherUsedFor: usedThere }
+/** What to offer for a bill that may be kept twice or more. A copy with a confirmed claim is never one offered for the bin. */
+export function duplicateChoice<T extends Claimed>(open: Claimed, others: readonly T[]): DuplicateChoice<T> {
+  const usedHere = usedFor(open)
+  const claimed = others.flatMap(copy => usedFor(copy) ? [{ copy, usedFor: usedFor(copy) }] : [])
+  const [only] = claimed
+  if (!only) return { action: 'keepThis', bin: [...others] }
+  if (usedHere || claimed.length > 1) return { action: 'none', usedFor: usedHere, claimed }
+  return { action: 'binThis', keep: only.copy, bin: others.filter(copy => copy !== only.copy), otherUsedFor: only.usedFor }
 }
+
+/**
+ * What a row on Records shows once the copies of one bill are listed together: the first says how many there are, the rest only that
+ * they are copies. `covered`: the offer above the list already asks about this receipt, so the row does not ask again.
+ */
+export function listBadge({ badge, detail }: Pick<RecordLine, 'badge' | 'detail'>, mark: CopyMark | null, covered: boolean): Pick<RecordLine, 'badge' | 'detail'> {
+  if (badge === asks.duplicate && mark?.copy) return { badge: null, detail: ['Another copy', ...(detail ? [detail] : [])].join(' · ') }
+  if (badge === asks.duplicate && mark?.copies) return { badge: `${badge} · ${mark.copies} copies`, detail }
+  return { badge: covered && badge === asks.unusedReceipt ? null : badge, detail }
+}
+/** Whether a row asks which copy of a bill to keep. */
+export const asksWhichCopy = ({ badge }: Pick<RecordLine, 'badge'>): boolean => badge === asks.duplicate
 
 /** One bar of the month strip, for someone who cannot see it. */
 export const monthLabel = ({ month, sen, receipts }: MonthSpend): string =>
