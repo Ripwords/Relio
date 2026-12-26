@@ -1,4 +1,4 @@
-/** Checking and showing figures. Shared by `draft.ts` and `edits.ts`. */
+/** Checking and showing figures. */
 export type Unit = 'rm' | 'percent'
 
 const amount = (n: number): string => n.toLocaleString('en-MY', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })

@@ -13,7 +13,7 @@ export const REBATES = 'REBATES'
 export const DONATIONS = 'DONATIONS'
 /** Starts the code of every relief the owner adds, so it can never meet a shipped one. */
 export const OWN_PREFIX = 'OWN_'
-const isOwn = (target: string): boolean => target.startsWith(OWN_PREFIX)
+export const isOwn = (target: string): boolean => target.startsWith(OWN_PREFIX)
 const isRelief = (target: string): boolean => target !== TAX_RATES && target !== REBATES && target !== DONATIONS
 
 // ---- Edits
@@ -81,7 +81,8 @@ function canonical(value: unknown): string {
       ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)))
       : v)
 }
-const same = (a: unknown, b: unknown): boolean => canonical(a) === canonical(b)
+/** The same rule, wherever each is cited from. */
+export const sameRule = (a: unknown, b: unknown): boolean => canonical(a) === canonical(b)
 
 const missingRelief = (rules: RuleSet): string => `This relief is not in the ${rules.year} rules.`
 
@@ -90,8 +91,8 @@ const missingRelief = (rules: RuleSet): string => `This relief is not in the ${r
 type Group = Extract<Predicate, { of: Predicate[] }>
 type Leaf = Exclude<Predicate, Group>
 const isGroup = (p: Predicate): p is Group => p.op === 'all' || p.op === 'any'
-/** Any one of these is enough. */
-type Clause = Leaf[]
+/** One condition. Any one of its parts is enough. */
+export type Clause = Leaf[]
 
 /** Every clause must hold. Any tree of all and any can be written this way. */
 function clausesOf(p: Predicate | undefined): Clause[] {
@@ -116,6 +117,24 @@ const clausesKey = (clauses: Clause[]): string => clauses.map(clauseKey).sort().
 /** The conditions of a relief other than who it is for, in words. A proposal names one by its place here, from 1. */
 export const conditionsIn = (relief: Pick<ReliefRule, 'eligibility'>): string[] =>
   conditionsOf(clausesOf(relief.eligibility)).map(c => describeCondition({ op: 'any', of: c }))
+
+/** Who a relief is for, and its other conditions in the order of `conditionsIn`. */
+export function readEligibility(old: Predicate | undefined): { claimants: Claimant[] | null, conditions: Clause[] } {
+  const clauses = clausesOf(old)
+  return { claimants: claimantsOf(clauses), conditions: conditionsOf(clauses) }
+}
+
+/** The opposite of `readEligibility`. Gives back the tree itself when nothing changed, so it compares as equal. */
+export function writeEligibility(old: Predicate | undefined, next: { claimants: Claimant[] | null, conditions: Clause[] }): Predicate | undefined {
+  const before = clausesOf(old)
+  const who = next.claimants
+  const people = claimantsOf(before)
+  const kept = who && people && sameRule([...new Set(who)].sort(), [...people].sort())
+  const whoClauses: Clause[] = kept ? before.filter(whoIn) : who ? [[{ op: 'claimant', in: claimants.filter(c => who.includes(c)) }]] : []
+  const conditions = new Map(next.conditions.map(c => [clauseKey(c), c]))
+  const clauses = [...whoClauses, ...conditions.values()]
+  return clausesKey(clauses) === clausesKey(before) ? old : treeOf(clauses)
+}
 
 function neverMet(leaf: Leaf): boolean {
   switch (leaf.op) {
@@ -226,7 +245,7 @@ export function applyEdits(rules: RuleSet, edits: readonly RuleEdit[]): AppliedE
   const use = (edit: RuleEdit): void => {
     result.applied.push(edit)
     const shipped = valueIn(rules, edit.target)
-    if (!shipped || !edit.base || same(edit.base, shipped) || (edit.action !== 'off' && same(edit.value, shipped))) return
+    if (!shipped || !edit.base || sameRule(edit.base, shipped) || (edit.action !== 'off' && sameRule(edit.value, shipped))) return
     result.conflicts.push({ edit, shipped })
   }
   for (const [target, group] of groups) {
@@ -325,7 +344,7 @@ export const proposalsSchema = z4.object({ proposals: z4.array(proposalSchema) }
 export type EditDraft = Omit<RuleEdit, 'id' | 'createdAt' | 'source'> & { quotes: string[] }
 
 export interface CheckedProposals {
-  accepted: EditDraft[]
+  accepted: (EditDraft & { proposal: Proposal })[]
   refused: { proposal: Proposal, name: string, reason: string }[]
   /** The rules already say this. */
   unchanged: Proposal[]
@@ -511,7 +530,7 @@ function newEligibility(read: Reader, old: Predicate | undefined, { claimants: w
   let next = [...before.flatMap(c => swaps.has(c) ? [swaps.get(c) ?? []] : [c]), ...added].filter(c => c.length)
   if (who) {
     refuseIf(!who.who.length, 'It does not say who the relief is for.')
-    if (!people || !same([...new Set(who.who)].sort(), [...people].sort())) {
+    if (!people || !sameRule([...new Set(who.who)].sort(), [...people].sort())) {
       read.quote(who.quote)
       const clause: Clause = [{ op: 'claimant', in: claimants.filter(c => who.who.includes(c)) }]
       const at = next.findIndex(c => whoIn(c))
@@ -547,7 +566,8 @@ function newRelief(read: Reader, old: ReliefValue | null, code: string, proposal
   }
 }
 
-function ownCode(name: string, taken: Set<string>): string {
+/** A code for an added relief that nothing in `taken` has. */
+export function ownCode(name: string, taken: Set<string>): string {
   const code = OWN_PREFIX + (name.normalize('NFKD').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40) || 'RELIEF')
   let free = code
   for (let n = 2; taken.has(free); n++) free = `${code}_${n}`
@@ -613,7 +633,7 @@ function draftFrom(rules: RuleSet, shipped: RuleSet, proposal: Proposal, documen
     refuseIf(action === 'add' && name && flattenReliefs(rules.reliefs).some(r => r.name.toLowerCase() === name.toLowerCase()), 'There is already a relief with this name.')
     value = newRelief(read, old && 'code' in old ? old : null, target, proposal)
   }
-  if (old && same(old, value)) return null
+  if (old && sameRule(old, value)) return null
   withValue(rules, target, value, draft.parent, { key: 'EDIT_CHECK', title: 'Check', url: null })
   return { ...draft, value }
 }
@@ -636,7 +656,7 @@ export function checkProposals(rules: RuleSet, proposals: readonly Proposal[], t
     if ('reason' in drafted) result.refused.push({ proposal, name: proposedName(rules, proposal), reason: drafted.reason })
     else if (!drafted.done) result.unchanged.push(proposal)
     else {
-      result.accepted.push(drafted.done)
+      result.accepted.push({ ...drafted.done, proposal })
       seen.add(drafted.done.target)
       taken.add(drafted.done.target)
     }
@@ -645,12 +665,13 @@ export function checkProposals(rules: RuleSet, proposals: readonly Proposal[], t
 }
 
 const NAMES = new Map([[TAX_RATES, 'Tax rates'], [REBATES, 'Tax rebates'], [DONATIONS, 'Approved donations']])
-const nameOf = (rules: RuleSet, target: string): string => NAMES.get(target) ?? findRelief(rules, target)?.name ?? 'Unknown relief'
+/** What a target is called on screen. */
+export const targetName = (rules: RuleSet, target: string): string => NAMES.get(target) ?? findRelief(rules, target)?.name ?? 'Unknown relief'
 /** Reads a proposal that may not have the right shape. */
 function proposedName(rules: RuleSet, proposal: Proposal): string {
   const shape = z.object({ code: z.string().nullable().catch(null), wording: z.array(z.object({ part: z.string(), text: z.string() })).catch([]) })
   const { data } = shape.safeParse(proposal)
-  return data?.code ? nameOf(rules, data.code) : data?.wording.find(w => w.part === 'name')?.text || 'Unknown relief'
+  return data?.code ? targetName(rules, data.code) : data?.wording.find(w => w.part === 'name')?.text || 'Unknown relief'
 }
 
 // ---- Words
@@ -715,13 +736,21 @@ export function describeCondition(p: Predicate): string {
 
 const money = (sen: number): string => showFigure('rm', sen / 100)
 const percent = (hundredths: number): string => showFigure('percent', hundredths / 100)
-function showCap(cap: Cap): string {
+function describeCap(cap: Cap): string {
   switch (cap.kind) {
     case 'fixed': return money(cap.sen)
     case 'perDependent': return `${money(cap.sen)} for each child`
     case 'byPropertyPrice': return list(cap.tiers.map(t => `${money(t.sen)} for a home up to ${money(t.maxPriceSen)}`), 'and')
     default: return cap satisfies never
   }
+}
+
+/** The limit of a target in words. Null for tax rates, which have none. */
+export function describeLimit(value: EditValue): string | null {
+  if (Array.isArray(value)) return null
+  if ('selfSen' in value) return `${money(value.selfSen)} for yourself, ${money(value.spouseSen)} for a spouse`
+  if ('capPercentOfIncome' in value) return `${showFigure('percent', value.capPercentOfIncome)} of income`
+  return describeCap(value.cap)
 }
 
 function moved(label: string, from: string | undefined, to: string | undefined): string[] {
@@ -742,11 +771,11 @@ function describeRelief(rules: RuleSet, old: Partial<ReliefValue>, value: Relief
     return people ? list(claimants.filter(c => people.includes(c)).map(c => WHO[c]), 'or') : undefined
   }
   const papers = (v: Partial<ReliefValue>): string | undefined => v.documents?.length ? list(v.documents.map(d => PAPERS[d]), 'and') : undefined
-  const fills = (v: Partial<ReliefValue>): string | undefined => v.fillsInto?.length ? v.fillsInto.map(code => nameOf(rules, code)).join(', then ') : undefined
+  const fills = (v: Partial<ReliefValue>): string | undefined => v.fillsInto?.length ? v.fillsInto.map(code => targetName(rules, code)).join(', then ') : undefined
   const rank = (v: Partial<ReliefValue>): string | undefined => v.exclusive && `place ${v.exclusive.priority} in the ${v.exclusive.group} group`
   return [
     ...old.name === undefined ? [] : moved('Name', quoted(old.name), quoted(value.name)),
-    ...moved('Limit', old.cap && showCap(old.cap), showCap(value.cap)),
+    ...moved('Limit', old.cap && describeCap(old.cap), describeCap(value.cap)),
     ...moved('Covers', quoted(old.covers), quoted(value.covers)),
     ...moved('Who it is for', who(before), who(after)),
     ...without(had, has).map(words => `No longer a condition: ${words}.`),
@@ -766,7 +795,7 @@ export function describeEdit(rules: RuleSet, { target, action, value, parent }: 
   if (action === 'off') {
     const inside = flattenReliefs(findRelief(rules, target)?.children ?? []).map(r => r.name)
     return [
-      `${nameOf(rules, target)} is switched off. Its claims stay but count for nothing.`,
+      `${targetName(rules, target)} is switched off. Its claims stay but count for nothing.`,
       ...inside.length ? [`This also switches off what is inside it: ${list(inside, 'and')}.`] : [],
     ]
   }
@@ -789,5 +818,32 @@ export function describeEdit(rules: RuleSet, { target, action, value, parent }: 
   }
   const old = valueIn(rules, target)
   if (old && 'code' in old) return describeRelief(rules, old, value)
-  return [`New relief: ${value.name}${parent ? `, under ${nameOf(rules, parent)}` : ''}.`, ...describeRelief(rules, {}, value)]
+  return [`New relief: ${value.name}${parent ? `, under ${targetName(rules, parent)}` : ''}.`, ...describeRelief(rules, {}, value)]
+}
+
+/** A year's rules as a list for whoever drafts proposals, with the codes and condition numbers a proposal names. */
+export function describeRules(rules: RuleSet): string {
+  const off = offCodes(rules)
+  const lines = (reliefs: ReliefRule[], heading: string | null): string[] => reliefs.flatMap((relief) => {
+    const { claimants: who } = readEligibility(relief.eligibility)
+    const parts = [
+      `${relief.code}: ${relief.name}`,
+      ...off.has(relief.code) ? ['switched off'] : [],
+      ...heading ? [`under ${heading}`] : [],
+      ...relief.children?.length ? ['a heading'] : [],
+      `limit ${describeCap(relief.cap)} (${relief.cap.kind})`,
+      ...relief.covers ? [`covers: ${relief.covers}`] : [],
+      ...who ? [`claimants: ${who.join(', ')}`] : [],
+      ...conditionsIn(relief).map((words, i) => `condition ${i + 1}: ${words}`),
+      ...relief.notes ? [`notes: ${relief.notes}`] : [],
+    ]
+    return [`- ${parts.join('; ')}`, ...lines(relief.children ?? [], relief.code)]
+  })
+  const { rebates, donations } = rules
+  return [
+    ...lines(rules.reliefs, null),
+    `- ${TAX_RATES}: ${rules.bands.map(b => `${percent(b.rateBp)} above ${money(b.fromSen)}`).join(', ')}`,
+    `- ${REBATES}: self ${money(rebates.selfSen)}, spouse ${money(rebates.spouseSen)}, incomeLimit ${money(rebates.chargeableLimitSen)}`,
+    `- ${DONATIONS}: ${showFigure('percent', donations.capPercentOfIncome)} of income`,
+  ].join('\n')
 }

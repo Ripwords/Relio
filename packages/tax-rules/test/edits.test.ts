@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod/v4'
 import {
-  applyEdits, checkProposals, claimants, conditionsIn, describeCondition, describeEdit, documentKinds, educationLevels, factKeys, findRelief,
-  flattenReliefs, maritalStatuses, offCodes, proposalSchema, proposalsSchema, ruleEditSchema, ruleSetSchema, ruleYears, rulesFor, valueIn,
+  applyEdits, checkProposals, claimants, conditionsIn, describeCondition, describeEdit, describeRules, documentKinds, educationLevels, factKeys, findRelief,
+  flattenReliefs, maritalStatuses, offCodes, proposalSchema, proposalsSchema, readEligibility, ruleEditSchema, ruleSetSchema, ruleYears, rulesFor, valueIn, writeEligibility,
   type Predicate, type Proposal, type ReliefRule, type ReliefValue, type RuleEdit, type RuleSet,
 } from '../src/index'
 
@@ -174,7 +174,8 @@ const raised = 'The lifestyle relief is increased to RM3,000 for each individual
 describe('checking proposals', () => {
   it('turns ringgit into the units of the rules, and gives an edit that applies', () => {
     const { edit: found } = check(proposal({ limits: [limit(3000, raised)] }), `Act\n${raised.replace('relief ', 'relief\n ')}`)
-    expect(found).toEqual({ year: 2026, target: 'LIFESTYLE', action: 'change', value: value('LIFESTYLE', { cap: rm(3000) }), base: value('LIFESTYLE'), parent: null, quotes: [raised] })
+    const { proposal: _, ...content } = found!
+    expect(content).toEqual({ year: 2026, target: 'LIFESTYLE', action: 'change', value: value('LIFESTYLE', { cap: rm(3000) }), base: value('LIFESTYLE'), parent: null, quotes: [raised] })
     expect(applyEdits(rules, [edit('LIFESTYLE', found)]).dropped).toEqual([])
   })
   it('takes the base from the shipped rules when others are in use', () => {
@@ -380,5 +381,37 @@ describe('describing', () => {
       'Childcare and kindergarten is switched off. Its claims stay but count for nothing.',
       'This also switches off what is inside it: Nursery or kindergarten, to age 6 and Day-care or transit centre, to age 12.',
     ])
+  })
+})
+
+describe('who and when, as a person edits them', () => {
+  const all = ruleYears().flatMap(year => flattenReliefs(get(year).reliefs))
+  it('come back as the very same tree when nothing changed', () => {
+    for (const r of all) expect(writeEligibility(r.eligibility, readEligibility(r.eligibility))).toBe(r.eligibility)
+  })
+  it('are in the order of their words', () => {
+    for (const r of all) {
+      expect(readEligibility(r.eligibility).conditions.map(of => describeCondition({ op: 'any', of }))).toEqual(conditionsIn(r))
+    }
+  })
+  it('change only what is changed', () => {
+    const old: Predicate = { op: 'all', of: [{ op: 'claimant', in: ['self', 'child'] }, { op: 'gender', is: 'female' }] }
+    const read = readEligibility(old)
+    expect(writeEligibility(old, { ...read, claimants: ['child', 'self'] })).toBe(old)
+    expect(writeEligibility(old, { ...read, claimants: ['spouse', 'self'] })).toEqual({ op: 'all', of: [{ op: 'claimant', in: ['self', 'spouse'] }, { op: 'gender', is: 'female' }] })
+    expect(writeEligibility(old, { claimants: null, conditions: [] })).toBeUndefined()
+    expect(writeEligibility(undefined, { claimants: null, conditions: [[{ op: 'gender', is: 'male' }], [{ op: 'gender', is: 'male' }]] })).toEqual({ op: 'gender', is: 'male' })
+  })
+})
+
+describe('describeRules', () => {
+  it('lists every code, with condition numbers a proposal can name', () => {
+    const lines = describeRules(rules).split('\n')
+    expect(lines).toHaveLength(flattenReliefs(rules.reliefs).length + 3)
+    for (const relief of flattenReliefs(rules.reliefs)) {
+      const line = lines.find(l => l.startsWith(`- ${relief.code}: ${relief.name}`)) ?? ''
+      conditionsIn(relief).forEach((words, i) => expect(line).toContain(`condition ${i + 1}: ${words}`))
+    }
+    expect(lines.at(-3)).toMatch(/^- TAX_RATES: 0% above RM 0, /)
   })
 })

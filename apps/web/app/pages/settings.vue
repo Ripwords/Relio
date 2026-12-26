@@ -93,7 +93,13 @@ async function signOut(): Promise<void> {
 
     <AiReading />
 
-    <RuleUpdates />
+    <section id="rules" class="scroll-mt-6">
+      <h2 class="font-medium text-highlighted">Tax rules</h2>
+      <NuxtLink to="/rules" class="flex min-h-12 items-center justify-between gap-4 py-2">
+        <span class="min-w-0">See or change reliefs, limits and rates</span>
+        <UIcon name="i-lucide-chevron-right" class="size-5 shrink-0 text-dimmed" />
+      </NuxtLink>
+    </section>
 
     <section id="backup" class="scroll-mt-6">
       <h2 class="font-medium text-highlighted">Backup</h2>

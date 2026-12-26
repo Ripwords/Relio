@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findRelief, flattenReliefs, ruleSetSchema, ruleYears, rulesFor, type RuleSet } from '../src/index'
+import { changesSince, findRelief, flattenReliefs, ruleSetSchema, ruleYears, rulesFor, type RuleSet } from '../src/index'
 
 const get = (year: number): RuleSet => {
   const r = rulesFor(year)
@@ -59,5 +59,14 @@ describe('rule files', () => {
     expect(ruleSetSchema.safeParse({ ...base, reliefs: [first, first] }).success).toBe(false)
     expect(ruleSetSchema.safeParse({ ...base, reliefs: [{ ...first, source: 'nowhere' }] }).success).toBe(false)
     expect(ruleSetSchema.safeParse({ ...base, bands: [...base.bands].reverse() }).success).toBe(false)
+  })
+})
+
+describe('what changed since a revision', () => {
+  it('is listed oldest first', () => {
+    const later = { ...get(2026), revision: 3, changes: ['c'], earlier: [{ revision: 1, changes: ['a'] }, { revision: 2, changes: ['b'] }] }
+    expect(changesSince(later, 1)).toEqual(['b', 'c'])
+    expect(changesSince(later, 2)).toEqual(['c'])
+    expect(changesSince(later, 3)).toEqual([])
   })
 })

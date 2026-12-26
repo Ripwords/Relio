@@ -7,8 +7,9 @@ import { photoForReader } from '../lib/photo'
 import { readFile, type FileContents } from '../lib/read-file'
 import { invoiceUrlIn, realDate, receiptDetails, senFrom } from '../lib/receipt-text'
 import { addClaim } from './claims'
-import { found, yearOf } from './common'
+import { found, yearOf, type Tx } from './common'
 import { lockDocument, openDocument, updateDocument, type Vault } from './documents'
+import { offReason, rulesIn } from './rules'
 import { claimChoices } from './year'
 
 const rowOf = async (db: Db, id: string) => found((await db.select().from(documents).where(eq(documents.id, id)))[0], 'document')
@@ -51,7 +52,7 @@ export interface ReadResult {
 
 /** Insurance is filed by what each premium buys, so a model may not pick these for a whole document. */
 const BY_PREMIUM = ['LIFE_INSURANCE', 'INSURANCE_EDU_MEDICAL']
-const reliefsFor = (year: number) => claimChoices(year).filter(r => !BY_PREMIUM.includes(r.code))
+const reliefsFor = async (db: Tx, year: number) => (await claimChoices(db, year)).filter(r => !BY_PREMIUM.includes(r.code))
 
 const printedSen = (amount: string | null): number | null => amount === null ? null : senFrom(amount.replace(/^\s*(?:RM|MYR)/i, ''))
 
@@ -70,7 +71,7 @@ function payIn({ pay, currency }: ModelAnswer): ReadResult['pay'] {
 export async function readWithProvider(db: Db, vault: Vault, id: string, ask: AskModel, today: string): Promise<ReadResult> {
   const { bytes, mime } = await openDocument(db, vault, id)
   const { year: askedYear } = await rowOf(db, id)
-  const about = { year: askedYear, reliefs: reliefsFor(askedYear) }
+  const about = { year: askedYear, reliefs: await reliefsFor(db, askedYear) }
   const answer = await ask(mime === 'application/pdf' ? { bytes, mime, ...about } : { bytes: await photoForReader(bytes, mime), mime: 'image/jpeg', ...about })
 
   const [, year, month, day] = /^(\d{4})-(\d{2})-(\d{2})$/.exec(answer.date ?? '') ?? []
@@ -100,7 +101,7 @@ export async function readWithProvider(db: Db, vault: Vault, id: string, ask: As
     }
 
     if (!insurance) {
-      result.code = kind === 'receipt' ? reliefsFor(row.year).find(r => r.code === answer.reliefCode)?.code ?? null : null
+      result.code = kind === 'receipt' ? (await reliefsFor(tx, row.year)).find(r => r.code === answer.reliefCode)?.code ?? null : null
       if (result.code && totalSen && dated === row.year && !used.length && !row.binnedAt) await suggest(result.code, totalSen, null)
       return result
     }
@@ -110,6 +111,7 @@ export async function readWithProvider(db: Db, vault: Vault, id: string, ask: As
         : row.year !== askedYear ? 'The tax year was changed during the reading. Read it again.'
           : dated !== row.year ? `This document is for ${dated}, not ${row.year}.`
             : used.length ? 'This document is already used. Add this premium yourself if it is missing.' : null
+    const rules = await rulesIn(tx, row.year)
     for (const premium of answer.premiums) {
       const label = premium.label.trim().slice(0, 120) || 'Premium'
       const amountSen = answer.currency === 'MYR' ? printedSen(premium.amount) : null
@@ -121,7 +123,9 @@ export async function readWithProvider(db: Db, vault: Vault, id: string, ask: As
       const { kind: buys, insured } = premium
       result.premiums.push({ label, kind: buys, insured, amountSen })
       const filed = filePremium(row.year, { kind: buys, insured, amountSen })
+      const off = filed.counts && rules ? offReason(rules, filed.code) : null
       if (!filed.counts) result.unfiled.push({ label, amountSen, reason: filed.reason, ask: filed.ask })
+      else if (off) result.unfiled.push({ label, amountSen, reason: off, ask: null })
       else if (!blocked) {
         result.code ??= filed.code
         await suggest(filed.code, filed.amountSen, label)

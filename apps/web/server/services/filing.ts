@@ -4,7 +4,8 @@ import type { Db } from '../../db/client'
 import { filings } from '../../db/schema'
 import { refuse, type Tx } from './common'
 import { getTaxpayer, saveChildYear, savePersonYear } from './people'
-import { prepare, rulesOrRefuse, type Prepared } from './year'
+import { changedRuleNames, rulesOrRefuse } from './rules'
+import { prepare, type Prepared } from './year'
 
 /** `jointWithSpouse`: this person's income is on their spouse's return. */
 export type FilingType = 'separate' | 'joint' | 'jointWithSpouse'
@@ -17,12 +18,14 @@ export interface FiledSnapshot {
   sources: { name: string, kind: string, sen: number, basis: string }[]
   /** Null when the figures are on the spouse's return. */
   assessment: Assessment | null
+  /** Names of the rules the owner had changed. */
+  changedRules?: string[]
 }
 
 export interface FileInput { personId: string, year: number, filedOn: string, type: FilingType }
 
 export async function fileYear(db: Db, { personId, year, filedOn, type }: FileInput, today: string): Promise<void> {
-  const rules = rulesOrRefuse(year)
+  const rules = await rulesOrRefuse(db, year)
   if (rules.status !== 'law') throw refuse(`The rules for ${year} are not law yet, so it cannot be marked as filed.`)
   if (filedOn <= `${year}-12-31`) throw refuse(`${year} had not ended on that date.`)
   if (filedOn > today) throw refuse('The filing date is in the future.')
@@ -33,8 +36,10 @@ export async function fileYear(db: Db, { personId, year, filedOn, type }: FileIn
     return fileYear(db, { personId: person.spouseId, year, filedOn, type: 'joint' }, today)
   }
   const own = await prepare(db, personId, year)
+  const changedRules = await changedRuleNames(db, year)
   const snapshot = (from: Prepared, kind: FilingType, assessment: Assessment | null): FiledSnapshot => ({
     type: kind, ruleRevision: rules.revision, engineVersion: ENGINE_VERSION, input: from.input, assessment,
+    ...(changedRules.length && { changedRules }),
     sources: from.sources.map(({ name, kind: k, sen, basis }) => ({ name, kind: k, sen, basis })),
   })
   const add = async (tx: Tx, id: string, from: Prepared, value: FiledSnapshot): Promise<void> => {

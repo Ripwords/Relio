@@ -49,7 +49,7 @@ async function start({ db, vault, service, today, options }: ReplyWith, chatId: 
     files: new Map(messages.flatMap(m => m.metadata?.documents ?? []).map(f => [f.id, f.fileName])),
   })
   const stream = converse(service, {
-    instructions: chatInstructions({ today, name, year, years: ruleYears(), reliefs: claimChoices(year) }),
+    instructions: chatInstructions({ today, name, year, years: ruleYears(), reliefs: await claimChoices(db, year) }),
     messages: await historyFor(messages, tools), tools, signal,
   }, options)
 

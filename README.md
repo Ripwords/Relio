@@ -13,7 +13,7 @@ It is a private app you run on your own server and open in a browser.
 
 ## Relio for the web
 
-One household, one password, one server. It keeps documents and income through the year, estimates tax for assessment years 2023 to 2027, and lists the figures to file. Documents are encrypted on disk. None of your data leaves the server unless you turn on AI, with a service you choose, and then pick a document to read or use the chat.
+One household, one password, one server. It keeps documents and income through the year, estimates tax for assessment years 2023 to 2027, and lists the figures to file. Documents are encrypted on disk. None of your data leaves the server unless you turn on AI, with a service you choose, and then pick a document to read, use the chat or ask it to read a rule change.
 
 **[Read the user manual](docs/manual.md)** for how to use it and what the estimate leaves out.
 
@@ -89,19 +89,14 @@ If the database already holds data, the restore stops. Add `--force` to replace 
 
 ### Update the tax rules
 
-The app tells you when something may have changed, but the rules themselves are files in `packages/tax-rules/data/`, so every change goes through Git. The manual explains [how to draft and approve a change](docs/manual.md#keep-up-with-rule-changes) from an official PDF. To apply the file it gives you, in a copy of this repository:
+You can [change the rules in the app](docs/manual.md#see-and-change-the-tax-rules), by hand or from an official text. Those changes are kept in your database and need no restart.
 
-1. Run the command below. It checks every figure against the PDF's text again and runs the tests on a copy first. If anything is wrong, it changes nothing and says why.
+The rules Relio comes with are files in `packages/tax-rules/data/`. To correct them for everyone, or to add a year:
 
-   ```bash
-   pnpm rules:apply path/to/relio-rules-2027-1a2b3c4d.json
-   ```
-
-2. Read the difference in Git. If the PDF is a new source, add it under `sources`, cite it, and update that revision's hash in `packages/tax-rules/test/golden.json`. The failing test shows the new hash.
+1. Edit the year's file. Cite the source under `sources`, raise `revision` and describe the change in `changes`, or the tests fail.
+2. Update that revision's hash in `packages/tax-rules/test/golden.json`. The failing test shows the new hash.
 3. Run `pnpm test`. The fixed result in `packages/tax-engine/test/version.test.ts` changes with any rule revision, and worked examples that used an old figure need new expected results. Work those out by hand.
-4. Commit, then update the server.
-
-New reliefs, conditions, dates, a new year, and whether a Budget has become law are edited in the rule files by hand. Raise `revision` and describe the change in `changes`, or the tests fail.
+4. Commit, then update the server. If someone changed the same rule in the app, theirs stays in use until they choose.
 
 ### Develop it
 

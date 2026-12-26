@@ -18,7 +18,7 @@ To install Relio, back it up or update its tax rules, see the [README](../README
 - [Keep documents for 7 years](#keep-documents-for-7-years)
 - [Let AI read a receipt](#let-ai-read-a-receipt)
 - [Chat](#chat)
-- [Keep up with rule changes](#keep-up-with-rule-changes)
+- [See and change the tax rules](#see-and-change-the-tax-rules)
 - [Settings](#settings)
 - [What the estimate leaves out](#what-the-estimate-leaves-out)
 
@@ -167,7 +167,7 @@ A claim you add counts straight away. A claim suggested by [AI reading](#let-ai-
 
 To change or remove a claim, open it on the Year page. Removing a claim keeps its documents.
 
-A claim marked **Not counted** says why: you do not meet the conditions, the relief does not exist that year, or a question still needs an answer.
+A claim marked **Not counted** says why: you do not meet the conditions, the relief does not exist that year, you switched the relief off, or a question still needs an answer.
 
 ### Conditions to check yourself
 
@@ -270,7 +270,7 @@ Relio first asks the model to read a made-up receipt. If it cannot, nothing is s
 
 To use it, open a document in **Records** and press **Read the details for me**. Check what it fills in. If it recognises a relief, it adds a suggested claim. Press **Confirm** to count it. An insurance statement is split by premium, so it can add several claims. Lines that do not count are listed with the reason. See [How insurance is split](#how-insurance-is-split). From a payslip or EA form, it may also show the pay figures it read. If Relio cannot tell who the expense was for, it asks first. Open the claim to change or remove it. It does not replace details you typed yourself.
 
-**What leaves your server.** Only the documents you ask it to read, one at a time, what you use in [Chat](#what-chat-sends), and any official PDF you [compare with the rules](#compare-an-official-pdf-with-the-rules). They go only to the service in use. The service's own terms decide how long it keeps them and whether it trains on them, so read those first. With some Claude models, if the model declines to read a document, another Anthropic model may read it instead.
+**What leaves your server.** Only the documents you ask it to read, one at a time, what you use in [Chat](#what-chat-sends), and any text, PDF or LHDN change you ask it to [compare with the rules](#update-rules-from-a-text-or-pdf). They go only to the service in use. The service's own terms decide how long it keeps them and whether it trains on them, so read those first. With some Claude models, if the model declines to read a document, another Anthropic model may read it instead.
 
 **More than one service.** You can save several, but only one is in use. Press a service to change its model, use it, or remove it with its key. To replace a key, remove the service and add it again. **Turn off** stops AI reading and Chat, and keeps your saved services.
 
@@ -318,25 +318,50 @@ If you have only one total for life and medical together, Relio does not guess. 
 
 Your messages, the files you attach and the records it looks up go to the service in use. Each reply uses up to the last 40 messages of that chat. Leave out anything you do not want the service to see.
 
-## Keep up with rule changes
+## See and change the tax rules
 
-Relio watches for news, but it never changes a tax rule by itself. A person checks every change first.
+![The Tax rules page](images/rules.png)
 
-**Ministry of Finance.** Every Monday, Relio looks at the Ministry's site for new pages about income tax. New ones appear under **Settings**, **Tax rules**, and Home tells you. Press **Dismiss** once you have read one. The first check only notes what is already there.
+Press the gear, then **Tax rules**. The page lists every relief with its limit, then the tax rates, rebates and donations. Pick a year at the top. Each year has its own rules, so a change counts for that year only.
 
-**LHDN.** Every Monday, Relio also reads LHDN's table of reliefs and compares it with the week before. A new year, a changed amount, new wording, or an added or removed relief appears in the same list. The first check only notes what is there. If Relio cannot read the table for a month, Home asks you to look yourself. Under **Tax rules**, open **LHDN's table of reliefs**, then press **I've checked**.
+Relio comes with rules for each year. You can change them when something is new, or wrong for you. Your changes are kept apart from Relio's rules, so you can always go back.
 
-**When the rules change,** Home lists what is different, once. Years you have not filed use the new rules. Filed years never change.
+### Change a rule
 
-### Compare an official PDF with the rules
+1. Press the rule and change what you need. A relief has a name, a limit, what it covers, who it can be for, conditions and notes.
+2. Press **Save**. Before anything is saved, Relio shows the old and new rule, how each person's estimate moves, and how many claims stop counting.
+3. Press **Save** again to use it.
 
-Relio can use AI to look for changed limits and rates in an official document. [AI reading](#let-ai-read-a-receipt) must be on. The PDF's text is sent to the service in use.
+Every condition must be met. A few conditions say that one thing *or* another is enough. You can remove those, but not change them. Conditions about a child can be added only when the relief is for **My child** and nobody else. If a condition is not in the list, write it under **Notes** and check it yourself.
 
-1. Under **Tax rules**, choose the tax year and press **Add an official PDF**. You must be able to select its text, so a scan does not work. A whole Act is too long.
-2. Check each change against the words quoted from the PDF. Untick any you do not want. Changes that Relio could not confirm in the PDF are listed under **Not used**.
-3. Press **Approve**, then **Download the file**.
+- **Switch off** stops a relief from counting, with everything inside it. Its claims stay in your records and the Year page says they are not counted. **Switch on** brings it back.
+- **Use Relio's version** takes back all your changes to that rule.
+- **Add a relief** makes a new one. It can stand alone or share the limit of an existing heading. You can **Remove** it once it has no claims.
 
-Your estimates stay the same until whoever runs the server [applies the file](../README.md#update-the-tax-rules). This finds changed figures only. Read the PDF yourself for new reliefs and conditions.
+If Relio later updates a rule you changed, yours stays in use and the page shows both. Press **Keep mine** or **Use Relio's**. If one of your changes stops working after an update, it is not used and the page says why.
+
+If you have filed a year, its filed figures stay as filed, whatever you change.
+
+### Update rules from a text or PDF
+
+AI can read an announcement and suggest the changes. [AI reading](#let-ai-read-a-receipt) must be on. The text and that year's rules are sent to the service in use.
+
+1. Press **Update from text**. Choose the tax year, then paste the text or choose a PDF. You must be able to select the PDF's text, so a scan does not work.
+2. Press **Find changes**. It can take a few minutes. You can use other pages, and the result waits under **Tax rules**.
+3. Check each change against the words quoted from the text. Untick any you do not want. The page shows what the ticked ones do to your estimate.
+4. Press **Use these changes**.
+
+Changes that could not be confirmed in the text are listed under **Not used**, with the reason. AI can miss things, so read anything important yourself.
+
+### Keep up with rule changes
+
+Relio watches for news, but it never changes a rule by itself. News is at the bottom of **Tax rules**, and Home tells you when there is some.
+
+**Ministry of Finance.** Every Monday, Relio looks at the Ministry's site for new pages about income tax. Press **Dismiss** once you have read one. The first check only notes what is already there.
+
+**LHDN.** Every Monday, Relio also reads LHDN's table of reliefs and compares it with the week before. A new year, a changed amount, new wording, or an added or removed relief appears in the same list. With AI reading on, **Draft the change** turns one into changes for you to check. The first check only notes what is there. If Relio cannot read the table for a month, Home asks you to look yourself. Open **LHDN's table of reliefs**, then press **I've checked**.
+
+**When Relio's own rules change,** Home lists what is different, once. Years you have not filed use the new rules. Filed years never change.
 
 ## Settings
 
@@ -345,7 +370,7 @@ Your estimates stay the same until whoever runs the server [applies the file](..
 - **People.** Press a name to correct it or the date of birth. You can remove anyone except yourself, but not someone who still has records.
 - **Keeping documents.** See [Keep documents for 7 years](#keep-documents-for-7-years).
 - **AI reading.** See [Let AI read a receipt](#let-ai-read-a-receipt).
-- **Tax rules.** See [Keep up with rule changes](#keep-up-with-rule-changes).
+- **Tax rules.** Opens the rules behind your estimate. See [See and change the tax rules](#see-and-change-the-tax-rules).
 - **Backup.** Shows when the last backup ran, whether it worked, and whether a copy is kept away from the server. Home also warns you if a backup fails or backups stop. To run or restore one, see [Back up](../README.md#back-up) and [Restore](../README.md#restore).
 - **Sign out.** Do this on a shared computer or phone. Changing the password on the server signs out every device.
 
