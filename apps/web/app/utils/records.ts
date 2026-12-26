@@ -94,6 +94,16 @@ export function openStep(
   return { do: 'go', personId, year: item.year, clearSearch: now.searching, leaveBin: now.binned }
 }
 
+/** Whether looking a document up was refused because its address names none: one that is gone, or an address that was never a document's. */
+export const noSuchDocument = (status: number | undefined): boolean => status === 400 || status === 404 || status === 422
+
+/** What to say when a link to a document changes whose records are shown. Null when it stays with the same person. */
+export function personNotice(to: OpenStep, nowPersonId: string | undefined, people: readonly { id: string, name: string }[]): string | null {
+  if (to.do !== 'go' || to.personId === nowPersonId) return null
+  const name = people.find(p => p.id === to.personId)?.name
+  return name ? `Showing ${name}\u2019s records` : null
+}
+
 type Claimed = Pick<DocumentItem, 'claims' | 'reliefs'>
 /** The reliefs a document's confirmed claims are under, in words. Empty when it has none. */
 function usedFor({ claims, reliefs }: Claimed): string {

@@ -215,9 +215,17 @@ export async function findDocument(db: Tx, id: string): Promise<DocumentFound | 
 }
 export interface DocumentFound { personId: string, item: DocumentItem }
 
+/** What a list shows of a document. The text read from inside it is encrypted and long, so it is fetched apart, and only for a search. */
+const listedColumns = {
+  id: documents.id, year: documents.year, fileName: documents.fileName, mime: documents.mime, kind: documents.kind, vendor: documents.vendor,
+  documentDate: documents.documentDate, totalSen: documents.totalSen, invoiceUrl: documents.invoiceUrl, receivedAt: documents.receivedAt,
+  binnedAt: documents.binnedAt, damagedAt: documents.damagedAt,
+}
+type Listed = Pick<Row, keyof typeof listedColumns>
+
 async function list(db: Tx, vault: Vault | null, filter: DocumentFilter): Promise<DocumentItem[]> {
   // Everything the person keeps, whatever is asked for: a copy is looked for among all of it, not only among what is listed.
-  const kept = await db.select().from(documents).where(and(
+  const kept: Listed[] = await db.select(listedColumns).from(documents).where(and(
     eq(documents.personId, filter.personId),
     filter.binned ? isNotNull(documents.binnedAt) : isNull(documents.binnedAt),
   )).orderBy(desc(sql`coalesce(${documents.documentDate}, (${documents.receivedAt} at time zone 'Asia/Kuala_Lumpur')::date)`), desc(documents.receivedAt), desc(documents.id))
@@ -236,18 +244,26 @@ async function list(db: Tx, vault: Vault | null, filter: DocumentFilter): Promis
     const rules = rulesOf.get(year)
     return (rules && findRelief(rules, code)?.name) ?? otherClaimNames[code] ?? code
   }
-  const from = (r: Row): string | null => r.vendor ?? payOf.get(r.id)?.employer ?? null
+  const from = (r: Listed): string | null => r.vendor ?? payOf.get(r.id)?.employer ?? null
   const issuers = issuerNames(rows.map(from))
   /** What a row shows besides its own text: the reliefs and income it proves, and its amount with and without commas. */
-  const shown = (r: Row): (string | null)[] => [
+  const shown = (r: Listed): (string | null)[] => [
     ...links.filter(l => l.documentId === r.id).flatMap(l => [l.sourceName, l.code ? reliefName(r.year, l.code) : null]),
     ...(r.totalSen === null ? [] : [plainMoney.format(r.totalSen / 100), (r.totalSen / 100).toFixed(2)]),
   ]
-  const matching = rows.filter((r) => {
-    if (!words.length) return true
-    const text = [r.fileName, r.vendor, ...shown(r), vault && r.readText && decryptText(r.readText, vault.key)].join(' ').toLowerCase()
-    return words.every(w => text.includes(w))
-  })
+  // A word has no space in it, so it is found in one of these texts or in none: the text inside is read only for the words still missing.
+  const missing = new Map(words.length
+    ? rows.map((r) => {
+        const text = [r.fileName, r.vendor, ...shown(r)].join(' ').toLowerCase()
+        return [r.id, words.filter(w => !text.includes(w))] as const
+      })
+    : [])
+  const unsettled = [...missing].flatMap(([id, left]) => (left.length ? [id] : []))
+  const inside = new Map(vault && unsettled.length
+    ? (await db.select({ id: documents.id, readText: documents.readText }).from(documents).where(and(inArray(documents.id, unsettled), isNotNull(documents.readText))))
+        .map(r => [r.id, r.readText ? decryptText(r.readText, vault.key).toLowerCase() : ''] as const)
+    : [])
+  const matching = rows.filter(r => (missing.get(r.id) ?? []).every(w => inside.get(r.id)?.includes(w)))
   const listed = matching.map((r) => {
     const own = links.filter(l => l.documentId === r.id)
     const key = issuerKey(from(r))
