@@ -92,6 +92,17 @@ export interface ReliefResult {
 
 export type ClaimStatus = 'counted' | 'needsInfo' | 'ineligible' | 'notInThisYear'
 
+/** One band of the tax rates, as far as someone's chargeable income reaches into it. */
+export interface BandTax {
+  fromSen: number
+  /** Where the next band starts. Null for the last band, which has no top. */
+  toSen: number | null
+  rateBp: number
+  /** The chargeable income that falls in this band. */
+  amountSen: number
+  taxSen: number
+}
+
 export interface Assessment {
   /** Before any loss. */
   incomeSen: number

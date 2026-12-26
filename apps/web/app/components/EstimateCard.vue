@@ -1,22 +1,15 @@
 <script setup lang="ts">
 import type { YearView } from '~~/server/services/year'
+import { estimateRange } from '~~/shared/year-summary'
 
 const { view } = defineProps<{ view: YearView }>()
-const high = computed(() => view.confirmed.taxSen)
-const low = computed(() => Math.min(high.value, view.possible.taxSen))
+// The Year page's summary shows these same figures, so both take them from one place.
+const range = computed(() => estimateRange(view))
+const high = computed(() => range.value.highSen)
+const low = computed(() => range.value.lowSen)
 const ranged = computed(() => rmAbout(low.value) !== rmAbout(high.value))
-const why = computed(() => {
-  const parts = [
-    ...(view.suggested.length ? ['the EPF and SOCSO expected from your pay'] : []),
-    ...(view.claims.some(c => c.status === 'suggested') ? ['claims you have not confirmed yet'] : []),
-  ]
-  return `The lower figure counts ${parts.join(' and ')}.`
-})
-const together = computed(() => {
-  const spouse = view.household?.spouseName ?? 'your spouse'
-  if (view.filed?.type === 'joint') return `Together with ${spouse}, for both of you.`
-  return view.filed?.type === 'jointWithSpouse' ? `Your income is on ${spouse}’s return, so the tax is there.` : null
-})
+const why = computed(() => estimateWhy(view))
+const together = computed(() => filedTogether(view))
 /** A pay figure still missing means the total can only go up. */
 const partial = computed(() => view.sources.some(s => s.basis === 'unknown'))
 /** Without a job's monthly tax deductions, nobody can say what is left to pay. This is the way to them. */

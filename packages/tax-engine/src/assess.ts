@@ -3,7 +3,7 @@ import {
   type Predicate, type ReliefRule, type RuleSet,
 } from '@relio/tax-rules'
 import { couldQualify, evaluate, levyTripsLeft, uniqueMissing, type Subject, type Verdict } from './eligibility'
-import type { Assessment, BeforeReliefs, Claim, ClaimStatus, Missing, ReliefResult, YearInput } from './types'
+import type { Assessment, BandTax, BeforeReliefs, Claim, ClaimStatus, Missing, ReliefResult, YearInput } from './types'
 
 const sum = (list: number[]): number => list.reduce((a, b) => a + b, 0)
 
@@ -31,6 +31,19 @@ export function taxOnBands(bands: RuleSet['bands'], chargeableSen: number): numb
     return total + Math.max(0, top - band.fromSen) * band.rateBp
   }, 0)
   return Math.round(scaled / 10_000)
+}
+
+/** Each band the chargeable income reaches, lowest first, with the part of it in that band and the tax on that part. */
+export function taxByBand(bands: RuleSet['bands'], chargeableSen: number): BandTax[] {
+  const reached = bands.flatMap((band, i): BandTax[] => {
+    const toSen = bands[i + 1]?.fromSen ?? null
+    const amountSen = Math.min(chargeableSen, toSen ?? Infinity) - band.fromSen
+    return amountSen > 0 ? [{ fromSen: band.fromSen, toSen, rateBp: band.rateBp, amountSen, taxSen: Math.round(amountSen * band.rateBp / 10_000) }] : []
+  })
+  // Only the total is rounded when the tax is worked out, so the last band takes what rounding each one leaves over.
+  const last = reached.at(-1)
+  if (last) last.taxSen += taxOnBands(bands, chargeableSen) - reached.reduce((n, b) => n + b.taxSen, 0)
+  return reached
 }
 
 export interface LevyClaim { id: string, amountSen: number, status: ClaimStatus, missing: Missing[] }

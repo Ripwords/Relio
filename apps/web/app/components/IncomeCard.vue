@@ -1,16 +1,19 @@
 <script setup lang="ts">
 import type { SourceInYear } from '~~/server/services/income'
 import type { AcceptedTotals, JobPayslips } from '~~/server/services/payslips'
+import { payMismatch } from '~~/shared/pay-mismatch'
 import { totalsOffer } from '~~/shared/payslip-totals'
 import { payIn } from '~~/shared/pay'
 
 export type IncomeAction = 'pay' | 'bonus' | 'leftJob' | 'payment' | 'cost' | 'edit'
+/** What a form opens with, for the person to check and save. */
+export interface PayPrefill { amountSen: number, date: string }
 const { source, year, today, payslips } = defineProps<{
   source: SourceInYear, year: number, today: string
   /** The payslips kept for this job, month by month. Only a job has them. */
   payslips?: JobPayslips
 }>()
-const emit = defineEmits<{ open: [action: IncomeAction, entryId?: string] }>()
+const emit = defineEmits<{ open: [action: IncomeAction, entryId?: string, prefill?: PayPrefill] }>()
 const { act, busy } = useAct()
 const all = ref(false)
 
@@ -41,6 +44,11 @@ const waitingFor = computed(() => {
   return `You can use these totals once ${when}. Until then nothing here is counted. You can also enter the year\u2019s totals under Edit.`
 })
 const unknown = computed(() => payslips ? unknownLine(payslips) : null)
+/** The latest payslips show a steady pay that is not the one recorded. Nothing changes until the person saves the form this opens. */
+const mismatch = computed(() => payslips && source.kind === 'job' ? payMismatch(year, payslips.months, source) : null)
+function updatePay(): void {
+  if (mismatch.value) emit('open', 'pay', mismatch.value.entryId ?? undefined, { amountSen: mismatch.value.slipSen, date: mismatch.value.from })
+}
 const toast = useToast()
 /** Counts the totals the person is looking at. Undo puts back exactly what was there, which may be nothing. */
 async function countTotals(): Promise<void> {
@@ -75,6 +83,11 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
         <p class="text-sm text-muted">{{ incomeBasis[source.basis] }}</p>
       </div>
       <p v-else class="shrink-0 text-sm text-muted">{{ incomeBasis.unknown }}</p>
+    </div>
+
+    <div v-if="mismatch" class="flex flex-col items-start gap-2 rounded-lg bg-elevated p-3">
+      <p class="text-sm text-default">{{ mismatchLine(mismatch) }}</p>
+      <UButton label="Update pay" variant="soft" @click="updatePay" />
     </div>
 
     <div v-if="lines.length">

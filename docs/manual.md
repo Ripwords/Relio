@@ -273,6 +273,16 @@ A promotion at the same employer is a pay change, not a new job.
 - **While adding the job**, press **Add a promotion or pay change**. Enter the day the new pay starts and the new monthly amount. Relio shows the dates each pay covers, such as "1 Jan to 30 Jun".
 - **Later**, press **Pay changed** on the job's card.
 
+### When your payslips show a different pay
+
+If the pay you entered is not what your payslips show, the job's card says so, for example "Your payslips from July show RM 7,000 a month, not RM 9,500." Press **Update pay**. The pay form opens with the amount from the payslips and the first day of that month already filled in. Check both, then press **Save**. Nothing changes until you save.
+
+- Relio says this only when the **latest two or more months in a row** show the same pay before deductions and each of those months is recorded differently. One odd month, such as a bonus month or unpaid leave, does not set it off.
+- It starts from the first month that differs, so a pay rise you forgot to enter is offered from the month it began.
+- If a pay line already starts in that month, **Update pay** opens that line to correct, and does not add a second one.
+- Payslips that show no pay before deductions are left out. With two jobs, each is compared with its own payslips.
+- It stops once the EA form's total is in use, because your monthly pay is no longer counted then.
+
 ### A bonus
 
 Press **Bonus** on the job's card and enter the date it was paid. It counts in the year it was paid, so a bonus paid on 1 January belongs to the new year. This is true even if you have left the job.
@@ -390,6 +400,13 @@ A claim you add counts straight away. A claim suggested by [AI reading](#let-ai-
 
 To change or remove a claim, open it on the Year page. Removing a claim keeps its documents.
 
+### Add the receipt later
+
+A claim with no document says "Still needs: official receipt" on the Year page, or names the other document it needs. Press the claim to open it. You can then:
+
+- Press **Add the receipt** and take a photo or choose a file. It is attached to the claim, and you are back on the Year page. If [AI reading](#let-ai-read-a-receipt) also suggests a claim from it, Relio opens the document in Records and says so. Remove the suggested claim if it is for the same spending.
+- Choose a document under **Or use one already in Records** and press **Attach**. Documents used for nothing come first. Payslips, tax documents and damaged files are not listed.
+
 A claim marked **Not counted** says why: it names the condition that is not met, such as the child's age, or says that the relief does not exist that year, that you switched it off, or that a question still needs an answer. Relio asks for its receipt only if it could count.
 
 ### Conditions to check yourself
@@ -419,6 +436,8 @@ Once every job has its PCB, Home also shows about how much you may get back or s
 | "All 12 payslips from … are read", then **Use their totals** | Every month is read | Press it, then [**Use these totals**](#use-the-payslip-totals) on the job's card |
 | "RM 2,832.50 tax taken from pay so far, from 11 payslips" | The year is still running | Nothing. The year's figure cannot be known yet, so Home works out no refund from part of a year |
 
+The [summary on the Year page](#where-your-income-goes) shows these same figures, with how they come about.
+
 For 2027, Relio uses the Budget 2027 rules. Parliament has passed them, but Relio's rule files do not yet have confirmation that they are in force. The figures may change, and you cannot mark 2027 as filed until the rules are confirmed.
 
 ## Use the Year page
@@ -427,8 +446,9 @@ For 2027, Relio uses the Budget 2027 rules. Parliament has passed them, but Reli
 
 The Year page holds everything for one tax year. Some parts are closed until you open them. You can:
 
+- **See where your income goes**, at the top. See [below](#where-your-income-goes).
 - **See your reliefs.** Each one shows how much you have used and its limit. You can also see reliefs you have not used and those that are not for you this year.
-- **Check your claims**, and change or remove them. “Still needs” names the document to find.
+- **Check your claims**, and change or remove them. “Still needs” names the document to find. Press the claim to [add it or attach one from Records](#add-the-receipt-later).
 - **Check your income.** Press one to open it on the Income page.
 - **Change your details for the year**, such as marital status. A change applies to that year only.
 - **Get the figures to file.** See [File your tax](#file-your-tax).
@@ -436,6 +456,23 @@ The Year page holds everything for one tax year. Some parts are closed until you
 At the start of a new year, Relio carries over last year's details. Home asks if everything is the same as the year before. Press **Yes, the same**, or **Check them** to change something.
 
 If you open an earlier year you have not filled in, Relio copies the details from the nearest year you have, and asks the same question. Check them, because you may have been single or had fewer children then.
+
+### Where your income goes
+
+The Year page opens with one sentence, such as "Of RM 114,000 income, RM 24,830 is covered by reliefs and RM 89,170 is taxed. Estimated tax: RM 7,342." Under it, a bar shows the same split, and the lines below the bar give each part with its amount:
+
+| Part | Meaning |
+|---|---|
+| **Covered by reliefs** | Income your reliefs keep from being taxed |
+| **Taxed** | Your chargeable income, which the tax is worked out on |
+| **Business loss**, **Donations** | Shown only when you have them. They come off your income before any relief |
+
+The tax is the same figure or range as on Home. When it is a range, the split is that of the lower figure, and a line says what the lower figure counts. "No tax to pay" is shown when the tax comes to nothing, for example when reliefs cover all your income or a rebate takes the rest.
+
+- **Still to use** lists up to three reliefs that could save you the most tax, with how much is left and what it is worth. Press one to add a claim for it. After the year ends the list is called **Not fully used**, for receipts from that year you may have missed. It is not shown once the year is filed.
+- **How the tax is worked out** is closed until you press it. It lists each band your taxed income reaches, such as "Next RM 19,170 at 19%", with the tax in that band, then any rebates, then the tax for the year.
+- **Before you add income**, there is no bar. The page asks for your income with **Add income**.
+- **Once the year is filed**, the sentence and the bar show the figures you filed, and stay that way if you change something afterwards. If your income is on your spouse's return, the page says the tax is there.
 
 ## Add your spouse and children
 

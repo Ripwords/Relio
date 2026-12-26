@@ -2,7 +2,7 @@
 import type { Claimant } from '@relio/tax-rules'
 import type { ClaimInYear } from '~~/server/services/year'
 
-const { personId, year, claim, code, amountSen, documentIds, children = [] } = defineProps<{
+const { personId, year, claim, code, amountSen, documentIds, children = [], quiet = false } = defineProps<{
   personId: string
   year: number
   /** Set when changing a claim, not adding one. */
@@ -11,6 +11,8 @@ const { personId, year, claim, code, amountSen, documentIds, children = [] } = d
   amountSen?: number | null
   documentIds?: string[]
   children?: { id: string, name: string }[]
+  /** Something above this form is the main thing to do, so its button stands back. */
+  quiet?: boolean
 }>()
 const emit = defineEmits<{ done: [] }>()
 const { act, busy } = useAct()
@@ -60,6 +62,6 @@ async function save(): Promise<void> {
     </UFormField>
     <UFormField label="Note" hint="Optional"><UInput v-model="note" class="w-full" maxlength="500" /></UFormField>
     <p v-if="choice?.notes" class="text-sm text-muted">{{ choice.notes }}</p>
-    <UButton type="submit" :label="suggested ? 'Confirm' : claim ? 'Save' : 'Add claim'" block :loading="busy" :disabled="!picked || !amount || (who.length > 0 && !claimant)" />
+    <UButton type="submit" :label="suggested ? 'Confirm' : claim ? 'Save' : 'Add claim'" :color="quiet ? 'neutral' : 'primary'" :variant="quiet ? 'outline' : 'solid'" block :loading="busy" :disabled="!picked || !amount || (who.length > 0 && !claimant)" />
   </form>
 </template>

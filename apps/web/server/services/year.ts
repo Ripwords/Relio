@@ -3,7 +3,7 @@ import {
   type DocumentKind, type FactKey, type RuleSet,
 } from '@relio/tax-rules'
 import {
-  assess, compareHousehold, dependsOnHistory, historyStops, unmetConditions, type Assessment, type Claim, type Facts, type Missing, type ReliefResult, type YearInput,
+  assess, compareHousehold, dependsOnHistory, historyStops, taxByBand, unmetConditions, type Assessment, type BandTax, type Claim, type Facts, type Missing, type ReliefResult, type YearInput,
 } from '@relio/tax-engine'
 import { and, desc, eq, lt, max, min } from 'drizzle-orm'
 import type { Db } from '../../db/client'
@@ -52,6 +52,9 @@ export type NextStep =
   | { kind: 'file', due: string }
   | { kind: 'filedChanged' }
 
+/** What the filed return came to. `bands` is null when the tax rates were changed since, so they no longer add up to it. */
+export type FiledFigures = Pick<Assessment, 'incomeSen' | 'lossSen' | 'donations' | 'reliefSen' | 'chargeableSen' | 'bandTaxSen' | 'rebates'> & { bands: BandTax[] | null }
+
 export interface FiledView {
   type: FilingType
   version: number
@@ -61,6 +64,8 @@ export interface FiledView {
   ruleRevision: number
   /** What was then paid to LHDN, or refunded when negative. */
   settledSen: number | null
+  /** Null when the figures are on the spouse's return. */
+  figures: FiledFigures | null
 }
 
 export interface YearView {
@@ -79,6 +84,10 @@ export interface YearView {
   confirmed: Assessment
   /** Confirmed claims plus everything still waiting to be confirmed. */
   possible: Assessment
+  /** How the tax before rebates falls into the bands of the rates, at each end of the estimate. */
+  taxBands: { confirmed: BandTax[], possible: BandTax[] }
+  /** Codes of the reliefs a claim can be added under. */
+  claimable: string[]
   pcbSen: number | null
   /** Tax paid to LHDN directly during the year (CP500). Null when none was entered. */
   instalmentsSen: number | null
@@ -338,6 +347,17 @@ function householdView(rules: RuleSet, viewer: Member, spouse: Member & { name: 
   }
 }
 
+function filedFigures(rules: RuleSet, assessment: Assessment | null): FiledFigures | null {
+  if (!assessment) return null
+  const { incomeSen, reliefSen, chargeableSen, bandTaxSen, rebates } = assessment
+  const bands = taxByBand(rules.bands, chargeableSen)
+  return {
+    // Years filed before losses and donations were kept apart have neither.
+    incomeSen, lossSen: assessment.lossSen ?? 0, donations: assessment.donations ?? { claimedSen: 0, allowedSen: 0 }, reliefSen, chargeableSen, bandTaxSen, rebates,
+    bands: bands.reduce((n, b) => n + b.taxSen, 0) === bandTaxSen ? bands : null,
+  }
+}
+
 function nextStep(view: Omit<YearView, 'next'>): NextStep {
   if (view.filed) return { kind: view.filed.changed ? 'filedChanged' : 'done' }
   if (!view.sources.length) return { kind: 'addIncome' }
@@ -390,7 +410,10 @@ export async function yearView(db: Db, personId: string, year: number, today: st
     person: { id: person.id, name: person.name, birthDate: person.birthDate, gender: person.gender, spouseId: person.spouseId, ...answers, facts: input.facts, fromSpouse },
     carriedFrom: answers.carriedFrom,
     rules: { status: rules.status, revision: rules.revision, checkedOn: rules.checkedOn, changes: rules.changes },
-    sources, payslips: await payslipMonths(db, personId, year, today), unreadPayslips: await unreadPayslips(db, personId, year), claims: own.map(c => ({ ...c, unmet: isRefused(c) ? whyRefused(rules, input, c) : null })), suggested, confirmed, possible, pcbSen, instalmentsSen,
+    sources, payslips: await payslipMonths(db, personId, year, today), unreadPayslips: await unreadPayslips(db, personId, year), claims: own.map(c => ({ ...c, unmet: isRefused(c) ? whyRefused(rules, input, c) : null })), suggested, confirmed, possible,
+    taxBands: { confirmed: taxByBand(rules.bands, confirmed.chargeableSen), possible: taxByBand(rules.bands, possible.chargeableSen) },
+    claimable: flattenReliefs(rules.reliefs).filter(r => !r.automatic && r.claimable !== false && !off.has(r.code)).map(r => r.code),
+    pcbSen, instalmentsSen,
     balance: paidSen === null ? null : { lowSen: Math.min(possible.taxSen, confirmed.taxSen) - paidSen, highSen: confirmed.taxSen - paidSen },
     missingPcb: jobs.filter(s => s.figures.pcbSen === null).map(({ id, name }) => ({ id, name })),
     asideSen: Math.max(0, confirmed.taxSen - assess(rules, { ...input, businessLossSen: 0, income: { ...input.income, businessSen: 0, otherSen: 0 } }).taxSen),
@@ -408,6 +431,7 @@ export async function yearView(db: Db, personId: string, year: number, today: st
       ? {
           type: filing.snapshot.type, version: filing.version, filedOn: filing.filedOn,
           taxSen: filing.snapshot.assessment?.taxSen ?? 0, ruleRevision: filing.snapshot.ruleRevision, settledSen: filing.settledSen,
+          figures: filedFigures(rules, filing.snapshot.assessment),
           changed: canonical(affecting(rules, filing.snapshot.input)) !== canonical(affecting(rules, input)),
         }
       : null,

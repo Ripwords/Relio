@@ -41,6 +41,8 @@ const household = computed(() => {
       <ScopeBar :scope="scope" />
     </div>
 
+    <YearSummary :view="view" :today="scope.today.value" />
+
     <section>
       <h2 class="font-medium text-highlighted">Reliefs</h2>
       <div v-if="inUse.length" class="divide-y divide-default"><ReliefLine v-for="relief in inUse" :key="relief.code" :relief="relief" :ended="scope.today.value > `${view.year}-12-31` ? view.year : undefined" /></div>
@@ -69,12 +71,13 @@ const household = computed(() => {
       <div class="divide-y divide-default"><ClaimLine v-for="claim in view.claims" :key="claim.id" :claim="claim" :view="view" /></div>
     </section>
 
-    <section>
+    <!-- Without income, the summary at the top is the one place that asks for it. -->
+    <section v-if="view.sources.length">
       <div class="flex items-center justify-between gap-4">
         <h2 class="font-medium text-highlighted">Income</h2>
-        <UButton :to="view.sources.length ? '/income' : '/income?change=add'" :label="view.sources.length ? 'Add or change' : 'Add income'" color="neutral" variant="outline" />
+        <UButton to="/income" label="Add or change" color="neutral" variant="outline" />
       </div>
-      <ul v-if="view.sources.length" class="divide-y divide-default">
+      <ul class="divide-y divide-default">
         <li v-for="s in view.sources" :key="s.id">
           <NuxtLink :to="{ path: '/income', hash: `#income-${s.id}` }" class="flex min-h-14 items-center justify-between gap-4 py-2">
             <span class="min-w-0"><span class="block text-highlighted">{{ s.name }}</span><span class="block text-sm text-muted">{{ incomeBasis[s.basis] }}</span></span>

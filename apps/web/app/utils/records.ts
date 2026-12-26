@@ -85,3 +85,9 @@ export function spendLine(months: readonly MonthSpend[], year: number, relief: s
   const most = months.reduce((top, m) => m.sen > top.sen ? m : top)
   return `${rm(total)} on ${receipts(2)}, ${months.filter(m => m.sen > 0).length > 1 ? 'most' : 'all'} in ${monthName(most.month)}`
 }
+
+/** The documents in Records that could be the proof a claim still needs, those used for nothing first. Pay and tax documents, damaged files and what is already on the claim are left out. */
+export function receiptsFor(claimId: string, documents: readonly DocumentItem[]): DocumentItem[] {
+  const fits = documents.filter(d => !d.damaged && !d.binnedAt && d.kind !== 'income' && d.kind !== 'tax' && !d.claims.some(c => c.id === claimId))
+  return [...fits.filter(d => !d.claims.length), ...fits.filter(d => d.claims.length)]
+}
