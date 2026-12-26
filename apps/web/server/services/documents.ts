@@ -251,6 +251,21 @@ async function list(db: Tx, vault: Vault | null, filter: DocumentFilter): Promis
   return listed.map(item => ({ ...item, duplicateOf: copies.get(item.id) ?? [] }))
 }
 
+/**
+ * Which of these documents look like another one kept twice. Each is held against the year it is filed under, as Records lists it,
+ * so a claim's receipt filed under another year is checked too. What is in the bin, or another person's, is never one.
+ */
+export async function keptTwice(db: Tx, personId: string, documentIds: readonly string[]): Promise<Set<string>> {
+  const twice = new Set<string>()
+  if (!documentIds.length) return twice
+  const rows = await db.select({ year: documents.year }).from(documents)
+    .where(and(inArray(documents.id, [...documentIds]), eq(documents.personId, personId), isNull(documents.binnedAt)))
+  for (const year of new Set(rows.map(r => r.year))) {
+    for (const item of await documentsIn(db, personId, year)) if (item.duplicateOf.length && documentIds.includes(item.id)) twice.add(item.id)
+  }
+  return twice
+}
+
 /** Added, but nobody has said what they are. What the tax office sent says so itself. */
 export async function unsortedDocuments(db: Db, personId: string, year: number) {
   const rows = await db.select({ id: documents.id, fileName: documents.fileName, vendor: documents.vendor, totalSen: documents.totalSen, damagedAt: documents.damagedAt }).from(documents)

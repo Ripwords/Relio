@@ -219,7 +219,14 @@ Open either document. A notice at the top names the other copy by who it is from
 
 If the other copy is already used for a claim you confirmed and this one is not, Relio does not offer to bin the claimed copy. The notice names the relief and offers **Move this one to the bin** instead. If both copies are used for confirmed claims, nothing can be binned in one press: the notice names both reliefs, so you can open each copy and remove the claim that should not be there. You can still press **They are different**.
 
-**Suggested claims on a possible duplicate.** When both copies were read, each may carry the same suggested claim. On Home and on the Year page, such a claim says "This document may be kept twice. Check it before you confirm", and its button is **Check it**, not **Confirm**. It opens the document, where the notice above lets you say which copy to keep. Once that is settled, **Confirm** is back, and a claim that was only suggested for the binned copy is gone. Inside the document, under the notice, **Confirm** works as usual.
+**Suggested claims on a possible duplicate.** When both copies were read, each may carry the same suggested claim, and confirming both would count one bill twice. Such a claim **cannot be confirmed anywhere** until you have said which copy to keep, or that the two are different:
+
+- On Home and on the Year page it says "This document may be kept twice. Check it before you confirm", and its button is **Check it**, not **Confirm**. It opens the document, where the notice above lets you settle it.
+- Inside the document, under the notice, the claim has no **Confirm** button either. It says to choose in the notice first.
+- Opening the claim shows the same warning with **Open the document**. You can still change the claim and press **Save**, or remove it. It stays a suggestion.
+- In [Chat](#chat), **Confirm** and **Confirm all** leave such a claim out, confirm the rest, and say so: "1 was left: its document may be kept twice", with **Check it** to open the document.
+
+Once it is settled, **Confirm** is back everywhere, and a claim that was only suggested for the binned copy is gone. A claim you add yourself to such a document still counts straight away: only confirming a suggestion waits.
 
 Each action is followed by a message with **Undo**. While the document stays open, the message is at the top of its panel and stays until you close the panel, so it can be reached with the keyboard and a screen reader. After **Move this one to the bin**, which closes the panel, it is a notice at the top of the page for about 10 seconds. Undo brings the copy back from the bin with its suggested claims, or forgets that you said the two are different. After that, a binned copy can still be [restored from the bin](#remove-a-document) for 30 days, without its suggested claims.
 
@@ -444,7 +451,7 @@ Start from a document with **Claim a relief with this**, or choose **Relief with
 
 Bills from the same issuer every month can be claimed in one press on Records. See [Bills you claim the same way](#bills-you-claim-the-same-way).
 
-A claim you add counts straight away. A claim suggested by [AI reading](#let-ai-read-a-receipt) waits on Home and on its document. One suggested in [Chat](#chat) waits in the chat too. Either counts only after you press **Confirm**. If its document [may be kept twice](#possible-duplicates), the button is **Check it** until you have said which copy to keep.
+A claim you add counts straight away. A claim suggested by [AI reading](#let-ai-read-a-receipt) waits on Home and on its document. One suggested in [Chat](#chat) waits in the chat too. Either counts only after you press **Confirm**. If its document [may be kept twice](#possible-duplicates), it cannot be confirmed, on Home, in the document or in Chat, and the button is **Check it** until you have said which copy to keep.
 
 To change or remove a claim, open it on the Year page. Removing a claim keeps its documents.
 
@@ -624,7 +631,7 @@ Say what happened in your own words, and Chat works out what to record. It needs
 
 A message can have up to 4,000 characters and 10 files. If a file cannot be added, nothing is sent and your message stays in the box.
 
-**Claims.** Press **Confirm** to count a claim, **Edit** to correct it first, or **Remove**. With two or more, **Confirm all** does them together. If Relio does not know who a claim was for, it asks before it counts. Read any line about something to check, because Relio cannot check it for you. One that several claims share is shown once, above them.
+**Claims.** Press **Confirm** to count a claim, **Edit** to correct it first, or **Remove**. With two or more, **Confirm all** does them together. A claim whose document [may be kept twice](#possible-duplicates) is left out and named, with **Check it** to open that document. If Relio does not know who a claim was for, it asks before it counts. Read any line about something to check, because Relio cannot check it for you. One that several claims share is shown once, above them.
 
 **What a claim is worth.** The card says how much tax confirming takes off, on the income recorded so far. "At least" means one of the claims still needs an answer. If a relief's limit leaves out part or all of a claim, the claim says how much would count. Relio works these figures out itself. They do not come from the AI service.
 

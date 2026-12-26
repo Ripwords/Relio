@@ -3,7 +3,7 @@ import { and, asc, eq, isNull } from 'drizzle-orm'
 import type { Db } from '../../db/client'
 import { claims, documentLinks, documents, people } from '../../db/schema'
 import { found, refuse, type Tx } from './common'
-import { linkToClaim } from './documents'
+import { keptTwice, linkToClaim } from './documents'
 import { getTaxpayer } from './people'
 import { offReason, rulesIn, rulesOrRefuse } from './rules'
 
@@ -80,9 +80,21 @@ export async function updateClaim(db: Db, id: string, patch: ClaimPatch): Promis
   await db.update(claims).set({ ...patch, claimant: next.claimant ?? await onlyClaimant(db, claim.year, next.code) }).where(eq(claims.id, id))
 }
 
+/**
+ * Makes a suggested claim count. It waits while one of its documents looks like another one kept twice: both copies may carry the
+ * same suggestion, and confirming both would count one bill twice. A claim a person adds by hand is theirs to make, so only this step is held back.
+ */
 export async function confirmClaim(db: Db, id: string): Promise<void> {
-  const rows = await db.update(claims).set({ status: 'confirmed' }).where(eq(claims.id, id)).returning({ id: claims.id })
-  found(rows[0], 'claim')
+  await db.transaction(async (tx) => {
+    const [row] = await tx.select().from(claims).where(eq(claims.id, id)).for('update')
+    const claim = found(row, 'claim')
+    if (claim.status === 'confirmed') return
+    const linked = await tx.select({ id: documentLinks.documentId }).from(documentLinks).where(eq(documentLinks.claimId, id))
+    if ((await keptTwice(tx, claim.personId, linked.map(l => l.id))).size) {
+      throw refuse('Its document may be kept twice. Open the document in Records and say which copy to keep, then confirm.', 409)
+    }
+    await tx.update(claims).set({ status: 'confirmed' }).where(eq(claims.id, id))
+  })
 }
 
 export async function removeClaim(db: Db, id: string): Promise<void> {
