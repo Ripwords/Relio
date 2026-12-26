@@ -246,10 +246,13 @@ In the year a child turns 18, you still get the under-18 relief, or the relief f
 
 Home shows which form to use and when it is due. Relio does not send reminders, so press **Add to calendar** there, or under **Figures to file** on the Year page, to put the date in your own calendar with a reminder two weeks before.
 
-1. Open the Year page and find **Figures to file**. They are in the order MyTax asks for them.
+1. Open the Year page and find **Figures to file**. The amounts you type come first, in the order MyTax asks for them.
 2. Check them against your EA forms and documents.
-3. File on [MyTax](https://mytax.hasil.gov.my). Relio does not send anything to LHDN.
-4. Press **Mark as filed** and enter the date. If you have a spouse in Relio, say whether you filed separately or together, and whose return you used.
+3. File on [MyTax](https://mytax.hasil.gov.my). Press an amount in Relio to copy it as a plain number. It keeps a tick until you leave the page, so you can see where you were. Relio does not send anything to LHDN.
+4. Compare the summary in MyTax with **MyTax should then show**. If they differ, check what you typed before you submit.
+5. Press **Mark as filed** and enter the date. If you have a spouse in Relio, say whether you filed separately or together, and whose return you used.
+
+Each regular side business has its own group. If you recorded its payments and costs, they are added up as **Sales** and **Costs**. MyTax also asks for costs by type and for what the business owns and owes, which Relio does not track.
 
 **Mark as filed** appears after the year has ended. It saves the figures as you sent them.
 
