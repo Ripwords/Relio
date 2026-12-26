@@ -22,6 +22,21 @@ const others = computed(() => [
   { label: 'Relief without a receipt yet', detail: null, icon: 'i-lucide-receipt-text', to: '/add?change=claim' },
 ])
 
+/** The claim a receipt is being added for. What is added here is attached to it. */
+const attachTo = computed(() => typeof route.query.claim === 'string' ? view.value?.claims.find(c => c.id === route.query.claim) ?? null : null)
+const proof = computed(() => attachTo.value?.expects.length === 1 && attachTo.value.expects[0] === 'officialReceipt' ? 'receipt' : 'document')
+const { act } = useAct()
+const toast = useToast()
+/** Attaches what was just added to the claim it was added for. True when there is nothing more to look at. */
+async function attachAll(claim: { id: string, name: string }, ids: string[]): Promise<boolean> {
+  const attached = await act(async () => { for (const id of ids) await send(`/api/documents/${id}/link`, 'POST', { claimId: claim.id }) }, `Attached to ${claim.name}`)
+  if (!attached) return false
+  // Reading a receipt can suggest a claim of its own, which may be for this same spending.
+  const also = view.value?.claims.some(c => c.id !== claim.id && c.status === 'suggested' && c.documentIds.some(id => ids.includes(id)))
+  if (also) toast.add({ title: 'Reading it also suggested a claim. Remove that one if it is for the same spending.', color: 'info', icon: 'i-lucide-info', duration: 10_000 })
+  return !also
+}
+
 const camera = useTemplateRef('camera')
 const picker = useTemplateRef('picker')
 async function picked(event: Event): Promise<void> {
@@ -30,6 +45,8 @@ async function picked(event: Event): Promise<void> {
   input.value = ''
   if (!scope.person.value || !files.length) return
   const sent = await upload(files, scope.person.value.id, scope.year.value)
+  const claim = attachTo.value
+  if (claim && sent.length && await attachAll(claim, sent.map(d => d.id))) return void await navigateTo('/year')
   const [only] = sent
   if (only && sent.length === 1) {
     // A copy can already be filed under someone else or another year.
@@ -49,7 +66,12 @@ async function picked(event: Event): Promise<void> {
       <ClaimForm :person-id="scope.person.value.id" :year="scope.year.value" :children="view.children" :code="relief" @done="navigateTo('/year')" />
     </div>
     <div v-else class="space-y-8">
-      <div class="flex flex-wrap items-center justify-between gap-3">
+      <div v-if="attachTo" class="space-y-3">
+        <UButton to="/year" label="Back" icon="i-lucide-arrow-left" color="neutral" variant="ghost" class="-ml-2" />
+        <h1 class="text-xl font-semibold text-highlighted">Add the {{ proof }} for {{ attachTo.name }}</h1>
+        <p class="text-sm text-muted">Your claim of {{ rm(attachTo.amountSen) }} for {{ scope.year.value }}. What you add here is attached to it.</p>
+      </div>
+      <div v-else class="flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-xl font-semibold text-highlighted">Add</h1>
         <ScopeBar :scope="scope" />
       </div>
@@ -60,7 +82,7 @@ async function picked(event: Event): Promise<void> {
         <input ref="camera" type="file" accept="image/*" capture="environment" class="hidden" aria-label="Take a photo" @change="picked">
         <input ref="picker" type="file" accept="image/jpeg,image/png,image/heic,image/heif,application/pdf,.heic,.heif" multiple class="hidden" aria-label="Choose files" @change="picked">
       </section>
-      <section>
+      <section v-if="!attachTo">
         <h2 class="text-sm font-medium text-muted">Without a document</h2>
         <ul class="mt-2 divide-y divide-default">
           <li v-for="item in others" :key="item.to">

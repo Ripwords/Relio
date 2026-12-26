@@ -10,6 +10,8 @@ export interface PayslipMonth {
   state: 'found' | 'missing' | 'outside'
   /** The payslip, when it is filed under this year so that Records can open it from here. */
   documentId: string | null
+  /** The pay before anything was taken off, as the kept payslip shows it. Null without a payslip, or when it shows none. */
+  grossSen: number | null
 }
 
 /** The payslips kept for one job in one year. Nothing here is counted as income or as tax paid until the person accepts the totals. */
@@ -46,7 +48,7 @@ export async function payslipMonths(db: Db, personId: string, year: number, toda
 
   const slips = await db.select({
     id: documents.id, filedUnder: documents.year, receivedAt: documents.receivedAt, period: documentPay.period, readAt: documentPay.readAt,
-    pcbSen: documentPay.pcbSen, epfSen: documentPay.epfSen, socsoSen: documentPay.socsoSen,
+    grossSen: documentPay.grossSen, pcbSen: documentPay.pcbSen, epfSen: documentPay.epfSen, socsoSen: documentPay.socsoSen,
   }).from(documentPay).innerJoin(documents, eq(documents.id, documentPay.documentId))
     .where(and(eq(documents.personId, personId), isNull(documents.binnedAt), eq(documentPay.form, 'payslip'), like(documentPay.period, `${year}-%`)))
   const links = slips.length
@@ -67,9 +69,9 @@ export async function payslipMonths(db: Db, personId: string, year: number, toda
     const kept = periods.map(period => owned.find(o => o.slip.period === period && o.jobIds.includes(job.id))?.slip)
     const months = periods.map((period, i): PayslipMonth => {
       const slip = kept[i]
-      if (slip) return { state: 'found', documentId: slip.filedUnder === year ? slip.id : null }
+      if (slip) return { state: 'found', documentId: slip.filedUnder === year ? slip.id : null, grossSen: slip.grossSen }
       // This month's payslip comes at the end of it, so it is not missing yet.
-      return { state: heldIn(job, period) && period < today.slice(0, 7) ? 'missing' : 'outside', documentId: null }
+      return { state: heldIn(job, period) && period < today.slice(0, 7) ? 'missing' : 'outside', documentId: null, grossSen: null }
     })
     const read = kept.flatMap(slip => slip ? [slip] : [])
     // A year still running is never the year's figure, even with a payslip for every month so far.

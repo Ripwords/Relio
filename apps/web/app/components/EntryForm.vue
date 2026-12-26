@@ -3,11 +3,13 @@ import type { SourceInYear } from '~~/server/services/income'
 import { payPeriods } from '~~/shared/pay'
 
 /** One line of an income: monthly pay, a bonus, a payment or a cost. */
-const { source, kind, entry, year } = defineProps<{
+const { source, kind, entry, prefill, year } = defineProps<{
   source: SourceInYear
   kind: SourceInYear['events'][number]['kind']
   /** Set when changing a line, not adding one. */
   entry?: { id: string, date: string, amountSen: number, label: string | null }
+  /** Monthly pay as the payslips show it, put in the boxes for the person to check before saving. */
+  prefill?: { amountSen: number, date: string }
   year: number
 }>()
 const emit = defineEmits<{ done: [] }>()
@@ -16,8 +18,8 @@ const confirm = useConfirm()
 
 /** The first pay runs from the day the job started, so only its amount is asked. */
 const firstPay = kind === 'rate' && (entry ? source.pay[0]?.id === entry.id : !source.pay.length)
-const date = ref(entry?.date ?? (firstPay ? source.startDate : ''))
-const sen = ref(entry?.amountSen ?? null)
+const date = ref(entry?.date ?? prefill?.date ?? (firstPay ? source.startDate : ''))
+const sen = ref(prefill?.amountSen ?? entry?.amountSen ?? null)
 const label = ref(entry?.label ?? '')
 const isEntry = kind === 'paid' || kind === 'cost'
 const business = source.kind === 'side' && source.isRegular === true
@@ -58,6 +60,7 @@ async function remove(): Promise<void> {
 
 <template>
   <form ref="form" class="space-y-4" @submit.prevent="save()">
+    <p v-if="prefill" class="text-sm text-muted">Filled in from your payslips{{ entry && entry.amountSen !== prefill.amountSen ? `, in place of ${rm(entry.amountSen)}` : '' }}. Check it, then save. Nothing changes until you do.</p>
     <UFormField v-if="!firstPay" :label="dateLabel" :help="help">
       <UInput v-model="date" type="date" class="w-full" required :min="source.kind === 'job' ? source.startDate : '1960-01-01'" :max="kind === 'rate' ? source.endDate ?? undefined : undefined" autofocus />
     </UFormField>

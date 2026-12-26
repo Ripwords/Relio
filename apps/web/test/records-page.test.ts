@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { copyLine, duplicateChoice, monthLabel, recordLine, recordTitle, spendLine } from '../app/utils/records'
+import { copyLine, duplicateChoice, monthLabel, receiptsFor, recordLine, recordTitle, spendLine } from '../app/utils/records'
 import type { DocumentItem } from '../server/services/documents'
 import { MIN_BAR, NO_RELIEF, activeTab, byMonth, filterRecords, needsYou, reliefChips, roleOf, tabChips, tabCounts, tabOf, waitsForYou } from '../shared/records'
 
@@ -275,5 +275,17 @@ describe('spending on receipts by month', () => {
     expect(monthLabel(months[2]!)).toBe('March: RM 4,245 on 2 receipts')
     expect(monthLabel(months[0]!)).toBe('January: RM 120 on 1 receipt')
     expect(monthLabel(months[4]!)).toBe('May: no receipts')
+  })
+})
+
+describe('the documents a claim without its receipt can take', () => {
+  it('offers what could be a receipt, unused ones first, and never one already on the claim', () => {
+    const mine = claim('LIFESTYLE')
+    const [attached, used, payslip, tax, damaged, unused, binned, unsorted] = [
+      doc({ claims: [mine] }), doc({ claims: [claim('MEDICAL_DENTAL')] }), doc({ kind: 'income', pay: slip }), doc({ kind: 'tax' }),
+      doc({ damaged: true }), doc(), doc({ binnedAt: '2026-04-01' }), doc({ kind: null }),
+    ]
+    expect(receiptsFor(mine.id, [attached, used, payslip, tax, damaged, unused, binned, unsorted]).map(d => d.id)).toEqual([unused.id, unsorted.id, used.id])
+    expect(receiptsFor(mine.id, [])).toEqual([])
   })
 })

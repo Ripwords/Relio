@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { IncomeAction } from '~/components/IncomeCard.vue'
+import type { IncomeAction, PayPrefill } from '~/components/IncomeCard.vue'
 
 useHead({ title: 'Income · Relio' })
 const route = useRoute()
@@ -42,14 +42,18 @@ const form = computed(() => {
   const entry = kind === 'rate' ? pay && { id: pay.id, date: pay.from, amountSen: pay.monthlySen, label: null } : source.events.find(e => e.id === id && e.kind === kind)
   if (id && !entry) return null
   const title = { rate: source.pay.length && !entry ? 'Pay changed' : 'Monthly pay', bonus: 'Bonus', paid: entry ? 'Payment' : 'Add a payment', cost: entry ? 'Cost' : 'Add a cost' }[kind]
-  return { is: 'entry' as const, source, kind, entry, title, description: source.name }
+  // Pay read from the payslips, put in the form for the person to check. Only a form for monthly pay takes it.
+  const [amountSen, date] = [Number(asked('amount')), asked('from') ?? '']
+  const prefill = kind === 'rate' && Number.isSafeInteger(amountSen) && amountSen > 0 && isDay(date) && /^\d{4}-\d{2}-\d{2}$/.test(date) ? { amountSen, date } : undefined
+  return { is: 'entry' as const, source, kind, entry, prefill, title, description: source.name }
 })
 
 // Coming from the Year page the address ends in one card's ID. Without one, the router would jump to the top.
 const go = (query: Record<string, string>, replace = false, card?: string) =>
   navigateTo({ path: '/income', query, hash: route.hash && card ? `#income-${card}` : route.hash }, { replace })
 const openAdd = (change: Adding) => go({ change })
-const openCard = (source: string, change: IncomeAction, entry?: string) => go({ change, source, ...(entry ? { entry } : {}) }, false, source)
+const openCard = (source: string, change: IncomeAction, entry?: string, prefill?: PayPrefill) =>
+  go({ change, source, ...(entry ? { entry } : {}), ...(prefill ? { amount: String(prefill.amountSen), from: prefill.date } : {}) }, false, source)
 const close = () => go({}, true)
 const confirm = useConfirm()
 const typed = ref(false)
@@ -83,7 +87,7 @@ const partial = computed(() => sources.value.some(s => s.basis === 'unknown'))
       <UButton label="Add income" size="lg" @click="openAdd('add')" />
     </div>
     <template v-else>
-      <IncomeCard v-for="s in sources" :key="`${s.id}:${view.year}`" :source="s" :year="view.year" :today="scope.today.value" :payslips="view.payslips.find(p => p.sourceId === s.id)" @open="(action: IncomeAction, entry?: string) => openCard(s.id, action, entry)" />
+      <IncomeCard v-for="s in sources" :key="`${s.id}:${view.year}`" :source="s" :year="view.year" :today="scope.today.value" :payslips="view.payslips.find(p => p.sourceId === s.id)" @open="(action: IncomeAction, entry?: string, prefill?: PayPrefill) => openCard(s.id, action, entry, prefill)" />
       <p v-if="sources.length > 1" class="flex items-baseline justify-between gap-4 px-4 font-medium text-highlighted">
         <span class="min-w-0">{{ partial ? 'Total so far' : 'Total' }}</span><span class="whitespace-nowrap tabular-nums">{{ rm(total) }}</span>
       </p>
@@ -117,7 +121,7 @@ const partial = computed(() => sources.value.some(s => s.basis === 'unknown'))
           <WorkForm v-else-if="form.is === 'side' || form.is === 'other'" :kind="form.is" :person-id="scope.person.value.id" :year="view.year" @done="close" />
           <InstalmentsForm v-else-if="form.is === 'instalments'" :person-id="scope.person.value.id" :year="view.year" :paid-sen="view.instalmentsSen" @done="close" />
           <LastDayForm v-else-if="form.is === 'leftJob'" :source="form.source" @done="close" />
-          <EntryForm v-else-if="form.is === 'entry'" :source="form.source" :kind="form.kind" :entry="form.entry" :year="view.year" @done="close" />
+          <EntryForm v-else-if="form.is === 'entry'" :source="form.source" :kind="form.kind" :entry="form.entry" :prefill="form.prefill" :year="view.year" @done="close" />
           <SourceForm v-else-if="form.is === 'edit'" :source="form.source" :year="view.year" :ea-open="scope.today.value > `${view.year}-12-31`" @done="close" />
         </div>
       </template>

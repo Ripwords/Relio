@@ -1,6 +1,7 @@
 import type { DocumentItem } from '~~/server/services/documents'
 import type { JobPayslips } from '~~/server/services/payslips'
 import type { YearView } from '~~/server/services/year'
+import type { PayMismatch } from '../../shared/pay-mismatch'
 import { PAY_FIGURES, type PayFigure, type PayFigures, type TotalsOffer } from '../../shared/payslip-totals'
 import { monthName, plural, rm } from './format'
 
@@ -30,6 +31,10 @@ export function missingMonths({ months }: Pick<JobPayslips, 'months'>): string |
   const missing = months.flatMap((m, i) => m.state === 'missing' ? [monthName(i + 1)] : [])
   return missing.length ? `Missing: ${missing.join(', ')}` : null
 }
+
+/** What the payslips show against the pay recorded, from the first month they disagree. */
+export const mismatchLine = (m: Pick<PayMismatch, 'month' | 'slipSen' | 'recordedSen'>): string =>
+  `Your payslips from ${monthName(m.month)} show ${rm(m.slipSen)} a month, not ${rm(m.recordedSen)}.`
 
 const figureName: Record<PayFigure, string> = { pcbSen: 'tax', epfSen: 'EPF', socsoSen: 'SOCSO' }
 const listed = (words: string[], last: string): string => words.length > 1 ? `${words.slice(0, -1).join(', ')} ${last} ${words.at(-1)}` : words[0] ?? ''
