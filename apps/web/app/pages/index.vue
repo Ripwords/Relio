@@ -59,6 +59,10 @@ const notices = computed(() => {
       </ul>
       <UButton v-if="view.unsorted.length > 5" to="/records" label="See all in Records" color="neutral" variant="link" class="px-0" />
     </section>
+    <section v-if="view.unfiledYear" class="space-y-4 rounded-xl border border-default p-5">
+      <div><h2 class="font-medium text-highlighted">{{ view.unfiledYear }} is not marked as filed</h2><p class="mt-1 text-sm text-muted">If you have filed it, mark it so Relio can work out what is left to pay or refund. If not, file it soon, because LHDN can charge a penalty.</p></div>
+      <UButton :label="`Open ${view.unfiledYear}`" color="neutral" variant="outline" @click="scope.year.value = view.unfiledYear" />
+    </section>
     <RuleChangeNotice :view="view" />
     <UAlert v-for="notice in notices" :key="notice.title" color="warning" variant="subtle" :title="notice.title" :description="notice.description" :actions="[{ label: notice.action, size: 'md', to: notice.to, color: 'neutral', variant: 'outline' }]" />
   </div>

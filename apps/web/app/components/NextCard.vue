@@ -44,6 +44,13 @@ const next = computed(() => view.next)
         <UButton to="/year#details" label="Check them" color="neutral" variant="outline" />
       </div>
     </div>
+    <div v-else-if="next.kind === 'file' && view.filing === 'late'" class="space-y-4">
+      <div>
+        <h2 class="font-medium text-highlighted">Form {{ view.form }} was due by {{ day(view.dueOnline ?? view.due) }}</h2>
+        <p class="mt-1 text-sm text-muted">If you have filed it, mark it as filed. If not, file it soon, because LHDN can charge a penalty.</p>
+      </div>
+      <UButton to="/year#file" label="See the figures" />
+    </div>
     <div v-else-if="next.kind === 'file'" class="space-y-4">
       <div>
         <h2 class="font-medium text-highlighted">File Form {{ view.form }} by {{ day(view.due) }}</h2>
