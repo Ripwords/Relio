@@ -3,9 +3,10 @@ import { and, eq, max } from 'drizzle-orm'
 import type { Db } from '../../db/client'
 import { filings } from '../../db/schema'
 import { refuse, type Tx } from './common'
+import { deductedFrom } from './income'
 import { getTaxpayer, saveChildYear, savePersonYear } from './people'
 import { changedRuleNames, rulesOrRefuse } from './rules'
-import { deductedFrom, formFor, prepare, type Prepared } from './year'
+import { formFor, prepare, type Prepared } from './year'
 
 /** `jointWithSpouse`: this person's income is on their spouse's return. */
 export type FilingType = 'separate' | 'joint' | 'jointWithSpouse'

@@ -34,7 +34,7 @@ describe('after filing', () => {
     await file(id)
     const { taxSen } = (await yearView(db, id, 2026, TODAY)).confirmed
     const [due] = await owed(id)
-    expect(due).toEqual({ year: 2026, version: 1, sen: taxSen - RM(100), form: 'BE', due: '2027-04-30', hasInstalments: false })
+    expect(due).toEqual({ year: 2026, version: 1, sen: taxSen - RM(100), form: 'BE', due: '2027-04-30', hasInstalments: false, missingPcb: [] })
 
     const paid = { personId: id, year: 2026, version: 1, settled: true }
     await settle(db, paid)
@@ -67,12 +67,29 @@ describe('after filing', () => {
     await expect(settle(db, { personId: id, year: 2026, version: 1, settled: true })).rejects.toThrow('filed again')
   })
 
-  it('stays quiet when a job has no figure for the tax taken from pay', async () => {
+  it('asks for a missing PCB figure, and counts it when it is added after filing', async () => {
     const id = await person('Aina')
     await details(id)
-    await job(id, 96_000, null)
+    const source = await job(id, 96_000, null)
     await file(id)
-    expect(await owed(id)).toEqual([])
+    expect((await owed(id))[0]).toMatchObject({ sen: null, missingPcb: [{ id: source, name: 'Employer', personId: id }] })
+    await setSourceYear(db, source, 2026, { pcbSen: RM(100) })
+    const { taxSen } = (await yearView(db, id, 2026, TODAY)).confirmed
+    expect((await owed(id))[0]).toMatchObject({ sen: taxSen - RM(100), missingPcb: [] })
+  })
+
+  it('asks for the spouse’s missing PCB figure on a joint return', async () => {
+    const a = await person('Aina')
+    const b = await person('Budi', a)
+    await details(a, true)
+    await details(b, true)
+    await job(a, 96_000, 300)
+    const theirs = await job(b, 36_000, null)
+    await file(a, 'joint')
+    expect((await owed(a))[0]).toMatchObject({ sen: null, missingPcb: [{ id: theirs, name: 'Employer', personId: b }] })
+    expect(await owed(b)).toEqual([])
+    await setSourceYear(db, theirs, 2026, { pcbSen: RM(50) })
+    expect((await owed(a))[0]?.sen).toBe(((await yearView(db, a, 2026, TODAY)).filed?.taxSen ?? 0) - RM(350))
   })
 
   it('takes both spouses’ deductions off a joint return, and shows it to the one who filed', async () => {

@@ -266,3 +266,9 @@ export async function sourcesIn(db: Db, personId: string, year: number): Promise
     }]
   })
 }
+
+/** Tax employers took from pay. Null while any job's figure is missing. */
+export function deductedFrom(sources: SourceInYear[]): number | null {
+  const jobs = sources.filter(s => s.kind === 'job')
+  return jobs.every(s => s.figures.pcbSen !== null) ? jobs.reduce((n, s) => n + (s.figures.pcbSen ?? 0), 0) : null
+}

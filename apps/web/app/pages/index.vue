@@ -4,6 +4,12 @@ const scope = await useScope()
 const { view, error } = await useYear(scope)
 const { found: lastChance, hide } = useYearEnd(view, scope.today)
 const starting = ref(false)
+/** The job may be a spouse's, and is in the year that was filed. */
+async function addPcb(year: number, job: { id: string, personId: string }): Promise<void> {
+  scope.choosePerson(job.personId)
+  scope.year.value = year
+  await navigateTo({ path: '/income', query: { change: 'edit', source: job.id } })
+}
 const { data: settings } = await useFetch('/api/settings', { key: 'settings' })
 const { data: retention } = await useFetch('/api/retention', { key: 'retention' })
 
@@ -36,7 +42,7 @@ const notices = computed(() => {
       <ScopeBar :scope="scope" />
     </div>
     <EstimateCard v-if="view.sources.length" :view="view" />
-    <OwedCard v-for="owed in view.owed" :key="`${view.person.id}:${owed.year}:${owed.version}`" :owed="owed" :person-id="view.person.id" :today="scope.today.value" />
+    <OwedCard v-for="owed in view.owed" :key="`${view.person.id}:${owed.year}:${owed.version}`" :owed="owed" :person-id="view.person.id" :today="scope.today.value" @add-pcb="job => addPcb(owed.year, job)" />
     <NextCard v-if="!lastChance || view.next.kind !== 'nothing'" :view="view" />
     <YearEndCard v-if="lastChance" :found="lastChance" :year="view.year" @hide="hide" />
     <NuxtLink v-if="view.sources.length" to="/income" class="flex min-h-14 items-center gap-3 border-y border-default py-2">

@@ -25,6 +25,11 @@ const view = (sources: Source[], confirmed: Partial<YearView['confirmed']> = {},
 const lines = (v: ReturnType<typeof view>) => figuresToFile(v).map(g => [g.title, ...g.rows.map(r => `${r.typed ? '' : '= '}${r.label} ${r.sen / 100}`)])
 
 describe('figures to file', () => {
+  it('leaves out one person’s totals when the return is a joint one', () => {
+    const titles = figuresToFile(view([source({ sen: RM(100000) })]), { together: true }).map(g => g.title)
+    expect(titles).toEqual(['Income', 'Reliefs'])
+  })
+
   it('puts what you type first, then what MyTax should show', () => {
     expect(lines(view([source({ sen: RM(100000) })], { donations: { claimedSen: RM(500), allowedSen: RM(500) } }, RM(7000)))).toEqual([
       ['Income', 'Employment income 100000', 'Monthly tax deductions (PCB) 7000', 'Approved donations 500'],
