@@ -151,7 +151,16 @@ Open **Home** and press the line about emails. They are grouped by what they are
 
 ### Files that need a password
 
-Payslips are often locked, usually with your IC number or birth date. When some are, the page asks for the password at the top. Type it once and Relio opens every file it fits, and tries it on new ones. It is stored encrypted. The file in Records stays locked, so you still need the password to open a download elsewhere.
+An email marked **Locked** has a file that needs a password. Each sender chooses its own, so Relio asks for each file:
+
+1. Press the email. Its text is shown under the files, and may explain how the password is made.
+2. Type the password under the file and press **Unlock**. Press the eye to check what you typed.
+
+![A locked file in an email, with its own password box](images/email-locked.png)
+
+If the same password opens other files, Relio opens those too and says how many. It also tries it on new emails. Passwords are stored encrypted.
+
+You can keep a locked file without its password, but Relio cannot read it. The file in Records stays locked, so you still need the password to open a download elsewhere.
 
 For a locked file already in Records, open it and press **Read the details for me**. Relio asks for the password there.
 

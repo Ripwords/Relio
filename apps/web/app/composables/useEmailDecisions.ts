@@ -13,13 +13,14 @@ export function useEmailDecisions() {
   }
 
   async function keepAll(ids: string[]): Promise<KeepResult & { problem?: string }> {
-    const all: KeepResult & { problem?: string } = { kept: [], gone: 0, toRead: [] }
+    const all: KeepResult & { problem?: string } = { kept: [], gone: 0, locked: 0, toRead: [] }
     for (let i = 0; i < ids.length; i += AT_ONCE) {
       if (ids.length > AT_ONCE) progress.value = `Keeping ${i} of ${ids.length}`
       try {
         const part = await send<KeepResult>('/api/emails/keep', 'POST', { ids: ids.slice(i, i + AT_ONCE) })
         all.kept.push(...part.kept)
         all.gone += part.gone
+        all.locked += part.locked
         all.toRead.push(...part.toRead)
       }
       // What was kept so far still has to be read, and can still be undone.
@@ -29,7 +30,7 @@ export function useEmailDecisions() {
   }
 
   async function decide(keep: string[], aside: string[]): Promise<void> {
-    let result: Awaited<ReturnType<typeof keepAll>> = { kept: [], gone: 0, toRead: [] }
+    let result: Awaited<ReturnType<typeof keepAll>> = { kept: [], gone: 0, locked: 0, toRead: [] }
     let dismissed: string[] = []
     const ok = await act(async () => {
       if (aside.length) dismissed = (await send<{ ids: string[] }>('/api/emails/dismiss', 'POST', { ids: aside, skipSender: false })).ids
@@ -39,10 +40,11 @@ export function useEmailDecisions() {
     if (ok) await report(result, dismissed)
   }
 
-  async function report({ kept, gone, toRead, problem }: Awaited<ReturnType<typeof keepAll>>, dismissed: string[]): Promise<void> {
+  async function report({ kept, gone, locked, toRead, problem }: Awaited<ReturnType<typeof keepAll>>, dismissed: string[]): Promise<void> {
     const handled = [...kept, ...dismissed]
     if (problem) toast.add({ title: problem, color: 'error', icon: 'i-lucide-circle-alert' })
     const left = gone ? `${plural(gone, 'email is', 'emails are')} no longer in the mailbox. If you have the file, add it in Records.` : ''
+    const shut = locked ? `${plural(locked, 'locked file was', 'locked files were')} not read. Open ${locked === 1 ? 'it' : 'them'} in Records to enter the password.` : ''
     if (!handled.length) {
       if (left) toast.add({ title: left, color: 'warning', icon: 'i-lucide-circle-alert' })
       return
@@ -55,7 +57,7 @@ export function useEmailDecisions() {
     } }
     const title = [kept.length ? `${kept.length} kept in Records` : '', dismissed.length ? `${dismissed.length} set aside` : ''].filter(Boolean).join(', ')
     const reading = (n: number): string => `Reading ${n} of ${toRead.length} for reliefs. You can leave this page.`
-    toast.add({ id, title, description: toRead.length ? reading(1) : left || undefined, color: 'success', icon: 'i-lucide-check', duration: toRead.length ? 0 : 10_000, actions: [undoIt] })
+    toast.add({ id, title, description: toRead.length ? reading(1) : [shut, left].filter(Boolean).join(' ') || undefined, color: 'success', icon: 'i-lucide-check', duration: toRead.length ? 0 : 10_000, actions: [undoIt] })
     if (!toRead.length) return
 
     let claims = 0
@@ -76,7 +78,7 @@ export function useEmailDecisions() {
     const found = claims ? `${plural(claims, 'claim')} to confirm on Home.` : 'No new claims to confirm.'
     const failed = unread ? `${plural(unread, 'file')} could not be read. Open ${unread === 1 ? 'it' : 'them'} in Records.` : ''
     toast.update(id, {
-      description: [found, failed, left].filter(Boolean).join(' '), duration: 15_000,
+      description: [found, failed, shut, left].filter(Boolean).join(' '), duration: 15_000,
       actions: [...(claims ? [{ label: 'Confirm claims', size: 'md' as const, color: 'primary' as const, onClick: () => { void navigateTo('/') } }] : []), undoIt],
     })
   }

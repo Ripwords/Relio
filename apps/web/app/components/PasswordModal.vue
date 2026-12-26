@@ -4,6 +4,7 @@ const emit = defineEmits<{ close: [boolean] }>()
 const password = ref('')
 const problem = ref<string>()
 const busy = ref(false)
+watch(password, () => { problem.value = undefined })
 async function submit(): Promise<void> {
   busy.value = true
   try {
@@ -16,10 +17,10 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <UModal title="This file is locked" description="Type its password once. Relio remembers it, encrypted, for later files with the same one." :close="false" @update:open="(open: boolean) => { if (!open) emit('close', false) }">
+  <UModal title="This file is locked" description="Enter the password for this file so Relio can read it. It is stored encrypted." :close="false" @update:open="(open: boolean) => { if (!open) emit('close', false) }">
     <template #body>
       <form id="unlock-file" @submit.prevent="submit">
-        <UFormField label="Password" :error="problem" help="Payslips often use your IC number or birth date."><UInput v-model="password" type="password" autocomplete="off" class="w-full" maxlength="200" required autofocus /></UFormField>
+        <UFormField label="Password" :error="problem"><SecretInput v-model="password" class="w-full" maxlength="200" required autofocus /></UFormField>
       </form>
     </template>
     <template #footer>

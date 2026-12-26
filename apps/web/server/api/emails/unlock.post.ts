@@ -1,11 +1,9 @@
 import { z } from 'zod'
 import { getDb } from '../../../db/client'
 import { withMail } from '../../lib/mail'
-import { unlockFinds } from '../../services/mailboxes'
+import { openLocked } from '../../services/mailboxes'
 
-const Body = z.object({ person: zId, password: zFilePassword })
+const Body = z.object({ person: zId })
 
-export default defineEventHandler(async (event) => {
-  const { person, password } = await bodyOf(event, Body)
-  return unlockFinds(getDb(), encryptionKey(), person, password, withMail)
-})
+export default defineEventHandler(async event =>
+  ({ opened: await openLocked(getDb(), encryptionKey(), (await bodyOf(event, Body)).person, withMail) }))

@@ -9,7 +9,6 @@ const connected = computed(() => mailboxes.value?.some(m => m.personId === scope
 const waiting = computed(() => emails.value?.waiting ?? [])
 const aside = computed(() => emails.value?.aside ?? [])
 const groups = computed(() => groupEmails(waiting.value))
-const locked = computed(() => waiting.value.filter(f => f.locked).length)
 const { decide, busy, progress } = useEmailDecisions()
 const unticked = ref(new Set<string>())
 const keep = computed(() => waiting.value.filter(f => !unticked.value.has(f.id)).map(f => f.id))
@@ -33,7 +32,6 @@ function open(find: EmailItem, isAside: boolean): void {
     </div>
     <template v-if="groups.length">
       <p class="text-sm text-muted">Untick what is not for tax and keep the rest. Copies go to Records, and nothing counts until you confirm it.</p>
-      <EmailUnlock v-if="locked && scope.person.value" :person-id="scope.person.value.id" :locked="locked" />
       <EmailGroupCard v-for="group in groups" :key="`${scope.person.value?.id}-${group.key}`" v-model:unticked="unticked" :group="group" :busy="busy" @open="find => open(find, false)" />
       <div class="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 flex items-center gap-4 rounded-xl border border-accented bg-elevated p-3 shadow-lg sm:bottom-4">
         <p class="hidden min-w-0 grow text-sm text-muted sm:block">{{ leave.length ? 'Unticked emails are set aside. You can bring them back for 30 days.' : 'Everything is ticked.' }}</p>
@@ -48,7 +46,7 @@ function open(find: EmailItem, isAside: boolean): void {
       <ul><li v-for="find in aside" :key="find.id" class="flex"><EmailRow :find="find" @open="open(find, true)" /></li></ul>
     </FoldSection>
     <USlideover v-model:open="panel" :title="opened?.find.subject || 'No subject'" :ui="{ title: 'wrap-anywhere' }">
-      <template #body><EmailDetail v-if="opened" :key="opened.find.id" :find="opened.find" :aside="opened.aside" @close="panel = false" /></template>
+      <template #body><EmailDetail v-if="opened && scope.person.value" :key="opened.find.id" :find="opened.find" :aside="opened.aside" :person-id="scope.person.value.id" @close="panel = false" /></template>
     </USlideover>
   </div>
 </template>
