@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { unzipSync } from 'fflate'
 import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest'
+import { DONATION_APPROVED } from '@relio/tax-rules'
 import type { Db } from '../db/client'
 import { pdfText } from '../server/lib/pdf-text'
 import { addClaim } from '../server/services/claims'
@@ -90,4 +91,14 @@ it('names the rules the person changed, as they were when the year was filed', a
   await fileYear(db, { personId: id, year: 2026, filedOn: '2027-02-01', type: 'separate' }, '2027-03-02')
   await saveChange(db, 2026, { action: 'on', target: 'LIFESTYLE' })
   expect(await summaryOf(id)).toContain(line)
+})
+
+it('takes a business loss and donations off before the total income', async () => {
+  const { id } = await addTaxpayer(db, { name: 'Chan', birthDate: '1988-01-01', gender: 'male' })
+  await savePersonYear(db, id, 2026, { maritalStatus: 'single', facts: { selfIsDisabled: false, isCitizen: true } })
+  await addSource(db, { personId: id, kind: 'job', name: 'Bakery', startDate: '2026-01-01', monthlySen: RM(5000) })
+  await addSource(db, { personId: id, kind: 'side', name: 'Shop', startDate: '2026-01-01', isRegular: true, entries: [{ kind: 'cost', date: '2026-03-01', amountSen: RM(4000), label: null }] })
+  await addClaim(db, { personId: id, year: 2026, code: DONATION_APPROVED, amountSen: RM(500), claimant: 'self', status: 'confirmed' })
+  const text = await summaryOf(id)
+  expect(text).toMatch(/Income before losses 60,000\.00 Business loss this year \D?4,000\.00 Approved donations \D?500\.00 Total income 55,500\.00/)
 })
