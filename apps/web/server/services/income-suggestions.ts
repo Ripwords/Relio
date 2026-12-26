@@ -74,7 +74,7 @@ async function checkChange(db: Tx, personId: string, change: IncomeChange): Prom
   }
   const date = change.kind === 'entry' ? change.entry.date : change.date
   checkDate(date)
-  if (date < source.startDate) throw refuse(`That date is before "${source.name}" started, on ${source.startDate}.`)
+  if (change.kind !== 'entry' && date < source.startDate) throw refuse(`That date is before "${source.name}" started, on ${source.startDate}.`)
   if (change.kind === 'end') return source.name
   if (change.kind === 'entry') {
     checkEntry(change.entry)

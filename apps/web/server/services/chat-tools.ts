@@ -131,7 +131,7 @@ const PremiumLines = z.object({
   year: zYear,
   premiums: z.array(z.object({
     label: zLabel,
-    kind: z.enum(PREMIUM_KINDS).describe('criticalIllnessPackage: critical illness cover sold inside a life or other policy. criticalIllness: a policy of its own. waiver: a premium waiver rider. unsplit: one amount for several kinds of cover.'),
+    kind: z.enum(PREMIUM_KINDS).describe('criticalIllness: critical illness cover with a price of its own, as a policy or as a rider on any policy. criticalIllnessPackage: only when critical illness and term life or personal accident cover are sold together at one price. waiver: a premium waiver rider. unsplit: one amount for several kinds of cover.'),
     insured: z.enum(INSURED).nullish().describe('Whose life or health is insured. Leave out when it is not known.'),
     amount: zAmount.describe('The full premium paid in the year, in ringgit, digits only, such as "1234.50". Never reduce it.'),
     childId: zChild,
