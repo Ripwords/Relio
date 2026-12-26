@@ -3,9 +3,26 @@ import {
   type ReliefRule, type RuleSet,
 } from '@relio/tax-rules'
 import { couldQualify, evaluate, levyTripsLeft, uniqueMissing, type Verdict } from './eligibility'
-import type { Assessment, Claim, ClaimStatus, Missing, ReliefResult, YearInput } from './types'
+import type { Assessment, BeforeReliefs, Claim, ClaimStatus, Missing, ReliefResult, YearInput } from './types'
 
 const sum = (list: number[]): number => list.reduce((a, b) => a + b, 0)
+
+/** One person's own income, loss and donations. The donation limit is a share of income before the loss. */
+export function beforeReliefs(rules: RuleSet, { income, businessLossSen = 0, claims }: YearInput): BeforeReliefs {
+  const totalOf = (code: string): number => sum(claims.filter(c => c.code === code).map(c => c.amountSen))
+  const incomeSen = sum(Object.values(income).map(n => Math.max(0, n)))
+  const lossSen = Math.min(incomeSen, Math.max(0, businessLossSen))
+  const approved = totalOf(DONATION_APPROVED)
+  const gifts = totalOf(GIFT_GOVERNMENT)
+  return {
+    incomeSen,
+    lossSen,
+    donations: {
+      claimedSen: approved + gifts,
+      allowedSen: Math.min(incomeSen - lossSen, Math.min(approved, share(incomeSen, rules.donations.capPercentOfIncome)) + gifts),
+    },
+  }
+}
 const share = (sen: number, percent: number): number => Math.round((sen * percent) / 100)
 
 export function taxOnBands(bands: RuleSet['bands'], chargeableSen: number): number {
@@ -189,18 +206,12 @@ export function calculate(
     for (const child of result.children) limitLeft(child, Math.min(own, aboveSen))
   }
 
-  const incomeSen = sum(Object.values(input.income).map(n => Math.max(0, n)))
+  const { incomeSen, lossSen, donations } = input.beforeReliefs ?? beforeReliefs(rules, input)
   const totalOf = (code: string): number => sum(input.claims.filter(c => c.code === code).map(c => c.amountSen))
-  const approved = totalOf(DONATION_APPROVED)
-  const gifts = totalOf(GIFT_GOVERNMENT)
-  const donations = {
-    claimedSen: approved + gifts,
-    allowedSen: Math.min(incomeSen, Math.min(approved, share(incomeSen, rules.donations.capPercentOfIncome)) + gifts),
-  }
 
   const reliefs = rules.reliefs.map(compute)
   for (const relief of reliefs) limitLeft(relief, Infinity)
-  const totalIncome = incomeSen - donations.allowedSen
+  const totalIncome = incomeSen - lossSen - donations.allowedSen
   const reliefSen = sum(reliefs.map(r => r.allowedSen))
   const spouseGiven = reliefs.flatMap(r => [r, ...r.children]).some(r => r.code === 'SPOUSE' && r.allowedSen > 0)
 
@@ -221,7 +232,7 @@ export function calculate(
     zakatSen: take(totalOf(ZAKAT)),
     levySen: take(sum(levies.filter(c => c.status === 'counted').map(c => c.amountSen))),
   }
-  return { incomeSen, donations, reliefSen, chargeableSen, bandTaxSen, rebates, taxSen, reliefs, claims }
+  return { incomeSen, lossSen, donations, reliefSen, chargeableSen, bandTaxSen, rebates, taxSen, reliefs, claims }
 }
 
 export function assess(rules: RuleSet, input: YearInput, levies: LevyClaim[] = levyClaims(input)): Assessment {

@@ -6,10 +6,8 @@ import { usePhoneKey } from '../services/phone-keys'
 import { addDocument } from '../services/reading'
 import { defaultYear } from '../services/year'
 import { describeError } from '../utils/describe-error'
-import { createLoginLimiter } from '../utils/login-rate-limit'
 import { readLimited } from '../utils/read-limited'
 
-const limiter = createLoginLimiter({ max: 10, windowMs: 15 * 60 * 1000 })
 const clock = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit' })
 
 /** Adds one photo or PDF for the person whose key came with it. The phone shows the answer as it is written. */
@@ -20,18 +18,10 @@ export default defineEventHandler(async (event) => {
     return sentence
   }
   try {
-    const from = getRequestIP(event) ?? 'unknown'
-    const retryAfterS = limiter.retryAfterS(from)
-    if (retryAfterS !== null) {
-      setResponseHeader(event, 'Retry-After', retryAfterS)
-      return say(429, 'Too many attempts. Try again in 15 minutes.')
-    }
-    // Counted before the key is looked up, so guesses sent together cannot all get past the limit.
-    limiter.fail(from)
     const db = getDb()
+    // No limit on tries: the key is too long to guess, and strangers could use a limit to shut the phone out.
     const personId = await usePhoneKey(db, getHeader(event, 'relio-key') ?? '')
     if (!personId) return say(401, 'This key does not work. Make a new one in Relio, under Settings.')
-    limiter.reset(from)
 
     const bytes = await readLimited(event.node.req, MAX_BYTES)
     if (!bytes) return say(413, 'This file is larger than 25 MB.')

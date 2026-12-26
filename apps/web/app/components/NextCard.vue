@@ -49,7 +49,10 @@ const next = computed(() => view.next)
         <h2 class="font-medium text-highlighted">File Form {{ view.form }} by {{ day(view.due) }}</h2>
         <p v-if="view.dueOnline && view.dueOnline !== view.due" class="mt-1 text-sm text-muted">Online filing on MyTax is accepted until {{ day(view.dueOnline) }}.</p>
       </div>
-      <UButton to="/year#file" label="See the figures" />
+      <div class="flex flex-wrap gap-2">
+        <UButton to="/year#file" label="See the figures" />
+        <UButton :to="`/api/reminder?person=${view.person.id}&year=${view.year}`" external label="Add to calendar" icon="i-lucide-calendar-plus" color="neutral" variant="outline" />
+      </div>
     </div>
     <div v-else-if="next.kind === 'filedChanged'" class="space-y-4">
       <div><h2 class="font-medium text-highlighted">Your records changed after you filed</h2><p class="mt-1 text-sm text-muted">The filed figures are kept as they were. If the return needs correcting, amend it on MyTax.</p></div>

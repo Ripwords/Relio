@@ -169,7 +169,10 @@ What to know:
 - **One-off** work is added to your other income. It does not move you to Form B. Use the day you were paid. Relio also asks why it was a one-off. The reason is optional and is kept with your records in case LHDN asks.
 - **Costs** are only what you spent to earn that income. Use the day you were charged.
 - **The date decides the year.** A payment dated in another year counts in that year.
-- **If costs are more than payments**, the income counts as zero. Relio does not take a loss off your salary or carry it to another year. If you enter a total yourself, enter 0 for a loss.
+- **If costs are more than payments**, you made a loss. A loss from regular work comes off your salary and other income of the same year. A loss from one-off work or other income counts as zero.
+- To record a loss from regular work, enter each payment and cost. A yearly total cannot be below zero.
+- **Equipment is not a cost.** A laptop, camera or other thing you keep using is claimed another way (capital allowance), which Relio does not work out. Entering it as a cost makes the loss too big.
+- **What is left of a loss** after it uses up the year's income can be set against business income in later years. Relio does not do this for you, so keep the figure.
 - If you have no amounts yet, save it without any. Relio will ask later.
 
 ### Other income
@@ -221,7 +224,7 @@ A claim marked **Not counted** says why: you do not meet the conditions, the rel
 ### Conditions to check yourself
 
 - **Parents' medical care.** Your parents must be resident in Malaysia and treated in Malaysia. Relio does not ask about this.
-- **Donations.** Approved donations are limited to 10% of your aggregate income. Relio applies this limit.
+- **Donations.** Approved donations are limited to 10% of your aggregate income. Relio applies this limit. On a joint return, each spouse's donations are limited by their own income.
 - **Departure levy for umrah or a pilgrimage.** The rebate is the levy you paid: RM8 or RM20 in economy class, RM50 or RM150 in other classes. Each person can claim it for two trips in their lifetime, even if you file together. Relio uses the amount you enter and does not check it against these rates, so copy it from your ticket. It asks about earlier trips to apply the two-trip limit. Trips in later years never affect an earlier year.
 - **Reliefs with a limit over several years**, such as breastfeeding equipment or a home camera. Relio asks which earlier years you claimed, unless your records already show that the limit is used up. A claim that was not counted does not use it up.
 
@@ -278,16 +281,21 @@ In the year a child turns 18, you still get the under-18 relief, or the relief f
 
 ## File your tax
 
-Home shows which form to use and when it is due.
+Home shows which form to use and when it is due. Relio does not send reminders, so press **Add to calendar** there, or under **Figures to file** on the Year page, to put the date in your own calendar with a reminder two weeks before.
 
-1. Open the Year page and find **Figures to file**. They are in the order MyTax asks for them.
+1. Open the Year page and find **Figures to file**. The amounts you type come first, in the order MyTax asks for them.
 2. Check them against your EA forms and documents.
-3. File on [MyTax](https://mytax.hasil.gov.my). Relio does not send anything to LHDN.
-4. Press **Mark as filed** and enter the date. If you have a spouse in Relio, say whether you filed separately or together, and whose return you used.
+3. File on [MyTax](https://mytax.hasil.gov.my). Press an amount in Relio to copy it as a plain number. It keeps a tick until you leave the page, so you can see where you were. Relio does not send anything to LHDN.
+4. Compare the summary in MyTax with **MyTax should then show**. If they differ, check what you typed before you submit.
+5. Press **Mark as filed** and enter the date. If you have a spouse in Relio, say whether you filed separately or together, and whose return you used.
+
+Each regular side business has its own group. If you recorded its payments and costs, they are added up as **Sales** and **Costs**. MyTax also asks for costs by type and for what the business owns and owes, which Relio does not track.
 
 **Mark as filed** appears after the year has ended. It saves the figures as you sent them.
 
 If you change something that affects that year's return afterwards, Relio tells you that your figures now differ. Changes to later years do not count. If you correct your return with LHDN, press **Mark as filed again**. Relio keeps every version.
+
+Home then shows the tax left to pay and its date, or the refund to expect. Press **I paid it** or **I received it** once the money has moved. To take that back, open **Figures to file** for that year and press **Undo**. If you file the year again, Home shows only the difference. The amount needs the PCB figure from every job, and it does not count tax instalments you paid to LHDN yourself.
 
 **Download everything** gives you a ZIP file with your original documents, a list of them, a summary PDF and `income.csv`, which lists your pay, bonuses, payments, costs and totals. Chats are not included. If you filed together, the summary shows the joint return as you filed it, with both incomes, whichever of you downloads it. Until you file, the summary also lists claims that are recorded but not counted, such as one you have not confirmed. Keep a copy somewhere safe.
 
@@ -387,7 +395,7 @@ Every condition must be met. A few conditions say that one thing *or* another is
 - **Use Relio's version** takes back all your changes to that rule.
 - **Add a relief** makes a new one. It can stand alone or share the limit of an existing heading. You can **Remove** it once it has no claims.
 
-If Relio later updates a rule you changed, yours stays in use and the page shows both. Press **Keep mine** or **Use Relio's**. If one of your changes stops working after an update, it is not used and the page says why.
+If Relio later updates a rule you changed, yours stays in use and the page shows both. Press **Keep mine** or **Use Relio's**. If one of your changes stops working after an update, it is not used and the page says why. Press **Remove** to clear it.
 
 If you have filed a year, its filed figures stay as filed, whatever you change.
 
@@ -436,4 +444,4 @@ The estimate does not cover:
 
 If you have any of these, your real tax may be higher than the estimate. Keep the papers in Records and ask a licensed tax agent.
 
-Losses from side income count as zero.
+Losses carried from one year to the next are not counted. A loss from regular work counts only against income of the same year.

@@ -47,8 +47,8 @@ describe('fixed output', () => {
     const hash = createHash('sha256').update(JSON.stringify(all)).digest('hex').slice(0, 16)
     expect({ engine: ENGINE_VERSION, hash }).toMatchInlineSnapshot(`
       {
-        "engine": 2,
-        "hash": "ad5940557a22cc19",
+        "engine": 3,
+        "hash": "1bac8aeed7b4c492",
       }
     `)
   })

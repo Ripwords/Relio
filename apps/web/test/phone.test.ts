@@ -36,12 +36,11 @@ vi.mock('../db/client', () => ({ getDb: () => {
   return db
 } }))
 
-const guard = vi.hoisted(() => ({ from: 'phone' }))
 
 beforeAll(async () => {
   db = await testDb()
   // The routes use what Nitro puts in scope for them.
-  for (const [name, value] of Object.entries({ ...h3, ...input, sessionKey: () => SECRET, vault: () => vault, getRequestIP: () => guard.from })) vi.stubGlobal(name, value)
+  for (const [name, value] of Object.entries({ ...h3, ...input, sessionKey: () => SECRET, vault: () => vault })) vi.stubGlobal(name, value)
   const router = h3.createRouter()
     .post('/share', (await import('../server/routes/share.post')).default)
     .post('/api/phone', (await import('../server/api/phone.post')).default)
@@ -54,7 +53,6 @@ beforeAll(async () => {
 })
 beforeEach(async () => {
   brokenDb = false
-  guard.from = crypto.randomUUID()
   await emptyTables(db)
   const root = await mkdtemp(join(tmpdir(), 'relio-test-'))
   roots.push(root)
@@ -224,13 +222,10 @@ describe('adding with a phone key', () => {
     await db.delete(people)
     expect((await post(key, png('a'))).status).toBe(401)
   })
-  it('stops listening after ten wrong keys, even sent together', async () => {
+  it('cannot be shut out by a stranger sending wrong keys', async () => {
     const key = await addPhoneKey(db, me)
     const statuses = await Promise.all(Array.from({ length: 30 }, async () => (await post('x'.repeat(43), png('a'))).status))
-    expect(statuses.filter(s => s === 401)).toHaveLength(10)
-    expect(statuses.filter(s => s === 429)).toHaveLength(20)
-    expect((await post(key, png('a'))).status).toBe(429)
-    guard.from = 'somewhere else'
+    expect(new Set(statuses)).toEqual(new Set([401]))
     expect((await post(key, png('a'))).status).toBe(200)
   })
   it('refuses other files, files over 25 MB and nothing at all', async () => {
