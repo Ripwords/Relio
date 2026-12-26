@@ -183,7 +183,7 @@ A phone bill or a gym fee arrives every month and goes under the same relief eac
 
 Relio offers this for an issuer when:
 
-- receipts from it are marked **No relief yet** in the year you have open, and
+- receipts from it are marked **No relief yet** in the year you have open, with a total and a date in that year, and
 - every claim you have **confirmed** with a document from that issuer this year is under the same relief and for the same person. If you have none this year, last year's claims are used instead.
 
 Pressing the button adds one claim for each receipt: the same relief, for the same person, for the total on that receipt, with the receipt attached. The claims count at once, like a claim you add yourself. A message then says how many were added, with **Undo** for about 15 seconds. Undo removes exactly the claims that press added and leaves the receipts waiting as before. After that, remove a claim on the Year page as usual.
@@ -192,6 +192,7 @@ What is left out:
 
 - **Possible duplicates.** A receipt marked **Possible duplicate** is not in the group or its count. [Say which copy to keep](#possible-duplicates) first.
 - **Receipts with no total.** The offer says how many there are. Open each one and type its total, and it joins the group.
+- **Receipts dated in another year, or with no date.** A bill is claimed in the year it is dated, so one press never claims a bill whose **Date on it** is in another year than its **Tax year**, such as a December bill filed under the next year, or a bill with no date. The offer says how many there are, for example "1 other is dated in another year, so it is left out". Open it and correct **Date on it** or **Tax year**, whichever is wrong, and it joins the group of the year it belongs to. You can still claim it yourself with **Claim a relief with this**.
 - **A receipt that changed in the meantime**, such as one you moved to another year or claimed in another window. It is skipped, the rest are claimed, and the message names it and says why.
 
 Relio never offers this when your claims from that issuer are under two or more reliefs or for different people, when the relief is switched off or does not exist that year, or for the two insurance reliefs, which are [split premium by premium](#how-insurance-is-split). Suggested claims do not count as a pattern until you confirm them.

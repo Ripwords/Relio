@@ -40,6 +40,19 @@ interface Receipt {
   issuer: { key: string, name: string } | null
   totalSen: number | null
   duplicateOf: readonly string[]
+  /** The year it is filed under. */
+  year: number
+  documentDate: string | null
+}
+
+/**
+ * The year a receipt is dated in, when that is not the year it is filed under: `none` when it has no date.
+ * Null when the two agree, which is the only time one press may claim it. A reading suggests a claim by the same rule.
+ */
+export function datedElsewhere({ year, documentDate }: Pick<Receipt, 'year' | 'documentDate'>): number | 'none' | null {
+  if (documentDate === null) return 'none'
+  const dated = Number(documentDate.slice(0, 4))
+  return dated === year ? null : dated
 }
 
 /** A receipt no relief uses yet. One that may be kept twice has that settled first. */
@@ -54,25 +67,32 @@ export function habitFor<H extends IssuerHabit>(item: Pick<Receipt, 'role' | 'is
 export interface RepeatOffer<H extends IssuerHabit = IssuerHabit> {
   issuer: { key: string, name: string }
   habit: H
-  /** The receipts one press would claim: those with a total. */
+  /** The receipts one press would claim: those with a total, dated in the year they are filed under. */
   documentIds: string[]
   totalSen: number
   /** Waiting receipts from the same issuer with no total, which cannot be claimed until they have one. */
   noTotal: number
+  /** Waiting receipts from the same issuer dated in another year than the one they are filed under. They are not this year's to claim. */
+  otherYear: number
+  /** Waiting receipts from the same issuer with no date, which cannot be said to be this year's. */
+  noDate: number
 }
 
 /**
  * The one group of repeat bills to offer: the issuer with the most receipts waiting, then the most money.
- * Null when no issuer with a habit has a receipt with a total waiting.
+ * Null when no issuer with a habit has a receipt waiting that one press could claim.
  */
 export function repeatOffer<H extends IssuerHabit>(items: readonly Receipt[], habits: readonly H[]): RepeatOffer<H> | null {
   const offers = new Map<string, RepeatOffer<H>>()
   for (const item of items) {
     const habit = habitFor(item, habits)
     if (!habit || !item.issuer) continue
-    const offer = offers.get(habit.issuer) ?? { issuer: item.issuer, habit, documentIds: [], totalSen: 0, noTotal: 0 }
+    const offer = offers.get(habit.issuer) ?? { issuer: item.issuer, habit, documentIds: [], totalSen: 0, noTotal: 0, otherYear: 0, noDate: 0 }
     offers.set(habit.issuer, offer)
-    if (!item.totalSen || item.totalSen <= 0) offer.noTotal++
+    const elsewhere = datedElsewhere(item)
+    if (elsewhere === 'none') offer.noDate++
+    else if (elsewhere !== null) offer.otherYear++
+    else if (!item.totalSen || item.totalSen <= 0) offer.noTotal++
     else {
       offer.documentIds.push(item.id)
       offer.totalSen += item.totalSen

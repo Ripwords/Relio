@@ -105,12 +105,14 @@ export function waitingLine({ noRelief, duplicates }: { noRelief: number, duplic
 }
 
 /** The offer to claim an issuer's waiting bills in one press. `full`: the relief is at its limit, so the press is not the thing to push. */
-export function repeatLines({ issuer, habit, documentIds, totalSen, noTotal }: RepeatOffer<NamedHabit>, full: boolean): { title: string, notes: string[], button: string, full: boolean } {
+export function repeatLines({ issuer, habit, documentIds, totalSen, noTotal, otherYear, noDate }: RepeatOffer<NamedHabit>, full: boolean): { title: string, notes: string[], button: string, full: boolean } {
   const count = documentIds.length
   return {
     title: `${plural(count, 'more bill')} from ${issuer.name}. Your others are under ${habit.name}.`,
     notes: [
       ...(full ? [`${habit.name} is already at its limit, so these will not lower your tax.`] : []),
+      ...(otherYear ? [otherYear === 1 ? '1 other is dated in another year, so it is left out. Open it to check its date and its tax year.' : `${otherYear} others are dated in another year, so they are left out. Open each to check its date and its tax year.`] : []),
+      ...(noDate ? [noDate === 1 ? '1 other has no date, so it is left out. Open it to add one.' : `${noDate} others have no date, so they are left out. Open each to add one.`] : []),
       ...(noTotal ? [noTotal === 1 ? '1 other has no total yet. Open it to add one.' : `${noTotal} others have no total yet. Open each to add one.`] : []),
     ],
     button: `Claim ${count === 1 ? 'it' : `all ${count}`} under ${habit.name} (${rm(totalSen)})`,
