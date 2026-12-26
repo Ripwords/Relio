@@ -16,6 +16,9 @@ const toast = useToast()
 
 const rows = computed(() => claims.map(c => ({ ...c, state: states.find(s => s.id === c.claimId) })))
 const open = computed(() => rows.value.flatMap(({ state }) => state?.status === 'suggested' ? [state] : []))
+const saving = computed(() => savingOf(open.value))
+const shared = computed(() => sharedChecks(rows.value.filter(r => r.state?.status === 'suggested')))
+const ownCheck = (check: string | null): string | null => shared.value.some(s => s.check === check) ? null : check
 const editing = shallowRef<{ claim: ClaimInYear, view: YearView } | null>(null)
 
 /** The claims as they are now. One removed elsewhere is left out. */
@@ -53,10 +56,11 @@ async function remove(id: string): Promise<void> {
     <div v-if="open.length" class="mb-2 flex flex-wrap items-center justify-between gap-3">
       <div class="min-w-0">
         <h3 class="text-sm font-medium text-highlighted">{{ open.length > 1 ? 'Suggested claims' : 'Suggested claim' }}</h3>
-        <p class="text-sm text-muted">{{ open.length > 1 ? 'They do not count' : 'It does not count' }} until you confirm.</p>
+        <p class="text-sm text-muted">{{ saving ?? `${open.length > 1 ? 'They do not count' : 'It does not count'} until you confirm.` }}</p>
       </div>
       <UButton v-if="open.length > 1" :label="`Confirm all ${open.length}`" :loading="busy" @click="accept(open)" />
     </div>
+    <p v-for="{ check, text } in shared" :key="check" class="mb-3 text-sm wrap-anywhere">{{ text }}</p>
     <ul v-if="rows.length" class="divide-y divide-default">
       <li v-for="{ claimId, label, check, state } in rows" :key="claimId" class="py-3 first:pt-0 last:pb-0">
         <div class="flex items-baseline justify-between gap-4">
@@ -64,7 +68,10 @@ async function remove(id: string): Promise<void> {
           <p v-if="state" class="shrink-0 tabular-nums">{{ rm(state.amountSen) }}</p>
         </div>
         <p v-if="state" class="text-sm text-muted">{{ state.name }}<template v-if="state.year !== year">, {{ state.year }}</template></p>
-        <p v-if="check && state?.status === 'suggested'" class="mt-1 text-sm">{{ check }}</p>
+        <template v-if="state?.status === 'suggested'">
+          <p v-if="shortfall(state)" class="mt-1 text-sm text-warning">{{ shortfall(state) }}</p>
+          <p v-if="ownCheck(check)" class="mt-1 text-sm">{{ check }}</p>
+        </template>
         <div v-if="state?.status === 'suggested'" class="mt-2 flex flex-wrap items-center gap-2">
           <UButton label="Confirm" variant="soft" :aria-label="`Confirm ${label}`" :disabled="busy" @click="accept([state])" />
           <UButton label="Edit" color="neutral" variant="ghost" :aria-label="`Edit ${label}`" :disabled="busy" @click="edit(state)" />

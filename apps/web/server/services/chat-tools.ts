@@ -17,7 +17,7 @@ import { decryptText } from '../utils/encryption'
 import { addClaim, checkClaimable, type ClaimRow } from './claims'
 import { refuse } from './common'
 import type { Vault } from './documents'
-import { suggestIncome } from './income-suggestions'
+import { suggestIncome, withdrawIncome } from './income-suggestions'
 import { childrenIn, getTaxpayer, type ChildInYear } from './people'
 import { readWithProvider } from './reading'
 import { offReason, rulesOrRefuse } from './rules'
@@ -434,16 +434,16 @@ export function chatTools(context: ToolContext) {
         if (change.kind !== 'source' && !isId(change.sourceId)) throw refuse('That income is not recorded for this person.')
         return { output: { suggestionId: await suggestIncome(db, vault.key, { personId, chatId }, change) } }
       },
-      later: () => ({ note: 'Waiting for the person to add it. It is not in their income yet.' }),
+      later: ({ suggestionId }) => ({ suggestionId, note: 'Waiting for the person to add it. It is not in their income yet.' }),
     }),
     withdraw_suggestion: define({
-      description: 'Takes back a claim suggested in this conversation that is still waiting.',
-      inputSchema: z.object({ claimId: z.string() }),
-      run: async ({ claimId }): Promise<{ output: Done }> => {
-        const [gone] = shown.has(claimId)
-          ? await db.delete(claims).where(and(eq(claims.id, claimId), eq(claims.personId, personId), eq(claims.status, 'suggested'))).returning({ id: claims.id })
+      description: 'Takes back a claim or an income suggested in this conversation that is still waiting. Give its claimId or suggestionId.',
+      inputSchema: z.object({ id: z.string() }),
+      run: async ({ id }): Promise<{ output: Done }> => {
+        const [claim] = shown.has(id)
+          ? await db.delete(claims).where(and(eq(claims.id, id), eq(claims.personId, personId), eq(claims.status, 'suggested'))).returning({ id: claims.id })
           : []
-        if (!gone) throw refuse('Only a claim suggested in this conversation and still waiting can be taken back.')
+        if (!claim && !(isId(id) && await withdrawIncome(db, chatId, id))) throw refuse('Only something suggested in this conversation and still waiting can be taken back.')
         return { output: { done: true } }
       },
       later: output => output,

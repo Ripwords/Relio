@@ -18,7 +18,7 @@ const incomes = computed(() => (findings?.incomes ?? []).flatMap(id => view?.inc
 </script>
 
 <template>
-  <div v-if="message.role === 'user'" class="flex flex-col items-end gap-2">
+  <div v-if="message.role === 'user'" data-role="user" class="flex flex-col items-end gap-2">
     <span class="sr-only">You said</span>
     <p v-if="words" class="max-w-[85%] rounded-xl bg-elevated px-4 py-2 whitespace-pre-wrap wrap-anywhere">{{ words }}</p>
     <ul v-if="message.metadata?.documents?.length" class="flex max-w-full flex-wrap justify-end gap-2">
@@ -27,7 +27,7 @@ const incomes = computed(() => (findings?.incomes ?? []).flatMap(id => view?.inc
       </li>
     </ul>
   </div>
-  <div v-else class="space-y-3">
+  <div v-else data-role="assistant" class="space-y-3">
     <span class="sr-only">Reply</span>
     <p v-if="words" class="whitespace-pre-wrap wrap-anywhere">{{ words }}</p>
     <ChatClaims v-if="claims.length || findings?.notCounted.length" :person-id="personId" :year="year" :claims="claims" :states="view?.claims ?? []" :not-counted="findings?.notCounted ?? []" />

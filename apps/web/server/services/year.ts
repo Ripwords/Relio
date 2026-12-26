@@ -296,9 +296,12 @@ export async function prepare(db: Db, personId: string, year: number, refused: R
   return { input, withSuggested, sources, claims: own, suggested, answers, fromSpouse, children }
 }
 
-const engineClaim = (c: ClaimInYear): Claim => ({ id: c.id, code: c.code, amountSen: c.amountSen, claimant: c.claimant, dependentId: c.childId })
+export const engineClaim = (c: ClaimInYear): Claim => ({ id: c.id, code: c.code, amountSen: c.amountSen, claimant: c.claimant, dependentId: c.childId })
 
-const whyRefused = (rules: RuleSet, input: YearInput, claim: ClaimInYear): string =>
+/** Whether this is the figure for `code` taken from pay, which nobody entered as a claim. */
+export const isFromPay = (claim: Claim, code: string): boolean => claim.id.startsWith(`${code}:`)
+
+export const whyRefused = (rules: RuleSet, input: YearInput, claim: ClaimInYear): string =>
   claim.code === TRAVEL_LEVY
     ? 'it is for one of your first two trips'
     : describeCondition({ op: 'all', of: unmetConditions(rules, input, engineClaim(claim)) })

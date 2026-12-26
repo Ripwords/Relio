@@ -14,7 +14,7 @@ const dismiss = (id: string) => act(() => send(`/api/income-suggestions/${id}/di
     <div v-if="open.length" class="mb-2 flex flex-wrap items-center justify-between gap-3">
       <div class="min-w-0">
         <h3 class="text-sm font-medium text-highlighted">Suggested income</h3>
-        <p class="text-sm text-muted">{{ open.length > 1 ? 'They do not count' : 'It does not count' }} until you add {{ open.length > 1 ? 'them' : 'it' }}.</p>
+        <p class="text-sm text-muted">{{ open.length > 1 ? 'They do not count' : 'It does not count' }} until you add {{ open.length > 1 ? 'them' : 'it' }}. If something is wrong, say what in a message.</p>
       </div>
       <UButton v-if="open.length > 1" :label="`Add all ${open.length}`" :loading="busy" @click="add(open)" />
     </div>

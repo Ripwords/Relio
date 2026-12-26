@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { ChatMessage, IncomeChange, IncomeEntry, NewIncome } from '../shared/chat'
-import { addFiles, chatDay, findingsOf, incomeWords, isUnsure, newId, overLimit, refusalText, unreadable, workingOn } from '../app/utils/chat'
+import type { ChatMessage, ClaimState, ClaimWorth, IncomeChange, IncomeEntry, NewIncome } from '../shared/chat'
+import { addFiles, chatDay, findingsOf, incomeWords, isUnsure, newId, overLimit, refusalText, savingOf, sharedChecks, shortfall, unreadable, workingOn } from '../app/utils/chat'
+import { followTo } from '../app/utils/follow'
 
 type Part = ChatMessage['parts'][number]
 const reply = (id: string, ...parts: Part[]): ChatMessage => ({ id, role: 'assistant', parts })
@@ -128,3 +129,46 @@ it.each([
   [{ claimant: 'child' as const, childId: 'c' }, false],
   [{ claimant: 'self' as const, childId: null }, false],
 ])('asks who a claim was for when nobody said: %j', (claim, unsure) => expect(isUnsure(claim)).toBe(unsure))
+
+describe('what a claim is worth, in words', () => {
+  const worth = (over: Partial<ClaimWorth> = {}): ClaimWorth => ({ savesSen: 5000, countsSen: 100000, aloneSen: 100000, refused: null, ...over })
+  const state = (w: ClaimWorth | null): ClaimState => ({ id: 'x', year: 2026, code: 'A', name: 'A', amountSen: 100000, status: 'suggested', worth: w })
+  const says = (over: Partial<ClaimWorth>) => shortfall(state(worth(over)))
+
+  it('stays quiet when all of it counts, or when that is not known', () => {
+    expect([says({}), says({ countsSen: null, aloneSen: null }), shortfall(state(null))]).toEqual([null, null, null])
+  })
+  it('says how much counts and what uses up the limit', () => {
+    expect(says({ countsSen: 60000, aloneSen: 60000 })).toBe('RM 600 of this would count. That reaches the limit.')
+    expect(says({ countsSen: 60000 })).toBe('RM 600 of this would count. That reaches the limit with the claims above.')
+    expect(says({ countsSen: 0, aloneSen: 0 })).toBe('Nothing more would count. The limit is already reached.')
+    expect(says({ countsSen: 0 })).toBe('Nothing more would count. The claims above reach the limit.')
+    expect(says({ refused: 'You switched this relief off.' })).toBe('This would not count. You switched this relief off.')
+  })
+  it('adds up the tax saved, and says when it could be more', () => {
+    expect(savingOf([state(worth())])).toBe('Confirming it takes RM 50 off your tax, on the income recorded so far.')
+    expect(savingOf([state(worth()), state(null)])).toBe('Confirming all of them takes at least RM 50 off your tax, on the income recorded so far.')
+    expect([savingOf([]), savingOf([state(null)]), savingOf([state(worth({ savesSen: 0 }))])]).toEqual([null, null, null])
+  })
+})
+
+describe('checks shared by several claims', () => {
+  const claim = (label: string, check: string | null) => ({ label, check })
+  it('says a shared one once, and names its claims unless it is for all of them', () => {
+    expect(sharedChecks([claim('A', 'Look.'), claim('B', 'Look.')])).toEqual([{ check: 'Look.', text: 'Look.' }])
+    expect(sharedChecks([claim('A', 'Look.'), claim('B', 'Look.'), claim('C', null)])).toEqual([{ check: 'Look.', text: 'A and B: Look.' }])
+  })
+  it('leaves one that belongs to a single claim', () => {
+    expect(sharedChecks([claim('A', 'Look.'), claim('B', 'Ask.'), claim('C', null)])).toEqual([])
+  })
+})
+
+describe('following a reply', () => {
+  it('goes to the end while the exchange fits, then keeps the question at the top', () => {
+    expect(followTo({ question: 300, reply: 360 }, 1000, 800, 1200)).toBe(1200)
+    expect(followTo({ question: 300, reply: 360 }, 1000, 800, 5000)).toBe(1284)
+  })
+  it('gives a long question’s room to the reply', () => {
+    expect(followTo({ question: 0, reply: 2000 }, 0, 800, 5000)).toBe(1680)
+  })
+})

@@ -344,15 +344,23 @@ Say what happened in your own words, and Chat works out what to record. It needs
 ![An insurance statement split into its parts in Chat](images/chat.png)
 
 1. Open **Chat**. If you have a spouse in Relio or more than one year, choose the person and the year.
-2. Type a message, such as "I was promoted in July, from RM5,500 to RM6,500 a month" or "I bought a laptop for RM3,500". Press Enter to send, or Shift and Enter for a new line.
+2. Press one of the suggestions to start, or type a message, such as "I was promoted in July, from RM5,500 to RM6,500 a month" or "I bought a laptop for RM3,500". Press Enter to send, or Shift and Enter for a new line.
 3. To add photos or PDFs, press the paperclip, paste them or drop them on the box. They are saved in **Records** when you send.
 4. Check what it suggests. Nothing counts until you accept it.
 
 A message can have up to 4,000 characters and 10 files. If a file cannot be added, nothing is sent and your message stays in the box.
 
-**Claims.** Press **Confirm** to count a claim, **Edit** to correct it first, or **Remove**. With two or more, **Confirm all** does them together. If Relio does not know who a claim was for, it asks before it counts. Read any line under a claim, because it is something Relio cannot check. **Not counted** lists what gives no relief, and why.
+**Claims.** Press **Confirm** to count a claim, **Edit** to correct it first, or **Remove**. With two or more, **Confirm all** does them together. If Relio does not know who a claim was for, it asks before it counts. Read any line about something to check, because Relio cannot check it for you. One that several claims share is shown once, above them.
+
+**What a claim is worth.** The card says how much tax confirming takes off, on the income recorded so far. "At least" means one of the claims still needs an answer. If a relief's limit leaves out part or all of a claim, the claim says how much would count. Relio works these figures out itself. They do not come from the AI service.
+
+**Not counted** lists what gives no relief, and why.
 
 **Income.** Each suggestion lists what would be recorded, such as a job and its monthly pay from each date. Press **Add** or **Dismiss**. With two or more, **Add all** does them together. To correct income after adding it, see [Correct or remove income](#correct-or-remove-income).
+
+**If a suggestion is wrong.** Say what is wrong in a message, such as "the raise was in August". Chat takes back the suggestion and makes a new one. It can do this only while the suggestion is waiting.
+
+**Try again.** If a reply fails, press **Try again**. Your message is answered again and is not sent twice. Anything already suggested stays.
 
 **Stop.** Press the square button to stop a reply. What it has already suggested stays. If you close the page instead, the reply is still finished and saved.
 

@@ -1,12 +1,13 @@
 import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm'
 import type { Db } from '../../db/client'
 import { chatMessages, chats, claims, documents } from '../../db/schema'
-import type { ChatMessage, ChatMetadata, ChatSummary, ChatView, ClaimState, SendMessage } from '../../shared/chat'
+import type { ChatMessage, ChatMetadata, ChatSummary, ChatView, ClaimState, ClaimWorth, SendMessage } from '../../shared/chat'
 import { decryptText, encryptText } from '../utils/encryption'
 import { found, refuse, type Tx } from './common'
 import { incomeStates } from './income-suggestions'
 import { getTaxpayer } from './people'
 import { checkYear } from './rules'
+import { worthOf } from './claim-worth'
 import { claimNames } from './year'
 
 type Parts = ChatMessage['parts']
@@ -32,7 +33,7 @@ export function finishedParts(parts: Parts): Parts {
 export const saysNothing = ({ parts }: Pick<ChatMessage, 'parts'>): boolean => parts.every(p => p.type === 'step-start')
 
 /** Claims whose cards these messages show. */
-export function claimsShown(messages: ChatMessage[]): string[] {
+export function claimsShown(messages: Pick<ChatMessage, 'parts'>[]): string[] {
   return messages.flatMap(m => m.parts).flatMap((part) => {
     if (part.type !== 'tool-read_document' && part.type !== 'tool-suggest_claims' && part.type !== 'tool-suggest_premiums') return []
     if (part.state !== 'output-available' || 'problem' in part.output) return []
@@ -43,7 +44,7 @@ export function claimsShown(messages: ChatMessage[]): string[] {
 const insertMessage = (tx: Tx, key: string, chatId: string, role: ChatMessage['role'] & ('user' | 'assistant'), contents: Contents, id?: string) =>
   tx.insert(chatMessages).values({ id, chatId, role, content: encryptText(JSON.stringify(contents), key) })
 
-export async function messagesOf(db: Db, key: string, chatId: string): Promise<ChatMessage[]> {
+export async function messagesOf(db: Tx, key: string, chatId: string): Promise<ChatMessage[]> {
   const rows = await db.select().from(chatMessages).where(eq(chatMessages.chatId, chatId)).orderBy(asc(chatMessages.position))
   return rows.map(({ id, role, content }) => ({ id, role, ...JSON.parse(decryptText(content, key)) as Contents }))
 }
@@ -68,6 +69,18 @@ export async function saveQuestion(db: Db, key: string, chatId: string, { person
   })
 }
 
+/** Makes way for another reply to the last message. A failed reply that got somewhere is kept, with its cards. */
+export async function reopenQuestion(db: Db, key: string, chatId: string, person: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    const [chat] = await tx.update(chats).set({ updatedAt: new Date() }).where(and(eq(chats.id, chatId), eq(chats.personId, person))).returning({ id: chats.id })
+    found(chat, 'conversation')
+    const last = found((await messagesOf(tx, key, chatId)).at(-1), 'message')
+    if (last.role === 'user') return
+    if (!last.metadata?.problem) throw refuse('This message already has a reply.', 409)
+    if (saysNothing(last)) await tx.delete(chatMessages).where(eq(chatMessages.id, last.id))
+  })
+}
+
 /** The chat may have been deleted while the reply was written. Then there is nothing to keep. */
 export async function saveReply(db: Db, key: string, chatId: string, { id, parts, metadata }: ChatMessage): Promise<void> {
   const contents: Contents = { parts: finishedParts(parts), metadata }
@@ -84,13 +97,27 @@ export async function listChats(db: Db, key: string, personId: string): Promise<
   return rows.map(({ id, title, updatedAt }) => ({ id, title: decryptText(title, key), updatedAt: updatedAt.toISOString() }))
 }
 
-async function claimStates(db: Db, personId: string, ids: string[]): Promise<ClaimState[]> {
+/** The claims on each reply's card. One suggested again belongs to the last card it is on, as on the page. */
+function cardsOf(messages: ChatMessage[], writing: ReadonlySet<string>): string[][] {
+  const saved = messages.map(m => claimsShown([m]))
+  const known = new Set(saved.flat())
+  const seen = new Set<string>()
+  return [...saved, [...writing].filter(id => !known.has(id))].toReversed()
+    .map(card => card.filter(id => !seen.has(id) && !!seen.add(id))).filter(card => card.length)
+}
+
+async function claimStates(db: Db, personId: string, cards: string[][]): Promise<ClaimState[]> {
+  const ids = cards.flat()
   if (!ids.length) return []
   const rows = await db.select({ id: claims.id, year: claims.year, code: claims.code, amountSen: claims.amountSen, status: claims.status }).from(claims)
     .where(and(inArray(claims.id, ids), eq(claims.personId, personId))).orderBy(asc(claims.createdAt), asc(claims.id))
   const names = new Map<number, Map<string, string>>()
-  for (const year of new Set(rows.map(r => r.year))) names.set(year, await claimNames(db, year))
-  return rows.map(row => ({ ...row, name: names.get(row.year)?.get(row.code) ?? row.code }))
+  const worth = new Map<string, ClaimWorth>()
+  for (const year of new Set(rows.map(r => r.year))) {
+    names.set(year, await claimNames(db, year))
+    if (rows.some(r => r.year === year && r.status === 'suggested')) for (const [id, w] of await worthOf(db, personId, year, cards)) worth.set(id, w)
+  }
+  return rows.map(row => ({ ...row, name: names.get(row.year)?.get(row.code) ?? row.code, worth: worth.get(row.id) ?? null }))
 }
 
 /** `writing` holds the claims of a reply that is still being written, whose cards are not saved yet. */
@@ -100,7 +127,7 @@ export async function chatView(db: Db, key: string, chatId: string, writing: Rea
   const messages = await messagesOf(db, key, chatId)
   return {
     id: chatId, messages, replying: writing !== null,
-    claims: await claimStates(db, personId, [...new Set([...claimsShown(messages), ...writing ?? []])]),
+    claims: await claimStates(db, personId, cardsOf(messages, writing ?? new Set())),
     incomes: await incomeStates(db, key, chatId),
   }
 }

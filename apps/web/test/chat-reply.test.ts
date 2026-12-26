@@ -3,6 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PDFDocument } from '@napi-rs/canvas'
+import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Db } from '../db/client'
 import { chatMessages, chats, claims, people } from '../db/schema'
@@ -10,11 +11,13 @@ import type { ServiceModel } from '../server/lib/ai-service'
 import { deleteChat, sendMessage, stopReply, viewChat } from '../server/services/chat-reply'
 import { listChats } from '../server/services/chats'
 import { saveDocument, type Vault } from '../server/services/documents'
+import { confirmClaim } from '../server/services/claims'
+import { addSource } from '../server/services/income'
 import { addTaxpayer } from '../server/services/people'
-import { claimChoices } from '../server/services/year'
+import { claimChoices, yearView } from '../server/services/year'
 import { zSendMessage } from '../server/utils/chat-input'
 import type { ChatMessage } from '../shared/chat'
-import { emptyTables, testDb } from './db'
+import { emptyTables, RM, testDb } from './db'
 
 const service: ServiceModel = { kind: 'other', address: 'https://ai.example.com/v1', key: 'sk-very-secret', model: 'some-model', readsPhotos: true }
 
@@ -227,10 +230,93 @@ describe('chat replies', () => {
     expect(await db.select().from(chatMessages)).toHaveLength(0)
   })
 
+  describe('trying again', () => {
+    const again = (person = aina) => sendMessage(using(), chat, { person, year: 2026, text: '', documentIds: [], again: true })
+    const fails = () => Response.json({}, { status: 500 })
+
+    it('answers the same message, in place of a reply that said nothing', async () => {
+      turns = [fails(), says('Here you are.')]
+      await all(await send('Hi'))
+      await all(await again())
+      expect((await view()).messages.map(textOf)).toEqual(['Hi', 'Here you are.'])
+      expect(sent[1]?.messages.map(m => m.role)).toEqual(['system', 'user'])
+    })
+
+    it('keeps a failed reply that got somewhere, and does not join the new one to it', async () => {
+      turns = [[line({ content: 'Half' }), 'data: {"error":{"message":"x"}}\n\n'], says('Whole.')]
+      await all(await send('Hi'))
+      const failed = (await view()).messages[1]!
+      const chunks = await all(await again())
+      expect(chunks).not.toContain(failed.id)
+      const { messages } = await view()
+      expect(messages.map(textOf)).toEqual(['Hi', 'Half', 'Whole.'])
+      expect(new Set(messages.map(m => m.id)).size).toBe(3)
+      expect(sent[1]?.messages.map(m => m.role)).toEqual(['system', 'user', 'assistant', 'user'])
+    })
+
+    it('answers a message whose reply never came', async () => {
+      await all(await send('Hi'))
+      const [, reply] = await db.select().from(chatMessages).orderBy(chatMessages.position)
+      await db.delete(chatMessages).where(eq(chatMessages.id, reply!.id))
+      await all(await again())
+      expect((await view()).messages.map(textOf)).toEqual(['Hi', 'Done.'])
+    })
+
+    it('refuses when there is a good reply, no chat, or another person', async () => {
+      await expect(again()).rejects.toMatchObject({ statusCode: 404 })
+      await all(await send('Hi'))
+      await expect(again()).rejects.toMatchObject({ statusCode: 409 })
+      const other = (await addTaxpayer(db, { name: 'Badrul', birthDate: '1988-05-01', gender: 'male' })).id
+      await expect(again(other)).rejects.toMatchObject({ statusCode: 404 })
+      expect((await view()).messages).toHaveLength(2)
+    })
+  })
+
+  describe('what a waiting claim is worth', () => {
+    const suggest = async (...claimsMade: object[]) => {
+      turns = [uses('suggest_claims', { year: 2026, claims: claimsMade }), says('Check the card.')]
+      await all(await send('I bought things'))
+    }
+    const item = (amount: string, code = 'LIFESTYLE') => ({ code, amount, label: `Item ${amount}`, claimant: 'self' })
+    const worth = async () => (await view()).claims.map(c => c.worth)
+    const tax = async () => (await yearView(db, aina, 2026, '2026-12-25')).confirmed.taxSen
+    const salary = () => addSource(db, { personId: aina, kind: 'job', name: 'Acme', startDate: '2026-01-01', monthlySen: RM(9000) })
+
+    it('adds up to what confirming all of them saves, within the limit', async () => {
+      await salary()
+      const before = await tax()
+      await suggest(item('2000'), item('900'), item('100'))
+      // Saved together, so the list has no order of its own. The card does.
+      const list = (await view()).claims.toSorted((x, y) => y.amountSen - x.amountSen).map(c => c.worth)
+      expect(list.map(w => [w?.countsSen, w?.aloneSen])).toEqual([[RM(2000), RM(2000)], [RM(500), RM(900)], [0, RM(100)]])
+      for (const { id } of (await view()).claims) await confirmClaim(db, id)
+      const saved = before - await tax()
+      expect(saved).toBeGreaterThan(0)
+      expect(list.reduce((n, w) => n + w!.savesSen, 0)).toBe(saved)
+      expect(await worth()).toEqual([null, null, null])
+    })
+
+    it('works out each card from what counts now, not from other cards', async () => {
+      await salary()
+      await suggest(item('2400'))
+      await suggest(item('2500'))
+      expect((await worth()).map(w => w?.countsSen)).toEqual([RM(2400), RM(2500)])
+      await confirmClaim(db, (await view()).claims[0]!.id)
+      expect((await worth())[1]).toMatchObject({ countsSen: RM(100), aloneSen: RM(100) })
+    })
+
+    it('says what counts, but promises no saving, before any income is recorded', async () => {
+      await suggest(item('3000'))
+      expect(await worth()).toEqual([{ savesSen: 0, countsSen: RM(2500), aloneSen: RM(2500), refused: null }])
+    })
+  })
+
   it('wants words or a file, within the limits', () => {
     const ok = (over: object) => zSendMessage.safeParse({ person: randomUUID(), year: 2026, text: 'Hi', documentIds: [], ...over }).success
     const ids = (n: number) => Array.from({ length: n }, () => randomUUID())
     expect([ok({}), ok({ text: ' ' }), ok({ text: '', documentIds: ids(1) }), ok({ documentIds: ids(11) }), ok({ text: 'x'.repeat(4001) }), ok({ person: 'me' })])
       .toEqual([true, false, true, false, false, false])
+    // Trying again sends nothing new.
+    expect([ok({ text: '', again: true }), ok({ again: true })]).toEqual([true, false])
   })
 })

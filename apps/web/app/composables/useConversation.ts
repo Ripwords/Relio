@@ -7,7 +7,6 @@ import type { ChatMessage, ChatSummary, ChatView, SendMessage } from '~~/shared/
 interface Job { turn: number, chatId: string, stage: 'uploading' | 'asking' | 'replying', stopped: boolean }
 
 const POLL_MS = 1500
-const RETRY = 'Please try again.'
 const OFFLINE = 'The server could not be reached. Try again.'
 /** Files that reached the server, so sending again does not upload them again. */
 const saved = new WeakMap<File, SavedDocument>()
@@ -35,7 +34,7 @@ export async function useConversation(scope: Scope) {
 
   const job = ref<Job | null>(null)
   let turns = 0
-  const turn = shallowRef<{ messages: ChatMessage[], throttle: number, transport?: DefaultChatTransport<ChatMessage> }>({ messages: [], throttle: 60 })
+  const turn = shallowRef<{ messages: ChatMessage[], /** A failed reply that stays above the new one. */ kept?: ChatMessage, throttle: number, transport?: DefaultChatTransport<ChatMessage> }>({ messages: [], throttle: 60 })
   const chat = useChat<ChatMessage>(turn)
   let left = false
   onScopeDispose(() => { left = true })
@@ -49,7 +48,11 @@ export async function useConversation(scope: Scope) {
   const live = computed(() => mine.value?.stage === 'replying')
   /** Not with the server yet, whichever chat it is for. */
   const sending = computed(() => job.value && job.value.stage !== 'replying' ? job.value : null)
-  const messages = computed<ChatMessage[]>(() => live.value ? chat.messages.value : view.value?.messages ?? [])
+  const messages = computed<ChatMessage[]>(() => {
+    if (!live.value) return view.value?.messages ?? []
+    const { messages: before, kept } = turn.value
+    return kept ? chat.messages.value.toSpliced(before.length, 0, kept) : chat.messages.value
+  })
   /** Someone else's window, or this one before a reload, started the reply. */
   const waiting = computed(() => !live.value && !!view.value?.replying)
   const busy = computed(() => live.value || waiting.value || !!sending.value)
@@ -122,17 +125,23 @@ export async function useConversation(scope: Scope) {
         return response
       },
     })
-    turn.value = { messages: view.value?.messages ?? [], throttle: 60, transport }
+    const before = view.value?.messages ?? []
+    const failed = body.again && before.at(-1)?.role === 'assistant' ? before.at(-1) : undefined
+    turn.value = {
+      messages: failed ? before.slice(0, -1) : before, throttle: 60, transport,
+      ...(failed?.parts.some(p => p.type !== 'step-start') && { kept: failed }),
+    }
     await nextTick()
     // A reply that breaks off is not lost: the server finishes it, and the refresh below brings it.
-    await chat.sendMessage({ text: body.text, ...(documents.length && { metadata: { documents } }) })
+    if (body.again) await chat.regenerate()
+    else await chat.sendMessage({ text: body.text, ...(documents.length && { metadata: { documents } }) })
     if (refusal) toast.add({ title: refusal, color: 'error', icon: 'i-lucide-circle-alert' })
   }
 
   /** The box is emptied only once the server has the message. */
-  async function submit(words: string, attached: File[]): Promise<void> {
+  async function submit(words: string, attached: File[], again = false): Promise<void> {
     const person = personId.value
-    if (busy.value || !person || (!words && !attached.length) || (!isNew.value && !view.value)) return
+    if (busy.value || !person || (!words && !attached.length && !again) || (!isNew.value && !view.value)) return
     const n = ++turns
     const id = chatId.value
     const year = scope.year.value
@@ -142,7 +151,7 @@ export async function useConversation(scope: Scope) {
       if (!documentIds || !job.value) return
       job.value = { ...job.value, stage: 'asking' }
       const documents = attached.map((file, i) => ({ id: documentIds[i] ?? '', fileName: file.name }))
-      await ask(n, id, { person, year, text: words, documentIds }, documents, () => {
+      await ask(n, id, { person, year, text: words, documentIds, ...(again && { again }) }, documents, () => {
         const typed = text.value.trimStart()
         if (words && typed.startsWith(words)) text.value = typed.slice(words.length).trimStart()
         files.value = files.value.filter(f => !attached.includes(f))
@@ -170,8 +179,10 @@ export async function useConversation(scope: Scope) {
     chatId, isNew, view, error, reload: refresh, past: past.data, messages, live, busy, status, text, files,
     stopping: computed(() => !!sending.value?.stopped),
     submit: () => submit(text.value.trim(), [...files.value]),
-    /** The message is already saved, so asking again refers to it and does not post it twice. */
-    retry: () => submit(RETRY, []),
+    /** Sends these words and leaves what is typed alone. */
+    say: (words: string) => submit(words, []),
+    /** The message is already saved, so it is answered again and not posted twice. */
+    retry: () => submit('', [], true),
     stop, startNew, remove,
   }
 }
