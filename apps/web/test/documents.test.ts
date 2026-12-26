@@ -77,6 +77,14 @@ describe('storing', () => {
     expect((await listDocuments(db, vault, { personId: person, search: 'SENTOSA' })).map(d => d.id)).toEqual([id])
     expect(await listDocuments(db, vault, { personId: person, search: 'dentist' })).toEqual([])
   })
+
+  it('finds a document by the amount and the relief its row shows', async () => {
+    const { id } = await save('gym')
+    await save('other')
+    await updateDocument(db, vault, id, { totalSen: RM(2699) })
+    await addClaim(db, { personId: person, year: 2026, code: 'LIFESTYLE_SPORTS', amountSen: RM(2699), claimant: 'self', status: 'confirmed', documentIds: [id] })
+    for (const search of ['2,699', '2699', 'gym']) expect((await listDocuments(db, vault, { personId: person, search })).map(d => d.id)).toEqual([id])
+  })
 })
 
 describe('whose document it is', () => {

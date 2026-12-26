@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { findRelief, rulesFor } from '@relio/tax-rules'
 import { and, desc, eq, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm'
 import type { Db } from '../../db/client'
 import { claims, deletionLog, documentLinks, documents, holds, incomeSources, type TypedField } from '../../db/schema'
@@ -177,6 +178,8 @@ export interface DocumentItem {
   sources: { id: string, name: string }[]
 }
 
+const plainMoney = new Intl.NumberFormat('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
 export async function listDocuments(db: Db, vault: Vault, filter: DocumentFilter): Promise<DocumentItem[]> {
   const rows = await db.select().from(documents).where(and(
     eq(documents.personId, filter.personId),
@@ -184,17 +187,25 @@ export async function listDocuments(db: Db, vault: Vault, filter: DocumentFilter
     filter.binned ? isNotNull(documents.binnedAt) : isNull(documents.binnedAt),
   )).orderBy(desc(sql`coalesce(${documents.documentDate}, (${documents.receivedAt} at time zone 'Asia/Kuala_Lumpur')::date)`), desc(documents.receivedAt), desc(documents.id))
   const words = filter.search?.toLowerCase().split(/\s+/).filter(Boolean) ?? []
-  const matching = rows.filter((r) => {
-    if (!words.length) return true
-    const text = [r.fileName, r.vendor, r.readText && decryptText(r.readText, vault.key)].join(' ').toLowerCase()
-    return words.every(w => text.includes(w))
-  })
-  if (!matching.length) return []
+  if (!rows.length) return []
   const links = await db.select({
     documentId: documentLinks.documentId, claimId: claims.id, code: claims.code, status: claims.status,
     sourceId: incomeSources.id, sourceName: incomeSources.name,
   }).from(documentLinks).leftJoin(claims, eq(claims.id, documentLinks.claimId)).leftJoin(incomeSources, eq(incomeSources.id, documentLinks.sourceId))
-    .where(inArray(documentLinks.documentId, matching.map(r => r.id)))
+    .where(inArray(documentLinks.documentId, rows.map(r => r.id)))
+  /** What a row shows besides its own text: the reliefs and income it proves, and its amount with and without commas. */
+  const shown = (r: Row): (string | null)[] => {
+    const rules = rulesFor(r.year)
+    return [
+      ...links.filter(l => l.documentId === r.id).flatMap(l => [l.sourceName, (rules && l.code && findRelief(rules, l.code)?.name) || null]),
+      ...(r.totalSen === null ? [] : [plainMoney.format(r.totalSen / 100), (r.totalSen / 100).toFixed(2)]),
+    ]
+  }
+  const matching = rows.filter((r) => {
+    if (!words.length) return true
+    const text = [r.fileName, r.vendor, ...shown(r), r.readText && decryptText(r.readText, vault.key)].join(' ').toLowerCase()
+    return words.every(w => text.includes(w))
+  })
   return matching.map((r) => {
     const own = links.filter(l => l.documentId === r.id)
     return {

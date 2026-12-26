@@ -90,10 +90,13 @@ export async function removeClaim(db: Db, id: string): Promise<void> {
 export async function claimsIn(db: Db, personId: string, year: number) {
   const rows = await db.select().from(claims).where(and(eq(claims.personId, personId), eq(claims.year, year)))
     .orderBy(asc(claims.createdAt), asc(claims.id))
-  const links = await db.select({ claimId: documentLinks.claimId, documentId: documentLinks.documentId }).from(documentLinks)
+  const links = await db.select({ claimId: documentLinks.claimId, documentId: documentLinks.documentId, vendor: documents.vendor }).from(documentLinks)
     .innerJoin(claims, eq(claims.id, documentLinks.claimId))
     // A receipt in the bin proves nothing.
     .innerJoin(documents, and(eq(documents.id, documentLinks.documentId), isNull(documents.binnedAt)))
     .where(and(eq(claims.personId, personId), eq(claims.year, year)))
-  return rows.map(r => ({ ...r, documentIds: links.filter(l => l.claimId === r.id).map(l => l.documentId) }))
+  return rows.map((r) => {
+    const own = links.filter(l => l.claimId === r.id)
+    return { ...r, documentIds: own.map(l => l.documentId), vendors: [...new Set(own.flatMap(l => l.vendor ?? []))] }
+  })
 }

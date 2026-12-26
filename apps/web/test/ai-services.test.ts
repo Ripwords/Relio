@@ -276,9 +276,11 @@ describe('saved services', () => {
   it('uses one service at a time, and none when turned off', async () => {
     await addService(db, SECRET, input, check)
     await addService(db, SECRET, { ...input, kind: 'xai', model: 'grok' }, check)
-    const [first, second] = await listServices(db)
-    expect([first?.inUse, second?.inUse]).toEqual([false, true])
-    await useService(db, first!.id)
+    // Found by kind: both can be saved in the same millisecond, so their order is not certain here.
+    const saved = await listServices(db)
+    const deepseek = saved.find(s => s.kind === 'deepseek')
+    expect([deepseek?.inUse, saved.find(s => s.kind === 'xai')?.inUse]).toEqual([false, true])
+    await useService(db, deepseek!.id)
     expect((await serviceInUse(db, SECRET))?.kind).toBe('deepseek')
     await useService(db, null)
     expect(await serviceInUse(db, SECRET)).toBeNull()

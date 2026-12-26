@@ -23,6 +23,11 @@ const claimant = ref<Claimant | undefined>(claim?.claimant ?? undefined)
 const childId = ref<string | undefined>(claim?.childId ?? undefined)
 const note = ref(claim?.note ?? '')
 
+/** Reliefs for parents say so, and searching also looks at what each one covers. */
+const items = computed(() => (choices.value ?? []).map((c) => {
+  const parents = !!c.claimants?.length && c.claimants.every(who => who === 'parent' || who === 'grandparent') && !/parent/i.test(c.name)
+  return { label: parents ? `${c.name} (parents)` : c.name, value: c.code, covers: `${c.covers ?? ''} ${c.notes ?? ''}` }
+}))
 const choice = computed(() => choices.value?.find(c => c.code === picked.value))
 const who = computed(() => (choice.value?.claimants?.length ?? 0) > 1 ? claimantItems(choice.value?.claimants ?? []) : [])
 const forChild = computed(() => claimant.value === 'child' || (choice.value?.claimants?.length === 1 && choice.value.claimants[0] === 'child'))
@@ -44,7 +49,7 @@ async function save(): Promise<void> {
 <template>
   <form class="space-y-4" @submit.prevent="save">
     <UFormField label="What was it for?" :help="choice?.covers ?? undefined">
-      <USelectMenu v-model="picked" :items="(choices ?? []).map(c => ({ label: c.name, value: c.code }))" value-key="value" class="w-full" placeholder="Choose a relief" :search-input="{ placeholder: 'Search' }" />
+      <USelectMenu v-model="picked" :items="items" value-key="value" :filter-fields="['label', 'covers']" class="w-full" placeholder="Choose a relief" :search-input="{ placeholder: 'Search' }" />
     </UFormField>
     <UFormField label="Amount"><MoneyInput v-model="amount" /></UFormField>
     <UFormField v-if="who.length" label="Who was it for?"><URadioGroup v-model="claimant" :items="who" /></UFormField>
@@ -53,6 +58,6 @@ async function save(): Promise<void> {
     </UFormField>
     <UFormField label="Note" hint="Optional"><UInput v-model="note" class="w-full" maxlength="500" /></UFormField>
     <p v-if="choice?.notes" class="text-sm text-muted">{{ choice.notes }}</p>
-    <UButton type="submit" :label="suggested ? 'Confirm' : claim ? 'Save' : 'Add claim'" block :loading="busy" :disabled="!picked || !amount || (suggested && who.length > 0 && !claimant)" />
+    <UButton type="submit" :label="suggested ? 'Confirm' : claim ? 'Save' : 'Add claim'" block :loading="busy" :disabled="!picked || !amount || (who.length > 0 && !claimant)" />
   </form>
 </template>
