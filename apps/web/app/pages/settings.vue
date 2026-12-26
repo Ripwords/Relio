@@ -91,6 +91,8 @@ async function signOut(): Promise<void> {
       </ul>
     </section>
 
+    <EmailAdding />
+
     <PhoneAdding />
 
     <AiReading />

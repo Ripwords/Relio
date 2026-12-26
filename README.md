@@ -13,7 +13,7 @@ It is a private app you run on your own server and open in a browser.
 
 ## Relio for the web
 
-One household, one password, one server. It keeps documents and income through the year, estimates tax for assessment years 2023 to 2027, and lists the figures to file. Documents are encrypted on disk. None of your data leaves the server unless you turn on AI, with a service you choose, and then pick a document to read, use the chat or ask it to read a rule change.
+One household, one password, one server. It keeps documents and income through the year, estimates tax for assessment years 2023 to 2027, and lists the figures to file. Documents are encrypted on disk. None of your data leaves the server unless you turn on AI, with a service you choose, and then pick a document to read, use the chat, ask it to read a rule change or connect a mailbox.
 
 **[Read the user manual](docs/manual.md)** for how to use it and what the estimate leaves out.
 

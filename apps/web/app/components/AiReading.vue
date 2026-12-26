@@ -2,6 +2,7 @@
 import { AI_SERVICE_KINDS, AI_SERVICES, addressProblem, type AiServiceKind } from '~~/shared/ai-services'
 
 const { data: settings } = await useFetch('/api/settings', { key: 'settings' })
+const { data: mailboxes } = await useFetch('/api/mailboxes', { key: 'mailboxes' })
 const { act, busy } = useAct()
 const confirm = useConfirm()
 
@@ -74,6 +75,7 @@ async function remove(): Promise<void> {
     <h2 class="font-medium text-highlighted">AI reading</h2>
     <p v-if="settings?.reader" class="mt-1 text-sm text-muted">
       On. {{ settings.reader.name }} gets a document when you ask for it to be read, and what you write, attach and have recorded for the year when you use Chat.
+      <template v-if="mailboxes?.length">It also gets emails that look like payslips, receipts or insurance, to sort them.</template>
       <template v-if="!settings.reader.readsPhotos">This model reads PDFs with text, but not photos or scans.</template>
     </p>
     <p v-else class="mt-1 text-sm text-muted">Optional. An AI service you choose can fill in the shop, date and total for you. Everything else works without it.</p>
@@ -100,7 +102,7 @@ async function remove(): Promise<void> {
             </UFormField>
             <UFormField label="API key" :error="lookup.state === 'failed' ? lookup.why : undefined"><UInput v-model="adding.key" type="password" autocomplete="off" class="w-full" required minlength="8" maxlength="500" @change="lookUp" /></UFormField>
             <ModelField v-model="adding.model" :models="models" :lookup="lookup.state === 'failed' ? { state: 'idle' } : lookup" />
-            <p class="text-sm text-muted">Documents you ask it to read, and your chats with the tax details they need, are sent to {{ adding.kind === 'other' ? 'this service' : AI_SERVICES[adding.kind].name }}. Its own terms decide how long it keeps them. Relio tries it on a made-up receipt first.</p>
+            <p class="text-sm text-muted">Documents you ask it to read, and your chats with the tax details they need, are sent to {{ adding.kind === 'other' ? 'this service' : AI_SERVICES[adding.kind].name }}. <template v-if="mailboxes?.length">So are emails that look like payslips, receipts or insurance. </template>Its own terms decide how long it keeps them. Relio tries it on a made-up receipt first.</p>
             <UButton type="submit" :label="busy ? 'Checking' : 'Check and turn on'" block :loading="busy" />
           </template>
         </form>

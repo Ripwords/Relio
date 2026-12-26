@@ -9,6 +9,7 @@ To install Relio, back it up or update its tax rules, see the [README](../README
 - [Start for the first time](#start-for-the-first-time)
 - [Find your way around](#find-your-way-around)
 - [Add a document](#add-a-document)
+- [Find documents in your email](#find-documents-in-your-email)
 - [Add your income](#add-your-income)
 - [Claim a relief](#claim-a-relief)
 - [Read the estimate](#read-the-estimate)
@@ -41,7 +42,7 @@ Home then asks for one thing at a time, such as your marital status and your inc
 | **Year** | Reliefs, claims, income and filing figures for one tax year |
 | **Add** | New documents and claims, and a way to your income |
 | **Income** (from Home, Year or Add) | Every job, side gig and other income for one year |
-| **Settings** (the gear) | People, keeping documents, adding from your phone, AI reading, tax rules, backup |
+| **Settings** (the gear) | People, keeping documents, your email, adding from your phone, AI reading, tax rules, backup |
 
 If you have added your spouse, choose whose tax you are looking at. If there is more than one year, choose the year too.
 
@@ -118,6 +119,37 @@ Search in **Records** looks through every year. It checks file names, shop names
 ### Remove a document
 
 Open it and press **Move to bin**. It stays in the bin for 30 days and is then deleted for good. To get it back, press **Open the bin** in Records, open the document and press **Restore**. A claim does not count a receipt in the bin as its proof.
+
+## Find documents in your email
+
+This is optional. Relio can look through a mailbox every hour for payslips, receipts, donations, and insurance and tax statements, then ask which to keep. It works with any mailbox that allows IMAP.
+
+1. Open **Settings** and, under **Email**, press **Connect a mailbox**.
+2. If you have added your spouse, choose whose mailbox it is. What it finds goes to that person's records.
+3. Enter the email address. Relio suggests the mail server. Correct it if your provider uses another one.
+4. Enter the password and press **Connect**.
+
+![Connecting a mailbox](images/email-connect.png)
+
+**Gmail** needs a password made just for Relio, called an app password. Turn on 2-Step Verification in your Google account, [make an app password](https://myaccount.google.com/apppasswords) and paste it into Relio. Google may not offer one for work or school accounts, or with Advanced Protection. It stops working when you change your Google password.
+
+The first check goes back to 1 January of this year. A full mailbox can take several hourly checks. When something is found, Home shows how many emails there are to look at.
+
+![Emails found, each with Keep and Not for tax](images/emails.png)
+
+- **Keep** saves the attached files in Records, or a PDF of the email if there are none. With [AI reading](#let-ai-read-a-receipt) on, Relio then reads them and may suggest a claim. Nothing counts until you confirm it.
+- **Not for tax** takes the email off the list.
+- **Skip this sender**, under the three dots, hides everything from that address. To undo it, open the mailbox in **Settings**.
+
+If an attached file needs a password, Relio keeps it but cannot read it. Type its details yourself.
+
+**With or without AI.** Relio first picks likely emails by their sender, subject and file names, on your own server. With AI reading on, only those are sent to the service to sort, with their text and the text of their attachments. It drops receipts that fit no relief. Without it, every likely email is listed, so expect more that do not matter.
+
+**What Relio does to your mailbox.** It only reads. It does not mark emails as read, move, delete or send them, and it skips Spam, Trash, Drafts and Sent. The password is stored encrypted. An app password itself allows more than reading, so remove it in your Google account if you stop using it.
+
+**A work mailbox** may belong to your employer. Check that they allow this, above all with AI reading on, because an invoice to a client can look like a receipt.
+
+If the password stops working, Home tells you. Open the mailbox in **Settings** and press **Enter the password**. **Disconnect** deletes the password and the emails still waiting. What you kept stays.
 
 ## Add your income
 
@@ -333,7 +365,7 @@ Relio first asks the model to read a made-up receipt. If it cannot, nothing is s
 
 To use it, open a document in **Records** and press **Read the details for me**. Check what it fills in. If it recognises a relief, it adds a suggested claim. Press **Confirm** to count it. An insurance statement is split by premium, so it can add several claims. Lines that do not count are listed with the reason. See [How insurance is split](#how-insurance-is-split). From a payslip or EA form, it may also show the pay figures it read. If Relio cannot tell who the expense was for, it asks first. Open the claim to change or remove it. It does not replace details you typed yourself.
 
-**What leaves your server.** Only the documents you ask it to read, one at a time, what you use in [Chat](#what-chat-sends), and any text, PDF or LHDN change you ask it to [compare with the rules](#update-rules-from-a-text-or-pdf). They go only to the service in use. The service's own terms decide how long it keeps them and whether it trains on them, so read those first. With some Claude models, if the model declines to read a document, another Anthropic model may read it instead.
+**What leaves your server.** Only the documents you ask it to read, one at a time, [emails that look like tax documents](#find-documents-in-your-email) if you connect a mailbox, what you use in [Chat](#what-chat-sends), and any text, PDF or LHDN change you ask it to [compare with the rules](#update-rules-from-a-text-or-pdf). They go only to the service in use. The service's own terms decide how long it keeps them and whether it trains on them, so read those first. With some Claude models, if the model declines to read a document, another Anthropic model may read it instead.
 
 **More than one service.** You can save several, but only one is in use. Press a service to change its model, use it, or remove it with its key. To replace a key, remove the service and add it again. **Turn off** stops AI reading and Chat, and keeps your saved services.
 
@@ -440,6 +472,7 @@ Relio watches for news, but it never changes a rule by itself. News is at the bo
 
 - **People.** Press a name to correct it or the date of birth. You can remove anyone except yourself, but not someone who still has records.
 - **Keeping documents.** See [Keep documents for 7 years](#keep-documents-for-7-years).
+- **Email.** Connects a mailbox, checks it now, or disconnects it, and lists the senders you skip. See [Find documents in your email](#find-documents-in-your-email).
 - **Add from your phone.** Sets up sharing from an Android phone or iPhone, and lists the keys iPhones use. See [Add from your phone](#add-from-your-phone).
 - **AI reading.** See [Let AI read a receipt](#let-ai-read-a-receipt).
 - **Tax rules.** Opens the rules behind your estimate. See [See and change the tax rules](#see-and-change-the-tax-rules).
