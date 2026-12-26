@@ -3,7 +3,7 @@ import { askOf, whatOf, type CopyMark, type MonthSpend, type RecordAsk, type Rec
 import type { RepeatOffer } from '../../shared/repeat-bills'
 import type { NamedHabit, RepeatResult } from '~~/server/services/repeat-bills'
 import type { JudgedClaim } from '~~/server/services/year'
-import { day, monthName, plural, rm } from './format'
+import { day, monthName, plural, rm, shortDay } from './format'
 import { payFigures, payWhat } from './payslip'
 
 type Named = Pick<DocumentItem, 'kind' | 'totalSen'> & { issuer: { name: string } | null, pay: { form: string } | null }
@@ -127,6 +127,39 @@ export function duplicateChoice<T extends Claimed>(open: Claimed, others: readon
   if (!only) return { action: 'keepThis', bin: [...others] }
   if (usedHere || claimed.length > 1) return { action: 'none', usedFor: usedHere, claimed }
   return { action: 'binThis', keep: only.copy, bin: others.filter(copy => copy !== only.copy), otherUsedFor: only.usedFor }
+}
+
+type Dated = Pick<DocumentItem, 'documentDate'>
+/** The date on a copy beside the date on another document: without the year when both are in the same one. */
+const dayBeside = (date: string, other: string): string => date.slice(0, 4) === other.slice(0, 4) ? shortDay(date) : day(date)
+
+/** What to say when the only other copy is dated another day than the open document. Null when the dates are the same, or one has none. */
+export function dateApart(open: Dated, copy: Dated): string | null {
+  const [here, there] = [open.documentDate, copy.documentDate]
+  return here && there && here !== there ? `dated ${dayBeside(there, here)}; this one is dated ${dayBeside(here, there)}` : null
+}
+
+export interface CopyPick<T> {
+  copy: T
+  /** Whether it is ticked for the bin before the person has chosen anything. */
+  ticked: boolean
+  /** Why it is left unticked, in words. Null when it is ticked. */
+  why: string | null
+}
+
+/**
+ * Which copies of a bill are ticked for the bin before the person chooses, beside the copy that is kept. Only one that is surely the
+ * same paper is: dated the same day, or with no date to compare, and not from someone else. One dated another day may be a bill of
+ * its own, such as parking paid every day, so it is left unticked and says why. The person can tick it.
+ */
+export function copyPicks<T extends Dated & Pick<DocumentItem, 'issuer'>>(kept: Dated & Pick<DocumentItem, 'issuer'>, copies: readonly T[], what = 'bill'): CopyPick<T>[] {
+  return copies.map((copy) => {
+    const [here, there] = [kept.documentDate, copy.documentDate]
+    const from = kept.issuer && copy.issuer && kept.issuer.key !== copy.issuer.key ? `from ${copy.issuer.name}` : null
+    const dated = here && there && here !== there ? `dated ${dayBeside(there, here)}` : null
+    const reason = from ?? dated
+    return { copy, ticked: !reason, why: reason ? `${reason}, may be a separate ${what}` : null }
+  })
 }
 
 /**

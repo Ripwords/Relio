@@ -157,32 +157,49 @@ export const monthIn = (date: string, year: number): number | null => date.start
 export interface CopyMark {
   /** It is listed straight under another copy of the same bill. */
   follows: boolean
-  /** How many copies the bill has, on the one row that asks about all of them. */
+  /** How many copies its own notice names, itself included, on the row that asks about them. */
   copies: number | null
-  /** Another row already asks about this bill. */
+  /** The row with the count above it already asks about this one. */
   copy: boolean
 }
 
 /**
  * Lists the copies of one bill together, where the first of them is, so one bill is asked about once however many times it is kept.
- * `groups` is from `copyGroups`. `asks` says whether a row asks which copy to keep: a damaged file asks for something else.
+ * `copies` is each document's own list, its `duplicateOf`, which can name documents that are not listed here.
+ * Two lists can overlap without being the same, such as a bill paid every day, so nothing is merged: the first row that asks carries
+ * the count of its own list, the same number its notice shows, and under it sit only rows that list names. A row left over starts
+ * the next one. Every row is listed exactly once.
+ * `asks` says whether a row asks which copy to keep: a damaged file asks for something else.
  */
-export function besideCopies<T extends { key: string }>(rows: readonly T[], groups: ReadonlyMap<string, readonly string[]>, asks: (row: T) => boolean): { row: T, mark: CopyMark | null }[] {
+export function besideCopies<T extends { key: string }>(rows: readonly T[], copies: ReadonlyMap<string, readonly string[]>, asks: (row: T) => boolean): { row: T, mark: CopyMark | null }[] {
   const listed: { row: T, mark: CopyMark | null }[] = []
-  const done = new Set<readonly string[]>()
+  const placed = new Set<T>()
+  const named = (by: T): Set<string> => new Set(copies.get(by.key))
+  const place = (row: T, mark: CopyMark | null): void => {
+    placed.add(row)
+    listed.push({ row, mark })
+  }
   for (const row of rows) {
-    const group = groups.get(row.key)
-    if (!group) {
-      listed.push({ row, mark: null })
+    if (placed.has(row)) continue
+    const own = named(row)
+    if (!own.size) {
+      place(row, null)
       continue
     }
-    if (done.has(group)) continue
-    done.add(group)
-    let asked = false
-    for (const [at, copy] of rows.filter(r => groups.get(r.key) === group).entries()) {
-      const asking = asks(copy)
-      listed.push({ row: copy, mark: { follows: at > 0, copies: asking && !asked ? group.length : null, copy: asking && asked } })
-      if (asking) asked = true
+    const under = rows.filter(other => other !== row && !placed.has(other) && own.has(other.key))
+    if (asks(row)) {
+      place(row, { follows: false, copies: own.size + 1, copy: false })
+      for (const other of under) place(other, { follows: true, copies: null, copy: asks(other) })
+      continue
+    }
+    // It asks for something else, so the count is on the first row under it that does ask, and is that row's own.
+    place(row, { follows: false, copies: null, copy: false })
+    const first = under.find(asks)
+    const theirs = first ? named(first) : null
+    for (const other of under) {
+      if (other === first) place(other, { follows: true, copies: (theirs?.size ?? 0) + 1, copy: false })
+      // One that asks too sits here only when the row with the count names it. Otherwise it starts a bill of its own further down.
+      else if (!theirs || !asks(other) || theirs.has(other.key)) place(other, { follows: true, copies: null, copy: asks(other) })
     }
   }
   return listed
