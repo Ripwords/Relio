@@ -1,7 +1,6 @@
 import { expect, it } from 'vitest'
 import { claimantItems } from '../app/utils/labels'
-import { addChildReason, claimantsFor, claimHousehold, replacement, resolveClaimant, type ClaimHousehold } from '../shared/claimants'
-import { waitingHeading } from '../app/utils/records'
+import { claimantsFor, claimHousehold, replacement, resolveClaimant, type ClaimHousehold } from '../shared/claimants'
 
 const family = ['self', 'spouse', 'child'] as const
 const single: ClaimHousehold = { maritalStatus: 'single', children: [] }
@@ -47,14 +46,4 @@ it('previews the answer saving would put in place of one that no longer fits', (
   expect(replacement(['self', 'spouse', 'child'], [child, other], 'child', { claimant: 'child', childId: 'x' })).toBeNull()
   // They chose something else themselves.
   expect(replacement(['self', 'spouse', 'child'], [other], 'self', { claimant: 'child', childId: 'c' })).toBeNull()
-})
-
-it('heads the claims waiting on Home by how many can be confirmed', () => {
-  const ok = { code: 'LIFESTYLE', claimantProblem: null }, stuck = { code: 'CHILDCARE_NURSERY', claimantProblem: addChildReason }
-  expect(waitingHeading([ok, ok, stuck], [])).toBe('Confirm 2 claims')
-  expect(waitingHeading([ok, stuck], [])).toBe('Confirm 1 claim')
-  expect(waitingHeading([stuck], [])).toBe('Suggested claim')
-  expect(waitingHeading([stuck, stuck], [])).toBe('Suggested claims')
-  // A saved answer that stopped fitting is corrected from its Edit button, so it still counts as one to deal with.
-  expect(waitingHeading([{ code: 'LIFESTYLE', claimantProblem: 'You were not married that year.' }], [])).toBe('Confirm 1 claim')
 })

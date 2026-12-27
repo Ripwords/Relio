@@ -66,7 +66,7 @@ After a year ends, Home keeps opening on that year until you mark it as filed or
 4. Check **From**, **Date on it**, **Total** and **Tax year**, then press **Save details**. This saves the document details only.
 5. For a receipt, check **Tax relief**. A confirmed claim shows, for example, **Counts under Lifestyle · RM 25** or **Not counted · Lifestyle · RM 25**. A line under it gives the reason when there is one, such as "Needs an answer before it counts", "Counts only if it is for your child" or "This relief is at its limit". Press the claim to open it.
    - To start a new claim, press **Claim a relief with this** under **Not used for a relief yet**.
-   - If you see **Suggested claim** or **Suggested claims**, check each one and press **Confirm**.
+   - If you see **1 suggestion · not counted yet**, check it and press **Confirm**. With two or more, tick the ones that are right and press **Confirm N**. See [Confirm suggested claims](#confirm-suggested-claims).
    - If one receipt covers two reliefs, such as life and medical insurance, open **More**. Under **Covers another relief?**, press **Add a claim**.
    - If you already entered the claim, open **More**, choose it under **Proof for a claim you already entered** and press **Use as proof**. Claims with no document yet are listed first.
 
@@ -143,7 +143,7 @@ A chip with nothing under it is left out. Under **Receipts**, a second row has o
 |---|---|
 | **Sort this** | Open it and choose what it is under **What is it?**, or [let AI sort several at once](#find-a-document) |
 | **No relief yet** | A receipt no claim uses. Open it and press **Claim a relief with this**, or mark it as **Other** if it is not for a relief. Bills you get every month can be [claimed together](#bills-you-claim-the-same-way) |
-| **Confirm claim** | A suggested claim is waiting. Open it, check the claim and press **Confirm** |
+| **Confirm claim** | A suggested claim is waiting. Open it, check the claim and press **Confirm**, or [confirm several together](#confirm-suggested-claims) on Home |
 | **File damaged** | Add the same file again from the original, or restore a backup |
 | **Possible duplicate · 2 copies** | It looks like another document you have. Open it and say which to keep. The copies of one bill are listed together and only the first carries this mark, with how many there are. The others say **Another copy**. See [Possible duplicates](#possible-duplicates) |
 
@@ -176,7 +176,7 @@ Nothing is sent until you press the button, and damaged files and documents in t
 
 **Sort many documents at once.** With [AI reading](#let-ai-read-a-receipt) on, the **Needs you** chip shows **Read N documents for me** above the list when two or more documents are still marked **Sort this**. Press it and Relio reads them one after another, exactly as **Read the details for me** does on each one: it fills in what the document is, who it is from, its date and its total, and adds a suggested claim when it recognises a relief. Progress, **Stop**, leaving the page and what happens to a file that fails are the same as for payslips. The summary at the end says what they turned out to be, such as "6 read: 3 claims to confirm, 1 payslip. 1 needs its password: open it to type it."
 
-- **Claims to confirm.** Suggested claims count for nothing until you press **Confirm** on each, on Home or in the document.
+- **Claims to confirm.** Suggested claims count for nothing until you confirm them. Home lists them together: tick the ones that are right and press **Confirm N**. See [Confirm suggested claims](#confirm-suggested-claims).
 - **Payslips.** They are now under the **Payslips** chip, with their pay figures kept.
 - **Receipts with no relief found.** They stay under **Needs you** as **No relief yet**. Claim a relief with each, or mark it as **Other**.
 - **Needs its password.** The file is locked, and is not offered again until you reload the page. Open it to [type its password](#files-that-need-a-password).
@@ -258,12 +258,11 @@ If the copies changed while the notice was open, for example you said in another
 
 **Suggested claims on a possible duplicate.** When both copies were read, each may carry the same suggested claim, and confirming both would count one bill twice. Such a claim **cannot be confirmed anywhere** until you have said which copy to keep, or that the two are different:
 
-- On Home and on the Year page it says "This document may be kept twice. Check it before you confirm", and its button is **Check it**, not **Confirm**. It opens the document, where the notice above lets you settle it.
-- Inside the document, under the notice, the claim has no **Confirm** button either. It says to choose in the notice first.
+- On Home, on the Year page and in [Chat](#chat) it is under **Check these** with "Possible duplicate". It cannot be ticked, and its button is **Check it**, which opens the document, where the notice above lets you settle it.
+- Inside the document, under the notice, the claim cannot be ticked or confirmed either. It says "Say which copy to keep above."
 - Opening the claim shows the same warning with **Open the document**. You can still change the claim and press **Save**, or remove it. It stays a suggestion.
-- In [Chat](#chat), **Confirm** and **Confirm all** leave such a claim out, confirm the rest, and say so: "1 was left: its document may be kept twice", with **Check it** to open the document.
 
-Once it is settled, **Confirm** is back everywhere, and a claim that was only suggested for the binned copy is gone. A claim you add yourself to such a document still counts straight away: only confirming a suggestion waits.
+Once it is settled, the claim can be ticked and confirmed everywhere, and a claim that was only suggested for the binned copy is gone. A claim you add yourself to such a document still counts straight away: only confirming a suggestion waits.
 
 Each action is followed by a message with **Undo**. While the document stays open, the message is at the top of its panel and stays until you close the panel, so it can be reached with the keyboard and a screen reader. After **Move this one to the bin**, which closes the panel, it is a notice at the top of the page for about 10 seconds. Undo brings the copy back from the bin with its suggested claims, or forgets that you said the two are different. The suggested claims come back even if you switched their relief off in the meantime. After a press that settled several copies, one Undo puts back exactly what that press did: every copy it moved to the bin, with their suggested claims, or every pair it marked as different. After that, a binned copy can still be [restored from the bin](#remove-a-document) for 30 days, without its suggested claims.
 
@@ -559,13 +558,51 @@ Start from a document with **Claim a relief with this**, or choose **Relief with
 
 Relio uses the relief’s rules and [your details for that year](#add-your-spouse-and-children). It skips the question when there is only one answer. For example, if you were single and had no children, a dental bill is for **Me**. If your marital status is unanswered, **My spouse** is still possible. Choosing it leaves the claim waiting for your marital status.
 
-If there is no possible answer, the claim says what to check. For a child-only relief, follow **Add your child in Settings**. A suggested claim like this has no **Confirm** button, and Home does not wait for it before showing your next step. Press the claim to change its relief or remove it. If a saved answer no longer fits, Relio keeps it and marks the claim **Not counted**. Open the claim to correct it, or check **Your details** on the Year page. If only one replacement fits, the form shows it before you save.
+If there is no possible answer, the claim says what to check. For a child-only relief, follow **Add your child in Settings**. A suggested claim like this cannot be ticked or confirmed, and Home does not wait for it before showing your next step. Press the claim to change its relief or remove it. If a saved answer no longer fits, Relio keeps it and marks the claim **Not counted**. Open the claim to correct it, or check **Your details** on the Year page. If only one replacement fits, the form shows it before you save.
 
 Bills from the same issuer every month can be claimed in one press on Records. See [Bills you claim the same way](#bills-you-claim-the-same-way).
 
-A claim you add counts straight away. A claim suggested by [AI reading](#let-ai-read-a-receipt) waits on Home and on its document. One suggested in [Chat](#chat) waits in the chat too. Either counts only after you press **Confirm**. If its document [may be kept twice](#possible-duplicates), it cannot be confirmed, on Home, in the document or in Chat, and the button is **Check it** until you have said which copy to keep.
+A claim you add counts straight away. A suggested claim counts only after you confirm it. See [Confirm suggested claims](#confirm-suggested-claims).
 
 To change or remove a claim, open it on the Year page or under **Tax relief** on its receipt for that year. Removing a claim keeps its documents.
+
+### Confirm suggested claims
+
+A claim suggested by [AI reading](#let-ai-read-a-receipt) or [Chat](#chat) counts for nothing until you confirm it. Suggested claims are listed on Home, on the Year page, on their document in Records and in the chat that suggested them, under a heading such as **4 suggestions · not counted yet**. Relio never confirms one for you.
+
+1. Look at the two groups. Each claim says why it is in its group.
+2. Tick or untick any claim. The box beside a group's name ticks or unticks the whole group.
+3. Press **Confirm N**. N is the number ticked. Only the ticked claims are confirmed.
+
+With one suggestion there are no tick boxes, only **Confirm**.
+
+| Group | Ticked to begin with | What is in it |
+|---|---|---|
+| **Looks right** | Yes | You have already confirmed a claim from the same issuer under the same relief, and this amount is no lower than the lowest and no higher than the highest of those amounts. It says "Same issuer, same amount" or "Same issuer, usual amount" |
+| **Check these** | No | Everything else, each with the reason |
+
+Relio sorts by your own records only: your confirmed claims of that year and of earlier years. No AI is asked. A suggested claim is not a pattern until you confirm it, and a receipt in the bin does not count.
+
+| Reason | What it means | What to do |
+|---|---|---|
+| **New issuer** | You have confirmed nothing from this issuer | Check the claim, then tick it |
+| **New relief for this issuer** | You have confirmed claims from this issuer, but under another relief | Check the relief, then tick it |
+| **Amount differs from usual** | The amount is lower or higher than every amount you confirmed for this issuer and relief | Check the amount, then tick it |
+| **Issuer unknown** | Its document does not say who it is from | Open the document and fill in **From**, or tick it |
+| **No document** | No receipt is attached | Press the camera button to add one, or tick it and [add the receipt later](#add-the-receipt-later) |
+| **Needs who it was for** | The relief asks who it was for and more than one answer is possible | Choose an answer under **Who was it for?** in the row. The claim is then ticked. It cannot be ticked before |
+| **Nobody it could be for** | The relief is for a spouse or child you do not have that year | Follow the link in the row. It cannot be ticked |
+| **Possible duplicate** | Its document [may be kept twice](#possible-duplicates) | Press **Check it** and say which copy to keep. It cannot be ticked |
+| **Relief switched off** | You [switched this relief off](#change-a-rule) | Confirming it changes no tax |
+| **Would not count** | A condition of the relief is not met. The row says which | Open the claim to correct it, or remove it |
+| **No such relief this year** | The relief does not exist in that year | Open the claim and choose another relief, or remove it |
+| **Relief at its limit** | The relief is already full, so confirming changes no tax | Nothing. The claim stays in its group, because confirming it keeps the record and does no harm |
+
+**To check a claim**, press its text to open it. You can change the relief, the amount, who it was for or the note, and press **Confirm** there, or **Remove claim**. The document button at the end of the row opens its document. In Chat, use **Document**, **Edit** and **Remove**.
+
+**After the press.** A message says how many were confirmed, with **Undo**. Undo puts exactly those claims back to suggested, as they were. If you changed or removed one of them in the meantime, it stays as it is and the message says so, such as "5 back to suggested. 1 was changed since, so it stays confirmed."
+
+**If some could not be confirmed.** The rest are still confirmed. This happens when something changed after the list was shown, for example in another window. The list then says "Confirmed 6. 2 need you:" and shows those two first, each with what to do: an answer to choose, or **Check it**. A claim that was removed in the meantime is counted in the message.
 
 ### Add the receipt later
 
@@ -724,7 +761,7 @@ You can use Anthropic Claude, OpenAI, Google Gemini, DeepSeek, xAI Grok, OpenRou
 
 Relio first asks the model to read a made-up receipt. If it cannot, nothing is saved. Some models read text but not pictures. Relio says so, and those models work only for PDFs with text you can select.
 
-To use it, open a document in **Records** and press **Read the details for me**. Check what it fills in. If it recognises a relief, it adds a suggested claim. Press **Confirm** to count it. A receipt for tax paid to LHDN is marked **Tax payment** and gets no claim, and so is anything else from LHDN that you have not marked yourself. An insurance statement is split by premium, so it can add several claims. Lines that do not count are listed with the reason. See [How insurance is split](#how-insurance-is-split). From a payslip or EA form, it also keeps the gross pay, the tax deducted (PCB), EPF, and SOCSO with EIS, in ringgit only. From a payslip it keeps the basic salary too, when one is printed, and from either the employer's income tax number (the E number) and EPF number as printed. The basic salary is how Relio tells [a pay rise from a bonus](#pay-and-bonuses-from-your-payslips), and the numbers are how it tells [one employer's payslips from another's](#which-payslips-you-have). A payslip read before these were kept is offered again under **Read N payslips**. They show whenever you open the document and on its row in [Records](#find-a-document). Reading it again replaces them. Nothing is added to your income or your tax paid from them until you say so: once every month of a job is read, its card on the Income page offers to [use the payslip totals](#use-the-payslip-totals). To read all your payslips in one go, use [Read N payslips](#find-a-document) in Records; the Income page then shows [which months you have](#which-payslips-you-have). To sort a pile of new documents in one go, use [Read N documents for me](#find-a-document). If only one answer fits [the claim](#claim-a-relief), Relio fills it in and you can confirm in one press. If there is a choice, it asks first. Open the claim to change or remove it. It does not replace details you typed yourself. If the date it reads is in another year, the document moves to [that year](#add-a-document) and Relio opens it there.
+To use it, open a document in **Records** and press **Read the details for me**. Check what it fills in. If it recognises a relief, it adds a suggested claim. [Confirm it](#confirm-suggested-claims) to count it. A receipt for tax paid to LHDN is marked **Tax payment** and gets no claim, and so is anything else from LHDN that you have not marked yourself. An insurance statement is split by premium, so it can add several claims. Lines that do not count are listed with the reason. See [How insurance is split](#how-insurance-is-split). From a payslip or EA form, it also keeps the gross pay, the tax deducted (PCB), EPF, and SOCSO with EIS, in ringgit only. From a payslip it keeps the basic salary too, when one is printed, and from either the employer's income tax number (the E number) and EPF number as printed. The basic salary is how Relio tells [a pay rise from a bonus](#pay-and-bonuses-from-your-payslips), and the numbers are how it tells [one employer's payslips from another's](#which-payslips-you-have). A payslip read before these were kept is offered again under **Read N payslips**. They show whenever you open the document and on its row in [Records](#find-a-document). Reading it again replaces them. Nothing is added to your income or your tax paid from them until you say so: once every month of a job is read, its card on the Income page offers to [use the payslip totals](#use-the-payslip-totals). To read all your payslips in one go, use [Read N payslips](#find-a-document) in Records; the Income page then shows [which months you have](#which-payslips-you-have). To sort a pile of new documents in one go, use [Read N documents for me](#find-a-document). If only one answer fits [the claim](#claim-a-relief), Relio fills it in and you can confirm in one press. If there is a choice, it asks first. Open the claim to change or remove it. It does not replace details you typed yourself. If the date it reads is in another year, the document moves to [that year](#add-a-document) and Relio opens it there.
 
 **What leaves your server.** Only the documents you ask it to read, one at a time (**Read N payslips** and **Read N documents for me** send each of those N files, one after another, only after you press the button), [emails that look like tax documents](#find-documents-in-your-email) if you connect a mailbox, what you use in [Chat](#what-chat-sends), and any text, PDF or LHDN change you ask it to [compare with the rules](#update-rules-from-a-text-or-pdf). They go only to the service in use. The service's own terms decide how long it keeps them and whether it trains on them, so read those first. With some Claude models, if the model declines to read a document, another Anthropic model may read it instead.
 
@@ -743,7 +780,7 @@ Say what happened in your own words, and Chat works out what to record. It needs
 
 A message can have up to 4,000 characters and 10 files. If a file cannot be added, nothing is sent and your message stays in the box.
 
-**Claims.** Press **Confirm** to count a claim, **Edit** to correct it first, or **Remove**. With two or more, **Confirm all** does them together. A claim whose document [may be kept twice](#possible-duplicates) is left out and named, with **Check it** to open that document. Relio asks [who a claim was for](#claim-a-relief) only when there is a choice. **Confirm all** leaves out claims with no possible answer and shows what to check. Read any line about something to check, because Relio cannot check it for you. One that several claims share is shown once, above them.
+**Claims.** With one claim, press **Confirm** to count it. With two or more, tick the ones that are right and press **Confirm N**, as in [Confirm suggested claims](#confirm-suggested-claims): claims that look right are ticked to begin with, and each says why. **Edit** corrects a claim first, **Remove** removes it and **Document** opens its document. A claim whose document [may be kept twice](#possible-duplicates) cannot be ticked and has **Check it** to open that document. Relio asks [who a claim was for](#claim-a-relief) in the claim's row, only when there is a choice. A claim with no possible answer cannot be ticked and shows what to check. Read any line about something to check, because Relio cannot check it for you. One that several claims share is shown once, above them.
 
 **What a claim is worth.** The card says how much tax confirming takes off, on the income recorded so far. "At least" means one of the claims still needs an answer. If a relief's limit leaves out part or all of a claim, the claim says how much would count. Relio works these figures out itself. They do not come from the AI service.
 

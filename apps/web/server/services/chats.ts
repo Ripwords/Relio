@@ -2,13 +2,15 @@ import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm'
 import type { Db } from '../../db/client'
 import { chatMessages, chats, claims, documents } from '../../db/schema'
 import type { ChatMessage, ChatMetadata, ChatSummary, ChatView, ClaimState, ClaimWorth, SendMessage } from '../../shared/chat'
+import type { Suggested } from '../../shared/suggestions'
 import { decryptText, encryptText } from '../utils/encryption'
 import { found, refuse, type Tx } from './common'
 import { incomeStates } from './income-suggestions'
 import { getTaxpayer } from './people'
 import { checkYear } from './rules'
 import { worthOf } from './claim-worth'
-import { claimNames } from './year'
+import { suggestionsIn } from './suggestions'
+import { claimNames, prepare } from './year'
 
 type Parts = ChatMessage['parts']
 interface Contents { parts: Parts, metadata?: ChatMetadata }
@@ -113,11 +115,16 @@ async function claimStates(db: Db, personId: string, cards: string[][]): Promise
     .where(and(inArray(claims.id, ids), eq(claims.personId, personId))).orderBy(asc(claims.createdAt), asc(claims.id))
   const names = new Map<number, Map<string, string>>()
   const worth = new Map<string, ClaimWorth>()
+  const sorted = new Map<string, Suggested>()
   for (const year of new Set(rows.map(r => r.year))) {
     names.set(year, await claimNames(db, year))
-    if (rows.some(r => r.year === year && r.status === 'suggested')) for (const [id, w] of await worthOf(db, personId, year, cards)) worth.set(id, w)
+    if (!rows.some(r => r.year === year && r.status === 'suggested')) continue
+    // The year is worked out once, for what each claim is worth and for how it is sorted.
+    const prepared = await prepare(db, personId, year)
+    for (const [id, w] of await worthOf(db, personId, year, cards, prepared)) worth.set(id, w)
+    for (const s of await suggestionsIn(db, personId, year, prepared)) sorted.set(s.id, s)
   }
-  return rows.map(row => ({ ...row, name: names.get(row.year)?.get(row.code) ?? row.code, worth: worth.get(row.id) ?? null }))
+  return rows.map(row => ({ ...row, name: names.get(row.year)?.get(row.code) ?? row.code, worth: worth.get(row.id) ?? null, sorted: sorted.get(row.id) ?? null }))
 }
 
 /** `writing` holds the claims of a reply that is still being written, whose cards are not saved yet. */

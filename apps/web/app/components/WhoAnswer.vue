@@ -1,0 +1,26 @@
+<script setup lang="ts">
+import type { WhoAnswer } from '~~/shared/suggestions'
+
+/** Who a suggested claim was for, asked where the claim is listed. Choosing saves it. The claim is still only suggested. */
+const { claimId, answers, name } = defineProps<{ claimId: string, answers: WhoAnswer[], name: string }>()
+const emit = defineEmits<{ answered: [] }>()
+const { act, busy } = useAct()
+const key = (a: WhoAnswer): string => `${a.claimant}:${a.childId ?? ''}`
+const items = computed(() => answers.map(a => ({ label: a.name ?? claimantLabels[a.claimant], value: key(a) })))
+const chosen = ref<string>()
+/** An answer that could not be saved does not stay looking chosen. */
+async function answer(value: string | undefined): Promise<void> {
+  const picked = answers.find(a => key(a) === value)
+  if (!picked) return
+  chosen.value = value
+  if (await act(() => send(`/api/claims/${claimId}`, 'PATCH', { claimant: picked.claimant, childId: picked.childId }))) emit('answered')
+  else chosen.value = undefined
+}
+</script>
+
+<template>
+  <URadioGroup
+    :model-value="chosen" :items="items" orientation="horizontal" legend="Who was it for?" :disabled="busy" :aria-label="`Who was ${name} for?`"
+    :ui="{ fieldset: 'flex-wrap gap-x-4 gap-y-2', legend: 'font-normal text-warning' }" @update:model-value="answer"
+  />
+</template>

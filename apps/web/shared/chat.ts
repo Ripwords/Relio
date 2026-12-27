@@ -1,4 +1,5 @@
 import type { UIMessage } from 'ai'
+import type { Suggested } from './suggestions'
 
 export const CHAT_LIMITS = { characters: 4000, files: 10 } as const
 
@@ -79,6 +80,8 @@ export interface ClaimState {
   status: 'suggested' | 'confirmed'
   /** Null when it is confirmed, or when an answer is needed first. */
   worth: ClaimWorth | null
+  /** Whether it looks right going by earlier confirmed claims, and why. Null once it is confirmed. */
+  sorted: Suggested | null
 }
 export interface IncomeState {
   id: string

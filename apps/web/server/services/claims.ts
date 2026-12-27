@@ -1,8 +1,9 @@
 import { findRelief, otherClaimCodes, type Claimant, type Predicate } from '@relio/tax-rules'
-import { and, asc, eq, isNull } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
 import type { Db } from '../../db/client'
 import { claims, documentLinks, documents, people } from '../../db/schema'
-import { claimHousehold, resolveClaimant } from '../../shared/claimants'
+import { blockedClaimant, claimHousehold, resolveClaimant } from '../../shared/claimants'
+import type { Hold } from '../../shared/suggestions'
 import { found, refuse, type Tx } from './common'
 import { keptTwice, linkToClaim } from './documents'
 import { childrenIn, getTaxpayer, personYear } from './people'
@@ -103,23 +104,100 @@ export async function updateClaim(db: Db, id: string, patch: ClaimPatch): Promis
   await db.update(claims).set(patch).where(eq(claims.id, id))
 }
 
+/** What still stands between a suggested claim and counting, in words for the person. */
+interface Held { reason: Hold, message: string }
+
 /**
- * Makes a suggested claim count. It waits while one of its documents looks like another one kept twice: both copies may carry the
- * same suggestion, and confirming both would count one bill twice. A claim a person adds by hand is theirs to make, so only this step is held back.
+ * What every suggested claim must pass before it counts, however many are confirmed at once. It waits while one of its documents
+ * looks like another one kept twice: both copies may carry the same suggestion, and confirming both would count one bill twice.
+ * A claim a person adds by hand is theirs to make, so only this step is held back.
  */
+async function settled(tx: Tx, claim: ClaimRow): Promise<{ held: Held } | { claimant: Claimant, childId: string | null }> {
+  const linked = await tx.select({ id: documentLinks.documentId }).from(documentLinks).where(eq(documentLinks.claimId, claim.id))
+  if ((await keptTwice(tx, claim.personId, linked.map(l => l.id))).size) {
+    return { held: { reason: 'duplicate', message: 'Its document may be kept twice. Open the document in Records and say which copy to keep, then confirm.' } }
+  }
+  const { claimant, childId, claimantProblem } = await onlyClaimant(tx, claim)
+  if (claimantProblem) return { held: { reason: blockedClaimant(claimantProblem) ? 'nobody' : 'who', message: claimantProblem } }
+  if (!claimant || (claimant === 'child' && !childId)) return { held: { reason: 'who', message: 'Say who this claim was for first.' } }
+  return { claimant, childId }
+}
+
+/** Makes a suggested claim count. */
 export async function confirmClaim(db: Db, id: string): Promise<void> {
   await db.transaction(async (tx) => {
     const [row] = await tx.select().from(claims).where(eq(claims.id, id)).for('update')
     const claim = found(row, 'claim')
     if (claim.status === 'confirmed') return
-    const linked = await tx.select({ id: documentLinks.documentId }).from(documentLinks).where(eq(documentLinks.claimId, id))
-    if ((await keptTwice(tx, claim.personId, linked.map(l => l.id))).size) {
-      throw refuse('Its document may be kept twice. Open the document in Records and say which copy to keep, then confirm.', 409)
+    const answer = await settled(tx, claim)
+    if ('held' in answer) throw refuse(answer.held.message, 409)
+    await tx.update(claims).set({ status: 'confirmed', ...answer }).where(eq(claims.id, id))
+  })
+}
+
+/** A claim one press confirmed, as that press left it, with what it filled in: enough to put it back exactly, and to see whether it was changed since. */
+export interface Confirmed extends Pick<ClaimRow, 'id' | 'code' | 'amountSen' | 'claimant' | 'childId' | 'note'> {
+  was: Pick<ClaimRow, 'claimant' | 'childId'>
+}
+
+export interface ConfirmManyResult {
+  confirmed: Confirmed[]
+  /** Confirmed before the press, so not this press's to undo. */
+  already: string[]
+  /** Still suggested, each with why. `gone`: removed since, or never this person's. */
+  left: { id: string, reason: Hold | 'gone', message: string }[]
+}
+
+/**
+ * Confirms the suggested claims a person ticked, in one step. Each passes what `confirmClaim` checks. One that does not is left
+ * as it was and named with its reason, and the rest still count: a claim waiting for an answer should not hold back thirty that are not.
+ */
+export async function confirmMany(db: Db, personId: string, claimIds: readonly string[]): Promise<ConfirmManyResult> {
+  await getTaxpayer(db, personId)
+  const ids = [...new Set(claimIds)].sort()
+  const result: ConfirmManyResult = { confirmed: [], already: [], left: [] }
+  if (!ids.length) return result
+  return db.transaction(async (tx) => {
+    const rows = await tx.select().from(claims).where(and(eq(claims.personId, personId), inArray(claims.id, ids))).orderBy(claims.id).for('update')
+    for (const id of ids) {
+      const claim = rows.find(r => r.id === id)
+      if (!claim) result.left.push({ id, reason: 'gone', message: 'It was removed.' })
+      else if (claim.status === 'confirmed') result.already.push(id)
+      else {
+        const answer = await settled(tx, claim)
+        if ('held' in answer) result.left.push({ id, ...answer.held })
+        else {
+          await tx.update(claims).set({ status: 'confirmed', ...answer }).where(eq(claims.id, id))
+          const { code, amountSen, note } = claim
+          result.confirmed.push({ id, code, amountSen, note, ...answer, was: { claimant: claim.claimant, childId: claim.childId } })
+        }
+      }
     }
-    const { claimant, childId, claimantProblem } = await onlyClaimant(tx, claim)
-    if (claimantProblem) throw refuse(claimantProblem, 409)
-    if (!claimant || (claimant === 'child' && !childId)) throw refuse('Say who this claim was for first.', 409)
-    await tx.update(claims).set({ status: 'confirmed', claimant, childId }).where(eq(claims.id, id))
+    return result
+  })
+}
+
+/**
+ * Undoes `confirmMany`: exactly the claims it confirmed go back to suggested, as they were, in one step. One that was changed, removed
+ * or already put back since is left alone and named. Only this person's are touched.
+ */
+export async function undoConfirmed(db: Db, personId: string, confirmed: readonly Confirmed[]): Promise<{ undone: string[], changed: string[] }> {
+  const wanted = [...new Map(confirmed.map(c => [c.id, c])).values()].sort((a, b) => (a.id < b.id ? -1 : 1))
+  const result: { undone: string[], changed: string[] } = { undone: [], changed: [] }
+  if (!wanted.length) return result
+  return db.transaction(async (tx) => {
+    const rows = await tx.select().from(claims).where(and(eq(claims.personId, personId), inArray(claims.id, wanted.map(c => c.id)))).orderBy(claims.id).for('update')
+    for (const { id, was, ...then } of wanted) {
+      const now = rows.find(r => r.id === id)
+      const same = now?.status === 'confirmed' && now.code === then.code && now.amountSen === then.amountSen
+        && now.claimant === then.claimant && now.childId === then.childId && now.note === then.note
+      if (!same) result.changed.push(id)
+      else {
+        await tx.update(claims).set({ status: 'suggested', claimant: was.claimant, childId: was.childId }).where(eq(claims.id, id))
+        result.undone.push(id)
+      }
+    }
+    return result
   })
 }
 

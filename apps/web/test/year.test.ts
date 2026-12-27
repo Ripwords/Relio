@@ -8,7 +8,6 @@ import { addEvent, addSource, setSourceYear, updateSource } from '../server/serv
 import { addChild, addTaxpayer, removePerson, savePersonYear, updatePerson, savePriorClaims } from '../server/services/people'
 import { defaultYear, yearView } from '../server/services/year'
 import { confirmStep } from '../app/utils/records'
-import { confirmPlan } from '../app/utils/chat'
 import { RM, emptyTables, testDb } from './db'
 
 let db: Db
@@ -180,7 +179,8 @@ describe('who a claim was for', () => {
     expect(claim).toMatchObject({ claimant: 'spouse', unmet: 'you are married' })
     expect(view.possible.claims[0]?.status).toBe('ineligible')
     expect(confirmStep(claim)).toBe('ask')
-    expect(confirmPlan([{ claim }])).toMatchObject({ confirm: [], ask: { claim } })
+    // The list holds it back with the answers that still fit, and never ticks it.
+    expect(view.suggestions).toMatchObject([{ id: claim.id, group: 'check', hold: 'who', ticked: false, answers: [{ claimant: 'self', childId: null, name: null }] }])
     await expect(confirmClaim(db, row.id)).rejects.toMatchObject({ statusCode: 409 })
     await updateClaim(db, row.id, { note: 'Keep the answer' })
     expect(await db.select().from(claims)).toMatchObject([{ claimant: 'spouse' }])

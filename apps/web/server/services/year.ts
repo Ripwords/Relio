@@ -10,8 +10,9 @@ import type { Db } from '../../db/client'
 import { claims, documents, filings, instalments, people, priorClaims } from '../../db/schema'
 import { claimantsIn, claimsIn } from './claims'
 import { isError } from 'h3'
-import { addChildReason, canConfirm, familyReason, spouseReason, claimHousehold, resolveClaimant } from '../../shared/claimants'
+import { addChildReason, canConfirm, familyReason, spouseReason, claimHousehold, resolveClaimant, type ClaimHousehold } from '../../shared/claimants'
 import { waitingCounts } from '../../shared/records'
+import type { Suggested } from '../../shared/suggestions'
 import { canonical, yearOf, type Tx } from './common'
 import { documentsIn, keptTwice, unsortedDocuments } from './documents'
 import type { FilingType } from './filing'
@@ -20,6 +21,7 @@ import { payslipMonths, unreadPayslips, type JobPayslips } from './payslips'
 import { childrenIn, getTaxpayer, personYear, type ChildInYear, type PersonYear } from './people'
 import { otherClaimNames, rulesIn, rulesOrRefuse } from './rules'
 import { owedBy, type Owed } from './settling'
+import { sortWaiting, usualAmounts } from './suggestions'
 
 /** Reliefs taken from pay, with the employee’s usual share, used only until the real figure is entered. */
 const payReliefs = [
@@ -87,6 +89,8 @@ export interface YearView {
   /** Income documents filed under this year whose pay figures were never read. */
   unreadPayslips: number
   claims: JudgedClaim[]
+  /** The suggested claims, sorted: what looks right going by earlier confirmed claims, then what to check, each with why. */
+  suggestions: Suggested[]
   /** Worked out from pay, and not counted until the EA form is entered. */
   suggested: { code: string, name: string, amountSen: number }[]
   confirmed: Assessment
@@ -154,6 +158,8 @@ export interface Prepared {
   /** Answers that come from the spouse’s own records, so they can only be changed there. */
   fromSpouse: FactKey[]
   children: ChildInYear[]
+  /** Who a claim of this year can be for. */
+  household: ClaimHousehold
 }
 
 /** Regular side work is a business, which Form BE has no place for. */
@@ -313,7 +319,7 @@ export async function prepare(db: Db, personId: string, year: number, refused: R
       ...suggested.map((s): Claim => ({ id: `suggested:${s.code}`, code: s.code, amountSen: s.amountSen, claimant: 'self', dependentId: null })),
     ],
   }
-  return { input, withSuggested, sources, claims: own, suggested, answers, fromSpouse, children }
+  return { input, withSuggested, sources, claims: own, suggested, answers, fromSpouse, children, household }
 }
 
 export const engineClaim = (c: ClaimInYear): Claim => ({
@@ -399,7 +405,7 @@ function nextStep(view: Omit<YearView, 'next'>): NextStep {
 export async function yearView(db: Db, personId: string, year: number, today: string): Promise<YearView> {
   const rules = await rulesOrRefuse(db, year)
   const person = await getTaxpayer(db, personId)
-  const { input, withSuggested, sources, claims: own, suggested, answers, fromSpouse, children } = await prepare(db, personId, year)
+  const { input, withSuggested, sources, claims: own, suggested, answers, fromSpouse, children, household: claimsFor } = await prepare(db, personId, year)
   const confirmed = assess(rules, input)
   const possible = assess(rules, withSuggested)
   const isRefused = (c: ClaimInYear): boolean =>
@@ -429,12 +435,16 @@ export async function yearView(db: Db, personId: string, year: number, today: st
   // A claim's receipt can be filed under another year than the claim, so those are looked up where they are.
   const here = new Set(listed.map(d => d.id))
   const twice = new Set([...listed.filter(d => d.duplicateOf.length).map(d => d.id), ...await keptTwice(db, personId, own.flatMap(c => c.documentIds).filter(id => !here.has(id)))])
+  const judged = own.map(c => ({ ...c, unmet: isRefused(c) ? whyRefused(rules, input, c) : null, keptTwice: c.documentIds.find(id => twice.has(id)) ?? null }))
+  const waits = judged.some(c => c.status === 'suggested')
   const view: Omit<YearView, 'next'> = {
     year,
     person: { id: person.id, name: person.name, birthDate: person.birthDate, gender: person.gender, spouseId: person.spouseId, ...answers, facts: input.facts, fromSpouse },
     carriedFrom: answers.carriedFrom,
     rules: { status: rules.status, revision: rules.revision, checkedOn: rules.checkedOn, changes: rules.changes },
-    sources, payslips: await payslipMonths(db, personId, year, today), unreadPayslips: await unreadPayslips(db, personId, year), claims: own.map(c => ({ ...c, unmet: isRefused(c) ? whyRefused(rules, input, c) : null, keptTwice: c.documentIds.find(id => twice.has(id)) ?? null })), suggested, confirmed, possible,
+    sources, payslips: await payslipMonths(db, personId, year, today), unreadPayslips: await unreadPayslips(db, personId, year), claims: judged,
+    suggestions: waits ? sortWaiting({ rules, claims: judged, household: claimsFor, confirmed, possible, usual: await usualAmounts(db, personId, year) }) : [],
+    suggested, confirmed, possible,
     taxBands: { confirmed: taxByBand(rules.bands, confirmed.chargeableSen), possible: taxByBand(rules.bands, possible.chargeableSen) },
     claimable: flattenReliefs(rules.reliefs).filter(r => !r.automatic && r.claimable !== false && !off.has(r.code)).map(r => r.code),
     pcbSen, instalmentsSen,

@@ -3,32 +3,24 @@ import { canConfirm } from '~~/shared/claimants'
 import type { DocumentItem } from '~~/server/services/documents'
 import type { JudgedClaim, YearView } from '~~/server/services/year'
 
-const { claim, view, openDocument, summary, counts = null, why = null, solid = false } = defineProps<{
+/** A claim that counts, or would but for a reason it gives. What is only suggested is listed by SuggestedClaims, to tick and confirm. */
+const { claim, view, openDocument, summary, counts = null, why = null } = defineProps<{
   claim: JudgedClaim, view: YearView
   /** A confirmed claim on its receipt: whether it counts and under what. The amount follows it. */
   summary?: string
   /** With a summary: whether it counts, and the one reason to know when it does not, or does in name only. */
   counts?: boolean | null
   why?: string | null
-  /** Confirm is the one thing to do where this line is shown. */
-  solid?: boolean
-  /** The document this line is shown in, when it is. The notice that it may be kept twice is then right above, so nothing leads to it. */
+  /** The document this line is shown in, when it is. */
   openDocument?: string
 }>()
 const { act, busy } = useAct()
 const confirm = useConfirm()
 const editing = ref(false)
-const needs = computed(() => claim.status === 'confirmed' && result.value !== 'ineligible' && result.value !== 'notInThisYear' && !claim.documentIds.length ? claim.expects.map(k => documentLabels[k].toLowerCase()).join(' and ') : '')
-/** What Confirm does: count it, ask who it was for, or wait for a document that may be kept twice. */
-const step = computed(() => confirmStep(claim))
-/** Who it was for changes whether it counts, so confirming asks when nobody has said. */
-const unsure = computed(() => claim.status === 'suggested' && step.value === 'ask')
-/** The document to look at before this is confirmed, because another copy of it may carry the same claim. */
-const twice = computed(() => claim.status === 'suggested' && step.value === 'check' && claim.keptTwice ? { path: '/records', query: { document: claim.keptTwice } } : null)
-/** The notice about the copy is on the document this line is shown in. */
-const noticeHere = computed(() => !!twice.value && claim.keptTwice === openDocument)
+const needs = computed(() => result.value !== 'ineligible' && result.value !== 'notInThisYear' && !claim.documentIds.length ? claim.expects.map(k => documentLabels[k].toLowerCase()).join(' and ') : '')
+/** Nobody it could be for: the notice below says what to check. */
 const blocked = computed(() => !canConfirm(claim, view.off))
-const result = computed(() => (claim.status === 'confirmed' ? view.confirmed : view.possible).claims.find(c => c.id === claim.id)?.status)
+const result = computed(() => view.confirmed.claims.find(c => c.id === claim.id)?.status)
 const note = computed(() => {
   const who = claim.childId ? view.children.find(c => c.id === claim.childId)?.name ?? claimantLabels.child : claim.claimant && claim.claimant !== 'self' ? claimantLabels[claim.claimant] : null
   return [...claim.vendors, who, claim.note].filter(Boolean).join(', ')
@@ -44,10 +36,6 @@ const receipts = computed(() => receiptsFor(claim.id, inRecords.value).map(d => 
 const addLabel = computed(() => claim.expects.length === 1 && claim.expects[0] === 'officialReceipt' ? 'Add the receipt' : 'Add the document')
 async function attach(): Promise<void> {
   if (documentId.value && await act(() => send(`/api/documents/${documentId.value}/link`, 'POST', { claimId: claim.id }), 'Attached')) editing.value = false
-}
-async function accept(): Promise<void> {
-  if (step.value !== 'confirm') editing.value = true
-  else await act(() => send(`/api/claims/${claim.id}/confirm`, 'POST'), 'Confirmed')
 }
 async function remove(): Promise<void> {
   if (await confirm('Remove this claim?', 'Its documents stay in Records.', 'Remove') && await act(() => send(`/api/claims/${claim.id}`, 'DELETE'), 'Removed')) editing.value = false
@@ -71,16 +59,12 @@ async function remove(): Promise<void> {
       <span v-else-if="claim.claimantProblem && !blocked" class="block text-sm text-warning">Not counted. {{ claim.claimantProblem }}</span>
       <span v-else-if="claim.unmet && !blocked" class="block text-sm text-warning">Not counted. It counts only if {{ claim.unmet }}.</span>
       <span v-else-if="result === 'notInThisYear'" class="block text-sm text-warning">Not counted. This relief does not exist in {{ view.year }}.</span>
-      <span v-else-if="result === 'needsInfo' && !unsure" class="block text-sm text-muted">Not counted until a question is answered.</span>
+      <span v-else-if="result === 'needsInfo'" class="block text-sm text-muted">Not counted until a question is answered.</span>
       <span v-if="needs" class="block text-sm text-muted">Still needs: {{ needs }}. <span class="font-medium text-primary">Add it</span></span>
-      <span v-if="twice" class="block text-sm text-warning">{{ noticeHere ? 'This document may be kept twice. Say which copy to keep above, then confirm.' : 'This document may be kept twice. Check it before you confirm.' }}</span>
     </button>
     <span v-if="!summary" class="shrink-0 tabular-nums">{{ rm(claim.amountSen) }}</span>
-    <!-- Confirming both copies of one bill would count it twice, so this leads to the document, where the notice says which copy to keep. -->
-    <UButton v-if="twice && !noticeHere" label="Check it" color="warning" variant="soft" :to="twice" />
-    <UButton v-else-if="!twice && !blocked && claim.status === 'suggested'" :label="claim.claimantProblem ? 'Edit' : 'Confirm'" :variant="solid ? 'solid' : 'soft'" :loading="busy" @click="accept" />
     <ClaimantNotice v-if="blocked && claim.claimantProblem" class="basis-full" :problem="claim.claimantProblem" :year="view.year" />
-    <UModal v-model:open="editing" :title="claim.status === 'suggested' ? 'Confirm this claim' : 'Change this claim'" :description="claim.name">
+    <UModal v-model:open="editing" title="Change this claim" :description="claim.name">
       <template #body>
         <section v-if="needs" class="mb-5 space-y-3 rounded-lg bg-elevated p-3" aria-label="What this claim still needs">
           <p class="text-sm text-default">Still needs: {{ needs }}.</p>

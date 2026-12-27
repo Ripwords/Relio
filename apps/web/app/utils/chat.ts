@@ -1,6 +1,4 @@
 import { CHAT_LIMITS, type ChatMessage, type ClaimState, type ClaimSuggestion, type IncomeEntry, type IncomeState, type NewIncome, type NotCounted } from '../../shared/chat'
-import type { ClaimInYear, JudgedClaim } from '../../server/services/year'
-import { confirmStep } from './records'
 import { day, plural, rm } from './format'
 
 export interface Findings { claims: ClaimSuggestion[], notCounted: NotCounted[], incomes: string[], unread: string[] }
@@ -160,18 +158,3 @@ export function newId(random: Random = crypto): string {
 
 const malaysianDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur' })
 export const chatDay = (instant: string): string => day(malaysianDay.format(new Date(instant)))
-
-/** Who a claim was for changes whether it counts, so confirming asks when nobody has said. */
-export const isUnsure = (claim: Pick<ClaimInYear, 'claimant' | 'childId' | 'claimantProblem'>): boolean => confirmStep({ ...claim, keptTwice: null }) === 'ask'
-
-/**
- * What pressing Confirm, or Confirm all, does with the claims still waiting. `left`: a claim whose document may be kept twice is
- * never confirmed from here, because the other copy may carry the same claim. `ask`: the first of the rest nobody has said who it was for.
- */
-export function confirmPlan<T extends { claim: Pick<JudgedClaim, 'keptTwice' | 'claimant' | 'childId' | 'claimantProblem'> }>(found: readonly T[]): { confirm: T[], ask: T | null, left: T[] } {
-  const settled = found.filter(f => !f.claim.keptTwice)
-  return { confirm: settled.filter(f => !isUnsure(f.claim)), ask: settled.find(f => isUnsure(f.claim)) ?? null, left: found.filter(f => f.claim.keptTwice) }
-}
-
-/** Why some claims were not confirmed with the rest. */
-export const leftLine = (count: number): string => count === 1 ? '1 was left: its document may be kept twice.' : `${count} were left: their documents may be kept twice.`
