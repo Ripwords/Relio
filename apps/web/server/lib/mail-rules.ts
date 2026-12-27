@@ -33,17 +33,15 @@ const SIGNS: [MailWhat, RegExp][] = [
 const NOISE = /\b(otp|tac|one.time (?:pass|code)|verification code|password reset|unsubscribe confirmed|newsletter)\b/i
 
 /**
- * The signs added since mailboxes were first looked through. Mail that was passed over before is looked at once more for these alone,
- * so nothing that was already opened or decided is opened or asked about again.
+ * Decided on this server from the sender, subject and file names, before anything is opened or sent anywhere.
+ * Money received is recognised only when asked for with `credit`: most of it is not income, so the mailbox checks never collect it
+ * by themselves and a bank's notice is added by hand. Without it, such an email is whatever the other signs make of it.
  */
-export const NEW_SIGNS: readonly MailWhat[] = ['credit']
-
-/** Decided on this server from the sender, subject and file names, before anything is opened or sent anywhere. */
-export function likelyTax({ from, subject, attachments }: MailHeader): MailWhat | null {
+export function likelyTax({ from, subject, attachments }: MailHeader, { credit = false }: { credit?: boolean } = {}): MailWhat | null {
   const files = attachments.join(' ').replace(/[_.]+/g, ' ')
   if (!attachments.length && NOISE.test(subject)) return null
   const text = `${subject}\n${files}\n${from}`
   // A bank names its files without spaces, such as RemittanceAdvice-0012.pdf.
   const said = `${subject}\n${files.replace(/-+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2')}`
-  return SIGNS.find(([what, sign]) => what === 'credit' ? sign.test(said) && !NOT_CREDIT.test(said) : sign.test(text))?.[0] ?? null
+  return SIGNS.find(([what, sign]) => what === 'credit' ? credit && sign.test(said) && !NOT_CREDIT.test(said) : sign.test(text))?.[0] ?? null
 }

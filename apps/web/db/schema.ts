@@ -451,8 +451,8 @@ export const mailYears = pgTable('mail_years', {
 }, t => [primaryKey({ columns: [t.mailboxId, t.year] })])
 
 /**
- * A year of one mailbox that was gone through before a new sign was added, to be gone through once more for that sign alone.
- * Rows are made when the app is upgraded, never for a mailbox connected afterwards.
+ * Years of mailboxes that were to be gone through once more for money received, when the checks collected it by themselves.
+ * They no longer do. The rows left say that what was collected is still to be taken off the list (see dropCollectedCredits), which empties this.
  */
 export const mailRelooks = pgTable('mail_relooks', {
   mailboxId: uuid('mailbox_id').notNull().references(() => mailboxes.id, { onDelete: 'cascade' }),

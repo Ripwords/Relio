@@ -328,7 +328,7 @@ Open it and press **Move to bin**. It stays in the bin for 30 days and is then d
 
 ## Find documents in your email
 
-This is optional. Relio can look through a mailbox every hour for payslips, receipts, donations, insurance and tax statements, and [money received from a bank](#money-received-from-a-bank), then ask which to keep. It works with any mailbox that allows IMAP.
+This is optional. Relio can look through a mailbox every hour for payslips, receipts, donations, insurance and tax statements, then ask which to keep. A bank's notices of money received are [left for you to add by hand](#money-received-from-a-bank). It works with any mailbox that allows IMAP.
 
 1. In **Settings → Documents**, press **Email** to connect your first mailbox. If you already have one, open **Email** and press **Connect another mailbox**.
 2. If you have added your spouse, choose whose mailbox it is. What it finds goes to that person's records.
@@ -376,15 +376,14 @@ When more than one year is waiting, each year's heading has a tick box and says 
 
 ### Money received from a bank
 
-If you are paid by bank transfer, such as for part-time or freelance work, the bank's email is the only record of it. Relio picks out emails that say money came in: a credit advice (such as "DFT IBG CREDIT ADVICE"), "has been credited to your account", "funds received", "you have received RM", DuitNow, IBG, GIRO, RENTAS and telegraphic transfers coming in, a remittance or payment advice, and the same in Malay ("makluman kredit", "wang masuk", "telah dikreditkan"). Money going out, debit advices, TAC and OTP codes, card payments, statements and loan notices are left alone. Payslips and tax letters are still found as what they are.
+**Relio does not collect a bank's notices of money received from your mailbox.** Most money that reaches an account is not income: a refund, someone paying you back, a gift, a loan, or your own money moved between accounts. Collected by themselves, such notices fill the list with transfers that have nothing to do with tax. So a credit advice, "has been credited to your account", an incoming DuitNow or IBG and the like stay in your mailbox, both at the hourly check and when you look through another year. Payslips and tax letters are still found as what they are.
 
-From the attached PDF, or the email's own words when there is no PDF, your own server reads **who paid, how much, the day it was credited and the reference**. A notice read in full this way is not sent to your AI service. Of the account the money reached, only the **last 4 digits** are kept and shown ("•••• 3344"), in Relio's fields and in the text it stores and shows. The bank's own PDF is kept as it arrived, so opening that file shows what the bank printed.
+When a transfer is income, such as pay for part-time or freelance work, add it yourself. Either way takes a moment:
 
-On the list of emails, money received is **grouped by payer**: "Contoso Digital Sdn Bhd · 6 transfers" with their total. A notice the bank sent twice says "Same as another notice, counted once" and is left out of the total. Keep them like any other email.
+- **Add the bank's notice.** Save its PDF, or a screenshot of the email, and add it under **Add**, in **Chat** or [from your phone](#add-from-your-phone). Relio reads it as money received and asks on **Income** what the money is. See [Side work paid by bank transfer](#side-work-paid-by-bank-transfer).
+- **Type the payment.** On the side work's card on **Income**, press **Add a payment** and enter the day and the amount.
 
-**Keeping them adds nothing to your income.** A transfer can be a refund, a loan or your own money. The message after keeping has **Say what they are**, which opens [Income](#side-work-paid-by-bank-transfer), where you answer once for each payer.
-
-**Mail from before this was added.** When Relio is upgraded to a version that finds money received, every connected mailbox is checked once more for it, for the years it has already been through. You press nothing: it runs with the hourly checks, after new mail, and **Settings → Documents → Email** says which years are being checked. Only subject lines and file names are listed again. An email is opened only if it now looks like money received and is not already on your list, kept or set aside, so nothing is fetched twice and nothing you decided is asked again. What it finds shows on Home as emails to look at, as usual.
+Relio collected these notices for a short time. Any that were still waiting on your list of emails when that ended were taken off it. Those you had kept or set aside, their documents in Records, and transfers you had already sorted were left as they were.
 
 ### Files that need a password
 
@@ -541,7 +540,11 @@ What to know:
 
 ### Side work paid by bank transfer
 
-When you keep a bank's notice of [money received](#money-received-from-a-bank), or add one yourself under **Add**, it shows on **Income** under **Money received**, and Home says how many transfers there are to sort. Nothing is income until you say so.
+Bank transfers are added by hand. Relio [does not collect them from your mailbox](#money-received-from-a-bank), because most money received is not income. When one is, add the bank's notice yourself: its PDF or a screenshot, under **Add**, in **Chat** or from your phone. If you only want the amount counted, press **Add a payment** on the side work's card instead and type it.
+
+From a notice, your own server reads **who paid, how much, the day it was credited and the reference**. Of the account the money reached, only the **last 4 digits** are kept and shown ("•••• 3344"), in Relio's fields and in the text it stores. The bank's own file is kept as it arrived, so opening it shows what the bank printed.
+
+A notice you add shows on **Income** under **Money received**, and Home says how many transfers there are to sort. Nothing is income until you say so.
 
 ![Money received on the Income page, one payer open](images/income-transfers.png)
 

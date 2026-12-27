@@ -3,7 +3,7 @@ import { ruleYears } from '@relio/tax-rules'
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or } from 'drizzle-orm'
 import { isError } from 'h3'
 import type { Db } from '../../db/client'
-import { documents, mailboxes, mailFinds, mailFolders, mailRelooks, mailSkips, mailYears, payerAnswers, type YearMark } from '../../db/schema'
+import { documents, mailboxes, mailFinds, mailFolders, mailSkips, mailYears, payerAnswers, type YearMark } from '../../db/schema'
 import { issuerKey } from '../../shared/issuer'
 import type { MailProblem, MailWhat, YearProgress } from '../../shared/mail'
 import { ReadingFailed } from '../lib/ai-service'
@@ -12,7 +12,7 @@ import { creditIn, maskAccounts, type CreditRead } from '../lib/credit-text'
 import type { JudgeMail, Verdict } from '../lib/judge-mail'
 import { MailFailed, type MailReader, type MailSummary, type WithMail } from '../lib/mail'
 import { mailPdf, openMail, type OpenedMail } from '../lib/mail-content'
-import { likelyTax, NEW_SIGNS } from '../lib/mail-rules'
+import { likelyTax } from '../lib/mail-rules'
 import { receiptDetails } from '../lib/receipt-text'
 import { sniff } from '../lib/sniff'
 import { decryptText, encryptText } from '../utils/encryption'
@@ -152,10 +152,10 @@ export async function checkMailbox(db: Db, secret: string, id: string, { withMai
   const passwords = await passwordsFor(db, secret, box.personId)
 
   /** Opens an email that may matter and is not known yet. 'full' when this check has opened all it may, so the email waits for the next. */
-  async function look(mail: MailReader, folder: string, uidValidity: string, message: MailSummary, only?: readonly MailWhat[]): Promise<'passed' | 'opened' | 'full'> {
+  async function look(mail: MailReader, folder: string, uidValidity: string, message: MailSummary): Promise<'passed' | 'opened' | 'full'> {
     const guess = likelyTax(message)
     const sender = senderOf(message.from)
-    if (!guess || (only && !only.includes(guess)) || (sender === box!.address && !message.to.includes(box!.address))) return 'passed'
+    if (!guess || (sender === box!.address && !message.to.includes(box!.address))) return 'passed'
     if (opened >= MOST_PER_CHECK) return 'full'
     const messageKey = keyOf(box!, folder, uidValidity, message)
     const [[known], [skipped]] = await Promise.all([
@@ -169,7 +169,9 @@ export async function checkMailbox(db: Db, secret: string, id: string, { withMai
     if (!source) return 'opened'
     // An email too broken to open is passed over, or every later check would stop at it too.
     const content = await openWithSaved(db, secret, box!.personId, source, passwords).catch(() => null)
-    const verdict = content && await verdictOn(content, guess, yearOf(message.sentOn), db, judge, today)
+    const judged = content && await verdictOn(content, guess, yearOf(message.sentOn), db, judge, today)
+    // Money received is never collected by a check, whatever an AI service makes of an email picked out for something else.
+    const verdict = judged && judged.what === 'credit' && guess !== 'credit' ? { ...judged, what: null } : judged
     if (content && verdict?.what) {
       const { what, vendor, totalSen, reliefCode, credit } = verdict
       const find: Find = {
@@ -226,45 +228,10 @@ export async function checkMailbox(db: Db, secret: string, id: string, { withMai
     await db.update(mailYears).set({ doneAt: new Date() }).where(mine)
   }
 
-  /**
-   * One year that was gone through before a sign was added, once more for that sign alone. Only headers are listed again: an email is
-   * opened only when it shows the new sign and is not known yet, so nothing opened or decided before is opened or asked about again.
-   */
-  async function lookAgain(mail: MailReader, folders: string[], row: typeof mailRelooks.$inferSelect, wholeYear: boolean): Promise<void> {
-    const start = `${row.year}-01-01`
-    const days = { since: wholeYear || box!.since < start ? start : box!.since, before: `${row.year + 1}-01-01` }
-    const marks: Record<string, YearMark> = { ...row.folders }
-    const mine = and(eq(mailRelooks.mailboxId, id), eq(mailRelooks.year, row.year))
-    for (const folder of folders) {
-      while (!marks[folder]?.done) {
-        if (opened >= MOST_PER_CHECK) return
-        await db.update(mailboxes).set({ busyUntil: lease() }).where(eq(mailboxes.id, id))
-        const { uidValidity, messages, reached, more } = await mail.within(folder, marks[folder] ?? null, days, LISTED_AT_ONCE)
-        const at = async (uid: number, done = false): Promise<void> => {
-          marks[folder] = { uidValidity, lastUid: uid, done }
-          await db.update(mailRelooks).set({ folders: marks }).where(mine)
-        }
-        for (const message of messages) {
-          const did = await look(mail, folder, uidValidity, message, NEW_SIGNS)
-          if (did === 'full') return at(message.uid - 1)
-          if (did === 'opened') await at(message.uid)
-        }
-        await at(reached, !more)
-      }
-    }
-    await db.update(mailRelooks).set({ doneAt: new Date() }).where(mine)
-  }
-
   try {
     await withMail({ host: box.host, address: box.address, password: decryptText(box.encryptedPassword, secret) }, async (mail) => {
       const folders = await mail.folders()
       for (const folder of folders) await readFolder(mail, folder)
-      // Short, and what an upgrade promised, so it goes before a long year.
-      const again = await db.select().from(mailRelooks).where(and(eq(mailRelooks.mailboxId, id), isNull(mailRelooks.doneAt))).orderBy(desc(mailRelooks.year))
-      if (again.length) {
-        const asked = new Set((await db.select({ year: mailYears.year }).from(mailYears).where(eq(mailYears.mailboxId, id))).map(y => y.year))
-        for (const row of again) await lookAgain(mail, folders, row, asked.has(row.year))
-      }
       // New mail came first, so a long year cannot hold it up. The year gets what is left of this check.
       const years = await db.select().from(mailYears).where(and(eq(mailYears.mailboxId, id), isNull(mailYears.doneAt))).orderBy(asc(mailYears.createdAt), desc(mailYears.year))
       for (const row of years) await readYear(mail, folders, row)
@@ -304,17 +271,14 @@ export interface EarlierMail {
   looked: number[]
   /** Mailboxes with a year to go through that the last check could not read. */
   stuck: { id: string, address: string, problem: MailProblem }[]
-  /** Years being gone through once more, for a kind of email Relio has learnt to recognise since. */
-  again: number[]
 }
 
 export async function earlierMail(db: Db, today: string): Promise<EarlierMail> {
-  const [boxes, rows, relooks] = await Promise.all([
+  const [boxes, rows] = await Promise.all([
     db.select().from(mailboxes).orderBy(asc(mailboxes.createdAt), asc(mailboxes.id)),
     db.select().from(mailYears),
-    db.select({ year: mailRelooks.year }).from(mailRelooks).where(isNull(mailRelooks.doneAt)),
   ])
-  const result: EarlierMail = { choices: [], running: [], looked: [], stuck: [], again: [...new Set(relooks.map(r => r.year))].sort((a, b) => b - a) }
+  const result: EarlierMail = { choices: [], running: [], looked: [], stuck: [] }
   for (const year of yearsToOffer(today)) {
     const own = rows.filter(r => r.year === year)
     const lacking = boxes.filter(b => b.since > startOf(year) && !own.some(r => r.mailboxId === b.id))
