@@ -1,5 +1,13 @@
+import type { SourceInYear } from '~~/server/services/income'
 import type { PayPeriod } from '../../shared/pay'
 import { day, monthName, plural, rm, shortDay } from './format'
+
+// Prefer ongoing jobs and then the most recently ended ones. Keep the recorded order within other kinds.
+export function incomeOrder(sources: readonly SourceInYear[]): SourceInYear[] {
+  const jobs = sources.filter(s => s.kind === 'job').sort((a, b) =>
+    (b.endDate ?? '9999').localeCompare(a.endDate ?? '9999') || b.startDate.localeCompare(a.startDate))
+  return [...jobs, ...sources.filter(s => s.kind === 'side'), ...sources.filter(s => s.kind === 'other')]
+}
 
 /** A date box can hold a year that is still being typed, such as 0002. */
 export const isDay = (date: string): boolean => date >= '1960-01-01'

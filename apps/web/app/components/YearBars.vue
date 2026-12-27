@@ -22,7 +22,7 @@ const open = defineModel<number>({ required: true })
             <span class="min-w-0" :class="bar.year === open ? 'text-default' : 'text-muted'">{{ yearBarLine(bar) }}</span>
           </span>
           <span aria-hidden="true" class="mt-1.5 block h-2 overflow-hidden rounded-sm bg-accented">
-            <span class="block h-full rounded-sm bg-primary transition-[width,opacity]" :class="bar.year === open ? '' : 'opacity-50'" :style="{ width: `${bar.width}%` }" />
+            <span class="block h-full rounded-sm bg-(--chart) transition-[width,opacity]" :class="bar.year === open ? '' : 'opacity-50'" :style="{ width: `${bar.width}%` }" />
           </span>
         </button>
       </li>

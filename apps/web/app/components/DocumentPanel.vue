@@ -41,6 +41,11 @@ const file = computed(() => `/api/documents/${item.id}/file`)
 const proof = computed(() => documentProof(item, form.kind, view))
 const relief = computed(() => proof.value.relief)
 const income = computed(() => proof.value.income)
+// Use the year's existing payslip links, including slips matched to a job without a manual proof link.
+const payJobs = computed(() => item.pay ? view.sources.filter(s => s.kind === 'job' && (
+  item.sources.some(link => link.id === s.id)
+  || view.payslips.some(p => p.sourceId === s.id && p.months.some(m => m.documentIds.includes(item.id)))
+)) : [])
 /** Only what was changed is sent, so a detail that was read for you is not taken as typed. */
 async function save(): Promise<void> {
   form.vendor = form.vendor.trim()
@@ -301,6 +306,10 @@ async function different(others: DocumentItem[]): Promise<void> {
         </dl>
         <p class="mt-2 text-muted">{{ item.pay.typed ? 'Typed by you.' : 'Read from the document.' }} {{ item.pay.form === 'payslip' ? 'Nothing counts until you use the payslip totals on the Income page.' : 'Nothing is added to your income from here.' }}</p>
       </section>
+      <NuxtLink v-for="job in payJobs" :key="job.id" :to="{ path: '/income', hash: '#income-' + job.id }" class="flex min-h-11 items-center justify-between gap-2 font-medium text-primary">
+        <span class="min-w-0 wrap-anywhere">View job · {{ job.name }}</span>
+        <UIcon name="i-lucide-chevron-right" class="size-5 shrink-0" />
+      </NuxtLink>
       <section v-if="result && (result.unfiled.length || checks.length)" class="space-y-2 text-sm" aria-live="polite">
         <h3 class="font-medium text-highlighted">What was found</h3>
         <p v-for="line in checks" :key="line" class="text-muted">{{ line }}</p>

@@ -17,7 +17,7 @@ type Adding = 'add' | typeof kinds[number]['change']
 const entryKind = { pay: 'rate', bonus: 'bonus', payment: 'paid', cost: 'cost' } as const
 const isEntryAction = (action: string): action is keyof typeof entryKind => action in entryKind
 
-const sources = computed(() => view.value?.sources ?? [])
+const sources = computed(() => incomeOrder(view.value?.sources ?? []))
 /** What this person removed and can still put back. It stays here after the message with Undo has gone. */
 const removedUrl = computed(() => scope.person.value ? `/api/income/removed?person=${scope.person.value.id}` : null)
 const request = useRequestFetch()
@@ -78,23 +78,22 @@ const partial = computed(() => sources.value.some(s => s.basis === 'unknown'))
 <template>
   <div v-if="view && scope.person.value" class="page-stack">
     <div class="page-head">
-      <h1 class="text-xl font-semibold text-highlighted">{{ sources.length ? `Income in ${view.year}` : `Add your income for ${view.year}` }}</h1>
+      <h1 id="income-overview" class="scroll-mt-24 text-xl font-semibold text-highlighted">{{ sources.length ? `Income in ${view.year}` : `Add your income for ${view.year}` }}</h1>
       <div class="flex max-w-full flex-wrap items-center gap-2">
         <ScopeBar :scope="scope" />
         <UButton v-if="sources.length" label="Add income" icon="i-lucide-plus" @click="openAdd('add')" />
       </div>
     </div>
 
-    <section v-if="sources.length" class="panel" aria-labelledby="home-income">
-      <IncomeMonths :view="view" :today="scope.today.value" />
-      <div v-if="sources.length > 1" class="mt-3 divide-y divide-default border-t border-default">
-        <NuxtLink v-for="source in sources" :key="source.id" :to="{ hash: '#income-' + source.id }" class="value-row with-action min-h-11 py-2">
-          <span class="row-title">{{ source.name }}</span>
-          <span v-if="source.basis !== 'unknown'" class="money">{{ rm(source.sen) }}</span>
-          <span v-else class="text-sm text-muted">{{ incomeBasis.unknown }}</span>
-          <UIcon name="i-lucide-arrow-down" class="row-end" />
-        </NuxtLink>
+    <section v-if="sources.length" class="panel py-2" aria-label="Income overview">
+      <div class="value-row with-action min-h-12 border-b border-default">
+        <h2 class="font-semibold">{{ partial ? 'Total so far' : 'Total income' }}</h2>
+        <span class="money text-lg font-semibold text-highlighted">{{ rm(total) }}</span>
       </div>
+      <IncomeLinks :view="view" />
+      <FoldSection title="Monthly breakdown" class="border-t border-default">
+        <IncomeMonths :view="view" :today="scope.today.value" breakdown />
+      </FoldSection>
     </section>
 
     <section v-if="view.jobOffers.length" class="panel" aria-labelledby="job-offers">
@@ -102,8 +101,7 @@ const partial = computed(() => sources.value.some(s => s.basis === 'unknown'))
       <p class="mt-1 text-sm text-muted">Your payslips show {{ view.jobOffers.length === 1 ? 'a job that is' : 'jobs that are' }} not recorded here. Add one and its pay, rises, bonuses and tax come from them. Nothing counts until you press, and you can undo it.</p>
       <JobOffers class="mt-3" :offers="view.jobOffers" :person-id="scope.person.value.id" :today="scope.today.value" :solid="!sources.length" />
     </section>
-    <!-- Money received leads while any of it waits: saying what it is can add an income, so it comes before the list of them. -->
-    <TransferGroups :person-id="scope.person.value.id" :year="view.year" :sources="sources" />
+    <TransferGroups :compact="!!sources.length" :person-id="scope.person.value.id" :year="view.year" :sources="sources" />
 
     <div v-if="!sources.length" class="empty-state">
       <p class="text-muted">{{ view.jobOffers.length ? 'Or enter your income yourself.' : 'Add a job, side work or other income to see your total.' }}</p>
@@ -111,9 +109,6 @@ const partial = computed(() => sources.value.some(s => s.basis === 'unknown'))
     </div>
     <template v-else>
       <IncomeCard v-for="s in sources" :key="`${s.id}:${view.year}`" :source="s" :year="view.year" :today="scope.today.value" :payslips="view.payslips.find(p => p.sourceId === s.id)" @open="(action: IncomeAction, entry?: string) => openCard(s.id, action, entry)" />
-      <p v-if="sources.length > 1" class="value-row with-action border-x border-transparent px-4 font-medium text-highlighted">
-        <span class="min-w-0">{{ partial ? 'Total so far' : 'Total' }}</span><span class="money">{{ rm(total) }}</span>
-      </p>
       <!-- With pay still missing, the rate this income is taxed at is not known. -->
       <div v-if="!partial && !view.filed && keepSen > 0 && rmAbout(keepSen) !== rmAbout(0)" class="notice">
         <p class="font-medium text-highlighted">Keep about {{ rmAbout(keepSen) }} aside for tax</p>

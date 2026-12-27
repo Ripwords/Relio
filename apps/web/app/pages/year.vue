@@ -93,15 +93,7 @@ const household = computed(() => {
         <h2 class="font-medium text-highlighted">Income</h2>
         <UButton to="/income" label="Add or change" color="neutral" variant="outline" />
       </div>
-      <ul class="divide-y divide-default">
-        <li v-for="s in view.sources" :key="s.id">
-          <NuxtLink :to="{ path: '/income', hash: `#income-${s.id}` }" class="value-row with-action min-h-14 py-2">
-            <span class="min-w-0"><span class="block text-highlighted">{{ s.name }}</span><span class="block text-sm text-muted">{{ incomeBasis[s.basis] }}</span></span>
-            <span v-if="s.basis !== 'unknown'" class="money">{{ rm(s.sen) }}</span>
-            <UIcon name="i-lucide-chevron-right" class="row-end" />
-          </NuxtLink>
-        </li>
-      </ul>
+      <IncomeLinks :view="view" show-basis />
     </section>
 
     <USkeleton v-if="['idle', 'pending'].includes(historyStatus) && !bars.length" class="h-36 w-full" aria-label="Loading tax history" />

@@ -74,6 +74,11 @@ async function useEntries(): Promise<void> {
     onClick: () => { toast.remove(id); void act(() => send(`/api/income/${source.id}/year/${year}`, 'PUT', { totalSen: typedSen }), 'Put back as it was') },
   }] })
 }
+const deductions = computed(() => {
+  if (!payslips) return []
+  return ([['Tax (PCB)', payslips.pcbSen], ['EPF', payslips.epfSen], ['SOCSO', payslips.socsoSen]] as const)
+    .flatMap(([label, amount]) => amount === null ? [] : [{ label, amount: rm(amount) }])
+})
 const missing = computed(() => payslips && missingMonths(payslips))
 /** The months with no payslip, to ask the mailbox for. Only offered to someone who has a mailbox connected. */
 const missingPeriods = computed(() => (payslips?.months ?? []).flatMap((m, i) => m.state === 'missing' ? [`${year}-${String(i + 1).padStart(2, '0')}`] : []))
@@ -87,7 +92,7 @@ const lackingFix = 'To count it, open that month\u2019s payslip above and read i
 const boxes = computed(() => (payslips?.months ?? []).map((m, i) => ({
   key: i, letter: monthName(i + 1).slice(0, 3), state: m.state, says: `${monthName(i + 1)}: ${monthState(m)}`,
   to: m.documentIds[0] ? { path: '/records', query: { document: m.documentIds[0] } } : null,
-  look: m.state === 'found' ? 'bg-primary text-inverted' : m.state === 'disagree' ? 'border border-warning bg-warning/15 text-warning' : m.state === 'missing' ? 'border border-dashed border-inverted' : 'bg-elevated/60',
+  look: m.state === 'found' ? 'bg-(--tint) text-primary' : m.state === 'disagree' ? 'border border-warning bg-warning/15 text-warning' : m.state === 'missing' ? 'border border-dashed border-inverted' : 'bg-elevated/60',
   icon: m.state === 'found' ? 'i-lucide-check' : m.state === 'disagree' ? 'i-lucide-triangle-alert' : null,
 })))
 /** The first month whose payslips may be one payslip read twice. It is not counted, and the totals are not offered, until the person settles it. */
@@ -105,7 +110,7 @@ const waitingFor = computed(() => {
   if (!payslips || offer.value?.state !== 'incomplete') return null
   if (payslips.complete) return lacking.value ? `${unknown.value} That leaves nothing to count. ${lackingFix}` : 'None of these payslips shows tax, EPF or SOCSO, so there is nothing to count. Enter the year\u2019s totals under Edit.'
   const when = !payslips.over ? `${year} is over and every month is read` : missing.value ? 'every month is read' : disagree.value ? `${disagree.value.month} is settled` : 'the last month\u2019s payslip is read'
-  return `You can use these totals once ${when}. Until then nothing here is counted. You can also enter the year\u2019s totals under Edit.`
+  return `You can use these totals once ${when}. To enter them yourself, choose Edit.`
 })
 const unknown = computed(() => payslips ? unknownLine(payslips) : null)
 /** A figure only some payslips show has no total. Reading those payslips again is what brings it back. */
@@ -173,25 +178,27 @@ const apartShown = computed(() => apartAll.value ? apart.value : apart.value.sli
 const actions = computed((): { action: IncomeAction, label: string }[] => source.kind !== 'job'
   ? [{ action: 'payment', label: oneOff.value ? 'Add a payment' : 'Add payment' }, { action: 'cost', label: 'Add cost' }]
   : [
-      { action: 'pay', label: source.pay.length ? 'Pay changed' : 'Enter monthly pay' }, { action: 'bonus', label: 'Bonus' },
-      ...(source.endDate ? [] : [{ action: 'leftJob' as const, label: 'I left' }]),
+      { action: 'pay', label: source.pay.length ? 'Pay changed' : 'Enter monthly pay' }, { action: 'bonus', label: 'Add bonus' },
+      ...(source.endDate ? [] : [{ action: 'leftJob' as const, label: 'I left this job' }]),
       ...(source.basis !== 'ea' && today > `${year}-12-31` ? [{ action: 'edit' as const, label: 'Enter EA form' }] : []),
     ])
 </script>
 
 <template>
   <article :id="`income-${source.id}`" class="panel scroll-mt-6 space-y-3">
-    <div class="value-row with-action items-start income-head">
-      <div class="min-w-0">
-        <h2 class="font-semibold text-highlighted">{{ source.name }}</h2>
-        <p class="text-sm text-muted">{{ kind }}<template v-if="noAmountYet" /><template v-else-if="oneOff && runs">, {{ runs }}</template><template v-else-if="source.endDate">, ended {{ day(source.endDate) }}</template></p>
+    <header>
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="min-w-0 font-semibold text-highlighted">{{ source.name }}</h2>
+        <UButton label="Edit" icon="i-lucide-pencil" color="neutral" variant="ghost" class="shrink-0" :aria-label="`Edit ${source.name}`" @click="emit('open', 'edit')" />
       </div>
-      <div v-if="source.basis !== 'unknown'" class="min-w-0 text-right">
-        <p class="money font-semibold text-highlighted">{{ rm(source.sen) }}</p>
-        <p class="text-sm text-muted">{{ incomeBasis[source.basis] }}</p>
+      <p class="text-sm text-muted">
+        {{ kind }}<template v-if="source.kind === 'job'"> · {{ periodText(source.startDate, source.endDate, year) }}</template><template v-else-if="runs && !noAmountYet"> · {{ runs }}</template>
+      </p>
+      <div class="value-row with-action mt-2">
+        <span class="text-sm text-muted">{{ incomeBasis[source.basis] }}</span>
+        <span v-if="source.basis !== 'unknown'" class="money font-semibold text-highlighted">{{ rm(source.sen) }}</span>
       </div>
-      <p v-else class="shrink-0 text-sm text-muted">{{ incomeBasis.unknown }}</p>
-    </div>
+    </header>
 
     <!-- What the payslips show against what is recorded: every level and bonus, so the list reads as the year, with only the lines the records lack marked. -->
     <section v-if="changes" class="flex flex-col items-start gap-2 notice" :aria-label="`Pay from the payslips of ${source.name}`">
@@ -227,7 +234,7 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
     <p v-if="source.outside" class="text-sm text-muted">Outside its dates<template v-if="!oneOff"> ({{ runs }})</template>. What is recorded for {{ year }} still counts.</p>
 
     <div v-if="rows.length">
-      <h3 v-if="oneOff" class="pb-1 text-sm font-medium text-highlighted">Payments</h3>
+      <h3 class="pb-1 text-sm font-medium text-highlighted">{{ source.kind === 'job' ? 'Pay and bonuses' : 'Payments and costs' }}</h3>
       <UButton v-if="hidden" :label="`Show ${hidden} earlier`" color="neutral" variant="link" class="px-0" @click="all = true" />
       <ul class="divide-y divide-default border-y border-default">
         <template v-for="line in rows.slice(hidden)" :key="line.id">
@@ -257,9 +264,16 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
       </ul>
     </div>
 
+    <div class="flex flex-wrap gap-x-2 gap-y-1">
+      <UButton v-for="a in actions" :key="a.label" :label="a.label" color="neutral" :variant="a.action === 'leftJob' ? 'ghost' : 'outline'" @click="emit('open', a.action)" />
+    </div>
+
     <!-- Shown once at least one payslip has been read, counted or in doubt, so nobody who keeps none is asked for twelve. The payslips come from AI reading; their totals count only once accepted here. -->
     <section v-if="payslips && (payslips.found || disagree)" class="space-y-2" :aria-label="`Payslips for ${year}`">
-      <h3 class="text-sm font-medium text-highlighted">Payslips</h3>
+      <div class="flex items-center justify-between gap-2">
+        <h3 class="font-medium text-highlighted">Payslips</h3>
+        <span class="text-sm text-muted">{{ payslips.found }} of {{ payslips.expected }} read</span>
+      </div>
       <ol class="grid grid-cols-6 gap-1 sm:grid-cols-12">
         <li v-for="box in boxes" :key="box.key" class="min-w-0 text-center text-sm" :class="box.state === 'outside' ? 'text-dimmed' : 'text-muted'">
           <NuxtLink v-if="box.to" :to="box.to" :aria-label="`${box.says}. Open it`" :title="box.says" class="block rounded-sm outline-primary focus-visible:outline-2 focus-visible:outline-offset-2">
@@ -273,7 +287,12 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
           </div>
         </li>
       </ol>
-      <p class="text-sm text-default">{{ payslipLine(payslips) }}</p>
+      <dl v-if="deductions.length" class="flex flex-wrap gap-x-5 gap-y-2 py-1 text-sm">
+        <div v-for="line in deductions" :key="line.label">
+          <dt class="text-muted">{{ line.label }}</dt>
+          <dd class="font-medium text-highlighted tabular-nums">{{ line.amount }}</dd>
+        </div>
+      </dl>
       <div v-if="missing" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <p class="min-w-0 text-sm text-default">{{ missing }}</p>
         <UButton v-if="hasMail && person" :label="lookLabel(missingPeriods.length)" icon="i-lucide-mail-search" color="neutral" variant="outline" class="shrink-0" @click="lookInMail({ personId: person.id, job: { id: source.id, name: source.name, months: missingPeriods } })" />
@@ -298,9 +317,9 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
       <p v-if="lacking && !accepting && !(payslips.complete && waitingFor)" class="text-sm text-muted">{{ lacking }} {{ lackingFix }}</p>
       <div v-if="accepting" class="flex flex-col items-start gap-2 notice">
         <p class="text-sm text-default">
-          <template v-if="accepting.state === 'use'">Every month is read. Use these as the {{ year }} figures for {{ source.name }}:</template>
+          <template v-if="accepting.state === 'use'">Use these deductions for {{ year }}?</template>
           <template v-else>Your payslips add up differently from the figures in use:</template>
-          <span class="block font-medium text-highlighted tabular-nums">{{ offerLine(accepting) }}</span>
+          <span v-if="accepting.state === 'update' || Object.keys(accepting.write).length !== deductions.length" class="block font-medium text-highlighted tabular-nums">{{ offerLine(accepting) }}</span>
         </p>
         <UButton :label="accepting.state === 'use' ? 'Use these totals' : 'Update from payslips'" variant="soft" :loading="busy" @click="countTotals" />
         <p v-if="unknown || source.basis !== 'ea'" class="text-sm text-muted">
@@ -347,9 +366,8 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
     <p v-else-if="source.basis === 'entries' && (source.entriesSen ?? 0) < 0" class="text-sm text-muted">Costs are {{ rm(-(source.entriesSen ?? 0)) }} more than payments. {{ lossText(source.kind === 'side' && source.isRegular === true) }}</p>
     <p v-else-if="source.basis === 'ea' && lines.length" class="text-sm text-muted">The EA form total is used, so the pay and bonuses above are not added to it.</p>
 
-    <div class="flex flex-wrap gap-2">
-      <UButton v-for="a in actions" :key="a.label" :label="a.label" color="neutral" variant="outline" @click="emit('open', a.action)" />
-      <UButton label="Edit" color="neutral" variant="ghost" class="ml-auto" :aria-label="`Edit ${source.name}`" @click="emit('open', 'edit')" />
-    </div>
+    <NuxtLink to="#income-overview" class="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary">
+      <UIcon name="i-lucide-arrow-up" class="size-4" />Back to overview
+    </NuxtLink>
   </article>
 </template>
