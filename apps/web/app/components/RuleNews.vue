@@ -7,6 +7,7 @@ const { reading, read } = useRuleReading()
 
 const MOF = 'https://www.mof.gov.my/portal/en'
 const LHDN = 'https://www.hasil.gov.my/en/individu/pelepasan-cukai/'
+const BUDGET = 'https://www.hasil.gov.my/en/perundangan/bajet/'
 const SHOWN = 5
 
 const lhdnStatus = computed(() => {
@@ -15,6 +16,17 @@ const lhdnStatus = computed(() => {
     lhdn?.state && lhdn.state !== 'ok' && 'The last check did not work.',
     lhdn?.checkedOn && `Last checked ${day(lhdn.checkedOn)}.`,
     lhdn?.due && 'Please look at the table yourself.',
+  ].filter(Boolean).join(' ')
+})
+/** How the weekly look for the Act went. Empty before the first one. */
+const lawStatus = computed(() => {
+  const watch = rules.value?.law.watch
+  if (!watch?.state) return ''
+  if (watch.state === 'ok') return watch.checkedOn ? `Last checked ${day(watch.checkedOn)}.` : ''
+  return [
+    'The last check did not work.',
+    watch.checkedOn && `It last worked on ${day(watch.checkedOn)}.`,
+    watch.blind && 'Please look at the page yourself. If the Act is listed there, updating Relio brings the confirmed rules.',
   ].filter(Boolean).join(' ')
 })
 const problem = ref<{ id: string, text: string } | null>(null)
@@ -52,6 +64,15 @@ async function draft(id: string, title: string): Promise<void> {
         </p>
         <UButton v-if="rules.lhdn.due" label="I’ve checked" color="neutral" variant="outline" @click="act(() => send('/api/rules/lhdn-checked', 'POST'), 'Noted')" />
       </div>
+
+      <template v-for="y in rules.law.years" :key="y.year">
+        <p v-if="y.law" class="mt-4 text-sm text-muted">
+          {{ y.year }} rules became law on {{ day(y.law.gazettedOn) }} (<a :href="y.law.url" target="_blank" rel="noopener noreferrer" class="underline">{{ y.act }}, Act {{ y.law.number }}</a>).
+        </p>
+        <p v-else class="mt-4 text-sm" :class="rules.law.watch?.blind ? 'rounded-xl bg-elevated p-4' : 'text-muted'">
+          The {{ y.year }} rules are not law yet. Every week, Relio looks for {{ y.act }} on <a :href="BUDGET" target="_blank" rel="noopener noreferrer" class="underline">LHDN’s Budget page</a> and treats them as law once the Act is published there. You do not need to do anything. {{ lawStatus }}
+        </p>
+      </template>
     </template>
   </section>
 </template>

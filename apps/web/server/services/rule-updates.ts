@@ -4,9 +4,13 @@ import { desc, eq, isNull } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db } from '../../db/client'
 import { claims, incomeSources, ruleNotices, settings } from '../../db/schema'
-import { CLIENT_NAME, reliefNews, reliefYears, robotsAllow, taxLinks } from '../lib/official-pages'
+import { reliefNews, reliefYears, taxLinks } from '../lib/official-pages'
 import { found, refuse, todayInMalaysia } from './common'
+import { lawNews } from './rule-law'
 import { getSetting, setSetting } from './settings'
+import { openSite, stateAfter, stateSchema, type GetPage, type Wait, type WatchState } from './site-reader'
+
+export { getPage, type GetPage, type Page } from './site-reader'
 
 // ---- What the owner sees
 
@@ -38,12 +42,12 @@ export async function dismissNotice(db: Db, id: string): Promise<void> {
   found((await db.update(ruleNotices).set({ dismissedAt: new Date() }).where(eq(ruleNotices.id, id)).returning({ id: ruleNotices.id }))[0], 'page')
 }
 
-export async function ruleUpdates(db: Db, today: string) {
-  await startFrom(db, today, everyRuleSet())
-  const [notices, watch, lhdn, table] = await Promise.all([newNotices(db), watchState(db), lhdnCheck(db, today), lhdnState(db)])
+export async function ruleUpdates(db: Db, today: string, all = everyRuleSet()) {
+  await startFrom(db, today, all)
+  const [notices, watch, lhdn, table, law] = await Promise.all([newNotices(db), watchState(db), lhdnCheck(db, today), lhdnState(db), lawNews(db, today, all)])
   return {
     years: ruleYears(), notices: notices.map(n => ({ ...n, canDraft: tableFor(n, table) !== null })),
-    watch: watch && { checkedAt: watch.checkedAt, state: watch.state }, lhdn,
+    watch: watch && { checkedAt: watch.checkedAt, state: watch.state }, lhdn, law,
   }
 }
 
@@ -58,7 +62,9 @@ export async function ruleChanges(db: Db, year: number, today: string, all = eve
     return { revision: rules.revision, changes: [], reminder: null }
   }
   const seen = Number(await getSetting(db, seenKey(year)))
-  const reminder = (await newNotices(db)).length ? 'pages' as const : (await lhdnCheck(db, today)).due ? 'lhdn' as const : null
+  const reminder = (await newNotices(db)).length ? 'pages' as const
+    : (await lhdnCheck(db, today)).due ? 'lhdn' as const
+        : (await lawNews(db, today, all)).watch?.blind ? 'law' as const : null
   return { revision: rules.revision, changes: changesSince(rules, seen), reminder }
 }
 
@@ -72,14 +78,10 @@ export async function markRulesSeen(db: Db, year: number, revision: number, all 
 
 const HOST = 'https://www.mof.gov.my'
 const PAGES = ['/portal/en', '/portal/en/tax/policy-updates']
-const PAUSE_MS = 5_000
-const MAX_REDIRECTS = 3
-const MAX_PAGE = 5_000_000
 
 const LHDN_HOST = 'https://www.hasil.gov.my'
 const LHDN_PAGE = '/en/individu/pelepasan-cukai/'
 
-const stateSchema = z.enum(['ok', 'refused', 'failed'])
 const watchSchema = z.object({ checkedAt: z.string(), state: stateSchema, known: z.array(z.string()) })
 type Watch = z.infer<typeof watchSchema>
 async function watchState(db: Db): Promise<Watch | null> {
@@ -121,61 +123,12 @@ export async function lhdnNotice(db: Db, id: string): Promise<LhdnTable & { titl
   return { ...table, title: notice.title }
 }
 
-export interface Page { status: number, location: string | null, text: string }
-export type GetPage = (url: string) => Promise<Page>
-
-export const getPage: GetPage = async (url) => {
-  const response = await fetch(url, { redirect: 'manual', headers: { 'user-agent': `${CLIENT_NAME}/1.0` }, signal: AbortSignal.timeout(20_000) })
-  const parts: Uint8Array[] = []
-  let size = 0
-  const reader = response.body?.getReader()
-  for (let part = await reader?.read(); part && !part.done; part = await reader?.read()) {
-    size += part.value.byteLength
-    if (size > MAX_PAGE) {
-      await reader?.cancel()
-      throw new Error('page too large')
-    }
-    parts.push(part.value)
-  }
-  return { status: response.status, location: response.headers.get('location'), text: Buffer.concat(parts).toString('utf8') }
-}
-
-class Refused extends Error {}
-const REFUSALS = new Set([401, 403, 429, 451])
-
-export interface WatchResult { state: Watch['state'], added: number }
-type Wait = (ms: number) => Promise<unknown>
-
-/** Reads pages of one site slowly, and only those its robots.txt leaves open. */
-async function openSite(host: string, get: GetPage, wait: Wait): Promise<(path: string) => Promise<{ status: number, text: string, url: string }>> {
-  const visit = async (url: string): Promise<Page> => {
-    const page = await get(url)
-    if (REFUSALS.has(page.status)) throw new Refused()
-    return page
-  }
-  const robots = await visit(`${host}/robots.txt`)
-  // No robots.txt means no limits. A server error means we do not know, so nothing is read.
-  if (robots.status !== 200 && robots.status !== 404) throw new Error('robots.txt unavailable')
-
-  return async (path) => {
-    let url = new URL(path, host)
-    for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-      if (url.origin !== host) throw new Error('page moved to another site')
-      if (robots.status === 200 && !robotsAllow(robots.text, url.pathname + url.search)) throw new Refused()
-      await wait(PAUSE_MS)
-      const reply = await visit(url.href)
-      if (reply.status < 300 || reply.status >= 400 || !reply.location) return { status: reply.status, text: reply.text, url: url.href }
-      url = new URL(reply.location, url)
-    }
-    throw new Error('too many redirects')
-  }
-}
-const stateAfter = (error: unknown): Watch['state'] => error instanceof Refused ? 'refused' : 'failed'
+export interface WatchResult { state: WatchState, added: number }
 
 export async function watchRules(db: Db, get: GetPage, wait: Wait, now = new Date()): Promise<WatchResult> {
   const before = await watchState(db)
   const known = new Set(before?.known)
-  let state: Watch['state'] = 'ok'
+  let state: WatchState = 'ok'
   let added = 0
   try {
     const read = await openSite(HOST, get, wait)

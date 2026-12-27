@@ -8,6 +8,7 @@ const { act, busy } = useAct()
 const reminder = computed(() => {
   if (data.value?.reminder === 'pages') return { title: 'Income tax news', description: 'The Ministry of Finance or LHDN has published something that may change the rules.' }
   if (data.value?.reminder === 'lhdn') return { title: 'Time to look at LHDN’s site', description: 'Relio has not been able to check the tax reliefs there for a month.' }
+  if (data.value?.reminder === 'law') return { title: 'A weekly check has stopped working', description: 'For a month, Relio has not been able to check whether the provisional tax rules have become law.' }
   return null
 })
 </script>

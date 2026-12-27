@@ -4,6 +4,7 @@ import {
 import { and, asc, eq, isNull } from 'drizzle-orm'
 import { ruleEdits } from '../../db/schema'
 import { refuse, type Tx } from './common'
+import { lawOf, type LawFact } from './rule-law'
 
 /** Claims that are not reliefs, so the rules of a year do not name them. */
 export const otherClaimNames: Record<string, string> = {
@@ -14,17 +15,25 @@ export const otherClaimNames: Record<string, string> = {
 }
 
 export interface RulesInUse extends AppliedEdits {
+  /** Relio's own rules for the year, as law once the Act behind them has been seen. */
   shipped: RuleSet
+  /** The Act Relio saw make this year law. Null for a year shipped as law, and one still waiting. */
+  law: LawFact | null
   /** Every edit that has not been undone and can be read, oldest first. */
   edits: RuleEdit[]
   /** Stored edits that cannot be read at all. */
   unreadable: { id: string, target: string }[]
 }
 
-/** A year's rules with the owner's edits over them, and what became of each edit. */
+/**
+ * A year's rules with the owner's edits over them, and what became of each edit.
+ * This is the one place a year turns from provisional to law, so everything that reads its status agrees.
+ */
 export async function rulesInUse(db: Tx, year: number): Promise<RulesInUse | null> {
-  const shipped = rulesFor(year)
-  if (!shipped) return null
+  const bundled = rulesFor(year)
+  if (!bundled) return null
+  const law = await lawOf(db, bundled)
+  const shipped: RuleSet = law ? { ...bundled, status: 'law' } : bundled
   const rows = await db.select().from(ruleEdits).where(and(eq(ruleEdits.year, year), isNull(ruleEdits.undoneAt)))
     .orderBy(asc(ruleEdits.createdAt), asc(ruleEdits.id))
   const edits: RuleEdit[] = []
@@ -34,7 +43,7 @@ export async function rulesInUse(db: Tx, year: number): Promise<RulesInUse | nul
     if (read.success) edits.push(read.data)
     else unreadable.push({ id: row.id, target: row.target })
   }
-  return { ...applyEdits(shipped, edits), shipped, edits, unreadable }
+  return { ...applyEdits(shipped, edits), shipped, law, edits, unreadable }
 }
 
 /** The rules to work out a year with. Null when Relio has none for it. */

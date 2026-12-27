@@ -1,12 +1,25 @@
 {
   "year": 2027,
-  "revision": 2,
+  "revision": 3,
   "status": "passed-not-law",
+  "law": {
+    "act": "Finance Act 2026",
+    "phrases": [
+      { "about": "self relief of RM12,000", "text": "twelve thousand ringgit" },
+      { "about": "a limit of RM3,000, as for postnatal care and technical courses", "text": "three thousand ringgit" },
+      { "about": "a limit of RM2,000, as for personal courses and children’s classes", "text": "two thousand ringgit" },
+      { "about": "a limit of RM300, as for sports shoes", "text": "three hundred ringgit" }
+    ]
+  },
   "checkedOn": "2026-12-26",
-  "changes": [
-    "Education and medical insurance and life insurance now say which premiums count."
-  ],
+  "changes": [],
   "earlier": [
+    {
+      "revision": 2,
+      "changes": [
+        "Education and medical insurance and life insurance now say which premiums count."
+      ]
+    },
     {
       "revision": 1,
       "changes": [

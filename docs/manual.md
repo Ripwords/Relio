@@ -561,7 +561,7 @@ Once every job has its PCB, Home also shows about how much you may get back or s
 
 The [summary on the Year page](#where-your-income-goes) shows these same figures, with how they come about.
 
-For 2027, Relio uses the Budget 2027 rules. Parliament has passed them, but Relio's rule files do not yet have confirmation that they are in force. The figures may change, and you cannot mark 2027 as filed until the rules are confirmed.
+For 2027, Relio uses the Budget 2027 rules. Parliament has passed them, but they are not law until the Finance Act 2026 is published. Until then the estimate says so, the figures may change, and you cannot mark 2027 as filed. Relio [checks every Monday](#keep-up-with-rule-changes) and treats the rules as law by itself once the Act is out. You do not need to confirm anything.
 
 ## Use the Year page
 
@@ -773,11 +773,15 @@ Changes that could not be confirmed in the text are listed under **Not used**, w
 
 ### Keep up with rule changes
 
-Relio watches for news, but it never changes a rule by itself. News is at the bottom of **Tax rules**, and Home tells you when there is some.
+Relio watches for news, but it never changes a rule by itself. The one thing it does alone is note that a year's rules have become law, which changes no figure. News is at the bottom of **Tax rules**, and Home tells you when there is some.
 
 **Ministry of Finance.** Every Monday, Relio looks at the Ministry's site for new pages about income tax. Press **Dismiss** once you have read one. The first check only notes what is already there.
 
 **LHDN.** Every Monday, Relio also reads LHDN's table of reliefs and compares it with the week before. A new year, a changed amount, new wording, or an added or removed relief appears in the same list. With AI reading on, **Draft the change** turns one into changes for you to check. The first check only notes what is there. If Relio cannot read the table for a month, Home asks you to look yourself. Open **LHDN's table of reliefs**, then press **I've checked**.
+
+**When a year's rules become law.** While a year's rules are passed but not yet law, Relio also reads LHDN's Budget page every Monday and looks for the Finance Act behind them. It treats the year as law only when the Act's own file is there and Relio can read in it the Act's name and number, the date of Royal Assent, a Gazette date that has come, and each amount the rules took from the Bill. From then on the estimate no longer says the rules are not law, **Mark as filed** appears once the year has ended, and News shows one line, such as "2027 rules became law on 31 Dec 2026 (Finance Act 2026, Act 890)", that opens the Act. No figure changes.
+
+If the Act is listed but something is missing or different, the year stays as it was and News says once what Relio could not confirm, such as an amount it could not find. Dismiss it once you have read it. The check does not compare the tax rates, so read those yourself if the Act changed them. If Relio cannot read the page for a month, Home says the check has stopped working. Open **LHDN's Budget page** from News. If the Act is listed there, [updating Relio](../README.md#run-it-on-a-server) brings the confirmed rules.
 
 **When Relio's own rules change,** Home lists what is different, once. Years you have not filed use the new rules. Filed years never change.
 

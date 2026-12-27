@@ -55,7 +55,7 @@ Relio keeps your receipts and payslips on your own server. It estimates the year
 - **Track a change of job or several jobs at once.** Record pay rises and bonuses against each job. Add payments and costs for [side work](docs/manual.md#side-gigs-and-freelance-work).
 - **See what you might owe or get back.** Enter the tax deducted from pay (PCB) for each job to see the [estimated balance](docs/manual.md#read-the-estimate).
 
-Relio estimates tax for **assessment years 2023 to 2027**. The 2027 rules are provisional. You cannot mark 2027 as filed until Relio has confirmed rules for that year.
+Relio estimates tax for **assessment years 2023 to 2027**. The 2027 rules are provisional. You cannot mark 2027 as filed until they are law. Relio checks LHDN's Budget page every Monday for the Finance Act 2026 and treats them as law by itself once it is published.
 
 ## Privacy and optional services
 
@@ -164,7 +164,7 @@ You can [edit a rule in Relio](docs/manual.md#see-and-change-the-tax-rules) or a
 
 To correct the rules that ship with Relio or add an assessment year, follow these steps.
 
-1. Edit the year's file in [`packages/tax-rules/data/`](packages/tax-rules/data/). Cite the source under `sources`, raise `revision` and describe the change in `changes`. Register any new year in [`src/index.ts`](packages/tax-rules/src/index.ts).
+1. Edit the year's file in [`packages/tax-rules/data/`](packages/tax-rules/data/). Cite the source under `sources`, raise `revision` and describe the change in `changes`. Register any new year in [`src/index.ts`](packages/tax-rules/src/index.ts). A year that is not law yet (`"status": "passed-not-law"`) also needs a `law` block: the name of the Finance Act that will make it law, and the words that Act must contain for each amount taken from the Bill, spelled out as Acts do ("twelve thousand ringgit"). Relio uses it to see by itself when the year has become law.
 2. Update that revision's hash in [`golden.json`](packages/tax-rules/test/golden.json). The failing test shows the new hash.
 3. Run `pnpm test`. Update the fixed result in [`version.test.ts`](packages/tax-engine/test/version.test.ts) for a revised year. Work out new expected results by hand for any examples that used an old figure. Run the tests again.
 4. Commit the change and update the server. If someone edited the same rule in Relio, their version stays in use until they choose between the two.
