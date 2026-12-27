@@ -72,7 +72,7 @@ const notices = computed(() => {
       <UIcon name="i-lucide-chevron-right" class="size-5 shrink-0 text-dimmed" />
     </NuxtLink>
     <section v-if="waiting.length">
-      <h2 class="font-medium text-highlighted">Confirm {{ plural(waiting.length, 'claim') }}</h2>
+      <h2 class="font-medium text-highlighted">{{ waitingHeading(waiting, view.off) }}</h2>
       <div class="divide-y divide-default"><ClaimLine v-for="claim in waiting" :key="claim.id" :claim="claim" :view="view" /></div>
     </section>
     <section v-if="view.unsorted.length">

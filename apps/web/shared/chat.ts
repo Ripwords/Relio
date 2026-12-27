@@ -10,7 +10,7 @@ export interface ClaimSuggestion {
   /** Something only the person can check, such as how long the policy runs. */
   check: string | null
 }
-export interface NotCounted { label: string, amountSen: number | null, reason: string, ask: string | null }
+export interface NotCounted { year?: number, label: string, amountSen: number | null, reason: string, ask: string | null }
 
 /** Money in or a cost, for side work and other income. */
 export interface IncomeEntry { kind: 'paid' | 'cost', date: string, amountSen: number, label: string | null }

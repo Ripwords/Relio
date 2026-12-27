@@ -96,8 +96,8 @@ const saveProperty = (): Promise<void> => put(yearUrl.value, 'PUT', {
   </form>
 
   <div v-else-if="(question.key === 'claimant' || question.key === 'dependent') && claim" class="space-y-4">
-    <p class="font-medium text-highlighted">Who was {{ claim.name }} ({{ rm(claim.amountSen) }}) for?</p>
-    <ClaimForm :person-id="view.person.id" :year="view.year" :claim="claim" :children="view.children" @done="emit('done')" />
+    <p class="font-medium text-highlighted">{{ claim.name }} · {{ rm(claim.amountSen) }}</p>
+    <ClaimForm :view="view" :claim="claim" @done="emit('done')" />
   </div>
 
   <form v-else class="space-y-4" @submit.prevent="saveProperty">

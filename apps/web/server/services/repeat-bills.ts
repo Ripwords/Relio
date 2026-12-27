@@ -2,13 +2,14 @@ import { isError } from 'h3'
 import { and, eq, inArray, isNull } from 'drizzle-orm'
 import type { Db } from '../../db/client'
 import { claims, documentLinks, documents } from '../../db/schema'
+import { resolveClaimant } from '../../shared/claimants'
 import { issuerKey } from '../../shared/issuer'
 import { datedElsewhere, habitsOf, waitsForRelief, type IssuerHabit } from '../../shared/repeat-bills'
-import { addClaim } from './claims'
+import { addClaim, householdForClaims } from './claims'
 import { refuse, type Tx } from './common'
 import { documentsIn } from './documents'
 import { rulesIn } from './rules'
-import { claimChoices, claimNames } from './year'
+import { claimChoices } from './year'
 
 /** What an issuer's bills have all been claimed under, with the relief as the year's rules name it. */
 export type NamedHabit = IssuerHabit & { name: string }
@@ -26,10 +27,17 @@ export async function repeatHabits(db: Tx, personId: string, year: number): Prom
     const issuer = issuerKey(vendor)
     return issuer ? [{ ...claim, issuer }] : []
   })
-  const habits = habitsOf(past, year, (await claimChoices(db, year)).map(c => c.code))
+  const choices = await claimChoices(db, year)
+  const habits = habitsOf(past, year, choices.map(c => c.code))
   if (!habits.length) return []
-  const names = await claimNames(db, year)
-  return habits.map(h => ({ ...h, name: names.get(h.code) ?? h.code }))
+  const household = await householdForClaims(db, personId, year)
+  return habits.flatMap((habit) => {
+    const choice = choices.find(c => c.code === habit.code)
+    if (!choice) return []
+    const { claimant, childId, claimantProblem } = resolveClaimant(choice.claimants, household, habit)
+    if (claimantProblem || !claimant || (claimant === 'child' && !childId)) return []
+    return [{ ...habit, claimant, childId, name: choice.name }]
+  })
 }
 
 export interface RepeatInput {

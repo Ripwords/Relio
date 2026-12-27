@@ -12,7 +12,7 @@ import { confirmClaim, removeClaim } from '../server/services/claims'
 import { binDocument, saveDocument, type Vault } from '../server/services/documents'
 import { addSource, setSourceYear } from '../server/services/income'
 import { addIncomeSuggestion, dismissIncomeSuggestion, incomeStates } from '../server/services/income-suggestions'
-import { addChild, addTaxpayer } from '../server/services/people'
+import { addChild, addTaxpayer, savePersonYear } from '../server/services/people'
 import { saveChange } from '../server/services/rule-edits'
 import { readDocument } from '../server/services/reading'
 import type { ClaimsResult, ToolProblem } from '../shared/chat'
@@ -169,6 +169,22 @@ describe('chat tools', () => {
     const again = ok(await file(premium(), premium()))
     expect(again.suggested.map(s => s.claimId).sort()).toEqual(first.suggested.map(s => s.claimId).sort())
     expect(await rows()).toHaveLength(2)
+  })
+
+  it('only asks about people this person could claim for in that year', async () => {
+    const books = { code: 'LIFESTYLE' }
+    await savePersonYear(db, aina, 2026, { maritalStatus: 'single' })
+    await addChild(db, { name: 'Theirs', birthDate: '2020-01-01', claimedBy: other })
+    ok(await suggest(books))
+    expect(await rows()).toMatchObject([{ claimant: 'self' }])
+    expect(ok(await suggest({ code: 'CHILDCARE_NURSERY' }))).toMatchObject({
+      suggested: [], notCounted: [{ year: 2026, reason: 'This relief is for a child. Add your child in Settings.' }],
+    })
+    await savePersonYear(db, aina, 2026, { maritalStatus: 'married' })
+    expect(problem(await suggest(books))).toMatch(/self, spouse\.$/)
+    await savePersonYear(db, aina, 2026, { maritalStatus: 'single' })
+    await addChild(db, { name: 'Lee', birthDate: '2020-01-01', claimedBy: aina })
+    expect(problem(await suggest(books))).toMatch(/self, child\.$/)
   })
 
   it('asks who a claim is for when it could be several people', async () => {

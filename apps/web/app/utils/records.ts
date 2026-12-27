@@ -1,5 +1,6 @@
 import type { DocumentItem } from '~~/server/services/documents'
 import { askOf, whatOf, type CopyMark, type MonthSpend, type RecordAsk, type RecordRole } from '../../shared/records'
+import { canConfirm } from '../../shared/claimants'
 import { reliefFull, type RepeatOffer } from '../../shared/repeat-bills'
 import type { NamedHabit, RepeatResult } from '~~/server/services/repeat-bills'
 import type { JudgedClaim, YearView } from '~~/server/services/year'
@@ -209,7 +210,7 @@ export function documentProof(
     const why = status === 'off' ? 'You switched this relief off'
       : status === 'notInThisYear' ? `No such relief in ${view.year}`
         : status === 'needsInfo' ? 'Needs an answer before it counts'
-          : status === 'ineligible' ? claim?.unmet ? `Counts only if ${claim.unmet}` : null
+          : status === 'ineligible' ? claim?.claimantProblem ?? (claim?.unmet ? `Counts only if ${claim.unmet}` : null)
             : counts && claim && reliefFull(view.confirmed.reliefs, claim.code) ? 'This relief is at its limit' : null
     const label = `${counts === null ? 'Proof for' : counts ? 'Counts under' : 'Not counted ·'} ${name}`
     return { id, claim, label, amount: claim ? rm(claim.amountSen) : null, counts, why }
@@ -240,9 +241,15 @@ export function receiptsFor(claimId: string, documents: readonly DocumentItem[])
  * person has said which copy to keep. Confirming both copies would count one bill twice, and the server refuses it too.
  * `ask`: nobody has said who it was for, which changes whether it counts. `confirm`: it counts at once.
  */
-export function confirmStep({ keptTwice, claimant, childId }: Pick<JudgedClaim, 'keptTwice' | 'claimant' | 'childId'>): 'check' | 'ask' | 'confirm' {
+export function confirmStep({ keptTwice, claimant, childId, claimantProblem }: Pick<JudgedClaim, 'keptTwice' | 'claimant' | 'childId' | 'claimantProblem'>): 'check' | 'ask' | 'confirm' {
   if (keptTwice) return 'check'
-  return claimant === null || (claimant === 'child' && !childId) ? 'ask' : 'confirm'
+  return claimantProblem || claimant === null || (claimant === 'child' && !childId) ? 'ask' : 'confirm'
+}
+
+/** The heading over the suggested claims on Home. It counts only those that can be confirmed. */
+export function waitingHeading(claims: readonly Pick<JudgedClaim, 'code' | 'claimantProblem'>[], off: readonly string[]): string {
+  const ready = claims.filter(c => canConfirm(c, off)).length
+  return ready ? `Confirm ${plural(ready, 'claim')}` : claims.length > 1 ? 'Suggested claims' : 'Suggested claim'
 }
 
 /** The one line on Home for what else waits in Records. Null when nothing does. */

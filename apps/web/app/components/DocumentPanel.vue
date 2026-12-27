@@ -288,7 +288,7 @@ async function different(others: DocumentItem[]): Promise<void> {
 
     <div v-else-if="claiming" class="space-y-4">
       <UButton label="Back" icon="i-lucide-arrow-left" color="neutral" variant="ghost" class="-ml-2" @click="claiming = false" />
-      <ClaimForm :person-id="view.person.id" :year="view.year" :code="start.code" :for-whom="start.claimant" :for-child-id="start.childId" :amount-sen="result?.premiums.length || item.claims.length ? null : form.totalSen" :document-ids="[item.id]" :children="view.children" @done="emit('close')" />
+      <ClaimForm :view="view" :code="start.code" :for-whom="start.claimant" :for-child-id="start.childId" :amount-sen="result?.premiums.length || item.claims.length ? null : form.totalSen" :document-ids="[item.id]" @done="emit('close')" />
     </div>
 
     <template v-else>

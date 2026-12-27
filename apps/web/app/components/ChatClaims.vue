@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { blockedClaimant } from '~~/shared/claimants'
 import type { JudgedClaim, YearView } from '~~/server/services/year'
 import type { ClaimState, ClaimSuggestion, NotCounted } from '~~/shared/chat'
 
@@ -16,6 +17,7 @@ const toast = useToast()
 
 const rows = computed(() => claims.map(c => ({ ...c, state: states.find(s => s.id === c.claimId) })))
 const open = computed(() => rows.value.flatMap(({ state }) => state?.status === 'suggested' ? [state] : []))
+const ready = computed(() => open.value.filter(s => !blockedClaimant(s.worth?.refused)))
 const saving = computed(() => savingOf(open.value))
 const shared = computed(() => sharedChecks(rows.value.filter(r => r.state?.status === 'suggested')))
 const ownCheck = (check: string | null): string | null => shared.value.some(s => s.check === check) ? null : check
@@ -60,9 +62,9 @@ async function remove(id: string): Promise<void> {
     <div v-if="open.length" class="mb-2 flex flex-wrap items-center justify-between gap-3">
       <div class="min-w-0">
         <h3 class="text-sm font-medium text-highlighted">{{ open.length > 1 ? 'Suggested claims' : 'Suggested claim' }}</h3>
-        <p class="text-sm text-muted">{{ saving ?? `${open.length > 1 ? 'They do not count' : 'It does not count'} until you confirm.` }}</p>
+        <p v-if="ready.length" class="text-sm text-muted">{{ saving ?? `${open.length > 1 ? 'They do not count' : 'It does not count'} until you confirm.` }}</p>
       </div>
-      <UButton v-if="open.length > 1" :label="`Confirm all ${open.length}`" :loading="busy" @click="accept(open)" />
+      <UButton v-if="ready.length > 1" :label="`Confirm all ${ready.length}`" :loading="busy" @click="accept(ready)" />
     </div>
     <!-- Confirming both copies of one bill would count it twice, so such a claim waits and this leads to its document. -->
     <div v-if="left.length" class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/25 bg-warning/10 p-3" role="status">
@@ -80,11 +82,12 @@ async function remove(id: string): Promise<void> {
         </div>
         <p v-if="state" class="text-sm text-muted">{{ state.name }}<template v-if="state.year !== year">, {{ state.year }}</template></p>
         <template v-if="state?.status === 'suggested'">
-          <p v-if="shortfall(state)" class="mt-1 text-sm text-warning">{{ shortfall(state) }}</p>
+          <ClaimantNotice v-if="state.worth?.refused && blockedClaimant(state.worth.refused)" class="mt-1" :problem="state.worth.refused" :year="state.year" />
+          <p v-else-if="shortfall(state)" class="mt-1 text-sm text-warning">{{ shortfall(state) }}</p>
           <p v-if="ownCheck(check)" class="mt-1 text-sm">{{ check }}</p>
         </template>
         <div v-if="state?.status === 'suggested'" class="mt-2 flex flex-wrap items-center gap-2">
-          <UButton label="Confirm" variant="soft" :aria-label="`Confirm ${label}`" :disabled="busy" @click="accept([state])" />
+          <UButton v-if="!blockedClaimant(state.worth?.refused)" label="Confirm" variant="soft" :aria-label="`Confirm ${label}`" :disabled="busy" @click="accept([state])" />
           <UButton label="Edit" color="neutral" variant="ghost" :aria-label="`Edit ${label}`" :disabled="busy" @click="edit(state)" />
           <UButton label="Remove" color="neutral" variant="ghost" :aria-label="`Remove ${label}`" :disabled="busy" @click="remove(claimId)" />
         </div>
@@ -94,13 +97,14 @@ async function remove(id: string): Promise<void> {
     <ul v-if="notCounted.length" class="space-y-3 text-sm" :class="rows.length ? 'mt-3 border-t border-default pt-3' : ''">
       <li v-for="(line, i) in notCounted" :key="i">
         <p class="wrap-anywhere text-highlighted">Not counted: {{ line.label }}<template v-if="line.amountSen !== null">, {{ rm(line.amountSen) }}</template></p>
-        <p class="text-muted">{{ line.reason }} {{ line.ask }}</p>
+        <ClaimantNotice v-if="blockedClaimant(line.reason)" :problem="line.reason" :year="line.year ?? year" />
+        <p v-else class="text-muted">{{ line.reason }} {{ line.ask }}</p>
       </li>
     </ul>
     <UModal :open="editing !== null" title="Confirm this claim" :description="editing?.claim.name" @update:open="(o: boolean) => { if (!o) editing = null }">
       <template #body>
         <template v-if="editing">
-          <ClaimForm :key="editing.claim.id" :person-id="personId" :year="editing.view.year" :claim="editing.claim" :children="editing.view.children" @done="editing = null" />
+          <ClaimForm :key="editing.claim.id" :view="editing.view" :claim="editing.claim" @done="editing = null" />
           <UButton label="Remove claim" color="error" variant="ghost" block class="mt-3" @click="remove(editing.claim.id)" />
         </template>
       </template>

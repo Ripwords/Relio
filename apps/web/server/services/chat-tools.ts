@@ -9,16 +9,17 @@ import { z } from 'zod/v4'
 import type { Db } from '../../db/client'
 import { claims, documentLinks, documents, people } from '../../db/schema'
 import type { ClaimsResult, ClaimSuggestion, DocumentResult, Done, IncomeChange, IncomeResult, NewIncome, NotCounted, ToolProblem } from '../../shared/chat'
+import { claimantsFor, claimHousehold } from '../../shared/claimants'
 import { ReadingFailed } from '../lib/ai-service'
 import type { AskModel } from '../lib/ask-model'
 import { senFrom } from '../lib/receipt-text'
 import { describeError } from '../utils/describe-error'
 import { decryptText } from '../utils/encryption'
-import { addClaim, checkClaimable, type ClaimRow } from './claims'
+import { addClaim, checkClaimable, householdForClaims, type ClaimRow } from './claims'
 import { refuse } from './common'
 import type { Vault } from './documents'
 import { suggestIncome, withdrawIncome } from './income-suggestions'
-import { childrenIn, getTaxpayer, type ChildInYear } from './people'
+import type { ChildInYear } from './people'
 import { readWithProvider } from './reading'
 import { offReason, rulesOrRefuse } from './rules'
 import { claimChoices, claimNames, yearView } from './year'
@@ -49,15 +50,6 @@ function amountIn(text: string): number {
   return sen
 }
 
-/** Children this person or their spouse claims. Another household member's are left out. */
-async function childrenOf(db: Db, personId: string, year: number): Promise<ChildInYear[]> {
-  const { spouseId } = await getTaxpayer(db, personId)
-  return (await childrenIn(db, year)).filter(({ shares }) => {
-    const claimedBy = Object.keys(shares).filter(id => (shares[id] ?? 0) > 0)
-    return !claimedBy.length || claimedBy.some(id => id === personId || id === spouseId)
-  })
-}
-
 /** `who` is null for a relief that does not ask who it is for. */
 function childFor(label: string, who: Claimant | null, childId: string | null, children: ChildInYear[]): string | null {
   if (childId && !children.some(c => c.id === childId)) throw refuse('That child is not recorded for this person.')
@@ -67,11 +59,15 @@ function childFor(label: string, who: Claimant | null, childId: string | null, c
   return children[0]?.id ?? null
 }
 
-function claimantFor(label: string, given: Claimant | null, allowed: Claimant[] | null): Claimant | null {
-  if (!allowed) return null
-  if (given && allowed.includes(given)) return given
-  if (!given && allowed.length === 1) return allowed[0] ?? null
-  throw refuse(`Who is "${label}" for? This relief is for: ${allowed.join(', ')}.`)
+function claimantFor(label: string, given: Claimant | null, options: Claimant[]): Claimant {
+  if (given && options.includes(given)) return given
+  if (given === 'child') throw refuse('That child is not recorded for this relief.')
+  if (given === 'spouse') throw refuse('Check the relief and your marital status on Year.')
+  if (options.length === 1 && options[0]) {
+    if (given) throw refuse(`This relief only covers ${options[0]}.`)
+    return options[0]
+  }
+  throw refuse(`Who is "${label}" for? This relief is for: ${options.join(', ')}.`)
 }
 
 type NewLine = Pick<ClaimRow, 'code' | 'amountSen' | 'claimant' | 'childId'> & { label: string, check: string | null, documentId: string | null }
@@ -222,7 +218,7 @@ const flat = (list: ReliefResult[]): ReliefResult[] => list.flatMap(r => [r, ...
 
 async function yearTold({ db, personId, today }: ToolContext, year: number) {
   const view = await yearView(db, personId, year, today)
-  const children = await childrenOf(db, personId, year)
+  const { children } = claimHousehold(view.person, view.children)
   const possible = new Map(flat(view.possible.reliefs).map(r => [r.code, r]))
   const status = new Map(view.possible.claims.map(c => [c.id, c.status]))
   const off = new Set(view.off)
@@ -239,7 +235,7 @@ async function yearTold({ db, personId, today }: ToolContext, year: number) {
     children: children.map(c => ({ childId: c.id, name: c.name, birthDate: c.birthDate, education: c.education, sharePercent: c.shares[personId] ?? 0 })),
     claims: view.claims.map(c => ({
       claimId: c.id, code: c.code, name: c.name, label: c.note, amount: ringgit(c.amountSen), for: c.claimant, childId: c.childId,
-      state: c.status === 'confirmed' ? 'confirmed' : 'waiting for the person to confirm', check: off.has(c.code) ? 'switched off in this year’s rules, so it counts for nothing' : c.unmet ? `not counted, because it counts only if ${c.unmet}` : status.get(c.id), hasFile: c.documentIds.length > 0,
+      state: c.status === 'confirmed' ? 'confirmed' : 'waiting for the person to confirm', check: off.has(c.code) ? 'switched off in this year’s rules, so it counts for nothing' : c.claimantProblem ?? (c.unmet ? `not counted, because it counts only if ${c.unmet}` : status.get(c.id)), hasFile: c.documentIds.length > 0,
     })),
     estimatedFromPay: view.suggested.map(s => ({ code: s.code, name: s.name, amount: ringgit(s.amountSen) })),
     reliefs: flat(view.confirmed.reliefs).filter(r => !off.has(r.code)).map((r) => {
@@ -378,18 +374,24 @@ export function chatTools(context: ToolContext) {
       inputSchema: ClaimLines,
       run: async ({ year, claims: lines }): Promise<{ output: ClaimsResult }> => {
         const choices = new Map((await claimChoices(db, year)).map(r => [r.code, r]))
-        const children = await childrenOf(db, personId, year)
+        const household = await householdForClaims(db, personId, year)
         const checked: NewLine[] = []
+        const notCounted: NotCounted[] = []
         for (const { code, amount, label, claimant, childId, documentId } of lines) {
           if (PREMIUMS_ONLY.includes(code)) throw refuse('Insurance is filed one premium at a time. Use suggest_premiums.')
           await checkClaimable(db, year, code)
-          const who = claimantFor(label, claimant ?? null, choices.get(code)?.claimants ?? null)
+          const { options, reason } = claimantsFor(choices.get(code)?.claimants ?? null, household)
+          if (reason) {
+            notCounted.push({ year, label, amountSen: amountIn(amount), reason, ask: null })
+            continue
+          }
+          const who = claimantFor(label, claimant ?? null, options)
           checked.push({
             code, label, check: null, claimant: who, amountSen: amountIn(amount), documentId: await checkFile(documentId),
-            childId: childFor(label, who, childId ?? null, children),
+            childId: childFor(label, who, childId ?? null, household.children),
           })
         }
-        return { output: { suggested: await saveLines(context, year, checked, false), notCounted: [] } }
+        return { output: { suggested: await saveLines(context, year, checked, false), notCounted } }
       },
       later: linesTold,
     }),
@@ -399,7 +401,7 @@ export function chatTools(context: ToolContext) {
       run: async ({ year, premiums }): Promise<{ output: ClaimsResult }> => {
         const rules = await rulesOrRefuse(db, year)
         const choices = new Map((await claimChoices(db, year)).map(r => [r.code, r]))
-        const children = await childrenOf(db, personId, year)
+        const household = await householdForClaims(db, personId, year)
         const checked: NewLine[] = []
         const notCounted: NotCounted[] = []
         for (const { label, kind, insured, amount, childId, documentId } of premiums) {
@@ -415,10 +417,16 @@ export function chatTools(context: ToolContext) {
             notCounted.push({ label, amountSen, reason: off, ask: null })
             continue
           }
-          const who = choices.get(filed.code)?.claimants?.find(c => c === insured) ?? null
+          const rule = choices.get(filed.code)?.claimants ?? null
+          const { options, reason } = claimantsFor(rule, household)
+          if (reason) {
+            notCounted.push({ year, label, amountSen, reason, ask: null })
+            continue
+          }
+          const who = rule ? claimantFor(label, rule.find(c => c === insured) ?? null, options) : null
           checked.push({
             code: filed.code, amountSen: filed.amountSen, label, check: filed.check, documentId: file, claimant: who,
-            childId: childFor(label, who, childId ?? null, children),
+            childId: childFor(label, who, childId ?? null, household.children),
           })
           if (filed.amountSen < amountSen) notCounted.push({ label, amountSen: amountSen - filed.amountSen, reason: filed.reason, ask: null })
         }

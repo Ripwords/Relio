@@ -63,7 +63,7 @@ async function picked(event: Event): Promise<void> {
     <div v-if="claiming" class="space-y-5">
       <UButton to="/add" label="Back" icon="i-lucide-arrow-left" color="neutral" variant="ghost" class="-ml-2" />
       <h1 class="text-xl font-semibold text-highlighted">Add a claim for {{ scope.year.value }}</h1>
-      <ClaimForm :person-id="scope.person.value.id" :year="scope.year.value" :children="view.children" :code="relief" @done="navigateTo('/year')" />
+      <ClaimForm :view="view" :code="relief" @done="navigateTo('/year')" />
     </div>
     <div v-else class="space-y-8">
       <div v-if="attachTo" class="space-y-3">

@@ -88,6 +88,7 @@ function exclusiveWinners(rules: RuleSet, input: YearInput, off: Set<string>): M
 type Judged = Claim & { verdict: Verdict }
 
 function judge(claim: Claim, relief: ReliefRule, input: YearInput): Judged {
+  if (claim.claimantUnavailable) return { ...claim, verdict: { value: false, missing: [] } }
   return { ...claim, verdict: relief.eligibility ? evaluate(relief.eligibility, input, subjectOf(claim, input)) : { value: true, missing: [] } }
 }
 

@@ -10,6 +10,7 @@ import type { Db } from '../../db/client'
 import { claims, documents, filings, instalments, people, priorClaims } from '../../db/schema'
 import { claimantsIn, claimsIn } from './claims'
 import { isError } from 'h3'
+import { addChildReason, canConfirm, familyReason, spouseReason, claimHousehold, resolveClaimant } from '../../shared/claimants'
 import { waitingCounts } from '../../shared/records'
 import { canonical, yearOf, type Tx } from './common'
 import { documentsIn, keptTwice, unsortedDocuments } from './documents'
@@ -32,6 +33,7 @@ export interface ClaimInYear {
   name: string
   amountSen: number
   claimant: Claim['claimant']
+  claimantProblem?: string | null
   childId: string | null
   note: string | null
   status: 'suggested' | 'confirmed'
@@ -249,8 +251,10 @@ export async function prepare(db: Db, personId: string, year: number, refused: R
     facts.livedWithSpouseAllYear ??= spouse.facts.livedWithSpouseAllYear
   }
 
+  const household = claimHousehold({ ...person, maritalStatus: answers.maritalStatus }, children)
   const own: ClaimInYear[] = rows.map(r => ({
-    id: r.id, code: r.code, amountSen: r.amountSen, claimant: r.claimant, childId: r.childId, note: r.note,
+    id: r.id, code: r.code, amountSen: r.amountSen, note: r.note,
+    ...resolveClaimant(claimantsIn(findRelief(rules, r.code)?.eligibility), household, r),
     status: r.status, documentIds: r.documentIds, vendors: r.vendors,
     name: findRelief(rules, r.code)?.name ?? otherClaimNames[r.code] ?? r.code,
     expects: findRelief(rules, r.code)?.documents ?? ['officialReceipt'],
@@ -312,15 +316,22 @@ export async function prepare(db: Db, personId: string, year: number, refused: R
   return { input, withSuggested, sources, claims: own, suggested, answers, fromSpouse, children }
 }
 
-export const engineClaim = (c: ClaimInYear): Claim => ({ id: c.id, code: c.code, amountSen: c.amountSen, claimant: c.claimant, dependentId: c.childId })
+export const engineClaim = (c: ClaimInYear): Claim => ({
+  id: c.id, code: c.code, amountSen: c.amountSen, claimant: c.claimant, dependentId: c.childId,
+  ...(c.claimantProblem ? { claimantUnavailable: true } : {}),
+})
 
 /** Whether this is the figure for `code` taken from pay, which nobody entered as a claim. */
 export const isFromPay = (claim: Claim, code: string): boolean => claim.id.startsWith(`${code}:`)
 
-export const whyRefused = (rules: RuleSet, input: YearInput, claim: ClaimInYear): string =>
-  claim.code === TRAVEL_LEVY
-    ? 'it is for one of your first two trips'
-    : describeCondition({ op: 'all', of: unmetConditions(rules, input, engineClaim(claim)) })
+export function whyRefused(rules: RuleSet, input: YearInput, claim: ClaimInYear): string {
+  if (claim.code === TRAVEL_LEVY) return 'it is for one of your first two trips'
+  if (claim.claimantProblem === spouseReason) return 'you are married'
+  if (claim.claimantProblem === familyReason) return 'you have a spouse or child that year'
+  if (claim.claimantProblem === addChildReason || (claim.claimantProblem && claim.claimant === 'child')) return 'the child is in your household that year'
+  const conditions = unmetConditions(rules, input, engineClaim(claim))
+  return conditions.length ? describeCondition({ op: 'all', of: conditions }) : 'it is for you'
+}
 
 const flat = (list: ReliefResult[]): ReliefResult[] => list.flatMap(r => [r, ...flat(r.children)])
 
@@ -373,7 +384,8 @@ function nextStep(view: Omit<YearView, 'next'>): NextStep {
   if (unknown) return { kind: unknown.kind === 'job' ? 'payMissing' : 'sideIncomeMissing', sourceId: unknown.id, name: unknown.name }
   const unsorted = view.sources.find(s => s.kind === 'side' && s.isRegular === null)
   if (unsorted) return { kind: 'regularMissing', sourceId: unsorted.id, name: unsorted.name }
-  const waiting = view.claims.filter(c => c.status === 'suggested').length
+  // One with nobody it could be for cannot be confirmed, so it does not hold the next step back.
+  const waiting = view.claims.filter(c => c.status === 'suggested' && canConfirm(c, view.off)).length
   if (waiting) return { kind: 'confirmClaims', count: waiting }
   if (view.unsorted.length) return { kind: 'sortDocuments', count: view.unsorted.length }
   if (view.carriedFrom !== null) return { kind: 'checkDetails', from: view.carriedFrom }
