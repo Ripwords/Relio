@@ -61,12 +61,14 @@ After a year ends, Home keeps opening on that year until you mark it as filed or
 1. Open **Add**.
 2. Press **Take a photo** or **Choose files**. You can choose several files at once.
 3. Open the document in **Records**. Under **What is it?**, choose **Receipt**, **Income**, **Tax payment** or **Other**. **Tax payment** is for proof of tax you paid to LHDN, such as a PCB or CP500 payment receipt.
-4. Fill in or check **From**, **Date on it**, **Total** and **Tax year**, then press **Save**.
-5. Say what it is for:
-   - For a new relief claim, press **Claim a relief with this**. This button is there for receipts. If one receipt covers two reliefs, such as a policy with life and medical parts, open it again and press **Claim another relief with this**.
-   - For a claim you already made, choose it under **Attach to a claim you already have** and press **Attach**.
-   - For income, such as a payslip or EA form, choose it under **Which income is it for?** and press **Attach**.
-   - A tax payment or anything under **Other** needs nothing more. It is kept as proof. A tax payment is never offered as a relief claim, and adds nothing to your tax paid: enter that under [Income](#monthly-tax-deductions-pcb) or [instalments](#instalments-paid-to-lhdn-cp500).
+4. Check **From**, **Date on it**, **Total** and **Tax year**, then press **Save details**. This saves the document details only.
+5. For a receipt, check **Tax relief**. A confirmed claim shows, for example, **Counts under Lifestyle · RM 25** or **Not counted · Lifestyle · RM 25**. Press the claim to open it.
+   - To start a new claim, press **Claim a relief with this** under **Not used for a relief yet**.
+   - If you see **Suggested claim** or **Suggested claims**, check each one and press **Confirm**.
+   - If one receipt covers two reliefs, such as life and medical insurance, open **More**. Under **Covers another relief?**, press **Add a claim**.
+   - If you already entered the claim, open **More**, choose it under **Proof for a claim you already entered** and press **Use as proof**.
+
+For a payslip or EA form, choose the job under **Proof for income you already entered** and press **Use as proof**. A tax payment or anything under **Other** needs nothing more. A tax payment is kept as proof and adds nothing to your tax paid. Enter the amount under [Income](#monthly-tax-deductions-pcb) or [instalments](#instalments-paid-to-lhdn-cp500).
 
 Relio accepts JPEG, PNG and HEIC photos and PDFs, up to 25 MB each. If a PDF contains text, your own server looks for the date and total and fills them in. Check them, because they can be wrong. If the document has a MyInvois QR code, **Check the e-invoice with LHDN** opens the official copy. For a photo or a scanned PDF, type the details yourself or [let AI read it](#let-ai-read-a-receipt).
 
@@ -203,7 +205,7 @@ If the relief has already reached its limit, the offer says so, such as "Lifesty
 
 One issuer is offered at a time, the one with the most receipts waiting. When you have dealt with it, the next one shows.
 
-When you open a single receipt from such an issuer, a line above the buttons says "Your other Telco Mobile bills are under Lifestyle", and **Claim a relief with this** opens with that relief, and the person it was for, already chosen. You can change both before you press **Add claim**.
+When you open a single receipt from such an issuer, **Tax relief** shows, for example, "Other Telco Mobile bills · Lifestyle". Press **Claim a relief with this** to start with that relief and the person it was for already chosen. You can change both before you press **Add claim**.
 
 ### Possible duplicates
 
@@ -423,7 +425,7 @@ Once [AI has read](#let-ai-read-a-receipt) at least one payslip for a job, its c
 
 The line underneath counts them and adds up what was taken from your pay, such as "9 of 12 payslips · tax RM 2,857.50 · EPF RM 6,930 · SOCSO RM 374.85", and the next line names the gaps, such as "Missing: May, September". If a payslip you have is listed as missing, it has not been read yet: use [Read N payslips](#find-a-document) in Records. A figure is added up only when every payslip counted shows it. If one month's payslip lacks it, the figure is not in the line, and the card says which, such as "Tax is missing on December's payslip, so it is left out" (see [Use the payslip totals](#use-the-payslip-totals)).
 
-A payslip counts for the job it is attached to under **Which income is it for?**. One attached to nothing counts for the job you had that month, as long as you had only one. With two jobs in the same month, attach each payslip to its job. EA forms are not counted here.
+A payslip counts for the job you choose under **Proof for income you already entered** when you press **Use as proof**. If you had only one job that month, Relio can match it automatically. With two jobs in the same month, choose the job for each payslip. EA forms are not counted here.
 
 ### Two payslips for one month
 
@@ -495,7 +497,7 @@ Bills from the same issuer every month can be claimed in one press on Records. S
 
 A claim you add counts straight away. A claim suggested by [AI reading](#let-ai-read-a-receipt) waits on Home and on its document. One suggested in [Chat](#chat) waits in the chat too. Either counts only after you press **Confirm**. If its document [may be kept twice](#possible-duplicates), it cannot be confirmed, on Home, in the document or in Chat, and the button is **Check it** until you have said which copy to keep.
 
-To change or remove a claim, open it on the Year page. Removing a claim keeps its documents.
+To change or remove a claim, open it on the Year page or under **Tax relief** on its receipt for that year. Removing a claim keeps its documents.
 
 ### Add the receipt later
 

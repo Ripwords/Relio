@@ -2,8 +2,10 @@
 import type { DocumentItem } from '~~/server/services/documents'
 import type { JudgedClaim, YearView } from '~~/server/services/year'
 
-const { claim, view, openDocument } = defineProps<{
+const { claim, view, openDocument, summary } = defineProps<{
   claim: JudgedClaim, view: YearView
+  /** A confirmed claim on its receipt, including the amount and whether it counts. */
+  summary?: string
   /** The document this line is shown in, when it is. The notice that it may be kept twice is then right above, so nothing leads to it. */
   openDocument?: string
 }>()
@@ -46,8 +48,12 @@ async function remove(): Promise<void> {
 </script>
 
 <template>
-  <div class="flex items-center gap-3 py-2">
-    <button type="button" class="min-h-11 min-w-0 grow text-left" @click="editing = true">
+  <div class="flex items-center gap-3" :class="{ 'py-2': !summary }">
+    <button v-if="summary" type="button" class="flex min-h-11 min-w-0 grow items-center justify-between gap-2 text-left font-medium text-highlighted hover:text-primary" @click="editing = true">
+      <span class="min-w-0 [overflow-wrap:anywhere]">{{ summary }}</span>
+      <UIcon name="i-lucide-chevron-right" class="size-5 shrink-0 text-muted" />
+    </button>
+    <button v-else type="button" class="min-h-11 min-w-0 grow text-left [overflow-wrap:anywhere]" @click="editing = true">
       <span class="block text-highlighted">{{ claim.name }}</span>
       <span v-if="note" class="block text-sm text-muted">{{ note }}</span>
       <span v-if="view.off.includes(claim.code)" class="block text-sm text-muted">Not counted. You switched this relief off.</span>
@@ -57,7 +63,7 @@ async function remove(): Promise<void> {
       <span v-if="needs" class="block text-sm text-muted">Still needs: {{ needs }}. <span class="font-medium text-primary">Add it</span></span>
       <span v-if="twice" class="block text-sm text-warning">{{ noticeHere ? 'This document may be kept twice. Say which copy to keep above, then confirm.' : 'This document may be kept twice. Check it before you confirm.' }}</span>
     </button>
-    <span class="shrink-0 tabular-nums">{{ rm(claim.amountSen) }}</span>
+    <span v-if="!summary" class="shrink-0 tabular-nums">{{ rm(claim.amountSen) }}</span>
     <!-- Confirming both copies of one bill would count it twice, so this leads to the document, where the notice says which copy to keep. -->
     <UButton v-if="twice && !noticeHere" label="Check it" color="warning" variant="soft" :to="twice" />
     <UButton v-else-if="!twice && claim.status === 'suggested'" label="Confirm" variant="soft" :loading="busy" @click="accept" />

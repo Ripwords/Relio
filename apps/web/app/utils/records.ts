@@ -2,7 +2,7 @@ import type { DocumentItem } from '~~/server/services/documents'
 import { askOf, whatOf, type CopyMark, type MonthSpend, type RecordAsk, type RecordRole } from '../../shared/records'
 import type { RepeatOffer } from '../../shared/repeat-bills'
 import type { NamedHabit, RepeatResult } from '~~/server/services/repeat-bills'
-import type { JudgedClaim } from '~~/server/services/year'
+import type { JudgedClaim, YearView } from '~~/server/services/year'
 import { day, monthName, plural, rm, shortDay } from './format'
 import { payFigures, payWhat } from './payslip'
 
@@ -186,6 +186,36 @@ export function spendLine(months: readonly MonthSpend[], year: number, relief: s
   if (!total) return `${count} ${receipts(count)}, none with a total yet`
   const most = months.reduce((top, m) => m.sen > top.sen ? m : top)
   return `${rm(total)} on ${receipts(2)}, ${months.filter(m => m.sen > 0).length > 1 ? 'most' : 'all'} in ${monthName(most.month)}`
+}
+
+/** The edited kind decides what can be added. What the document already proves stays visible. */
+export function documentProof(
+  item: Pick<DocumentItem, 'claims' | 'reliefs' | 'sources'>, kind: DocumentItem['kind'] | undefined,
+  view: { claims: JudgedClaim[], confirmed: Pick<YearView['confirmed'], 'claims'>, sources: DocumentItem['sources'] },
+) {
+  const used = new Set(item.claims.map(c => c.id))
+  // A claim filed under another year has a name but no assessment or editor in this view.
+  const lines = item.claims.map(({ id, code, status }) => {
+    const claim = view.claims.find(c => c.id === id)
+    const name = claim?.name ?? item.reliefs.find(r => r.code === code)?.name ?? code
+    return { id, claim, name, status: claim?.status ?? status }
+  })
+  const waiting = lines.filter(c => c.status === 'suggested')
+  const confirmed = lines.filter(c => c.status === 'confirmed').map(({ id, claim, name }) => {
+    const status = view.confirmed.claims.find(c => c.id === id)?.status
+    const prefix = !status ? 'Proof for' : status === 'counted' ? 'Counts under' : 'Not counted ·'
+    const amount = claim ? ` · ${rm(claim.amountSen)}` : ''
+    return { id, claim, label: `${prefix} ${name}${amount}` }
+  })
+  const choices = kind === 'income' || kind === 'tax' ? [] : view.claims.filter(c => !used.has(c.id))
+  const first = kind === 'receipt' && !used.size
+  const another = kind === 'receipt' && used.size > 0
+  const more = another || choices.length > 0
+  const incomes = kind === 'income' ? view.sources : []
+  return {
+    relief: first || more || lines.length ? { first, another, more, confirmed, waiting, choices } : null,
+    income: item.sources.length || incomes.length ? { sources: item.sources, choices: incomes } : null,
+  }
 }
 
 /** The documents in Records that could be the proof a claim still needs, those used for nothing first. Pay and tax documents, damaged files and what is already on the claim are left out. */
