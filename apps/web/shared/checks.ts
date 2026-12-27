@@ -4,7 +4,7 @@ export const CHECK_KINDS = [
   'payslipsDisagree', 'missingPayslips', 'noPayslips', 'payslipFiguresMissing', 'payslipTotalsDiffer', 'payslipsNoJob',
   'suggestionsWaiting', 'whoUnanswered', 'claimsNotCounted', 'overLimit', 'roomLeft', 'unclaimedReceipts', 'claimsWithoutDocument', 'couldBeFor', 'betterClaimedBySpouse',
   'repeatBillGap',
-  'incomeAmountMissing', 'sideWorkUnsorted', 'eaMissing', 'jobEndedNoIncome', 'sideIncomeNoRecords', 'overlappingJobs',
+  'transfersUnsorted', 'incomeAmountMissing', 'sideWorkUnsorted', 'eaMissing', 'jobEndedNoIncome', 'sideIncomeNoRecords', 'overlappingJobs',
   'questionsUnanswered', 'detailsCarried', 'notFiled', 'filedChanged', 'damagedFiles', 'documentsNotRead', 'mailboxProblem', 'backupLate',
 ] as const
 export type CheckKind = typeof CHECK_KINDS[number]

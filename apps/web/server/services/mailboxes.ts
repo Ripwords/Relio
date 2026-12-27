@@ -3,7 +3,7 @@ import { ruleYears } from '@relio/tax-rules'
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or } from 'drizzle-orm'
 import { isError } from 'h3'
 import type { Db } from '../../db/client'
-import { documents, mailboxes, mailFinds, mailFolders, mailRelooks, mailSkips, mailYears, type YearMark } from '../../db/schema'
+import { documents, mailboxes, mailFinds, mailFolders, mailRelooks, mailSkips, mailYears, payerAnswers, type YearMark } from '../../db/schema'
 import { issuerKey } from '../../shared/issuer'
 import type { MailProblem, MailWhat, YearProgress } from '../../shared/mail'
 import { ReadingFailed } from '../lib/ai-service'
@@ -344,14 +344,25 @@ export async function listFinds(db: Db, secret: string, personId: string) {
   // A relief can be renamed or dropped between years, so each email gets the name from its own year.
   const names = new Map<number, Map<string, string>>()
   for (const year of new Set(rows.map(r => yearOf(r.sentOn)))) names.set(year, new Map((await reliefsFor(db, year)).map(r => [r.code, r.name])))
-  const list = (status: 'waiting' | 'dismissed') => rows.filter(r => r.status === status).map(({ id, sentOn, content }) => {
+  const said = new Map((await db.select({ key: payerAnswers.payerKey, what: payerAnswers.what }).from(payerAnswers).where(eq(payerAnswers.personId, personId))).map(a => [a.key, a.what]))
+  /** The notices of money received already listed, by what makes two of them the same money: a bank often sends one twice. */
+  const seen = new Set<string>()
+  const list = (status: 'waiting' | 'dismissed') => rows.filter(r => r.status === status).reverse().map(({ id, sentOn, content }) => {
     const { from, subject, what, vendor, totalSen, reliefCode, files, locked, credit } = readFind(content, secret)
+    const same = what === 'credit' && credit?.creditedOn && totalSen !== null && issuerKey(credit.payer ?? vendor)
+      ? `${status} ${issuerKey(credit.payer ?? vendor)} ${credit.creditedOn} ${totalSen} ${credit.reference ?? ''}` : null
+    const repeat = same !== null && seen.has(same)
+    if (same) seen.add(same)
     return {
+      // It says the same as an earlier notice in this list. Kept, it is a copy in Records, and the money is counted once.
+      repeat,
       id, sentOn, sender: senderOf(from), senderName: nameOf(from), subject, what, vendor, totalSen, relief: reliefCode ? names.get(yearOf(sentOn))?.get(reliefCode) ?? null : null, files, locked,
       // For money received: who paid, under one key however the name is printed, so one payer's transfers are asked about once.
       payer: what === 'credit' ? credit?.payer ?? vendor : null, payerKey: what === 'credit' ? issuerKey(credit?.payer ?? vendor) : null, creditedOn: credit?.creditedOn ?? null,
+      // What the person said about this payer before. It is only shown: keeping the email counts nothing.
+      said: what === 'credit' ? said.get(issuerKey(credit?.payer ?? vendor) ?? '') ?? null : null,
     }
-  })
+  }).reverse()
   return { waiting: list('waiting'), aside: list('dismissed') }
 }
 

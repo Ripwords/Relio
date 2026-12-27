@@ -24,6 +24,7 @@ import { childrenIn, getTaxpayer, personYear, type ChildInYear, type PersonYear 
 import { otherClaimNames, rulesIn, rulesOrRefuse } from './rules'
 import { owedBy, type Owed } from './settling'
 import { sortWaiting } from './suggestions'
+import { waitingTransfers, type WaitingTransfers } from './transfers'
 
 /** Reliefs taken from pay, with the employee’s usual share, used only until the real figure is entered. */
 const payReliefs = [
@@ -133,6 +134,8 @@ export interface YearView {
   recordsWaiting: { noRelief: number, duplicates: number }
   /** How many documents are kept under this year. */
   documentCount: number
+  /** Money received that nobody has said the meaning of yet. None of it is income until the person accepts it. */
+  transfers: WaitingTransfers
   children: ChildInYear[]
   /**
    * Confirmed claims answered “Me” before this year had a spouse or a first child, who they could be for instead. They stay as they are.
@@ -488,6 +491,7 @@ export async function yearView(db: Db, personId: string, year: number, today: st
     unsorted: await unsortedDocuments(db, personId, year),
     recordsWaiting: waitingCounts(listed),
     documentCount: listed.length,
+    transfers: await waitingTransfers(db, personId, year, listed),
     children,
     // Nothing to check once the return is in.
     couldBeFor: filing ? null : couldBeFor,

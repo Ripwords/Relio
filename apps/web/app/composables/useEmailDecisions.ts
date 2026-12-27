@@ -14,7 +14,7 @@ export function useEmailDecisions() {
   }
 
   async function keepAll(ids: string[]): Promise<KeepResult & { problem?: string }> {
-    const all: KeepResult & { problem?: string } = { kept: [], gone: 0, locked: 0, toRead: [], elsewhere: [], years: [] }
+    const all: KeepResult & { problem?: string } = { kept: [], gone: 0, locked: 0, toRead: [], elsewhere: [], years: [], received: [] }
     for (let i = 0; i < ids.length; i += AT_ONCE) {
       if (ids.length > AT_ONCE) progress.value = `Keeping ${i} of ${ids.length}`
       try {
@@ -25,6 +25,7 @@ export function useEmailDecisions() {
         all.toRead.push(...part.toRead)
         all.elsewhere.push(...part.elsewhere)
         all.years.push(...part.years)
+        all.received.push(...part.received)
       }
       // What was kept so far still has to be read, and can still be undone.
       catch (error) { return { ...all, problem: problemOf(error) } }
@@ -34,7 +35,7 @@ export function useEmailDecisions() {
 
   /** With thisYear given, the message says how many files went to each year when some went to another. */
   async function decide(keep: string[], aside: string[], thisYear?: number): Promise<void> {
-    let result: Awaited<ReturnType<typeof keepAll>> = { kept: [], gone: 0, locked: 0, toRead: [], elsewhere: [], years: [] }
+    let result: Awaited<ReturnType<typeof keepAll>> = { kept: [], gone: 0, locked: 0, toRead: [], elsewhere: [], years: [], received: [] }
     let dismissed: string[] = []
     const ok = await act(async () => {
       if (aside.length) dismissed = (await send<{ ids: string[] }>('/api/emails/dismiss', 'POST', { ids: aside, skipSender: false })).ids
@@ -44,7 +45,7 @@ export function useEmailDecisions() {
     if (ok) await report(result, dismissed, thisYear)
   }
 
-  async function report({ kept, gone, locked, toRead, elsewhere, years, problem }: Awaited<ReturnType<typeof keepAll>>, dismissed: string[], thisYear?: number): Promise<void> {
+  async function report({ kept, gone, locked, toRead, elsewhere, years, received, problem }: Awaited<ReturnType<typeof keepAll>>, dismissed: string[], thisYear?: number): Promise<void> {
     const where = (all: number[], other: number[]): string | null => (thisYear === undefined ? null : filedByYear(all, thisYear)) ?? filedElsewhere(other)
     const handled = [...kept, ...dismissed]
     if (problem) toast.add({ title: problem, color: 'error', icon: 'i-lucide-circle-alert' })
@@ -61,8 +62,11 @@ export function useEmailDecisions() {
       void undo(handled)
     } }
     const title = [kept.length ? `${kept.length} kept in Records` : '', dismissed.length ? `${dismissed.length} set aside` : ''].filter(Boolean).join(', ')
+    // Money received counts for nothing by being kept: what it is still has to be said, once for each payer.
+    const money = received.length ? `${plural(received.length, 'transfer')} of money received ${received.length === 1 ? 'waits' : 'wait'} for you to say what ${received.length === 1 ? 'it is' : 'they are'}.` : ''
+    const sayWhat = received.length ? [{ label: 'Say what they are', size: 'md' as const, color: 'primary' as const, onClick: () => { void navigateTo('/income#received') } }] : []
     const reading = (n: number): string => `Reading ${n} of ${toRead.length} for reliefs. You can leave this page.`
-    toast.add({ id, title, description: toRead.length ? reading(1) : [where(years, elsewhere), shut, left].filter(Boolean).join(' ') || undefined, color: 'success', icon: 'i-lucide-check', duration: toRead.length ? 0 : 10_000, actions: [undoIt] })
+    toast.add({ id, title, description: toRead.length ? reading(1) : [money, where(years, elsewhere), shut, left].filter(Boolean).join(' ') || undefined, color: 'success', icon: 'i-lucide-check', duration: toRead.length ? 0 : received.length ? 20_000 : 10_000, actions: toRead.length ? [undoIt] : [...sayWhat, undoIt] })
     if (!toRead.length) return
 
     let claims = 0
@@ -87,8 +91,8 @@ export function useEmailDecisions() {
     const found = claims ? `${plural(claims, 'claim')} to confirm on Home.` : 'No new claims to confirm.'
     const failed = unread ? `${plural(unread, 'file')} could not be read. Open ${unread === 1 ? 'it' : 'them'} in Records.` : ''
     toast.update(id, {
-      description: [found, where(filed, moved), failed, shut, left].filter(Boolean).join(' '), duration: 15_000,
-      actions: [...(claims ? [{ label: 'Confirm claims', size: 'md' as const, color: 'primary' as const, onClick: () => { void navigateTo('/') } }] : []), undoIt],
+      description: [found, money, where(filed, moved), failed, shut, left].filter(Boolean).join(' '), duration: 15_000,
+      actions: [...(claims ? [{ label: 'Confirm claims', size: 'md' as const, color: 'primary' as const, onClick: () => { void navigateTo('/') } }, ...sayWhat.map(b => ({ ...b, color: 'neutral' as const, variant: 'outline' as const }))] : sayWhat), undoIt],
     })
   }
 

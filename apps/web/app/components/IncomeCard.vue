@@ -4,6 +4,7 @@ import type { AcceptedTotals, DocumentPair, JobPayslips } from '~~/server/servic
 import { payChanges, payGap, payLevels, type PayGap, type PayLine } from '~~/shared/pay-levels'
 import { disagreeLine, totalsOffer } from '~~/shared/payslip-totals'
 import { payIn } from '~~/shared/pay'
+import { countOf, transferMonths } from '~~/shared/transfers'
 
 export type IncomeAction = 'pay' | 'bonus' | 'leftJob' | 'payment' | 'cost' | 'edit'
 const { source, year, today, payslips } = defineProps<{
@@ -25,7 +26,7 @@ const lines = computed((): Line[] => [
   ...payIn(year, source).map(({ line, from, to }): Line => months.value?.ids.includes(line.id)
     ? { id: line.id, action: 'pay', text: monthName(Number(from.slice(5, 7))), detail: null, amount: rm(line.monthlySen) }
     : { id: line.id, action: 'pay', text: periodText(from, to, year).replace(/^f/, 'F'), detail: null, amount: rm(line.monthlySen), monthly: true }),
-  ...source.events.filter(e => e.kind !== 'rate').map((e): Line => ({
+  ...source.events.filter(e => e.kind !== 'rate' && !e.documentId).map((e): Line => ({
     id: e.id, action: e.kind === 'bonus' ? 'bonus' : e.kind === 'cost' ? 'cost' : 'payment',
     text: e.label ?? incomeEvent[e.kind].label, detail: e.label && e.kind === 'cost' ? `${shortDay(e.date)}, cost` : shortDay(e.date),
     amount: rm(e.kind === 'cost' ? -e.amountSen : e.amountSen),
@@ -34,6 +35,28 @@ const lines = computed((): Line[] => [
 // A job's pay lines come first and matter most, so only long lists of payments are shortened.
 const hidden = computed(() => source.kind === 'job' || all.value || lines.value.length <= 6 ? 0 : lines.value.length - 5)
 const overridden = computed(() => source.basis === 'entered' && source.entriesSen !== null)
+/** Payments accepted from notices of money received, month by month, so a year of them is twelve rows at most. Each opens to its transfers. */
+const received = computed(() => transferMonths(source.events, year))
+const receivedCount = computed(() => received.value.reduce((n, m) => n + m.payments.length, 0))
+const receivedSen = computed(() => received.value.reduce((n, m) => n + m.sen, 0))
+const receivedOpen = ref(new Set<number>())
+function openMonth(month: number): void {
+  const next = new Set(receivedOpen.value)
+  if (!next.delete(month)) next.add(month)
+  receivedOpen.value = next
+}
+/** True when the transfers are everything recorded for the year, so the choice is between them and the typed total. */
+const onlyTransfers = computed(() => receivedCount.value > 0 && source.entriesSen === receivedSen.value && !lines.value.length)
+/** Drops the typed total so what is recorded counts. Undo types it back. */
+async function useEntries(): Promise<void> {
+  const typedSen = source.figures.totalSen
+  if (!await act(() => send(`/api/income/${source.id}/year/${year}`, 'PUT', { totalSen: null }))) return
+  const id = `entries-${source.id}-${Date.now()}`
+  toast.add({ id, title: `${source.name} now counts ${rm(Math.max(0, source.entriesSen ?? 0))} for ${year}`, color: 'success', icon: 'i-lucide-check', duration: 10_000, actions: [{
+    label: 'Undo', size: 'md' as const, color: 'neutral' as const, variant: 'outline' as const,
+    onClick: () => { toast.remove(id); void act(() => send(`/api/income/${source.id}/year/${year}`, 'PUT', { totalSen: typedSen }), 'Put back as it was') },
+  }] })
+}
 const missing = computed(() => payslips && missingMonths(payslips))
 /** What brings a figure back that only some payslips show. */
 const lackingFix = 'To count it, open that month\u2019s payslip above and read it again, or enter the year\u2019s total under Edit.'
@@ -250,9 +273,33 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
       <p v-else-if="waitingFor" class="text-sm text-muted">{{ waitingFor }}</p>
     </section>
 
+    <!-- Payments that came from notices of money received. Each one opens its document, so the proof is one press away. -->
+    <section v-if="received.length" :aria-label="`Bank transfers to ${source.name}`">
+      <h3 class="value-row pb-1 text-sm font-medium text-highlighted"><span class="min-w-0">From bank transfers · {{ countOf(receivedCount) }}</span><span class="money">{{ rm(receivedSen) }}</span></h3>
+      <ul class="divide-y divide-default border-y border-default">
+        <li v-for="m in received" :key="m.month">
+          <button type="button" class="value-row with-action min-h-11 w-full py-2 text-left" :aria-expanded="receivedOpen.has(m.month)" @click="openMonth(m.month)">
+            <span class="min-w-0">{{ monthName(m.month) }}<span v-if="m.payments.length > 1" class="text-muted"> · {{ countOf(m.payments.length) }}</span></span>
+            <span class="money">{{ rm(m.sen) }}</span>
+            <UIcon :name="receivedOpen.has(m.month) ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" class="size-4 shrink-0 text-dimmed" />
+          </button>
+          <ul v-if="receivedOpen.has(m.month)" class="pb-1">
+            <li v-for="p in m.payments" :key="p.id">
+              <NuxtLink :to="{ path: '/records', query: { document: p.documentId } }" class="value-row with-action min-h-11 rounded-lg py-2 pl-4 outline-primary hover:bg-elevated focus-visible:outline-2" :aria-label="`Open the document for ${shortDay(p.date)}, ${rm(p.amountSen)}`">
+                <span class="min-w-0"><span class="block">{{ shortDay(p.date) }}</span><span v-if="p.label" class="block text-sm wrap-anywhere text-muted">{{ p.label }}</span></span>
+                <span class="money">{{ rm(p.amountSen) }}</span>
+                <UIcon name="i-lucide-file-text" class="size-4 shrink-0 text-dimmed" />
+              </NuxtLink>
+            </li>
+          </ul>
+        </li>
+      </ul>
+    </section>
+
     <div v-if="overridden" class="flex flex-col items-start gap-2">
-      <p class="text-sm text-muted">The total you entered is used. The payments and costs above are not counted.</p>
-      <UButton :label="`Use payments and costs (${rm(Math.max(0, source.entriesSen ?? 0))})`" color="neutral" variant="outline" :loading="busy" @click="act(() => send(`/api/income/${source.id}/year/${year}`, 'PUT', { totalSen: null }), 'Saved')" />
+      <p v-if="onlyTransfers" class="text-sm text-default">{{ countOf(receivedCount) }} add up to {{ rm(receivedSen) }}; you entered {{ rm(source.sen) }}. The total you entered is used.</p>
+      <p v-else class="text-sm text-muted">The total you entered is used. The payments and costs above are not counted.</p>
+      <UButton :label="onlyTransfers ? 'Use the transfers' : `Use payments and costs (${rm(Math.max(0, source.entriesSen ?? 0))})`" color="neutral" variant="outline" :loading="busy" @click="useEntries" />
     </div>
     <p v-else-if="source.basis === 'entries' && (source.entriesSen ?? 0) < 0" class="text-sm text-muted">Costs are {{ rm(-(source.entriesSen ?? 0)) }} more than payments. {{ lossText(source.kind === 'side' && source.isRegular === true) }}</p>
     <p v-else-if="source.basis === 'ea' && lines.length" class="text-sm text-muted">The EA form total is used, so the pay and bonuses above are not added to it.</p>

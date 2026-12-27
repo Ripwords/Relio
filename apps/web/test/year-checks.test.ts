@@ -18,7 +18,7 @@ let db: Db
 let aina: string
 let n = 0
 
-interface Doc { vendor?: string | null, date?: string | null, total?: number | null, kind?: 'receipt' | 'income' | 'other' | null, year?: number, fileName?: string, damaged?: boolean }
+interface Doc { vendor?: string | null, date?: string | null, total?: number | null, kind?: 'receipt' | 'income' | 'other' | 'transfer' | null, year?: number, fileName?: string, damaged?: boolean }
 async function doc({ vendor = null, date = null, total = null, kind = 'receipt', year = 2026, fileName = `scan${n}.pdf`, damaged = false }: Doc = {}): Promise<string> {
   const [row] = await db.insert(documents).values({
     personId: aina, year, sha256: `hash-${n++}`, mime: 'application/pdf', sizeBytes: 1, fileName, kind, vendor, documentDate: date,
@@ -122,6 +122,9 @@ describe('a messy year', () => {
     await doc({ kind: null, fileName: 'WhatsApp Image 2026-07-01.jpeg' })
     await doc({ kind: null, fileName: 'doc (3).pdf' })
     await doc({ kind: 'income', fileName: 'payslip-locked.pdf' })
+    // Money received that nobody has said the meaning of.
+    await doc({ kind: 'transfer', vendor: 'CONTOSO DIGITAL SDN BHD', date: '2026-04-28', total: 464, fileName: 'CreditAdvice_0428.pdf' })
+    await doc({ kind: 'transfer', vendor: 'Contoso Digital Sdn. Bhd.', date: '2026-05-27', total: 480.5, fileName: 'CreditAdvice_0527.pdf' })
 
     await db.insert(mailboxes).values([
       { personId: aina, address: 'aina@example.com', host: 'imap.example.com', encryptedPassword: 'x', since: '2026-01-01', problem: 'signIn', checkedAt: NOW },
@@ -255,6 +258,15 @@ describe('a messy year', () => {
       action: { to: `/income?change=payment&source=${ids.grab}` },
     })
     expect(one('sideWorkUnsorted')).toMatchObject({ severity: 'fix', detail: 'Grab driving: say whether you do it regularly, which decides the form you file.' })
+  })
+
+  it('finds money received that nobody has sorted, and counts none of it', () => {
+    expect(one('transfersUnsorted')).toMatchObject({
+      severity: 'fix', title: 'Money received not sorted',
+      detail: '2 transfers from Contoso Digital Sdn. Bhd., RM\u00A0944.50 in all: say whether they are income. Nothing is counted until you do.',
+      action: { to: '/income#received' },
+    })
+    expect(one('transfersUnsorted').items).toHaveLength(2)
   })
 
   it('finds jobs whose EA form is not entered', () => {

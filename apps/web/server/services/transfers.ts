@@ -23,8 +23,8 @@ async function answersOf(db: Tx, personId: string): Promise<Map<string, PayerAns
 }
 
 /** The money received that is filed under one year, by payer, with what the person said about each payer. Nothing here is income by itself. */
-export async function listTransfers(db: Tx, personId: string, year: number): Promise<TransferGroup[]> {
-  const items = (await documentsIn(db, personId, year)).filter(d => d.kind === 'transfer' && !d.damaged).map(itemOf)
+export async function listTransfers(db: Tx, personId: string, year: number, listed?: readonly DocumentItem[]): Promise<TransferGroup[]> {
+  const items = (listed ?? await documentsIn(db, personId, year)).filter(d => d.kind === 'transfer' && !d.damaged).map(itemOf)
   return items.length ? groupTransfers(items, await answersOf(db, personId)) : []
 }
 
@@ -37,8 +37,8 @@ export interface WaitingTransfers {
 }
 
 /** How much money received still waits for the person in one year. */
-export async function waitingTransfers(db: Tx, personId: string, year: number): Promise<WaitingTransfers> {
-  const groups = (await listTransfers(db, personId, year)).filter(g => g.waiting.length)
+export async function waitingTransfers(db: Tx, personId: string, year: number, listed?: readonly DocumentItem[]): Promise<WaitingTransfers> {
+  const groups = (await listTransfers(db, personId, year, listed)).filter(g => g.waiting.length)
   const [first] = groups
   return {
     count: groups.reduce((n, g) => n + g.waiting.length, 0), sen: groups.reduce((n, g) => n + sumOf(g.waiting), 0), payers: groups.length,

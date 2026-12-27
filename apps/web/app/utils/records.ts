@@ -1,6 +1,7 @@
 import type { DocumentItem } from '~~/server/services/documents'
 import { askOf, whatOf, type CopyMark, type MonthSpend, type RecordAsk, type RecordRole } from '../../shared/records'
 import { reliefFull, type RepeatOffer } from '../../shared/repeat-bills'
+import { WHAT_LABEL } from '../../shared/transfers'
 import type { NamedHabit, RepeatResult } from '~~/server/services/repeat-bills'
 import type { JudgedClaim, YearView } from '~~/server/services/year'
 import { day, monthName, plural, rm, shortDay } from './format'
@@ -16,9 +17,10 @@ export function recordTitle({ issuer, totalSen, ...facts }: Named): string {
 const icons: Record<RecordRole, string> = {
   payslip: 'i-lucide-banknote', ea: 'i-lucide-file-badge', taxPayment: 'i-lucide-landmark', claimed: 'i-lucide-receipt', toConfirm: 'i-lucide-receipt',
   unusedReceipt: 'i-lucide-receipt', other: 'i-lucide-file', unsorted: 'i-lucide-file-question-mark', damaged: 'i-lucide-file-warning',
+  transfer: 'i-lucide-arrow-down-to-line', transferToSort: 'i-lucide-arrow-down-to-line',
 }
 /** What the person is asked to do. Settled documents say nothing. */
-const asks: Record<RecordAsk, string> = { duplicate: 'Possible duplicate', unsorted: 'Sort this', toConfirm: 'Confirm claim', unusedReceipt: 'No relief yet', damaged: 'File damaged' }
+const asks: Record<RecordAsk, string> = { duplicate: 'Possible duplicate', unsorted: 'Sort this', toConfirm: 'Confirm claim', unusedReceipt: 'No relief yet', damaged: 'File damaged', transferToSort: 'Say what it is' }
 
 export interface RecordLine {
   title: string
@@ -37,7 +39,9 @@ export function recordLine(d: DocumentItem): RecordLine {
   const gross = d.pay?.grossSen ?? null
   const used = [...d.reliefs.map(r => r.name), ...d.sources.map(s => s.name)]
   const ask = askOf(d)
-  const about = d.damaged ? [] : d.pay ? [payWhat(d.pay, d.documentDate ?? d.receivedOn), ...payFigures(d.pay), ...used] : used
+  // Money received says what the person accepted it as. A job it is proof for is already named among what uses it.
+  const sorted = d.transfer?.what ? [WHAT_LABEL[d.transfer.what], ...used.filter(() => d.transfer?.what === 'job')] : null
+  const about = d.damaged ? [] : d.pay ? [payWhat(d.pay, d.documentDate ?? d.receivedOn), ...payFigures(d.pay), ...used] : sorted ?? used
   return {
     title: d.issuer?.name ?? whatOf(d),
     detail: [...about, ...(d.issuer ? [] : [d.fileName])].join(' · '),
@@ -215,7 +219,7 @@ export function documentProof(
     return { id, claim, label, amount: claim ? rm(claim.amountSen) : null, counts, why }
   })
   // A claim with no document yet is the likeliest one this is the proof for, so those lead the list.
-  const open = kind === 'income' || kind === 'tax' ? [] : view.claims.filter(c => !used.has(c.id))
+  const open = kind === 'income' || kind === 'tax' || kind === 'transfer' ? [] : view.claims.filter(c => !used.has(c.id))
   const choices = [...open.filter(c => !c.documentIds.length), ...open.filter(c => c.documentIds.length)]
   const first = kind === 'receipt' && !used.size
   const another = kind === 'receipt' && used.size > 0
