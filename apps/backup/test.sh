@@ -168,6 +168,11 @@ same 'and is deleted again' '' "$(cloud lsf -R c:relio-copy)"
 holds 'and a first copy is asked for at once' tool a 'test -e /state/run-now'
 backup a >> "$tmp/log" 2>&1 || { cat "$tmp/log"; fail 'copy to the place chosen in the app'; }
 case $(status a) in *'"ok":true,"offsite":"ok"}') pass 'the copy goes there' ;; *) fail "status: $(status a)" ;; esac
+holds 'the newest off-site snapshot can be read without writing live data' tool a 'read-test.sh'
+same 'the test leaves records alone' 'four one three' "$(names a)"
+holds 'history records both copies and a successful read' tool a 'node -e "const h=require(\"/state/history.json\"); if(![\"local\",\"offsite\",\"read\"].every(k=>h.some(r=>r.kind===k && r.ok)))process.exit(1)"'
+refused 'a wrong password cannot pass the read test' 'failed' tool a 'BACKUP_PASSWORD=wrong read-test.sh'
+holds 'a failed read is recorded separately' tool a 'grep -q password /state/history.json'
 case $(tool a 'cat /state/offsite.json') in '{"at":"20'*'Z","bytes":'[1-9]*'}') pass 'with its time and size recorded' ;; *) fail "offsite.json: $(tool a 'cat /state/offsite.json')" ;; esac
 holds 'the request for a copy is used up' tool a 'test ! -e /state/run-now'
 holds 'part of it was read back this week' tool a 'test "$(cat /state/offsite-checked)" = "$(date +%G-%V)"'
@@ -216,6 +221,14 @@ pass 'and then makes the copy that was asked for'
 case $(tool a 'cat /state/offsite.json') in *'"bytes":'[1-9]*',"copies":'[1-9]*'}') pass 'and counts what is kept there' ;; *) fail "offsite.json: $(tool a 'cat /state/offsite.json')" ;; esac
 same 'what is pruned from Google Drive is deleted for good, not moved to its trash' false "$(tool a '. offsite-lib.sh; printf %s "$RCLONE_DRIVE_USE_TRASH"')"
 holds 'and this rclone knows that setting' tool a 'rclone help flags drive-use-trash | grep -q RCLONE_DRIVE_USE_TRASH || rclone help backend drive | grep -q RCLONE_DRIVE_USE_TRASH'
+holds 'the web user can confirm the password over the shared socket without persisting it' stack a exec -T -u 1000:1000 backup node -e '
+  const path = "/password"
+  const authorization = require("crypto").createHmac("sha256", process.env.ENCRYPTION_KEY).update("control:" + path).digest("hex")
+  require("http").request({ socketPath: "/state/control.sock", method: "POST", path, headers: { authorization } }, res => {
+    let text = ""
+    res.on("data", data => { text += data })
+    res.on("end", () => { if (JSON.parse(text).password !== process.env.BACKUP_PASSWORD) process.exit(1) })
+  }).end()'
 stack a rm -sf backup >/dev/null 2>&1
 
 choose a wrong-secret-key-000000001 relio-copy

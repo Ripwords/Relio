@@ -70,7 +70,7 @@ describe('chat replies', () => {
   const settled = () => vi.waitFor(async () => expect((await view()).replying).toBe(false))
   /** Where replies are listed with the other work the server goes on with. Nothing here reaches a mailbox or a service. */
   const listing = (): Jobs => createJobs(db, vault.key, jobKinds(db, {
-    vault, today: () => '2026-12-25', wait: async () => {}, service: async () => null, backupTest: async () => null,
+    vault, today: () => '2026-12-25', wait: async () => {}, service: async () => null, authorize: async () => {}, backupRun: async () => {}, backupTest: async () => null,
     withMail: () => Promise.reject(new Error('no mail here')), ask: () => () => Promise.reject(new Error('not asked')), judge: () => () => Promise.reject(new Error('not asked')), proposals: () => async () => [],
   }))
 

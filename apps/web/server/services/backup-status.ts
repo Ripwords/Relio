@@ -54,3 +54,29 @@ export async function offsiteRun(dir: string): Promise<Pick<OffsiteView, 'run' |
     last,
   }
 }
+
+const Schedule = z.object({ at: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), zone: z.string(), revision: z.string().length(64) })
+const count = z.number().int().nonnegative().nullish()
+const Entry = z.object({
+  kind: z.enum(['local', 'offsite', 'read']), at: z.string().datetime(), ok: z.boolean(),
+  problem: z.enum([...OFFSITE_PROBLEMS, 'local', 'missing']).nullable().catch('other'),
+  seconds: count, bytes: count, removed: count, free: count,
+  connected: z.string().nullable(), id: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  account: z.string().max(200).optional(),
+})
+export type BackupEntry = z.infer<typeof Entry>
+export const backupSchedule = (dir: string) => read(dir, 'schedule.json', Schedule)
+
+/** Never use a read test or an account label from a previous destination. */
+export async function backupReport(dir: string, view: OffsiteView, noted: string | null) {
+  const [schedule, entries] = await Promise.all([backupSchedule(dir), read(dir, 'history.json', Entry.array())])
+  const connection = view.inEnv ? 'env' : view.destination ? String(Date.parse(view.destination.connectedAt)) : ''
+  const history = (entries ?? []).filter(entry => entry.kind === 'local' || entry.connected === connection)
+  const latest = history.find(entry => entry.kind === 'offsite' && entry.ok)
+  const test = history.find(entry => entry.kind === 'read')
+  return {
+    schedule: schedule ? { at: schedule.at, zone: schedule.zone } : null,
+    saved: Boolean(schedule && noted === schedule.revision),
+    history, latest, test,
+  }
+}

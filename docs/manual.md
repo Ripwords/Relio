@@ -68,7 +68,7 @@ If you have added your spouse, choose whose tax you are looking at. Choose the y
 
 ### Long tasks keep going when you leave the page
 
-Some things take a while: keeping many emails, reading documents with AI, searching a mailbox or looking through a year of it, reading a text for rule changes, sending a test file to your backup, and a reply in Chat. Relio does these on the server. Go to another page, close the box or the tab, or reload, and nothing is lost.
+Some things take a while: keeping many emails, reading documents with AI, searching a mailbox or looking through a year of it, reading a text for rule changes, backing up, testing a restore, and a reply in Chat. Relio does these on the server. Go to another page, close the box or the tab, or reload, and nothing is lost.
 
 ![The line that says what Relio is going on with](images/long-tasks.png)
 
@@ -1393,36 +1393,20 @@ Settings has three groups: **Documents**, **Tax return** and **Safety**. Each ro
 
 ### Keep a copy of the backup away from the server
 
-The daily backup stays on the server. In **Settings → Safety → Backup** you can send a copy of it somewhere else, so that losing the server does not lose the backup. The copy is encrypted before it leaves. One place at a time.
+Open **Settings → Safety → Backup**. **Protected** means the local and off-site copies are at most 48 hours old, the latest restore test passed within 30 days, and you have marked the recovery details saved. A failed run or connection also needs attention. Check the dates and next run here. The size beside the destination covers all copies stored there.
 
-1. Under **Keep an off-site copy**, choose where.
-   - **Google Drive.** Relio shows an address and a short code. Open the address on any device, type the code and press Allow. The page moves on by itself.
-   - **Dropbox.** Press **Open Dropbox**, press Allow there, then paste the code Dropbox shows and press **Connect**.
-   - **Other storage.** For Backblaze B2, Cloudflare R2 or any S3 storage. Type the address, the bucket, the key ID and the secret key, and press **Connect**. The secret key is hidden as you type; the eye button shows it. A field that is not right says what it should look like.
-2. Relio sends a test file at once and says how it went. Then it sends the first copy.
+![Backup dates, restore test and recent runs](images/backup.png)
 
-Google Drive and Dropbox are offered once whoever runs the server has registered Relio with them. Until then one line under the choices says which is not set up on this server, and **How to set it up** opens the [guide](offsite-backups.md). The guide also says where to find the keys for other storage.
+1. Under **Connect storage**, choose **Google Drive** and enter the code at Google, or **Dropbox** and paste the code back into Relio. For **Other storage**, enter the S3 address, bucket and keys. See [provider setup](offsite-backups.md) if a choice is missing.
+2. Allow access. Relio sends and removes a test file, then makes the first copy. **Check connection** repeats that small check. **Reconnect** replaces a sign-in, **Switch** changes storage and **Disconnect** stops new copies. Existing copies stay there. A server-managed destination is changed in the server’s .env file.
+3. Open **Backup password → Show**, enter your Relio sign-in password and press **Show backup password**, then **Copy**. Save it in a password manager or print it. Also save the original **ENCRYPTION_KEY** from .env to open documents. Keep both away from the server and your backup account. Press **I have saved it** to turn off the reminder.
+4. After the first copy arrives, press **Test restore → Run test**. Relio reads the latest off-site snapshot without replacing anything. The result and date appear beside the backup dates. This checks readability. Only a real restore and opening a document check the database import and document key.
 
-Afterwards one line says where the copy is and when the last one arrived, for example "Copy in Google Drive: 27 Dec, 02:41." A second line says how large the copy is and how many are kept, for example "Google Drive · 212 MB · 34 copies kept". Relio keeps 14 daily, 8 weekly and 12 monthly copies there, the same as on the server, and deletes older ones for good.
+**Back up now** runs the usual backup and housekeeping. You can leave the page and follow progress in the activity line. **Recent runs** shows failures and fixes first. Open the passing runs for individual times, sizes, durations and removal counts. Relio keeps the last 10 backups, hourly copies for 48 hours, 14 daily, 8 weekly and 12 monthly, and removes older ones. Server-managed off-site storage has its own retention. [Keeping documents for 7 years](#keep-documents-for-7-years) is separate.
 
-| The line says | What to do |
-|---|---|
-| **Google sign-in expired** or **Dropbox sign-in expired** | Press **Sign in again**. If Google expires every week, whoever runs the server has to publish the Google project: see the [guide](offsite-backups.md#when-google-asks-you-to-sign-in-again) |
-| **The storage did not accept the keys** | Press **Enter the keys again** |
-| **The bucket was not found** | Press **Enter the keys again** and check the bucket's name and the address |
-| **Google Drive is switched off for your Google project** | Whoever runs the server turns on the Google Drive API: **How to turn it on** opens the [steps](offsite-backups.md#when-relio-says-google-drive-is-switched-off). Then press **Try now**. Waiting does not mend it |
-| **Storage is full** | Press **Free up space**, or make room where the copy is kept |
-| **Could not reach** the place, or **The copy failed** | Relio tries again every hour. **Try now** does not wait. Under **The copy failed**, **Technical details** shows what the provider said |
-| **The copy did not pass its check** | The copy there is damaged. Delete the folder the line names, where the copy is kept, then press **Try now**. Relio sends a complete fresh copy |
-| **The backup service has not answered** | Whoever runs the server checks that the backup container is running, then press **Try now** |
+**Lost the password?** Both copies need BACKUP_PASSWORD from .env. While the server runs, show it again and save it. If the original is gone, [start a fresh backup](offsite-backups.md#lost-password). Changing .env alone cannot unlock old copies.
 
-**Send a test file** checks the connection at any time, and says when the file arrived, on whichever page you are by then. **Disconnect** makes Relio forget the sign-in; the copies already there stay until you delete them yourself.
-
-The first time you connect, open **Technical details** under the reminder to see the two keys needed to restore on another server. You need `ENCRYPTION_KEY` and `BACKUP_PASSWORD` from the server's `.env` file. Keep both in a password manager or on paper, then press **I have both**.
-
-If **Backup** says **Off-site**, open **Technical details**. The storage set in .env is chosen and changed by whoever runs the server. A problem with that copy is written out under **Backup**.
-
-iCloud Drive is not supported, because Apple has no sign-in a server can keep without your main Apple ID password. Use one of the places above.
+**Restore or move to a new server** gives commands for both cases. [Open these instructions outside the app](offsite-backups.md#restore-commands) before stopping the server. Keep a separate backup before replacing records. After restoring, open a document.
 
 ## What the estimate leaves out
 

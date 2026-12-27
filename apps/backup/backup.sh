@@ -14,6 +14,13 @@ case ${1:-} in
   *) echo "backup: unknown option $1" >&2; exit 64 ;;
 esac
 
+started=$(date +%s)
+connected=env
+local_problem=other
+before=
+snapshot_count() {
+  restic snapshots --quiet --no-lock --host relio --json 2> /dev/null | grep -o '"short_id"' | wc -l | tr -d ' '
+}
 ok=false
 offsite=off
 problem=
@@ -29,6 +36,12 @@ keep='--keep-last 10 --keep-within-hourly 48h --keep-daily 14 --keep-weekly 8 --
 . offsite-lib.sh
 
 finish() {
+  if [ "$ok" = false ]; then
+    history.mjs local "$started" "$local_problem" '' '' || true
+  elif [ "$offsite" != off ]; then
+    if [ "$offsite" = failed ]; then problem=${problem:-other}; fi
+    history.mjs offsite "$started" "$problem" "$before" "$connected" || true
+  fi
   rm -rf "$state/running" "$work" "$offsite_dir/backup.conf" ${said:+"$said"}
   printf '{"finishedAt":"%s","ok":%s,"offsite":"%s"%s%s}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$ok" "$offsite" "${problem:+,\"offsiteProblem\":\"$problem\"}" "${reason:+,\"offsiteReason\":\"$reason\"}" > "$state/status.tmp"
   chmod 644 "$state/status.tmp"
@@ -39,7 +52,7 @@ exec 9> "$state/lock"
 flock -n 9 || { echo 'backup: another backup or a restore is running' >&2; exit 75; }
 
 case ${BACKUP_PASSWORD:-} in
-  '' | change-me*) finish; echo 'backup: set BACKUP_PASSWORD in .env. Make one with: openssl rand -hex 32' >&2; exit 78 ;;
+  '' | change-me*) local_problem=password; finish; echo 'backup: set BACKUP_PASSWORD in .env. Make one with: openssl rand -hex 32' >&2; exit 78 ;;
 esac
 export RESTIC_PASSWORD="$BACKUP_PASSWORD" RESTIC_REPOSITORY=/backups
 
@@ -58,10 +71,12 @@ fi
 
 if ! restic cat config --quiet > /dev/null 2>&1; then
   if [ -e /backups/config ]; then
+    local_problem=password
     echo 'backup: the backup folder cannot be opened. Check BACKUP_PASSWORD.' >&2
     exit 1
   fi
   if [ -e "$state/repository-created" ] && [ "$new" = false ]; then
+    local_problem=missing
     echo 'backup: earlier backups are missing from BACKUP_DIR. Reconnect the disk, or run backup.sh --new to start again.' >&2
     exit 1
   fi
@@ -75,17 +90,22 @@ restic unlock --quiet
 : > "$state/running"
 chmod 644 "$state/running"
 mkdir -p "$work"
+local_problem=local
 pg_dump --format=custom --compress=0 --no-owner --no-privileges --file="$work/relio.dump"
 psql -qX -v ON_ERROR_STOP=1 -c "\copy (select sha256, deleted_at from deletion_log) to '$work/deletions.csv' csv"
 restic backup --quiet --host relio --exclude '*.partial' "$work" /documents
 rm -f "$state/running"
 
+before=$(snapshot_count) || before=
 # shellcheck disable=SC2086
 restic forget --quiet --host relio --group-by host $keep --prune
 # Reads a different part each day, and all of it within four weeks.
 part=$(( $(date +%-d) % 28 + 1 ))
 restic check --quiet --read-data-subset "$part/28"
 ok=true
+history.mjs local "$started" '' "$before" '' || true
+before=
+started=$(date +%s)
 echo 'backup: local copy done'
 
 # The copy away from this server. What .env names wins over what was chosen in the app.
@@ -96,6 +116,7 @@ if [ "$offsite" = off ]; then
   [ "$code" != 1 ] || exit 0
   offsite=failed
   if [ "$code" != 0 ]; then problem=other; echo 'backup: the place chosen in the app cannot be read. Check that ENCRYPTION_KEY is the one the app uses.' >&2; exit 1; fi
+  connected=$offsite_connected
   chosen=true
   export RCLONE_CONFIG="$offsite_dir/backup.conf"
   BACKUP_OFFSITE_REPOSITORY=$offsite_repository
@@ -134,6 +155,7 @@ reason=
 
 if [ "$chosen" = true ]; then
   # A target in .env is left alone, so that it can refuse deletion. This one is kept to the same rule as the local copy.
+  before=$(snapshot_count) || before=
   # shellcheck disable=SC2086
   restic forget --quiet --host relio --group-by host $keep --prune 2> "$said" || { problem=$(offsite_problem "$said"); offsite_said "$problem" "$said"; exit 1; }
   # Once a week a different thirteenth is read back, so all of it within a quarter.

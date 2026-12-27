@@ -239,9 +239,44 @@ describe('the work itself', () => {
   const deps = (): JobDeps => ({
     vault, withMail: mail.with, today: () => TODAY, wait: async () => {},
     service: async () => reads ? service : null, ask: () => q => ask(q), judge: () => async () => ({ what: 'receipt', vendor: null, totalSen: null, reliefCode: null }),
-    proposals: () => async () => [], backupTest: async () => null,
+    proposals: () => async () => [], authorize: async () => {}, backupRun: async () => {}, backupTest: async () => null,
   })
   const server = (): Jobs => createJobs(db, KEY, jobKinds(db, deps()))
+  it('keeps provider codes out of the activity line and delegates sign-in to the worker', async () => {
+    let authorized = false
+    const worker = createJobs(db, KEY, jobKinds(db, { ...deps(), authorize: async ({ input }) => {
+      authorized = input.provider === 'dropbox' && input.code === 'single-use'
+    } }))
+    const job = await worker.add('backup-connect', null, { provider: 'dropbox', code: 'single-use' })
+    await worker.idle()
+    expect(authorized).toBe(true)
+    expect((await worker.detail(job.id)).about).toEqual({ kind: 'backup-connect', provider: 'dropbox' })
+  })
+
+  it('keeps the connection job visible through the first copy and reports a failed copy', async () => {
+    let count = 0
+    const worker = createJobs(db, KEY, jobKinds(db, { ...deps(),
+      backupTest: async () => ++count === 1 ? { state: 'copying' } : { state: 'copyFailed', problem: 'full' },
+    }))
+    const test = await worker.add('backup-test', null, {})
+    await worker.idle()
+    expect((await worker.detail(test.id))).toMatchObject({ stage: 'copy', about: { ok: false, problem: 'full' } })
+  })
+
+  it('runs backups and read tests in the backup lane and reports refusal as a failure', async () => {
+    const calls: string[] = []
+    const worker = createJobs(db, KEY, jobKinds(db, { ...deps(), backupRun: async mode => {
+      calls.push(mode)
+      if (mode === 'read') throw new JobFailed('busy', 'Try again after the backup.')
+    } }))
+    const backup = await worker.add('backup-run', null, { mode: 'backup' })
+    const test = await worker.add('backup-run', null, { mode: 'read' })
+    await worker.idle()
+    expect(calls).toEqual(['backup', 'read'])
+    expect(await worker.detail(backup.id)).toMatchObject({ state: 'done', about: { kind: 'backup-run', mode: 'backup' } })
+    expect(await worker.detail(test.id)).toMatchObject({ state: 'failed', error: { class: 'busy' } })
+  })
+
   const file = (n: number) => ({ name: `receipt-${n}.pdf`, bytes: pdf(`Receipt number ${n}. Total RM ${n}0.00`) })
   /** Five emails that look like receipts, each with its own PDF, found by a check and waiting to be decided. */
   async function waiting(count = 5): Promise<string[]> {

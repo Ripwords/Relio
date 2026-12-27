@@ -1,3 +1,4 @@
+import { runBackup } from '../services/backup-control'
 import { setTimeout as wait } from 'node:timers/promises'
 import { getDb } from '../../db/client'
 import { askForProposalsWith, askWith } from '../lib/ask-model'
@@ -17,7 +18,18 @@ export function jobs(): Jobs {
     vault: vault(), withMail, today: todayInMalaysia, wait: ms => wait(ms),
     service: id => id ? serviceById(getDb(), encryptionKey(), id) : serviceInUse(getDb(), encryptionKey()),
     ask: service => askWith(service), judge: service => judgeMailWith(service), proposals: service => askForProposalsWith(service),
-    backupTest: async () => (await offsiteView(getDb(), backupStateDir(), process.env)).destination?.test ?? null,
+    authorize: authorizeOffsite,
+    backupRun: mode => runBackup(backupStateDir(), encryptionKey(), mode),
+    backupTest: async () => {
+      const { destination, last, run } = await offsiteView(getDb(), backupStateDir(), process.env)
+      if (!destination || destination.test.state !== 'ok') return destination?.test ?? null
+      const tested = Date.parse(destination.test.at)
+      if (run && Date.parse(run.finishedAt) >= tested) {
+        return run.offsite === 'ok' ? { state: 'copied' } : { state: 'copyFailed', problem: run.problem ?? 'other' }
+      }
+      if (!last || Date.parse(last.at) < Date.parse(destination.connectedAt) || run?.offsite === 'failed') return { state: 'copying' }
+      return destination.test
+    },
   }))
   return made
 }

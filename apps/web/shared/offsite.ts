@@ -4,7 +4,7 @@ export type OffsiteProvider = typeof OFFSITE_PROVIDERS[number]
 export const OFFSITE_NAMES: Record<OffsiteProvider, string> = { google: 'Google Drive', dropbox: 'Dropbox', s3: 'Other storage' }
 
 /** Why a copy or a test file did not arrive. Written by the backup container. */
-export const OFFSITE_PROBLEMS = ['signIn', 'full', 'unreachable', 'notFound', 'damaged', 'apiOff', 'other'] as const
+export const OFFSITE_PROBLEMS = ['signIn', 'full', 'unreachable', 'notFound', 'damaged', 'apiOff', 'password', 'other'] as const
 export type OffsiteProblem = typeof OFFSITE_PROBLEMS[number]
 
 export const OFFSITE_GUIDE = 'https://github.com/Ripwords/Relio/blob/master/docs/offsite-backups.md'
@@ -106,20 +106,15 @@ function problemLine(view: OffsiteView, problem: OffsiteProblem, reason: string 
     }
     case 'unreachable': return { tone: 'problem', text: `Could not reach ${where}. Relio tries again every hour.`, action: view.inEnv ? null : retry }
     case 'notFound': return { tone: 'problem', text: 'The bucket was not found. Check its name and the address.', action: provider === 's3' ? { kind: 'signIn' } : null }
-    case 'damaged': {
-      // Each place keeps the copy in one fixed folder, so a fresh copy needs that folder gone.
-      const folder = provider === 'google' ? 'Delete the folder "Relio backup" there' : provider === 'dropbox' ? 'Delete the folder "backup" in Relio\'s app folder there' : 'Delete the folder "relio" in that bucket'
-      return view.inEnv
-        ? { tone: 'problem', text: `The copy in ${where} did not pass its check. Check it there.`, action: null }
-        : { tone: 'problem', text: `The copy in ${where} did not pass its check. ${folder}, then press Try now.`, action: retry }
-    }
+    case 'damaged': return { tone: 'problem', text: 'The copy failed its check. Keep it and make a fresh backup in another location.', action: null }
     case 'apiOff': {
       // Trying again every hour mends nothing: someone has to enable the API in the project that owns the client.
       const guide = { label: 'How to turn it on', url: `${OFFSITE_GUIDE}#when-relio-says-google-drive-is-switched-off` }
       return view.inEnv
         ? { tone: 'problem', text: `The Google Drive API is switched off for the Google project behind ${where}. Turn it on there.`, action: null, guide }
-        : { tone: 'problem', text: 'Google Drive is switched off for your Google project. Turn on the Google Drive API, then press Try now.', action: retry, guide }
+        : { tone: 'problem', text: 'Google Drive is switched off for your Google project. Turn on the Google Drive API, then press Check connection.', action: retry, guide }
     }
+    case 'password': return { tone: 'problem', text: 'The backup password did not open this copy. Check the original value in .env.', action: null }
     case 'other': return { tone: 'problem', text: `The copy to ${where} failed. Relio tries again every hour.`, action: view.inEnv ? null : retry, ...(reason ? { detail: reason } : {}) }
   }
 }

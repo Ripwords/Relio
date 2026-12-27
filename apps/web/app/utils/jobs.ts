@@ -77,7 +77,9 @@ function busySays(job: JobView): string {
     case 'look-through': return parts(`Looking through your ${a.year} email`, wait || (a.mailboxes > 1 && of(job)), a.found > 0 && `${a.found} found`)
     case 'search-mail': return parts('Looking in your email', wait)
     case 'rule-draft': return parts(`Reading ${a.title}`, wait)
-    case 'backup-test': return 'Sending a test file to your backup'
+    case 'backup-connect': return job.stage === 'code' ? 'Enter the Google code in Backup' : 'Connecting your backup storage'
+    case 'backup-run': return parts(a.mode === 'read' ? 'Reading the latest off-site backup' : 'Backing up your records', wait)
+    case 'backup-test': return job.stage === 'copy' ? 'Sending the off-site copy' : 'Sending a test file to your backup'
     case 'chat-reply': return 'Relio is replying in Chat'
   }
 }
@@ -92,7 +94,7 @@ function fixOf(job: JobView): JobSays['fix'] {
   if (kind === 'mail-signIn') return { label: 'Enter the password', to: { path: '/settings', hash: '#email' } }
   if (kind === 'ai-off') return { label: 'Turn on AI reading', to: { path: '/settings', hash: '#ai-reading' } }
   if (kind === 'refused-423' && a.kind === 'read-documents' && a.documentId) return { label: 'Enter the password', to: { path: '/records', query: { document: a.documentId } } }
-  if (a.kind === 'backup-test') return { label: 'Open backup settings', to: { path: '/settings', hash: '#backup' } }
+  if (a.kind === 'backup-test' || a.kind === 'backup-run' || a.kind === 'backup-connect') return { label: 'Open backup settings', to: { path: '/settings', hash: '#backup' } }
   return 'retry'
 }
 
@@ -135,7 +137,11 @@ export function jobSays(job: JobView): JobSays {
         : { tone: 'ok', text: a.hits ? `${plural(a.hits, 'email')} found` : 'Nothing found in your email', see: { label: 'See', to: { path: '/emails', query: { search: job.id } } } }
     case 'rule-draft':
       return { tone: 'ok', text: `Relio has read ${a.title}`, see: a.draftId ? { label: 'See', to: `/rules/drafts/${a.draftId}` } : undefined }
+    case 'backup-connect': return { tone: 'ok', text: stopped ? 'Sign-in stopped' : 'Backup storage connected', see: { label: 'See', to: '/settings#backup' } }
+    case 'backup-run': return { tone: 'ok', text: a.mode === 'read' ? 'Restore test passed' : 'Backup complete', see: { label: 'See', to: '/settings#backup' } }
     case 'backup-test':
+      if (job.stage === 'copy') return a.ok ? { tone: 'ok', text: 'Off-site copy complete' }
+        : { tone: 'bad', text: 'Off-site copy failed', fix: { label: 'Open backup settings', to: '/settings#backup' } }
       return a.ok ? { tone: 'ok', text: 'The test file arrived at your backup' }
         : { tone: 'bad', text: 'The test file did not arrive at your backup', fix: { label: 'Open backup settings', to: { path: '/settings', hash: '#backup' } } }
     case 'chat-reply':

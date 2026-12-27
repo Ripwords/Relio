@@ -30,7 +30,9 @@ export interface JobDeps {
   judge: (service: ServiceModel) => JudgeMail
   proposals: (service: ServiceModel) => AskForProposals
   /** How the test file the backup service was asked for stands. Null when no destination is connected. */
-  backupTest: () => Promise<NonNullable<OffsiteView['destination']>['test'] | null>
+  authorize: (job: Running<ConnectInput, never, null>) => Promise<void>
+  backupRun: (mode: 'backup' | 'read') => Promise<void>
+  backupTest: () => Promise<NonNullable<OffsiteView['destination']>['test'] | { state: 'copying' | 'copied' } | { state: 'copyFailed', problem: OffsiteProblem } | null>
   wait: (ms: number) => Promise<void>
 }
 
@@ -105,6 +107,7 @@ export type SearchInput = { person: string, job: string, months: string[] } | { 
 
 export type DraftInput = { noticeId: string, title: string } | TextToRead
 export interface DraftOut { draftId: string }
+export type ConnectInput = { provider: 'google' } | { provider: 'dropbox', code: string }
 export interface BackupTestOut { ok: boolean, problem: OffsiteProblem | null }
 export interface ChatReplyInput { chatId: string }
 
@@ -309,16 +312,39 @@ export function jobKinds(db: Db, deps: JobDeps): JobKinds {
     about: ({ title }, _items, out) => ({ kind: 'rule-draft', title, draftId: out?.draftId ?? null }),
   }
 
+  const backupConnect: JobKindOf<ConnectInput, never, null> = {
+    lane: 'backup', onRestart: 'fail', canStop: true,
+    restarted: 'Relio restarted. Connect again in Backup.',
+    run: async job => { await deps.authorize(job); return null },
+    about: ({ provider }) => ({ kind: 'backup-connect', provider }),
+  }
+
+  const backupRun: JobKindOf<{ mode: 'backup' | 'read' }, never, null> = {
+    lane: 'backup', onRestart: 'fail', canStop: false,
+    restarted: 'Relio restarted. Check backup history before trying again.',
+    run: async job => {
+      await job.progress({ stage: job.input.mode })
+      await deps.backupRun(job.input.mode)
+      return null
+    },
+    about: ({ mode }) => ({ kind: 'backup-run', mode }),
+  }
+
   const backupTest: JobKindOf<Record<string, never>, never, BackupTestOut> = {
     // The request is with the backup service already. This only waits for its answer.
     lane: 'backup', onRestart: 'resume', canStop: false,
-    run: async () => {
-      for (let i = 0; i < TEST_TRIES; i++) {
+    run: async job => {
+      let copying = false
+      for (let i = 0; i < (copying ? 4320 : TEST_TRIES); i++) {
         const test = await deps.backupTest()
         if (!test) throw new JobFailed('gone', 'The backup destination was disconnected before the test file arrived.')
-        if (test.state === 'ok') return { ok: true, problem: null }
-        if (test.state === 'failed') return { ok: false, problem: test.problem }
-        await deps.wait(TEST_WAIT_MS)
+        if (test.state === 'copying' || test.state === 'copied' || test.state === 'copyFailed') {
+          if (!copying) await job.progress({ stage: 'copy' })
+          copying = true
+        }
+        if (test.state === 'ok' || test.state === 'copied') return { ok: true, problem: null }
+        if (test.state === 'failed' || test.state === 'copyFailed') return { ok: false, problem: test.problem }
+        await deps.wait(copying ? 5000 : TEST_WAIT_MS)
       }
       throw new JobFailed('no-answer', 'The backup service did not answer. Check that it is running.')
     },
@@ -334,6 +360,6 @@ export function jobKinds(db: Db, deps: JobDeps): JobKinds {
 
   return {
     'keep-emails': keepEmails, 'keep-found': keepFound, 'read-documents': readDocuments, 'check-mail': checkMail, 'look-through': lookThrough,
-    'search-mail': searchMail, 'rule-draft': ruleDraft, 'backup-test': backupTest, 'chat-reply': chatReply,
+    'search-mail': searchMail, 'rule-draft': ruleDraft, 'backup-test': backupTest, 'backup-run': backupRun, 'backup-connect': backupConnect, 'chat-reply': chatReply,
   }
 }
