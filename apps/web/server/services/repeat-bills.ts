@@ -2,7 +2,7 @@ import { isError } from 'h3'
 import { and, eq, inArray, isNull } from 'drizzle-orm'
 import type { Db } from '../../db/client'
 import { claims, documentLinks, documents } from '../../db/schema'
-import { resolveClaimant } from '../../shared/claimants'
+import { answerKeys, covers, resolveClaimant } from '../../shared/claimants'
 import { issuerKey } from '../../shared/issuer'
 import { datedElsewhere, habitsOf, waitsForRelief, type IssuerHabit } from '../../shared/repeat-bills'
 import { addClaim, householdForClaims } from './claims'
@@ -17,7 +17,7 @@ export type NamedHabit = IssuerHabit & { name: string }
 /** The issuers whose bills a person has always claimed the same way, going by the confirmed claims of the year, or else of the year before. */
 export async function repeatHabits(db: Tx, personId: string, year: number): Promise<NamedHabit[]> {
   if (!await rulesIn(db, year)) return []
-  const rows = await db.select({ code: claims.code, claimant: claims.claimant, childId: claims.childId, year: claims.year, vendor: documents.vendor })
+  const rows = await db.select({ code: claims.code, claimant: claims.claimant, childId: claims.childId, among: claims.answeredAmong, year: claims.year, vendor: documents.vendor })
     .from(claims).innerJoin(documentLinks, eq(documentLinks.claimId, claims.id))
     // A receipt in the bin proves nothing.
     .innerJoin(documents, and(eq(documents.id, documentLinks.documentId), isNull(documents.binnedAt)))
@@ -27,15 +27,18 @@ export async function repeatHabits(db: Tx, personId: string, year: number): Prom
     const issuer = issuerKey(vendor)
     return issuer ? [{ ...claim, issuer }] : []
   })
+  if (!past.length) return []
   const choices = await claimChoices(db, year)
-  const habits = habitsOf(past, year, choices.map(c => c.code))
-  if (!habits.length) return []
   const household = await householdForClaims(db, personId, year)
+  const possible = (code: string): string[] => answerKeys(choices.find(c => c.code === code)?.claimants ?? null, household)
+  // A bill claimed when nobody else was possible says nothing about a spouse or a child there is now.
+  const habits = habitsOf(past, year, choices.map(c => c.code), claim => covers(claim.among, possible(claim.code)))
   return habits.flatMap((habit) => {
     const choice = choices.find(c => c.code === habit.code)
     if (!choice) return []
     const { claimant, childId, claimantProblem } = resolveClaimant(choice.claimants, household, habit)
-    if (claimantProblem || !claimant || (claimant === 'child' && !childId)) return []
+    if (claimantProblem) return []
+    // With nobody settled the relief is still known, and the person is asked who each bill was for.
     return [{ ...habit, claimant, childId, name: choice.name }]
   })
 }
@@ -71,6 +74,7 @@ export async function claimRepeats(db: Db, input: RepeatInput): Promise<RepeatRe
     if (ids.length) await tx.select({ id: documents.id }).from(documents).where(inArray(documents.id, ids)).orderBy(documents.id).for('update')
     const habit = (await repeatHabits(tx, personId, year)).find(h => h.issuer === input.issuer)
     if (!habit) throw refuse('These bills no longer have one relief to go under. Open each one to claim it.', 409)
+    if (!habit.claimant || (habit.claimant === 'child' && !habit.childId)) throw refuse('Say who these bills were for. Open each one to claim it.', 409)
     const listed = new Map((await documentsIn(tx, personId, year)).map(d => [d.id, d]))
     const result: RepeatResult = { code: habit.code, name: habit.name, created: [], skipped: [] }
     for (const documentId of ids) {

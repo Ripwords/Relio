@@ -20,7 +20,8 @@ const waiting = (over: Partial<Suggestion> = {}): Suggestion => ({
   id: `c${n++}`, code: 'LIFESTYLE', amountSen: RM(25), claimant: 'self', childId: null, claimantProblem: null,
   keptTwice: null, documentIds: ['d'], vendors: ['Telco Mobile Sdn Bhd'], refused: null, ...over,
 })
-const usual = (amountSen = RM(25), over: Partial<UsualAmount> = {}): UsualAmount => ({ issuer: 'telco mobile', code: 'LIFESTYLE', amountSen, claimant: 'self', childId: null, ...over })
+const all = ['self', 'spouse', 'child:k', 'child:m']
+const usual = (amountSen = RM(25), over: Partial<UsualAmount> = {}): UsualAmount => ({ issuer: 'telco mobile', code: 'LIFESTYLE', amountSen, claimant: 'self', childId: null, among: all, ...over })
 const known = (over: Partial<Parameters<typeof sortSuggestions>[1]> = {}) => ({ usual: [usual()], off: [], full: [], ...over })
 const one = (claim: Suggestion, k = known()) => sortSuggestions([claim], k)[0]
 
@@ -115,16 +116,16 @@ describe('sorting suggested claims into what looks right and what to check', () 
 
   it('knows who an issuer’s bills under a relief were for, when every confirmed one agrees', () => {
     const telco = ['TELCO MOBILE SDN. BHD.']
-    expect(usualWho([usual(), usual(RM(40))], telco, 'LIFESTYLE')).toEqual({ claimant: 'self', childId: null })
-    expect(usualWho([usual(RM(25), { claimant: 'child', childId: 'k' })], telco, 'LIFESTYLE')).toEqual({ claimant: 'child', childId: 'k' })
+    expect(usualWho([usual(), usual(RM(40))], telco, 'LIFESTYLE', all)).toEqual({ claimant: 'self', childId: null })
+    expect(usualWho([usual(RM(25), { claimant: 'child', childId: 'k' })], telco, 'LIFESTYLE', all)).toEqual({ claimant: 'child', childId: 'k' })
     // Two answers are no pattern, and neither are two children.
-    expect(usualWho([usual(), usual(RM(25), { claimant: 'spouse' })], telco, 'LIFESTYLE')).toBeNull()
-    expect(usualWho([usual(RM(25), { claimant: 'child', childId: 'k' }), usual(RM(25), { claimant: 'child', childId: 'm' })], telco, 'LIFESTYLE')).toBeNull()
+    expect(usualWho([usual(), usual(RM(25), { claimant: 'spouse' })], telco, 'LIFESTYLE', all)).toBeNull()
+    expect(usualWho([usual(RM(25), { claimant: 'child', childId: 'k' }), usual(RM(25), { claimant: 'child', childId: 'm' })], telco, 'LIFESTYLE', all)).toBeNull()
     // Another relief or another issuer says nothing about this one.
-    expect(usualWho([usual()], telco, 'MEDICAL_DENTAL')).toBeNull()
-    expect(usualWho([usual()], ['Gym'], 'LIFESTYLE')).toBeNull()
-    expect(usualWho([], telco, 'LIFESTYLE')).toBeNull()
-    expect(usualWho([usual(RM(25), { claimant: null })], telco, 'LIFESTYLE')).toBeNull()
+    expect(usualWho([usual()], telco, 'MEDICAL_DENTAL', all)).toBeNull()
+    expect(usualWho([usual()], ['Gym'], 'LIFESTYLE', all)).toBeNull()
+    expect(usualWho([], telco, 'LIFESTYLE', all)).toBeNull()
+    expect(usualWho([usual(RM(25), { claimant: null })], telco, 'LIFESTYLE', all)).toBeNull()
   })
 
   it('sorts one, and none', () => {
@@ -318,7 +319,7 @@ describe('confirming several suggested claims in one press', () => {
     expect((await db.select().from(claims).where(eq(claims.id, repeat.id)))[0]).toMatchObject({ status: 'suggested', claimant: null })
 
     const pressed = await confirmMany(db, person, [repeat.id, fresh.id])
-    expect(pressed.confirmed).toEqual([expect.objectContaining({ id: repeat.id, claimant: 'spouse', was: { claimant: null, childId: null } })])
+    expect(pressed.confirmed).toEqual([expect.objectContaining({ id: repeat.id, claimant: 'spouse', was: { claimant: null, childId: null, answeredAmong: null } })])
     expect(pressed.left).toEqual([expect.objectContaining({ id: fresh.id, reason: 'who' })])
     expect((await db.select().from(claims).where(eq(claims.id, repeat.id)))[0]).toMatchObject({ status: 'confirmed', claimant: 'spouse' })
     expect(await undoConfirmed(db, person, pressed.confirmed)).toEqual({ undone: [repeat.id], changed: [] })

@@ -14,6 +14,16 @@ const bars = computed(() => yearBars(byYear.value ?? []))
 const reliefs = computed(() => view.value?.possible.reliefs ?? [])
 /** What counts. What is only suggested has its own list above, to tick and confirm. */
 const confirmedClaims = computed(() => view.value?.claims.filter(c => c.status === 'confirmed') ?? [])
+/** Claims answered “Me” before this year had a spouse or a first child. Said once here, and never on Home. */
+const couldBe = computed(() => view.value?.couldBeFor ?? null)
+const checking = ref(false)
+const listedClaims = computed(() => checking.value && couldBe.value ? confirmedClaims.value.filter(c => couldBe.value?.claimIds.includes(c.id)) : confirmedClaims.value)
+const { act, busy } = useAct()
+async function keepAsIs(): Promise<void> {
+  if (!view.value) return
+  const { person, year } = view.value
+  if (await act(() => send('/api/claims/keep-who', 'POST', { personId: person.id, year }))) checking.value = false
+}
 const inUse = computed(() => reliefs.value.filter(r => r.allowedSen > 0))
 const available = computed(() => reliefs.value.filter(r => r.allowedSen === 0 && !r.automatic && r.status !== 'notEligible'))
 const closed = computed(() => reliefs.value.filter(r => r.status === 'notEligible' && !view.value?.off.includes(r.code)))
@@ -80,7 +90,12 @@ const household = computed(() => {
 
     <section v-if="confirmedClaims.length">
       <h2 class="font-medium text-highlighted">Claims</h2>
-      <div class="divide-y divide-default"><ClaimLine v-for="claim in confirmedClaims" :key="claim.id" :claim="claim" :view="view" /></div>
+      <div v-if="couldBe" class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-elevated p-3" role="status">
+        <p class="min-w-0 grow basis-40 text-sm text-default">{{ couldBeLine(couldBe.claimIds.length, couldBe.who) }}</p>
+        <UButton :label="checking ? 'Show all' : 'Check'" color="neutral" variant="outline" @click="checking = !checking" />
+        <UButton label="Dismiss" color="neutral" variant="ghost" :loading="busy" @click="keepAsIs" />
+      </div>
+      <div class="divide-y divide-default"><ClaimLine v-for="claim in listedClaims" :key="claim.id" :claim="claim" :view="view" /></div>
     </section>
 
     <!-- Without income, the summary at the top is the one place that asks for it. -->

@@ -15,6 +15,7 @@ import { addIncomeSuggestion, dismissIncomeSuggestion, incomeStates } from '../s
 import { addChild, addTaxpayer, savePersonYear } from '../server/services/people'
 import { saveChange } from '../server/services/rule-edits'
 import { readDocument } from '../server/services/reading'
+import { yearView } from '../server/services/year'
 import type { ClaimsResult, ToolProblem } from '../shared/chat'
 import { emptyTables, RM, testDb } from './db'
 
@@ -176,7 +177,9 @@ describe('chat tools', () => {
     await savePersonYear(db, aina, 2026, { maritalStatus: 'single' })
     await addChild(db, { name: 'Theirs', birthDate: '2020-01-01', claimedBy: other })
     ok(await suggest(books))
-    expect(await rows()).toMatchObject([{ claimant: 'self' }])
+    // The only answer today is not saved as if chosen. It is worked out when the claim is shown and confirmed.
+    expect(await rows()).toMatchObject([{ claimant: null, answeredAmong: null }])
+    expect((await yearView(db, aina, 2026, TODAY)).claims).toMatchObject([{ claimant: 'self' }])
     expect(ok(await suggest({ code: 'CHILDCARE_NURSERY' }))).toMatchObject({
       suggested: [], notCounted: [{ year: 2026, reason: 'This relief is for a child. Add your child in Settings.' }],
     })

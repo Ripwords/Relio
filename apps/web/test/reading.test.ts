@@ -12,6 +12,7 @@ import { invoiceUrlIn, receiptDetails } from '../server/lib/receipt-text'
 import type { AskModel } from '../server/lib/ask-model'
 import { linkToSource, saveDetails, saveDocument, type Vault } from '../server/services/documents'
 import { addTaxpayer, savePersonYear } from '../server/services/people'
+import { updateClaim } from '../server/services/claims'
 import { addDocument, readDocument, readWithProvider, unlockDocument } from '../server/services/reading'
 import { saveChange } from '../server/services/rule-edits'
 import { yearView } from '../server/services/year'
@@ -224,8 +225,11 @@ describe('reading a stored document', () => {
   it('fills in self when reading a single person’s dental receipt with no children', async () => {
     await savePersonYear(db, person, 2026, { maritalStatus: 'single' })
     await readWithProvider(db, vault, await add(await receipt()), ask(), TODAY)
-    expect(await db.select().from(claims)).toMatchObject([{ claimant: 'self', status: 'suggested' }])
-    expect((await yearView(db, person, 2026, TODAY)).questions).not.toContainEqual({ key: 'claimant' })
+    // Not saved on the suggestion: it is “Me” for as long as that is the only answer, and asked once it is not.
+    expect(await db.select().from(claims)).toMatchObject([{ claimant: null, status: 'suggested' }])
+    const view = await yearView(db, person, 2026, TODAY)
+    expect(view.claims).toMatchObject([{ claimant: 'self' }])
+    expect(view.questions).not.toContainEqual({ key: 'claimant' })
   })
 
   it('suggests a claim that does not count until it is confirmed', async () => {
@@ -235,7 +239,7 @@ describe('reading a stored document', () => {
     expect(await db.select().from(claims)).toMatchObject([{ code: 'MEDICAL_DENTAL', amountSen: 250_00, status: 'suggested', year: 2026, personId: person }])
     expect(result.code).toBe('MEDICAL_DENTAL')
     expect((await yearView(db, person, 2026, TODAY)).questions).toMatchObject([{ key: 'claimant' }])
-    await db.update(claims).set({ claimant: 'self' })
+    await updateClaim(db, result.claimIds[0]!, { claimant: 'self' })
     const view = await yearView(db, person, 2026, TODAY)
     expect(view.possible.reliefSen - view.confirmed.reliefSen).toBe(250_00)
   })

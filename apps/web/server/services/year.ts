@@ -10,7 +10,7 @@ import type { Db } from '../../db/client'
 import { claims, documents, filings, instalments, people, priorClaims } from '../../db/schema'
 import { claimantsIn, claimsIn, usualAmounts } from './claims'
 import { isError } from 'h3'
-import { addChildReason, canConfirm, familyReason, spouseReason, claimHousehold, resolveClaimant, type ClaimHousehold } from '../../shared/claimants'
+import { addChildReason, answerKeys, canConfirm, familyReason, openToOthers, spouseReason, claimHousehold, resolveClaimant, standing, type ClaimHousehold } from '../../shared/claimants'
 import { waitingCounts } from '../../shared/records'
 import { usualWho, type Suggested, type UsualAmount } from '../../shared/suggestions'
 import { canonical, yearOf, type Tx } from './common'
@@ -44,6 +44,8 @@ export interface ClaimInYear {
   vendors: string[]
   expects: DocumentKind[]
 }
+
+export interface CouldBeFor { who: ('spouse' | 'child')[], claimIds: string[] }
 
 /** `unmet`: what would have to be true for a refused claim to count, in words. */
 export type JudgedClaim = ClaimInYear & {
@@ -124,6 +126,11 @@ export interface YearView {
   /** What else waits in Records, counted as Records lists it: receipts no relief uses, and documents that may be kept twice. */
   recordsWaiting: { noRelief: number, duplicates: number }
   children: ChildInYear[]
+  /**
+   * Confirmed claims answered “Me” before this year had a spouse or a first child, who they could be for instead. They stay as they are.
+   * Said once on Year, until the person looks at each or leaves them. Null when there are none.
+   */
+  couldBeFor: CouldBeFor | null
   /** Codes of the reliefs that are switched off, with everything inside them. */
   off: string[]
   questions: Missing[]
@@ -158,6 +165,11 @@ export interface Prepared {
   /** Answers that come from the spouse’s own records, so they can only be changed there. */
   fromSpouse: FactKey[]
   children: ChildInYear[]
+  /**
+   * Confirmed claims answered “Me” before this year had a spouse or a first child, who they could be for instead. They stay as they are.
+   * Said once on Year, until the person looks at each or leaves them. Null when there are none.
+   */
+  couldBeFor: CouldBeFor | null
   /** Who a claim of this year can be for. */
   household: ClaimHousehold
   /** What was confirmed before from each issuer. Empty when no claim of this year is only suggested. */
@@ -261,15 +273,19 @@ export async function prepare(db: Db, personId: string, year: number, refused: R
 
   const household = claimHousehold({ ...person, maritalStatus: answers.maritalStatus }, children)
   const usual = rows.some(r => r.status === 'suggested') ? await usualAmounts(db, personId, year) : []
+  const whoIn = (code: string) => claimantsIn(findRelief(rules, code)?.eligibility)
   const own: ClaimInYear[] = rows.map(r => ({
     id: r.id, code: r.code, amountSen: r.amountSen, note: r.note,
     // A suggested repeat bill is taken to be for whoever the issuer's confirmed bills were for. It is saved when the claim is confirmed.
-    ...resolveClaimant(claimantsIn(findRelief(rules, r.code)?.eligibility), household, r, r.status === 'suggested' ? usualWho(usual, r.vendors, r.code) : null),
+    // Both go by the household of this year as it stands: an answer from before a spouse or a child was possible is asked again.
+    ...resolveClaimant(whoIn(r.code), household, standing(whoIn(r.code), household, r), r.status === 'suggested' ? usualWho(usual, r.vendors, r.code, answerKeys(whoIn(r.code), household)) : null),
     status: r.status, documentIds: r.documentIds, vendors: r.vendors,
     name: findRelief(rules, r.code)?.name ?? otherClaimNames[r.code] ?? r.code,
     expects: findRelief(rules, r.code)?.documents ?? ['officialReceipt'],
   }))
   const toEngine = (list: ClaimInYear[]): Claim[] => list.map(engineClaim)
+  const open = rows.map(r => ({ id: r.id, who: openToOthers(r, answerKeys(whoIn(r.code), household)) })).filter(o => o.who.length)
+  const couldBeFor = open.length ? { who: (['spouse', 'child'] as const).filter(w => open.some(o => o.who.includes(w))), claimIds: open.map(o => o.id) } : null
 
   const off = offCodes(rules)
   const taken: Claim[] = []
@@ -323,7 +339,7 @@ export async function prepare(db: Db, personId: string, year: number, refused: R
       ...suggested.map((s): Claim => ({ id: `suggested:${s.code}`, code: s.code, amountSen: s.amountSen, claimant: 'self', dependentId: null })),
     ],
   }
-  return { input, withSuggested, sources, claims: own, suggested, answers, fromSpouse, children, household, usual }
+  return { input, withSuggested, sources, claims: own, suggested, answers, fromSpouse, children, household, usual, couldBeFor }
 }
 
 export const engineClaim = (c: ClaimInYear): Claim => ({
@@ -409,7 +425,7 @@ function nextStep(view: Omit<YearView, 'next'>): NextStep {
 export async function yearView(db: Db, personId: string, year: number, today: string): Promise<YearView> {
   const rules = await rulesOrRefuse(db, year)
   const person = await getTaxpayer(db, personId)
-  const { input, withSuggested, sources, claims: own, suggested, answers, fromSpouse, children, household: claimsFor, usual } = await prepare(db, personId, year)
+  const { input, withSuggested, sources, claims: own, suggested, answers, fromSpouse, children, household: claimsFor, usual, couldBeFor } = await prepare(db, personId, year)
   const confirmed = assess(rules, input)
   const possible = assess(rules, withSuggested)
   const isRefused = (c: ClaimInYear): boolean =>
@@ -462,6 +478,8 @@ export async function yearView(db: Db, personId: string, year: number, today: st
     unsorted: await unsortedDocuments(db, personId, year),
     recordsWaiting: waitingCounts(listed),
     children,
+    // Nothing to check once the return is in.
+    couldBeFor: filing ? null : couldBeFor,
     off: [...off],
     questions: questionsFor(possible),
     household,
