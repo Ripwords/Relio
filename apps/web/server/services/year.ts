@@ -5,7 +5,7 @@ import {
 import {
   assess, compareHousehold, dependsOnHistory, historyStops, taxByBand, unmetConditions, type Assessment, type BandTax, type Claim, type Facts, type Missing, type ReliefResult, type YearInput,
 } from '@relio/tax-engine'
-import { and, desc, eq, lt, max, min } from 'drizzle-orm'
+import { and, desc, eq, lt, max } from 'drizzle-orm'
 import type { Db } from '../../db/client'
 import { claims, documents, filings, instalments, people, priorClaims } from '../../db/schema'
 import { claimantsIn, claimsIn } from './claims'
@@ -452,15 +452,13 @@ export async function yearView(db: Db, personId: string, year: number, today: st
   return { ...view, next: nextStep(view) }
 }
 
-/** Years with anything recorded that also have rules, plus this year. */
+/** Every year with rules up to this one, so that an earlier year can be opened before anything is in it. A later year only once something is recorded in it. */
 export async function yearsFor(db: Db, personId: string, today: string): Promise<number[]> {
   const now = yearOf(today)
-  const { sources, events, totals } = await sourcesOf(db, personId)
-  const [c] = await db.select({ from: min(claims.year), to: max(claims.year) }).from(claims).where(eq(claims.personId, personId))
-  const [d] = await db.select({ from: min(documents.year) }).from(documents).where(eq(documents.personId, personId))
-  const first = Math.min(now, ...sources.map(s => yearOf(s.startDate)), ...totals.map(t => t.year), c?.from ?? now, d?.from ?? now)
+  const { events } = await sourcesOf(db, personId)
+  const [c] = await db.select({ to: max(claims.year) }).from(claims).where(eq(claims.personId, personId))
   const last = Math.max(now, ...events.map(e => yearOf(e.date)), c?.to ?? now)
-  return ruleYears().filter(y => y >= first && y <= last).reverse()
+  return ruleYears().filter(y => y <= last).reverse()
 }
 
 export interface YearTax {

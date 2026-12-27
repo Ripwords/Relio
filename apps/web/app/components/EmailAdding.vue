@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { isGoogle, usualHost, type MailProblem } from '~~/shared/mail'
+import { isGoogle, usualHost, yearLine, type MailProblem } from '~~/shared/mail'
 
 const { people, person } = await useScope()
 const { data: settings } = await useFetch('/api/settings', { key: 'settings' })
 const { data: mailboxes, refresh } = await useFetch('/api/mailboxes', { key: 'mailboxes' })
+const { data: earlier, refresh: refreshEarlier } = await useFetch('/api/mail-years', { key: 'mail-years' })
 const { act, busy } = useAct()
 const confirm = useConfirm()
 
@@ -29,8 +30,8 @@ function start(): void {
   typedHost = false
   adding.value = { personId: person.value.id, address: '', host: '', password: '', again: false }
 }
-function signInAgain(): void {
-  const m = opened.value
+function signInAgain(id = openId.value): void {
+  const m = mailboxes.value?.find(box => box.id === id)
   if (!m) return
   typedHost = true
   openId.value = null
@@ -51,8 +52,25 @@ async function remove(): Promise<void> {
     && await act(() => send(`/api/mailboxes/${m.id}`, 'DELETE'), 'Disconnected')) openId.value = null
 }
 
+const picked = ref<number>()
+/** The newest year on offer, until another is chosen. A year that was just started is no longer one. */
+const year = computed({
+  get: () => earlier.value?.choices.find(y => y === picked.value) ?? earlier.value?.choices[0],
+  set: (value) => { picked.value = value },
+})
+async function lookThrough(): Promise<void> {
+  const chosen = year.value
+  if (chosen !== undefined) await act(() => send('/api/mail-years', 'POST', { year: chosen }), `Looking through ${chosen}`)
+}
+
 let timer: ReturnType<typeof setInterval> | undefined
-onMounted(() => { timer = setInterval(() => { if (mailboxes.value?.some(m => m.checking)) refresh() }, 4000) })
+onMounted(() => {
+  timer = setInterval(() => {
+    if (!mailboxes.value?.some(m => m.checking)) return
+    void refresh()
+    void refreshEarlier()
+  }, 4000)
+})
 onUnmounted(() => clearInterval(timer))
 </script>
 
@@ -73,6 +91,27 @@ onUnmounted(() => clearInterval(timer))
     </ul>
     <UButton :label="mailboxes?.length ? 'Connect another mailbox' : 'Connect a mailbox'" color="neutral" variant="outline" class="mt-3" @click="start" />
 
+    <div v-if="mailboxes?.length && earlier && (earlier.choices.length || earlier.running.length || earlier.looked.length)" class="mt-5 space-y-2">
+      <form v-if="year !== undefined" class="space-y-2" @submit.prevent="lookThrough">
+        <div class="flex flex-wrap items-end gap-2">
+          <UFormField v-if="earlier.choices.length > 1" label="Look through another year"><USelect v-model="year" :items="earlier.choices.map(y => ({ label: String(y), value: y }))" class="w-28" /></UFormField>
+          <UButton type="submit" :label="`Look through ${year}`" color="neutral" variant="outline" :loading="busy" />
+        </div>
+        <p class="text-sm text-muted">
+          {{ mailboxes.length > 1 ? 'In every mailbox, a part with each hourly check.' : 'A part with each hourly check.' }}
+          <template v-if="settings?.reader">Each email that looks like a payslip, receipt or statement is sent to {{ settings.reader.name }} to sort.</template>
+        </p>
+      </form>
+      <ul v-if="earlier.running.length || earlier.looked.length" class="text-sm text-muted" aria-label="Years looked through">
+        <li v-for="r in earlier.running" :key="r.year">{{ yearLine(r) }}</li>
+        <li v-if="earlier.looked.length">{{ earlier.looked.join(', ') }}: looked through</li>
+      </ul>
+      <div v-for="m in earlier.stuck" :key="m.id" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <p class="min-w-0 text-sm text-warning wrap-anywhere">{{ m.address }}: {{ PROBLEMS[m.problem] }}</p>
+        <UButton v-if="m.problem === 'signIn'" label="Enter the password" color="neutral" variant="outline" class="shrink-0" @click="signInAgain(m.id)" />
+      </div>
+    </div>
+
     <UModal :open="adding !== null" :title="adding?.again ? 'Sign in again' : 'Connect a mailbox'" :description="adding?.again ? adding.address : 'For any mailbox that allows IMAP.'" @update:open="(o: boolean) => { if (!o) adding = null }">
       <template #body>
         <form v-if="adding" class="space-y-4" @submit.prevent="connect">
@@ -87,7 +126,7 @@ onUnmounted(() => clearInterval(timer))
             </p>
           </template>
           <p v-if="!adding.again" class="text-sm text-muted">
-            Relio goes back to 1 January. <template v-if="settings?.reader">Only emails that look like payslips, receipts or insurance are sent to {{ settings.reader.name }} to sort. The rest never leave your server.</template>
+            Relio goes back to 1 January of this year. <template v-if="settings?.reader">Only emails that look like payslips, receipts or insurance are sent to {{ settings.reader.name }} to sort. The rest never leave your server.</template>
             <template v-else>Emails are sorted on your server by the words in them. With AI reading on, fewer wrong ones are shown.</template>
             If this is a work address, check that your employer allows it.
           </p>
@@ -109,7 +148,7 @@ onUnmounted(() => clearInterval(timer))
             </ul>
           </section>
           <div class="flex flex-wrap gap-2">
-            <UButton v-if="opened.problem === 'signIn'" label="Enter the password" @click="signInAgain" />
+            <UButton v-if="opened.problem === 'signIn'" label="Enter the password" @click="signInAgain()" />
             <UButton v-else :label="opened.checking ? 'Checking' : 'Check now'" :loading="opened.checking || busy" @click="act(() => send(`/api/mailboxes/${opened!.id}/check`, 'POST'))" />
             <UButton label="Disconnect" color="error" variant="ghost" class="ml-auto" @click="remove" />
           </div>

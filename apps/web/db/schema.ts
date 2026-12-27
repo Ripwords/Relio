@@ -327,6 +327,22 @@ export const mailFolders = pgTable('mail_folders', {
   lastUid: bigint('last_uid', { mode: 'number' }).notNull(),
 }, t => [primaryKey({ columns: [t.mailboxId, t.path] })])
 
+/** How far one folder has been read for a year. */
+export interface YearMark { uidValidity: string, lastUid: number, done: boolean }
+
+/** A year of older mail someone asked to have gone through, for one mailbox. New mail is followed apart from this. */
+export const mailYears = pgTable('mail_years', {
+  mailboxId: uuid('mailbox_id').notNull().references(() => mailboxes.id, { onDelete: 'cascade' }),
+  year: integer('year').notNull(),
+  /** By folder path. A check that stops anywhere goes on from these. */
+  folders: jsonb('folders').$type<Record<string, YearMark>>().notNull().default({}),
+  /** The date on the last email passed, to say how far it is. */
+  reachedOn: date('reached_on', { mode: 'string' }),
+  /** Null while there is still mail from that year to go through. */
+  doneAt: at('done_at'),
+  createdAt: createdAt(),
+}, t => [primaryKey({ columns: [t.mailboxId, t.year] })])
+
 /** An email that may matter for tax. The email itself stays in the mailbox until someone presses Keep. */
 export const mailFinds = pgTable('mail_finds', {
   id: id(),

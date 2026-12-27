@@ -64,7 +64,7 @@ const notices = computed(() => {
       <span class="min-w-0 grow"><span class="block text-highlighted">{{ plural(emails.waiting.length, 'email') }} to look at</span><span class="block text-sm text-muted">Found in your mailbox. Choose which to keep.</span></span>
       <UIcon name="i-lucide-chevron-right" class="size-5 shrink-0 text-dimmed" />
     </NuxtLink>
-    <NextCard v-if="!lastChance || view.next.kind !== 'nothing'" :view="view" />
+    <NextCard v-if="!lastChance || view.next.kind !== 'nothing'" :view="view" :today="scope.today.value" />
     <YearEndCard v-if="lastChance" :found="lastChance" :year="view.year" @hide="hide" />
     <NuxtLink v-if="view.sources.length" to="/income" class="flex min-h-14 items-center gap-3 border-y border-default py-2">
       <UIcon name="i-lucide-wallet" class="size-5 shrink-0 text-muted" />

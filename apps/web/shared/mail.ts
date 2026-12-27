@@ -1,3 +1,5 @@
+import { monthName } from './months'
+
 export type MailProblem = 'signIn' | 'unreachable' | 'ai' | 'failed'
 export type MailWhat = 'pay' | 'insurance' | 'donation' | 'receipt' | 'tax'
 
@@ -11,4 +13,12 @@ export function usualHost(address: string): string {
   const domain = domainOf(address)
   if (!domain) return ''
   return domain === 'gmail.com' || domain === 'googlemail.com' ? GOOGLE : `mail.${domain}`
+}
+
+/** How far a year of older mail is, over every mailbox it was started for. */
+export interface YearProgress { year: number, done: number, of: number, reachedOn: string | null }
+
+export function yearLine({ year, done, of, reachedOn }: YearProgress): string {
+  if (of > 1) return `${year}: ${done} of ${of} mailboxes done`
+  return reachedOn?.startsWith(`${year}-`) ? `${year}: reached ${monthName(Number(reachedOn.slice(5, 7)))}` : `${year}: started`
 }

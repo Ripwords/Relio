@@ -5,7 +5,7 @@ import { PDFDocument } from '@napi-rs/canvas'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Db } from '../db/client'
-import { claims, documentPay, documents, mailboxes, mailFinds, mailFolders } from '../db/schema'
+import { claims, documentPay, documents, mailboxes, mailFinds, mailFolders, mailYears } from '../db/schema'
 import { ReadingFailed } from '../server/lib/ai-service'
 import type { AskModel } from '../server/lib/ask-model'
 import type { JudgeMail, Verdict } from '../server/lib/judge-mail'
@@ -16,12 +16,12 @@ import { pdfText } from '../server/lib/pdf-text'
 import type { Vault } from '../server/services/documents'
 import { rememberPassword } from '../server/services/file-passwords'
 import {
-  addMailbox, checkMailbox, dismissFinds, findFile, forgetFinds, keepFinds, keptToRead, listFinds, listMailboxes, mailboxesToCheck, MOST_PER_CHECK, openLocked,
+  addMailbox, checkMailbox, dismissFinds, earlierMail, findFile, forgetFinds, keepFinds, keptToRead, listFinds, listMailboxes, lookThroughYear, mailboxesToCheck, MOST_PER_CHECK, openLocked,
   readKept, removeMailbox, restoreFinds, unlockFile, unskipSender, viewFind,
 } from '../server/services/mailboxes'
 import { addTaxpayer } from '../server/services/people'
 import { yearView } from '../server/services/year'
-import { usualHost } from '../shared/mail'
+import { usualHost, yearLine } from '../shared/mail'
 import { emptyTables, RM, testDb } from './db'
 import { lockedPdf } from './locked-pdf'
 
@@ -56,6 +56,8 @@ class FakeMail {
   folders: Record<string, { uidValidity: string, mail: Sent[] }> = { INBOX: { uidValidity: '1', mail: [] } }
   fails: 'signIn' | 'unreachable' | null = null
   opened: string[] = []
+  /** What a look through an earlier year was shown, to see that nothing is listed twice. */
+  listed: string[] = []
   signIns = 0
   private find = (path: string, uid: number) => this.folders[path]?.mail[uid - 1]
   private source = (sent: Sent): Buffer => { this.opened.push(sent.subject); return eml(sent) }
@@ -70,6 +72,14 @@ class FakeMail {
       const { uidValidity, mail } = this.folders[path]!
       const from = mark?.uidValidity === uidValidity ? mark.lastUid : 0
       return { uidValidity, lastUid: Math.max(from, mail.length), messages: mail.map(this.summary).filter(m => m.uid > from && m.sentOn >= since) }
+    },
+    within: async (path, mark, { since, before }, most) => {
+      const { uidValidity, mail } = this.folders[path]!
+      const from = mark?.uidValidity === uidValidity ? mark.lastUid : 0
+      const all = mail.map(this.summary).filter(m => m.uid > from && m.sentOn >= since && m.sentOn < before)
+      const messages = all.slice(0, most)
+      this.listed.push(...messages.map(m => m.subject))
+      return { uidValidity, messages, reached: messages.at(-1)?.uid ?? from, more: all.length > most }
     },
     open: async (path, uid) => { const sent = this.find(path, uid); return sent ? this.source(sent) : null },
     openById: async (id) => {
@@ -589,6 +599,172 @@ describe('a connected mailbox', () => {
       await check(judged(pay).judge)
       const ids = await waiting()
       expect(await keepFinds(db, vault, ids, deps())).toEqual({ kept: ids, gone: 0, locked: 1, toRead: [], elsewhere: [] })
+    })
+  })
+
+  describe('looking through another year', () => {
+    const old = (subject: string, date: string): Sent => ({ subject, date })
+    const many = (n: number, date = '2025-03-04'): Sent[] => Array.from({ length: n }, (_, i) => old(`Receipt ${i}`, date))
+    const subjects = async () => (await finds()).map(f => f.subject).sort()
+    const years = () => db.select().from(mailYears)
+
+    it('offers every year with rules that some mailbox has not been through, and nothing without a mailbox', async () => {
+      expect((await earlierMail(db, TODAY)).choices).toEqual([2025, 2024, 2023])
+      await lookThroughYear(db, 2024, TODAY)
+      expect((await earlierMail(db, TODAY)).choices).toEqual([2025, 2023])
+      await removeMailbox(db, box)
+      expect(await earlierMail(db, TODAY)).toEqual({ choices: [], running: [], looked: [], stuck: [] })
+    })
+
+    it('refuses a year without rules, a year to come, and says nothing new for a year already followed', async () => {
+      await expect(lookThroughYear(db, 2019, TODAY)).rejects.toThrow()
+      await expect(lookThroughYear(db, 2027, TODAY)).rejects.toThrow()
+      expect(await lookThroughYear(db, 2026, TODAY)).toEqual([])
+      expect(await years()).toEqual([])
+    })
+
+    it('goes through that year only, not the years around it', async () => {
+      inbox(old('Receipt 2024', '2024-12-31'), old('Receipt first day', '2025-01-01'), old('Lunch in 2025?', '2025-05-05'), old('Receipt last day', '2025-12-31'), { subject: 'Receipt now' })
+      await check()
+      expect(await subjects()).toEqual(['Receipt now'])
+      expect(await lookThroughYear(db, 2025, TODAY)).toEqual([box])
+      expect((await earlierMail(db, TODAY)).running).toEqual([{ year: 2025, done: 0, of: 1, reachedOn: null }])
+      expect(await check()).toEqual({ found: 2, problem: null })
+      expect(await subjects()).toEqual(['Receipt first day', 'Receipt last day', 'Receipt now'])
+      expect(mail.opened).not.toContain('Receipt 2024')
+      expect((await finds()).find(f => f.subject === 'Receipt last day')?.sentOn).toBe('2025-12-31')
+      expect(await earlierMail(db, TODAY)).toEqual({ choices: [2024, 2023], running: [], looked: [2025], stuck: [] })
+      // Nothing is listed again once a year is done.
+      const listed = mail.listed.length
+      expect(await check()).toEqual({ found: 0, problem: null })
+      expect(mail.listed).toHaveLength(listed)
+      // Mail that arrives afterwards is still followed from where it was.
+      inbox({ subject: 'Receipt later' })
+      expect((await check())?.found).toBe(1)
+    })
+
+    it('does nothing new when pressed twice', async () => {
+      inbox(old('Receipt A', '2025-02-02'))
+      await lookThroughYear(db, 2025, TODAY)
+      await check()
+      expect(await lookThroughYear(db, 2025, TODAY)).toEqual([])
+      expect(await years()).toHaveLength(1)
+      expect(await check()).toEqual({ found: 0, problem: null })
+      expect(mail.opened).toEqual(['Receipt A'])
+      expect((await earlierMail(db, TODAY)).looked).toEqual([2025])
+    })
+
+    it('goes on after a stop without leaving out or repeating an email', async () => {
+      inbox(...many(6))
+      await lookThroughYear(db, 2025, TODAY)
+      let calls = 0
+      expect(await check(async () => { if (++calls === 3) throw new ReadingFailed('busy'); return yes })).toEqual({ found: 2, problem: 'ai' })
+      expect((await earlierMail(db, TODAY)).running).toEqual([{ year: 2025, done: 0, of: 1, reachedOn: '2025-03-04' }])
+      // A check that died right after an email was listed, before the mark was written, reads that one again and finds it once.
+      const [row] = await years()
+      await db.update(mailYears).set({ folders: { INBOX: { ...row!.folders.INBOX!, lastUid: 1 } } })
+      expect(await check()).toEqual({ found: 4, problem: null })
+      expect(await finds()).toHaveLength(6)
+      expect(mail.opened.filter(s => s !== 'Receipt 1' && s !== 'Receipt 2')).toEqual(['Receipt 0', 'Receipt 3', 'Receipt 4', 'Receipt 5'])
+      expect((await earlierMail(db, TODAY)).looked).toEqual([2025])
+    })
+
+    it('does a limited amount at a time, and new mail is read first while it runs', async () => {
+      inbox(...many(MOST_PER_CHECK + 5))
+      await check()
+      await lookThroughYear(db, 2025, TODAY)
+      expect((await check())?.found).toBe(MOST_PER_CHECK)
+      expect((await earlierMail(db, TODAY)).running).toMatchObject([{ year: 2025, done: 0, of: 1 }])
+      inbox({ subject: 'Receipt new' })
+      mail.opened = []
+      expect((await check())?.found).toBe(6)
+      expect(mail.opened[0]).toBe('Receipt new')
+      expect(mail.opened).toHaveLength(6)
+      expect(new Set(mail.listed).size).toBe(MOST_PER_CHECK + 5)
+      expect((await earlierMail(db, TODAY)).looked).toEqual([2025])
+    }, 30_000)
+
+    it('never lists an email twice: one already found, or a copy in another folder', async () => {
+      inbox(old('Receipt A', '2025-02-02'), old('Receipt B', '2025-02-03'))
+      mail.folders.Receipts = { uidValidity: '9', mail: [old('Receipt A', '2025-02-02')] }
+      await lookThroughYear(db, 2025, TODAY)
+      expect((await check())?.found).toBe(2)
+      expect(mail.opened).toEqual(['Receipt A', 'Receipt B'])
+      // Even going over the whole year again brings nothing back.
+      await db.update(mailYears).set({ folders: {}, doneAt: null })
+      expect((await check())?.found).toBe(0)
+      expect(await finds()).toHaveLength(2)
+    })
+
+    it('starts a folder again when the mail server renumbers it, and still finishes', async () => {
+      inbox(...many(4))
+      await lookThroughYear(db, 2025, TODAY)
+      let calls = 0
+      await check(async () => { if (++calls === 3) throw new ReadingFailed('busy'); return yes })
+      mail.folders.INBOX!.uidValidity = '2'
+      expect(await check()).toEqual({ found: 2, problem: null })
+      expect(await finds()).toHaveLength(4)
+      expect((await earlierMail(db, TODAY)).looked).toEqual([2025])
+      expect((await check())?.found).toBe(0)
+    })
+
+    describe('with several mailboxes', () => {
+      let other: FakeMail
+      let second: string
+      const route: WithMail = (account, use) => (account.address === 'other@example.org' ? other : mail).with(account, use)
+      const checkBox = (id: string) => checkMailbox(db, KEY, id, { withMail: route, judge: judged().judge, today: TODAY })
+      const connect = (address: string, today = TODAY) => addMailbox(db, KEY, { personId: me, address, host: 'mail.example.org', password: 'secret-pass' }, route, today)
+      beforeEach(async () => {
+        other = new FakeMail()
+        second = await connect('other@example.org')
+      })
+
+      it('starts every mailbox with one press, and one that cannot sign in does not hold up the rest', async () => {
+        inbox(old('Receipt mine', '2025-02-02'))
+        other.folders.INBOX!.mail.push(old('Receipt theirs', '2025-04-04'))
+        expect((await lookThroughYear(db, 2025, TODAY)).sort()).toEqual([box, second].sort())
+        other.fails = 'signIn'
+        expect((await checkBox(second))?.problem).toBe('signIn')
+        expect((await checkBox(box))?.found).toBe(1)
+        expect(await earlierMail(db, TODAY)).toEqual({
+          choices: [2024, 2023], running: [{ year: 2025, done: 1, of: 2, reachedOn: null }], looked: [],
+          stuck: [{ id: second, address: 'other@example.org', problem: 'signIn' }],
+        })
+        other.fails = null
+        await connect('other@example.org')
+        expect((await checkBox(second))?.found).toBe(1)
+        expect(await subjects()).toEqual(['Receipt mine', 'Receipt theirs'])
+        expect(await earlierMail(db, TODAY)).toEqual({ choices: [2024, 2023], running: [], looked: [2025], stuck: [] })
+      })
+
+      it('offers a year again for a mailbox connected later, and then starts only that one', async () => {
+        await lookThroughYear(db, 2025, TODAY)
+        await checkBox(box)
+        await checkBox(second)
+        expect((await earlierMail(db, TODAY)).looked).toEqual([2025])
+        other = new FakeMail()
+        await removeMailbox(db, second)
+        const late = await connect('other@example.org')
+        expect(await earlierMail(db, TODAY)).toMatchObject({ choices: [2025, 2024, 2023], running: [], looked: [] })
+        expect(await lookThroughYear(db, 2025, TODAY)).toEqual([late])
+        expect((await earlierMail(db, TODAY)).running).toEqual([{ year: 2025, done: 1, of: 2, reachedOn: null }])
+      })
+
+      it('offers this year only when a mailbox does not follow all of it', async () => {
+        expect((await earlierMail(db, '2027-02-01')).choices).toEqual([2025, 2024, 2023])
+        other = new FakeMail()
+        await removeMailbox(db, second)
+        const late = await connect('other@example.org', '2027-02-01')
+        expect((await earlierMail(db, '2027-02-01')).choices).toEqual([2026, 2025, 2024, 2023])
+        expect(await lookThroughYear(db, 2026, '2027-02-01')).toEqual([late])
+      })
+    })
+
+    it('says in a few words how far a year is', () => {
+      expect(yearLine({ year: 2025, done: 0, of: 1, reachedOn: null })).toBe('2025: started')
+      expect(yearLine({ year: 2025, done: 0, of: 1, reachedOn: '2025-03-09' })).toBe('2025: reached March')
+      expect(yearLine({ year: 2025, done: 0, of: 1, reachedOn: '2024-12-30' })).toBe('2025: started')
+      expect(yearLine({ year: 2025, done: 2, of: 3, reachedOn: '2025-03-09' })).toBe('2025: 2 of 3 mailboxes done')
     })
   })
 

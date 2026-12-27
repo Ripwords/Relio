@@ -1,7 +1,7 @@
 <script setup lang="ts">
-const { find, faded = false } = defineProps<{ find: EmailItem, faded?: boolean }>()
+const { find, thisYear, faded = false } = defineProps<{ find: EmailItem, thisYear: number, faded?: boolean }>()
 const emit = defineEmits<{ open: [] }>()
-const lines = computed(() => emailLines(find))
+const lines = computed(() => emailLines(find, thisYear))
 </script>
 
 <template>
