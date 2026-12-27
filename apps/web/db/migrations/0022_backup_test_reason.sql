@@ -1,0 +1,1 @@
+ALTER TABLE "backup_destination" ADD COLUMN "test_reason" text;

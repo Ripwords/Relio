@@ -55,6 +55,8 @@ const tokenLine = (token: OffsiteToken, now: Date): string => JSON.stringify({
 
 export const googleSettings = (client: OAuthClient, token: OffsiteToken, now: Date): string => settingsFor([
   ['type', 'drive'], ['client_id', client.id], ['client_secret', client.secret], ['scope', 'drive.file'], ['token', tokenLine(token, now)],
+  // Without this, what Relio prunes sits in Google's trash and counts against the storage for 30 more days.
+  ['use_trash', 'false'],
 ], 'Relio backup')
 
 /** Dropbox keeps Relio inside its own app folder, so the path is within that. */
@@ -73,7 +75,7 @@ export interface NewDestination { provider: OffsiteProvider, detail: string | nu
 
 /** Replaces any earlier destination, and asks the backup service to send a test file. */
 export async function connect(db: Db, secret: string, { provider, detail, settings }: NewDestination, now = new Date()): Promise<void> {
-  const values = { provider, detail, encryptedSettings: encryptText(settings, secret), connectedAt: now, testRequestedAt: now, testedAt: null, testProblem: null }
+  const values = { provider, detail, encryptedSettings: encryptText(settings, secret), connectedAt: now, testRequestedAt: now, testedAt: null, testProblem: null, testReason: null }
   await db.insert(backupDestination).values(values).onConflictDoUpdate({ target: backupDestination.only, set: values })
 }
 
@@ -97,7 +99,7 @@ export async function offsiteView(db: Db, stateDir: string, env: Env): Promise<O
         connectedAt: row.connectedAt.toISOString(),
         test: row.testedAt === null || (row.testRequestedAt !== null && row.testedAt < row.testRequestedAt)
           ? { state: 'waiting' as const, since: (row.testRequestedAt ?? row.connectedAt).toISOString() }
-          : row.testProblem ? { state: 'failed' as const, problem: row.testProblem } : { state: 'ok' as const, at: row.testedAt.toISOString() },
+          : row.testProblem ? { state: 'failed' as const, problem: row.testProblem, reason: row.testReason } : { state: 'ok' as const, at: row.testedAt.toISOString() },
       }
     : null
   return { inEnv: offsiteInEnv(env), destination, run, last }

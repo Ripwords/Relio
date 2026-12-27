@@ -1,11 +1,11 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Db } from '../db/client'
 import { backupDestination } from '../db/schema'
-import { notSetUp, offsiteLine, s3Problems, size, type OffsiteProblem, type OffsiteView } from '../shared/offsite'
+import { notSetUp, OFFSITE_GUIDE, offsiteKept, offsiteLine, s3Problems, size, type OffsiteProblem, type OffsiteView } from '../shared/offsite'
 import { createGoogleSignIn, dropboxAddress, exchangeDropboxCode, type Http, type HttpAnswer } from '../server/lib/offsite-sign-in'
 import { backupState, offsiteRun } from '../server/services/backup-status'
 import {
@@ -196,6 +196,9 @@ describe('settings for the backup service', () => {
     expect(google).toContain('type = drive\nclient_id = client-id.apps.example\nclient_secret = client-secret-value\nscope = drive.file\n')
     expect(google).toContain('token = {"access_token":"access-token-value","token_type":"Bearer","refresh_token":"refresh-token-value","expiry":"2026-12-27T04:00:00.000Z"}')
     expect(google).toContain('remote = offsite:Relio backup\n')
+    // What Relio prunes is deleted for good. In Google's trash it would count against the storage for 30 days more.
+    expect(google.split('\n')).toContain('use_trash = false')
+    expect(dropboxSettings(DROPBOX, TOKEN, NOW)).not.toContain('use_trash')
     const dropbox = dropboxSettings(DROPBOX, TOKEN, NOW)
     expect(dropbox).toContain('type = dropbox\nclient_id = app-key-value\nclient_secret = app-secret-value\n')
     expect(dropbox).toContain('remote = offsite:backup\n')
@@ -212,7 +215,7 @@ describe('the destination', () => {
   it('is stored encrypted and asks for a test file at once', async () => {
     await connect(db, KEY, { provider: 'google', detail: null, settings }, NOW)
     const stored = await row()
-    expect(stored).toMatchObject({ provider: 'google', connectedAt: NOW, testRequestedAt: NOW, testedAt: null, testProblem: null })
+    expect(stored).toMatchObject({ provider: 'google', connectedAt: NOW, testRequestedAt: NOW, testedAt: null, testProblem: null, testReason: null })
     expect(stored!.encryptedSettings).not.toContain('refresh-token-value')
     expect(decryptText(stored!.encryptedSettings, KEY)).toBe(settings)
   })
@@ -222,6 +225,13 @@ describe('the destination', () => {
     await connect(db, KEY, { provider: 's3', detail: 'my-relio-copy', settings: 'other' }, new Date(NOW.getTime() + 1000))
     expect(await db.select().from(backupDestination)).toHaveLength(1)
     expect(await row()).toMatchObject({ provider: 's3', detail: 'my-relio-copy' })
+  })
+
+  it('a new one starts without the old one\'s failed test', async () => {
+    await connect(db, KEY, { provider: 'google', detail: null, settings }, NOW)
+    await db.update(backupDestination).set({ testedAt: NOW, testProblem: 'other', testReason: 'Error 500: backend' })
+    await connect(db, KEY, { provider: 'google', detail: null, settings }, new Date(NOW.getTime() + 1000))
+    expect(await row()).toMatchObject({ testedAt: null, testProblem: null, testReason: null })
   })
 
   it('shows where and how the test went, and never a token, key or the settings', async () => {
@@ -235,7 +245,11 @@ describe('the destination', () => {
       for (const secret of [TOKEN.accessToken, TOKEN.refreshToken, GOOGLE.secret, GOOGLE.id, (await row())!.encryptedSettings]) expect(sent).not.toContain(secret)
 
       await db.update(backupDestination).set({ testedAt: new Date(NOW.getTime() + 4000), testProblem: 'signIn' })
-      expect((await offsiteView(db, dir, {})).destination?.test).toEqual({ state: 'failed', problem: 'signIn' })
+      expect((await offsiteView(db, dir, {})).destination?.test).toEqual({ state: 'failed', problem: 'signIn', reason: null })
+      // What Google said comes along, so that a failure nobody foresaw can be read on the screen.
+      await db.update(backupDestination).set({ testProblem: 'apiOff', testReason: 'Error 403: Google Drive API has not been used in project *** before or it is disabled. (accessNotConfigured)' })
+      expect((await offsiteView(db, dir, {})).destination?.test).toEqual({ state: 'failed', problem: 'apiOff', reason: 'Error 403: Google Drive API has not been used in project *** before or it is disabled. (accessNotConfigured)' })
+      await db.update(backupDestination).set({ testReason: null })
       await db.update(backupDestination).set({ testProblem: null })
       expect((await offsiteView(db, dir, {})).destination?.test).toEqual({ state: 'ok', at: new Date(NOW.getTime() + 4000).toISOString() })
       await requestTest(db, new Date(NOW.getTime() + 9000))
@@ -244,7 +258,7 @@ describe('the destination', () => {
       await writeFile(join(dir, 'status.json'), JSON.stringify({ finishedAt: '2026-12-27T03:10:00Z', ok: true, offsite: 'failed', offsiteProblem: 'full' }))
       await writeFile(join(dir, 'offsite.json'), JSON.stringify({ at: '2026-12-26T18:41:00Z', bytes: 1234567 }))
       expect(await offsiteView(db, dir, { BACKUP_OFFSITE_IN_ENV: 'yes' })).toMatchObject({
-        inEnv: true, run: { finishedAt: '2026-12-27T03:10:00Z', offsite: 'failed', problem: 'full' }, last: { at: '2026-12-26T18:41:00Z', bytes: 1234567 },
+        inEnv: true, run: { finishedAt: '2026-12-27T03:10:00Z', offsite: 'failed', problem: 'full' }, last: { at: '2026-12-26T18:41:00Z', bytes: 1234567, copies: null },
       })
     }
     finally { await rm(dir, { recursive: true, force: true }) }
@@ -271,15 +285,26 @@ describe('what the backup service reports', () => {
     expect(await offsiteRun(dir)).toEqual({ run: null, last: null })
     await writeFile(join(dir, 'status.json'), '{"finishedAt":"2026-12-27T03:10:00Z","ok":true,"offsite":"failed","offsiteProblem":"something new"}')
     await writeFile(join(dir, 'offsite.json'), '{"at":"yesterday"}')
-    expect(await offsiteRun(dir)).toEqual({ run: { finishedAt: '2026-12-27T03:10:00Z', offsite: 'failed', problem: 'other' }, last: null })
+    expect(await offsiteRun(dir)).toEqual({ run: { finishedAt: '2026-12-27T03:10:00Z', offsite: 'failed', problem: 'other', reason: null }, last: null })
+    await writeFile(join(dir, 'status.json'), '{"finishedAt":"2026-12-27T03:10:00Z","ok":true,"offsite":"failed","offsiteProblem":"apiOff","offsiteReason":"Error 403: Google Drive API has not been used in project *** before or it is disabled. (accessNotConfigured)"}')
+    expect((await offsiteRun(dir)).run).toEqual({ finishedAt: '2026-12-27T03:10:00Z', offsite: 'failed', problem: 'apiOff', reason: 'Error 403: Google Drive API has not been used in project *** before or it is disabled. (accessNotConfigured)' })
+    // A reason that is not one short line is left out, and the failure still counts.
+    await writeFile(join(dir, 'status.json'), JSON.stringify({ finishedAt: '2026-12-27T03:10:00Z', ok: true, offsite: 'failed', offsiteProblem: 'other', offsiteReason: 'x'.repeat(400) }))
+    expect((await offsiteRun(dir)).run).toMatchObject({ problem: 'other', reason: null })
+    await writeFile(join(dir, 'status.json'), JSON.stringify({ finishedAt: '2026-12-27T03:10:00Z', ok: true, offsite: 'ok', offsiteReason: 'left over' }))
+    expect((await offsiteRun(dir)).run).toMatchObject({ problem: null, reason: null })
     await writeFile(join(dir, 'offsite.json'), '{"at":"2026-12-26T18:41:00Z","bytes":null}')
-    expect((await offsiteRun(dir)).last).toEqual({ at: '2026-12-26T18:41:00Z', bytes: null })
+    expect((await offsiteRun(dir)).last).toEqual({ at: '2026-12-26T18:41:00Z', bytes: null, copies: null })
+    await writeFile(join(dir, 'offsite.json'), '{"at":"2026-12-26T18:41:00Z","bytes":212000000,"copies":34}')
+    expect((await offsiteRun(dir)).last).toEqual({ at: '2026-12-26T18:41:00Z', bytes: 212000000, copies: 34 })
+    await writeFile(join(dir, 'offsite.json'), '{"at":"2026-12-26T18:41:00Z","bytes":212000000,"copies":"many"}')
+    expect((await offsiteRun(dir)).last).toEqual({ at: '2026-12-26T18:41:00Z', bytes: 212000000, copies: null })
   })
 
   it('a failed copy to a destination since disconnected is not a failed backup', async () => {
     await writeFile(join(dir, 'status.json'), '{"finishedAt":"2026-12-27T02:10:00Z","ok":true,"offsite":"failed","offsiteProblem":"signIn"}')
     expect((await backupState(dir, NOW)).state).toBe('failed')
-    expect(await backupState(dir, NOW, false)).toEqual({ state: 'ok', finishedAt: '2026-12-27T02:10:00Z', offsite: 'off' })
+    expect(await backupState(dir, NOW, false)).toEqual({ state: 'ok', finishedAt: '2026-12-27T02:10:00Z', offsite: 'off', local: true })
   })
 })
 
@@ -297,7 +322,7 @@ describe('the line about the copy away from this server', () => {
   const line = (view: Partial<OffsiteView>, now = NOW) => offsiteLine({ inEnv: false, destination: null, run: null, last: null, ...view }, now, at)
   const google = (test: NonNullable<OffsiteView['destination']>['test'] = { state: 'ok', at: '2026-12-27T02:00:30Z' }): OffsiteView['destination'] =>
     ({ provider: 'google', detail: null, connectedAt: '2026-12-27T02:00:00Z', test })
-  const failed = (problem: OffsiteProblem | null) => ({ finishedAt: '2026-12-27T02:30:00Z', offsite: 'failed' as const, problem })
+  const failed = (problem: OffsiteProblem | null, reason: string | null = null) => ({ finishedAt: '2026-12-27T02:30:00Z', offsite: 'failed' as const, problem, reason })
 
   it('is absent when nothing is set up', () => {
     expect(line({})).toBeNull()
@@ -306,14 +331,15 @@ describe('the line about the copy away from this server', () => {
   it('follows the test file', () => {
     expect(line({ destination: google({ state: 'waiting', since: '2026-12-27T02:59:50Z' }) })).toEqual({ tone: 'waiting', text: 'Sending a test file to Google Drive…', action: null })
     expect(line({ destination: google({ state: 'waiting', since: '2026-12-27T02:58:00Z' }) })).toEqual({ tone: 'problem', text: 'The backup service has not answered. Check that it is running.', action: { kind: 'retry' } })
-    expect(line({ destination: google({ state: 'failed', problem: 'unreachable' }) })).toEqual({ tone: 'problem', text: 'Could not reach Google Drive. Relio tries again every hour.', action: { kind: 'retry' } })
+    expect(line({ destination: google({ state: 'failed', problem: 'unreachable', reason: null }) })).toEqual({ tone: 'problem', text: 'Could not reach Google Drive. Relio tries again every hour.', action: { kind: 'retry' } })
     expect(line({ destination: google() })).toEqual({ tone: 'waiting', text: 'Connected to Google Drive. The first copy is on its way.', action: null })
   })
 
   it('says where, when and how large the last copy is', () => {
-    const last = { at: '2026-12-27T02:41:00Z', bytes: 1_234_000_000 }
-    expect(line({ destination: google(), run: { finishedAt: '2026-12-27T02:41:05Z', offsite: 'ok', problem: null }, last }))
-      .toEqual({ tone: 'ok', text: 'Copy in Google Drive: 2026-12-27T02:41, 1.2 GB.', action: null })
+    const last = { at: '2026-12-27T02:41:00Z', bytes: 1_234_000_000, copies: null }
+    // The size has its own line under this one, with how many copies are kept.
+    expect(line({ destination: google(), run: { finishedAt: '2026-12-27T02:41:05Z', offsite: 'ok', problem: null, reason: null }, last }))
+      .toEqual({ tone: 'ok', text: 'Copy in Google Drive: 2026-12-27T02:41.', action: null })
     expect(line({ destination: { provider: 's3', detail: 'my-relio-copy', connectedAt: '2026-12-27T02:00:00Z', test: { state: 'ok', at: '2026-12-27T02:00:30Z' } }, last: { ...last, bytes: null } })?.text)
       .toBe('Copy in my-relio-copy: 2026-12-27T02:41.')
     expect(line({ inEnv: true, last })?.text).toBe('Copy in the storage set in .env: 2026-12-27T02:41, 1.2 GB.')
@@ -333,16 +359,38 @@ describe('the line about the copy away from this server', () => {
     expect(line({ destination: google(), run: failed('damaged') })).toEqual({ tone: 'problem', text: 'The copy in Google Drive did not pass its check. Delete the folder "Relio backup" there, then press Try now.', action: { kind: 'retry' } })
     expect(line({ destination: { ...google()!, provider: 'dropbox' }, run: failed('damaged') })).toMatchObject({ text: 'The copy in Dropbox did not pass its check. Delete the folder "backup" in Relio\'s app folder there, then press Try now.', action: { kind: 'retry' } })
     expect(line({ destination: { ...google()!, provider: 's3', detail: 'b' }, run: failed('damaged') })).toMatchObject({ text: 'The copy in b did not pass its check. Delete the folder "relio" in that bucket, then press Try now.', action: { kind: 'retry' } })
-    expect(line({ destination: google(), run: failed(null), last: { at: '2026-12-27T02:10:00Z', bytes: 5 } }))
+    expect(line({ destination: google(), run: failed(null), last: { at: '2026-12-27T02:10:00Z', bytes: 5, copies: null } }))
       .toEqual({ tone: 'problem', text: 'The copy to Google Drive failed. Relio tries again every hour. Last copy: 2026-12-27T02:10.', action: { kind: 'retry' } })
     expect(line({ inEnv: true, run: failed('signIn') })).toMatchObject({ text: 'The storage set in .env did not accept its sign-in. Check it there.', action: null })
+  })
+
+  it('names the Google Drive API when it is switched off, with the guide and a way to test again', () => {
+    const said = 'Error 403: Google Drive API has not been used in project *** before or it is disabled. (accessNotConfigured)'
+    const off = { tone: 'problem', text: 'Google Drive is switched off for your Google project. Turn on the Google Drive API, then press Try now.', action: { kind: 'retry' }, guide: { label: 'How to turn it on', url: `${OFFSITE_GUIDE}#when-relio-says-google-drive-is-switched-off` } }
+    // Straight after connecting: the test file is what finds it.
+    expect(line({ destination: google({ state: 'failed', problem: 'apiOff', reason: said }) })).toEqual(off)
+    expect(line({ destination: google(), run: failed('apiOff', said) })).toEqual(off)
+    expect(line({ destination: google(), run: failed('apiOff', said), last: { at: '2026-12-27T02:10:00Z', bytes: 5, copies: null } })).toEqual({ ...off, text: `${off.text} Last copy: 2026-12-27T02:10.` })
+    // Waiting an hour mends nothing here, so it is not promised.
+    expect(off.text).not.toMatch(/every hour/)
+    // Whoever set the storage in .env mends it there.
+    expect(line({ inEnv: true, run: failed('apiOff', said) })).toEqual({ tone: 'problem', text: 'The Google Drive API is switched off for the Google project behind the storage set in .env. Turn it on there.', action: null, guide: off.guide })
+  })
+
+  it('keeps what the provider said about a failure it has no name for', () => {
+    expect(line({ destination: google({ state: 'failed', problem: 'other', reason: 'Error 500: Internal Error (backendError)' }) }))
+      .toEqual({ tone: 'problem', text: 'The copy to Google Drive failed. Relio tries again every hour.', action: { kind: 'retry' }, detail: 'Error 500: Internal Error (backendError)' })
+    expect(line({ destination: google(), run: failed(null, 'Error 500: Internal Error (backendError)') })?.detail).toBe('Error 500: Internal Error (backendError)')
+    expect(line({ destination: google(), run: failed('other') })).not.toHaveProperty('detail')
+    // A failure with a name has its own sentence and needs no more.
+    expect(line({ destination: google(), run: failed('full', 'Error 403: storageQuotaExceeded') })).not.toHaveProperty('detail')
   })
 
   it('waits again once Try now got a test file through, until the copy that follows has run', () => {
     // The run failed at 02:30. A test file that arrived after it has asked the backup service for the copy again.
     const tested = (at: string) => google({ state: 'ok', at })
     expect(line({ destination: tested('2026-12-27T02:59:00Z'), run: failed('unreachable') })).toEqual({ tone: 'waiting', text: 'Sending the copy to Google Drive again…', action: null })
-    expect(line({ destination: tested('2026-12-27T02:59:00Z'), run: failed('damaged'), last: { at: '2026-12-27T02:10:00Z', bytes: 5 } })?.tone).toBe('waiting')
+    expect(line({ destination: tested('2026-12-27T02:59:00Z'), run: failed('damaged'), last: { at: '2026-12-27T02:10:00Z', bytes: 5, copies: null } })?.tone).toBe('waiting')
     // A test from before the failure asked for nothing, and one with no copy after an hour has not been answered.
     expect(line({ destination: tested('2026-12-27T02:20:00Z'), run: failed('unreachable') })?.tone).toBe('problem')
     expect(line({ destination: tested('2026-12-27T02:59:00Z'), run: failed('unreachable') }, new Date('2026-12-27T04:00:00Z'))?.tone).toBe('problem')
@@ -351,8 +399,26 @@ describe('the line about the copy away from this server', () => {
   })
 
   it('ignores a run and a copy from before this destination was connected', () => {
-    const earlier = { finishedAt: '2026-12-27T01:00:00Z', offsite: 'failed' as const, problem: 'full' as const }
-    expect(line({ destination: google(), run: earlier, last: { at: '2026-12-26T02:41:00Z', bytes: 9 } })?.text).toBe('Connected to Google Drive. The first copy is on its way.')
+    const earlier = { finishedAt: '2026-12-27T01:00:00Z', offsite: 'failed' as const, problem: 'full' as const, reason: null }
+    expect(line({ destination: google(), run: earlier, last: { at: '2026-12-26T02:41:00Z', bytes: 9, copies: null } })?.text).toBe('Connected to Google Drive. The first copy is on its way.')
+  })
+
+  it('says how much is kept there once it has been measured', () => {
+    const kept = (view: Partial<OffsiteView>) => offsiteKept({ inEnv: false, destination: null, run: null, last: null, ...view })
+    const last = { at: '2026-12-27T02:41:00Z', bytes: 212_000_000, copies: 34 }
+    expect(kept({ destination: google(), last })).toBe('Google Drive · 212 MB · 34 copies kept')
+    expect(kept({ destination: google(), last: { ...last, copies: 1 } })).toBe('Google Drive · 212 MB · 1 copy kept')
+    expect(kept({ destination: { ...google()!, provider: 's3', detail: 'my-relio-copy' }, last })).toBe('my-relio-copy · 212 MB · 34 copies kept')
+    // A copy made by an earlier version was not counted, and one that could not be measured has no size.
+    expect(kept({ destination: google(), last: { ...last, copies: null } })).toBe('Google Drive · 212 MB')
+    expect(kept({ destination: google(), last: { ...last, bytes: null } })).toBe('Google Drive · 34 copies kept')
+    expect(kept({ destination: google(), last: { ...last, bytes: null, copies: null } })).toBeNull()
+    // Nothing yet, a copy from before this place was connected, and storage in .env, which Relio never prunes.
+    expect(kept({ destination: google() })).toBeNull()
+    expect(kept({ destination: google(), last: { ...last, at: '2026-12-26T02:41:00Z' } })).toBeNull()
+    expect(kept({ inEnv: true, last })).toBeNull()
+    // It stays in view while a later copy fails.
+    expect(kept({ destination: google(), run: failed('apiOff'), last })).toBe('Google Drive · 212 MB · 34 copies kept')
   })
 
   it('writes sizes in the nearest unit', () => {
@@ -378,6 +444,70 @@ describe('the routine the backup service uses to read the settings', () => {
     catch (e) { error(String(e)) }
     expect(error).toHaveBeenCalledOnce()
     expect(error.mock.calls[0]![0]).not.toContain(KEY)
+  })
+})
+
+describe('what the backup service makes of a failure', () => {
+  const backup = join(import.meta.dirname, '../../backup')
+  /** What rclone prints when the Google Drive API is not enabled in the project that owns the client. */
+  const API_OFF = [
+    '2026/12/27 07:44:05 ERROR : relio-test-1798357445.txt: Post request put error: googleapi: Error 403: Google Drive API has not been used in project 123456789012 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/drive.googleapis.com/overview?project=123456789012 then retry. If you enabled this API recently, wait a few minutes for the action to propagate to our systems and retry.',
+    'Details:', '[', '  {', '    "@type": "type.googleapis.com/google.rpc.ErrorInfo",', '    "domain": "googleapis.com",', '    "metadata": {', '      "consumer": "projects/123456789012",', '      "service": "drive.googleapis.com"', '    },', '    "reason": "SERVICE_DISABLED"', '  },',
+    '  {', '    "@type": "type.googleapis.com/google.rpc.Help",', '    "links": [', '      {', '        "description": "Google developers console API activation",', '        "url": "https://console.developers.google.com/apis/api/drive.googleapis.com/overview?project=123456789012"', '      }', '    ]', '  }', ']', ', accessNotConfigured', '',
+  ].join('\n')
+  const SHORT = 'Error 403: Google Drive API has not been used in project *** before or it is disabled. (accessNotConfigured)'
+  let dir: string
+  beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), 'relio-said-')) })
+  afterEach(() => rm(dir, { recursive: true, force: true }))
+  /** Runs one routine of offsite-lib.sh on what was said, as backup.sh and offsite-test.sh do. */
+  const lib = async (call: string, said: string): Promise<{ out: string, log: string }> => {
+    await writeFile(join(dir, 'said'), said)
+    const result = spawnSync('sh', ['-c', `. ./offsite-lib.sh; ${call} "$1"`, 'sh', join(dir, 'said')], { cwd: backup, env: { PATH: `${backup}:${process.env.PATH}` }, encoding: 'utf8' })
+    return { out: result.stdout.trim(), log: result.stderr.trim() }
+  }
+  const kind = async (said: string): Promise<string> => (await lib('offsite_problem', said)).out
+  const load = (): Promise<{ reason: (said: string) => string }> => import(/* @vite-ignore */ join(backup, 'offsite.mjs'))
+
+  it('knows a switched-off Google Drive API in each way Google words it', async () => {
+    expect(await kind(API_OFF)).toBe('apiOff')
+    expect(await kind('googleapi: Error 403: Access Not Configured. Drive API has not been used in project 1 before or it is disabled., accessNotConfigured')).toBe('apiOff')
+    expect(await kind('  "reason": "SERVICE_DISABLED"')).toBe('apiOff')
+    expect(await kind('Google Drive API has not been used in project 1 before or it is disabled.')).toBe('apiOff')
+    // The kinds it knew before are as they were.
+    expect(await kind('googleapi: Error 403: The user\'s Drive storage quota has been exceeded., storageQuotaExceeded')).toBe('full')
+    expect(await kind('oauth2: "invalid_grant" "Token has been expired or revoked."')).toBe('signIn')
+    expect(await kind('dial tcp: lookup www.googleapis.com: no such host')).toBe('unreachable')
+    expect(await kind('')).toBe('unreachable')
+    expect(await kind('googleapi: Error 500: Internal Error, backendError')).toBe('other')
+  })
+
+  it('keeps one short line of what was said, with nothing that names an account', async () => {
+    const { reason } = await load()
+    expect(reason(API_OFF)).toBe(SHORT)
+    expect(reason(API_OFF)).not.toMatch(/123456789012|https?:|[{}"\n]/)
+    expect(reason('2026/12/27 07:44:05 ERROR : x.txt: Failed to copy: googleapi: Error 500: Internal Error, backendError\n')).toBe('Error 500: Internal Error (backendError)')
+    expect(reason('Fatal: unable to open repository at rclone:relio:: error talking HTTP to rclone: exit status 1\n')).toBe('unable to open repository at rclone:relio:: error talking HTTP to rclone: exit status 1')
+    // A token, an address or a long number never gets through, whatever a tool prints.
+    const leaky = reason('2026/12/27 07:44:05 ERROR : Failed for someone@example.com with token ya29.a0AfH6SMBx-abcdefghijklmnopqrstuvwxyz0123456789 and "refresh_token":"1//0gabcdefghijklmnopqrstuvwxyz0123456789" in project 987654321098\n')
+    expect(leaky).not.toMatch(/someone|example\.com|ya29|abcdefghij|0gabc|987654321098|["'\\]/)
+    expect(leaky).toContain('Failed for')
+    expect(reason('x'.repeat(10) + ' failed: ' + 'word '.repeat(100)).length).toBeLessThanOrEqual(160)
+    expect(reason('')).toBe('')
+    expect(reason('\n  }\n]\n')).toBe('')
+  })
+
+  it('has Google Drive delete for good, also for a place connected before that was in its settings', async () => {
+    const result = spawnSync('sh', ['-c', '. ./offsite-lib.sh; sh -c \'printf %s "$RCLONE_DRIVE_USE_TRASH"\''], { cwd: backup, env: { PATH: process.env.PATH }, encoding: 'utf8' })
+    expect(result.stdout).toBe('false')
+    const { settings } = await import(/* @vite-ignore */ join(backup, 'offsite.mjs')) as { settings: (type: string, id: string, secret: string, granted: Record<string, unknown>, folder: string) => string }
+    expect(settings('drive', 'id', 'secret', { access_token: 'a', refresh_token: 'r' }, 'Relio backup').split('\n')).toContain('use_trash = false')
+    expect(settings('dropbox', 'id', 'secret', { access_token: 'a', refresh_token: 'r' }, 'backup')).not.toContain('use_trash')
+  })
+
+  it('writes one readable line to the log, not pieces of what Google sent', async () => {
+    expect((await lib('offsite_said apiOff', API_OFF)).log).toBe(`backup: off-site: apiOff: ${SHORT}`)
+    expect((await lib('offsite_said unreachable', '')).log).toBe('backup: off-site: unreachable')
+    expect((await lib('offsite_reason', API_OFF)).out).toBe(SHORT)
   })
 })
 

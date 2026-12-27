@@ -29,9 +29,8 @@ const { waiting: toSort, progress: sortingAt, stopping: sortingStops, readAll: s
 const inRecords = computed(() => view.value ? waitingLine(view.value.recordsWaiting) : null)
 const notices = computed(() => {
   const list: { title: string, description: string, to: string, action: string }[] = []
-  const backup = settings.value?.backup
-  if (backup?.state === 'failed') list.push({ title: 'The last backup failed', description: 'Your records are safe here, but there is no fresh copy.', to: '/settings#backup', action: 'See backups' })
-  else if (backup?.state === 'late') list.push({ title: 'Backups have stopped', description: 'No backup has finished recently.', to: '/settings#backup', action: 'See backups' })
+  const backup = settings.value ? backupNotice(settings.value.backup) : null
+  if (backup) list.push(backup)
   const locked = mailboxes.value?.find(m => m.problem === 'signIn')
   if (locked) list.push({ title: 'Relio can no longer read your email', description: `Enter the password for ${locked.address} again.`, to: '/settings#email', action: 'See email' })
   if (retention.value?.review) list.push({ title: 'Some documents have been kept long enough', description: 'Decide whether to keep them longer.', to: '/settings#keeping', action: 'Review' })

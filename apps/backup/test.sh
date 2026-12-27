@@ -149,7 +149,7 @@ refused 'the off-site copy cannot be deleted' 403 tool a 'RESTIC_REPOSITORY=$BAC
 docker rm -fv "$offsite" >/dev/null
 docker run -d --name "$offsite" --network relio-test-a_default --memory 128m -e OPTIONS=--append-only restic/rest-server:0.14.0 >/dev/null
 refused 'an off-site target that turns the sign-in away is an error' 'cannot be opened' backup a
-case $(status a) in *'"ok":true,"offsite":"failed","offsiteProblem":"signIn"}') pass 'and the local copy still counts' ;; *) fail "status: $(status a)" ;; esac
+case $(status a) in *'"ok":true,"offsite":"failed","offsiteProblem":"signIn","offsiteReason":"'*'"}') pass 'and the local copy still counts' ;; *) fail "status: $(status a)" ;; esac
 
 # The place chosen in the app, which .env no longer names.
 docker rm -fv "$offsite" >/dev/null
@@ -205,13 +205,17 @@ pass 'the running service answers a request for a test file'
 tries=0
 until [ "$(tool a 'cat /state/offsite.json')" != "$before" ]; do tries=$((tries + 1)); [ "$tries" -lt 60 ] || fail 'and then makes the copy that was asked for'; sleep 1; done
 pass 'and then makes the copy that was asked for'
+case $(tool a 'cat /state/offsite.json') in *'"bytes":'[1-9]*',"copies":'[1-9]*'}') pass 'and counts what is kept there' ;; *) fail "offsite.json: $(tool a 'cat /state/offsite.json')" ;; esac
+same 'what is pruned from Google Drive is deleted for good, not moved to its trash' false "$(tool a '. offsite-lib.sh; printf %s "$RCLONE_DRIVE_USE_TRASH"')"
+holds 'and this rclone knows that setting' tool a 'rclone help flags drive-use-trash | grep -q RCLONE_DRIVE_USE_TRASH || rclone help backend drive | grep -q RCLONE_DRIVE_USE_TRASH'
 stack a rm -sf backup >/dev/null 2>&1
 
 choose a wrong-secret-key-000000001 relio-copy
 send_test a >> "$tmp/log" 2>&1
 same 'keys the storage turns away are a sign-in problem' signIn "$(tested a)"
-refused 'and stop the copy at once' 'off-site' backup a
-case $(status a) in *'"ok":true,"offsite":"failed","offsiteProblem":"signIn"}') pass 'while the local copy still counts' ;; *) fail "status: $(status a)" ;; esac
+same 'and what the storage said is kept for the app to show' t "$(sql a -c 'select test_reason is not null from backup_destination')"
+refused 'and stop the copy at once, named in one line' 'backup: off-site: signIn: ' backup a
+case $(status a) in *'"ok":true,"offsite":"failed","offsiteProblem":"signIn","offsiteReason":"'*'"}') pass 'while the local copy still counts' ;; *) fail "status: $(status a)" ;; esac
 choose a "$secret" no-such-bucket
 send_test a >> "$tmp/log" 2>&1
 same 'a bucket that is not there is named as that' notFound "$(tested a)"

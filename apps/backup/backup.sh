@@ -17,6 +17,7 @@ esac
 ok=false
 offsite=off
 problem=
+reason=
 said=
 [ -z "${BACKUP_OFFSITE_REPOSITORY:-}" ] || offsite=failed
 keep='--keep-daily 14 --keep-weekly 8 --keep-monthly 12'
@@ -25,7 +26,7 @@ keep='--keep-daily 14 --keep-weekly 8 --keep-monthly 12'
 
 finish() {
   rm -rf "$state/running" "$work" "$offsite_dir/backup.conf" ${said:+"$said"}
-  printf '{"finishedAt":"%s","ok":%s,"offsite":"%s"%s}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$ok" "$offsite" "${problem:+,\"offsiteProblem\":\"$problem\"}" > "$state/status.tmp"
+  printf '{"finishedAt":"%s","ok":%s,"offsite":"%s"%s%s}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$ok" "$offsite" "${problem:+,\"offsiteProblem\":\"$problem\"}" "${reason:+,\"offsiteReason\":\"$reason\"}" > "$state/status.tmp"
   chmod 644 "$state/status.tmp"
   mv "$state/status.tmp" "$state/status.json"
 }
@@ -115,28 +116,29 @@ copy() {
   fi
   restic copy --quiet --host relio 2> "$said"
 }
-# A place that cannot be reached is tried three times. A sign-in or a full disk will not mend itself.
+# A place that cannot be reached is tried three times. A sign-in, a full disk or a switched-off API will not mend itself.
 try=1
 until copy; do
   problem=$(offsite_problem "$said")
-  offsite_said "$said"
+  offsite_said "$problem" "$said"
   case $problem in unreachable | other) [ "$try" -lt 3 ] || exit 1 ;; *) exit 1 ;; esac
   try=$((try + 1))
   sleep 20
 done
 problem=
+reason=
 
 if [ "$chosen" = true ]; then
   # A target in .env is left alone, so that it can refuse deletion. This one is kept to the same rule as the local copy.
   # shellcheck disable=SC2086
-  restic forget --quiet --host relio --group-by host $keep --prune 2> "$said" || { problem=$(offsite_problem "$said"); offsite_said "$said"; exit 1; }
+  restic forget --quiet --host relio --group-by host $keep --prune 2> "$said" || { problem=$(offsite_problem "$said"); offsite_said "$problem" "$said"; exit 1; }
   # Once a week a different thirteenth is read back, so all of it within a quarter.
   week=$(date +%G-%V)
   if [ "$(cat "$state/offsite-checked" 2> /dev/null)" != "$week" ]; then
     if ! restic check --quiet --read-data-subset "$(( $(date +%-V) % 13 + 1 ))/13" 2> "$said"; then
       problem=$(offsite_problem "$said")
       [ "$problem" != other ] || problem=damaged
-      offsite_said "$said"
+      offsite_said "$problem" "$said"
       exit 1
     fi
     echo "$week" > "$state/offsite-checked"
@@ -144,7 +146,9 @@ if [ "$chosen" = true ]; then
 fi
 
 bytes=$(restic stats --quiet --no-lock --mode raw-data --json 2> /dev/null | sed -n 's/.*"total_size":\([0-9]*\).*/\1/p') || bytes=
-printf '{"at":"%s","bytes":%s}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${bytes:-null}" > "$state/offsite.tmp"
+# How many backups are kept there, for the app to show beside the size.
+copies=$(restic snapshots --quiet --no-lock --host relio --json 2> /dev/null | grep -o '"short_id"' | wc -l | tr -d ' ') || copies=
+printf '{"at":"%s","bytes":%s,"copies":%s}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${bytes:-null}" "${copies:-null}" > "$state/offsite.tmp"
 chmod 644 "$state/offsite.tmp"
 mv "$state/offsite.tmp" "$state/offsite.json"
 offsite=ok
