@@ -725,10 +725,13 @@ At the start of a new year, Relio carries over the details of the latest earlier
 
 Details are never carried backward. What you answer for 2026 changes nothing in 2025: marrying, having a child, a disability or buying a home says nothing about the year before. An earlier year you have not filled in starts unanswered, and Relio asks. Until you answer, it gives no relief that depends on the answer.
 
+There is one exception. **Single** means never married, so if you were single in 2026 you were single in every year before it. An earlier year with no marital status of its own shows **Single** with "Follows from 2026", and Relio does not ask. It goes by the nearest later year that has a marital status. If that year says married, divorced or widowed, the earlier year stays unanswered. If you later change 2026 from single to married, the earlier years become unanswered, not married. Only the marital status follows. Your other details for the earlier year are still asked.
+
 | Your details say | Meaning |
 |---|---|
 | **Married**, "Married since 2026" | Nobody answered for this year. It follows from [the year you married](#your-spouse) |
 | **Single**, "Married since 2026" | The same, for a year before you married. Press the row if you were married, divorced or widowed then |
+| **Single**, "Follows from 2026" | Nobody answered for this year. You were single in 2026, so you were single before it. Press the row if that is wrong |
 | "You married in 2026. Check this year." | This year's own answer does not fit that year, for example **Married** in 2025. Relio leaves it as it is. Press the row to correct it |
 | **Add the year you married** | You have a spouse in Relio without that year. Press it to enter the year |
 
@@ -804,6 +807,8 @@ Once the year ends, Home shows which form to use and when it is due, even if the
 Each regular side business has its own group. If you recorded its payments and costs, they are added up as **Sales** and **Costs**. MyTax also asks for costs by type and for what the business owns and owes, which Relio does not track.
 
 **Mark as filed** appears after the year has ended. It saves the figures as you sent them.
+
+If that year's details were carried from an earlier year and you never checked them, **Mark as filed** asks "Details carried from 2026. Still right?" Choose **Yes, the same** to file. Choose **No, check them first** and press **Check your details** to open them. Nothing is filed until you come back. If you file together and your spouse's details were carried too, choose their name and check theirs first.
 
 If you change something that affects that year's return afterwards, Relio tells you that your figures now differ. Changes to later years do not count. If you correct your return with LHDN, press **Mark as filed again**. Relio keeps every version.
 

@@ -71,6 +71,7 @@ describe('a later year never changes an earlier one', () => {
   })
   it('never asks whether an earlier year is the same as a later one', async () => {
     const id = await single()
+    await savePersonYear(db, id, 2026, { maritalStatus: 'divorced' })
     expect((await yearView(db, id, 2025, TODAY)).next).toEqual({ kind: 'question', question: { key: 'maritalStatus' } })
   })
   it('does not take the spouse’s records into a year the person was not married in', async () => {
@@ -81,6 +82,83 @@ describe('a later year never changes an earlier one', () => {
     expect(earlier.person.fromSpouse).toEqual([])
     expect(earlier.person.facts.spouseHasIncome).toBeNull()
     expect((await yearView(db, id, 2026, TODAY)).person.fromSpouse).toContain('spouseHasIncome')
+  })
+})
+
+describe('single in a later year', () => {
+  it('was single in every earlier year: no question, no spouse on a bill, no relief, nothing written', async () => {
+    const id = await single()
+    for (const year of [2025, 2024]) {
+      expect(await personYear(db, id, year)).toMatchObject({ maritalStatus: 'single', maritalFrom: 'later', maritalFromYear: 2026, checkMarriage: false, carriedFrom: null })
+      const view = await yearView(db, id, year, TODAY)
+      // Their own disability is not carried backward, so that is still asked. The status is not.
+      expect(view.next).toEqual({ kind: 'question', question: { key: 'selfIsDisabled' } })
+      expect(view.questions.map(q => q.key)).not.toContain('maritalStatus')
+      expect(await spouseOffered(id, year)).toBe(false)
+      expect(await relief(id, year, 'SPOUSE')).toBe(0)
+    }
+    expect((await db.select().from(personYears)).map(r => r.year)).toEqual([2026])
+  })
+  it('takes only the status from the later year, none of its other answers', async () => {
+    const id = await single()
+    await savePersonYear(db, id, 2026, { facts: { selfIsDisabled: true }, property: { priceSen: RM(400_000) } })
+    expect(await personYear(db, id, 2025)).toMatchObject({ maritalStatus: 'single', facts: { selfIsDisabled: null, isCitizen: null }, property: { priceSen: null } })
+    expect(await relief(id, 2025, 'DISABLED_SELF')).toBe(0)
+  })
+  it.each(['married', 'divorced', 'widowed'] as const)('says nothing about an earlier year when the later year is %s', async (status) => {
+    const id = await single()
+    await savePersonYear(db, id, 2026, { maritalStatus: status })
+    for (const year of [2025, 2024]) expect(await personYear(db, id, year)).toMatchObject({ maritalStatus: null, maritalFrom: null, maritalFromYear: null })
+    expect((await yearView(db, id, 2025, TODAY)).next).toEqual({ kind: 'question', question: { key: 'maritalStatus' } })
+  })
+  it('lets a year’s own answer win, and goes by the nearest later year only', async () => {
+    const id = await single()
+    await savePersonYear(db, id, 2024, { maritalStatus: 'divorced' })
+    expect(await personYear(db, id, 2024)).toMatchObject({ maritalStatus: 'divorced', maritalFrom: null })
+    // 2025 carries the divorce forward from 2024, which is an answer too.
+    expect(await personYear(db, id, 2025)).toMatchObject({ maritalStatus: 'divorced', maritalFrom: null, carriedFrom: 2024 })
+    // The nearest later year with a status is 2024, divorced, so 2026 being single says nothing here.
+    expect(await personYear(db, id, 2023)).toMatchObject({ maritalStatus: null, maritalFrom: null })
+  })
+  it('still follows when the year has answers of its own but no status', async () => {
+    const id = await single()
+    await savePersonYear(db, id, 2025, { facts })
+    expect(await personYear(db, id, 2025)).toMatchObject({ maritalStatus: 'single', maritalFrom: 'later', maritalFromYear: 2026, carriedFrom: null })
+    const [row] = await db.select().from(personYears).where(eq(personYears.year, 2025))
+    expect(row?.maritalStatus).toBeNull()
+  })
+  it('turns the earlier years unanswered, never married, when the later year becomes married', async () => {
+    const id = await single()
+    expect((await personYear(db, id, 2025)).maritalStatus).toBe('single')
+    await savePersonYear(db, id, 2026, { maritalStatus: 'married' })
+    for (const year of [2025, 2024]) expect((await personYear(db, id, year)).maritalStatus).toBeNull()
+    expect(await spouseOffered(id, 2025)).toBe(true)
+  })
+  it('does not go by a later “single” that the year of the marriage overrules', async () => {
+    const id = await single()
+    await savePersonYear(db, id, 2023, { maritalStatus: 'married' })
+    await spouseOf(id, 2025)
+    // 2026 still says single in its row, but counts as married. 2024 is single because it is before the marriage.
+    expect(await personYear(db, id, 2026)).toMatchObject({ maritalStatus: 'married', maritalFrom: 'marriage' })
+    expect(await personYear(db, id, 2024)).toMatchObject({ maritalStatus: 'married', carriedFrom: 2023 })
+    expect(await personYear(db, id, 2022)).toMatchObject({ maritalStatus: 'single', maritalFrom: 'marriage', maritalFromYear: 2025 })
+  })
+  it('is written down when the year is filed, and then never worked out again', async () => {
+    const id = await single()
+    await fileYear(db, { personId: id, year: 2025, filedOn: '2026-03-01', type: 'separate' }, TODAY)
+    await savePersonYear(db, id, 2026, { maritalStatus: 'married' })
+    const filed = await yearView(db, id, 2025, TODAY)
+    expect(filed.person).toMatchObject({ maritalStatus: 'single', maritalFrom: null })
+    expect(filed.filed?.changed).toBe(false)
+    expect((await personYear(db, id, 2024)).maritalStatus).toBe('single')
+  })
+  it('leaves a filed year with no status unanswered', async () => {
+    const id = await single()
+    await savePersonYear(db, id, 2026, { maritalStatus: 'married' })
+    await fileYear(db, { personId: id, year: 2025, filedOn: '2026-03-01', type: 'separate' }, TODAY)
+    await savePersonYear(db, id, 2026, { maritalStatus: 'single' })
+    expect((await personYear(db, id, 2025)).maritalStatus).toBeNull()
+    expect((await yearView(db, id, 2025, TODAY)).filed?.changed).toBe(false)
   })
 })
 
@@ -193,6 +271,41 @@ describe('married since', () => {
     await spouseOf(id, 2026)
     expect((await personYear(db, id, 2025)).maritalStatus).toBe('divorced')
     expect((await personYear(db, id, 2027)).maritalStatus).toBe('married')
+  })
+})
+
+describe('marking a year as filed', () => {
+  const file = (personId: string, year: number, more: { detailsSame?: boolean, type?: 'separate' | 'joint' | 'jointWithSpouse' } = {}) =>
+    fileYear(db, { personId, year, filedOn: '2026-03-01', type: 'separate', ...more }, TODAY)
+
+  it('asks first when the year’s details were carried and never checked', async () => {
+    const id = await single()
+    await savePersonYear(db, id, 2024, { maritalStatus: 'single', facts })
+    expect((await yearView(db, id, 2025, TODAY)).carriedFrom).toBe(2024)
+    await expect(file(id, 2025)).rejects.toThrow('Your details for 2025 were carried from 2024. Check them first.')
+    expect((await yearView(db, id, 2025, TODAY)).filed).toBeNull()
+    await file(id, 2025, { detailsSame: true })
+    const filed = await yearView(db, id, 2025, TODAY)
+    expect(filed.filed?.changed).toBe(false)
+    expect(filed.carriedFrom).toBeNull()
+  })
+  it('does not ask for a year with details of its own, or one whose status only follows', async () => {
+    const id = await single()
+    await file(id, 2025)
+    expect((await yearView(db, id, 2025, TODAY)).filed).not.toBeNull()
+  })
+  it('refuses a joint return while the spouse’s details are unchecked, and says whose', async () => {
+    const id = await single()
+    const spouse = await spouseOf(id, 2020)
+    await addSource(db, { personId: spouse.id, kind: 'job', name: 'Other employer', startDate: '2024-01-01', endDate: null, monthlySen: RM(3000) })
+    await savePersonYear(db, id, 2025, { facts: { ...facts, livedWithSpouseAllYear: true } })
+    await savePersonYear(db, spouse.id, 2024, { facts: { ...facts, livedWithSpouseAllYear: true } })
+    await expect(file(id, 2025, { type: 'joint', detailsSame: true })).rejects.toThrow('Bakar’s details for 2025 were carried from 2024. Choose their name and check them first.')
+    await expect(file(id, 2025, { type: 'jointWithSpouse', detailsSame: true })).rejects.toThrow('Bakar’s details for 2025 were carried from 2024. Choose their name and check them first.')
+    expect((await yearView(db, id, 2025, TODAY)).filed).toBeNull()
+    await savePersonYear(db, spouse.id, 2025, {})
+    await file(id, 2025, { type: 'jointWithSpouse' })
+    expect((await yearView(db, spouse.id, 2025, TODAY)).filed?.type).toBe('joint')
   })
 })
 

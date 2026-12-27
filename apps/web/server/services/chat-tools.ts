@@ -233,7 +233,8 @@ async function yearTold({ db, personId, today }: ToolContext, year: number) {
     rules: view.rules.status,
     maritalStatus: view.person.maritalStatus,
     maritalStatusIs: view.person.maritalStatus === null ? 'not answered for this year'
-      : view.person.maritalFrom ? `not answered for this year: it follows from marrying in ${view.person.marriedSince}`
+      : view.person.maritalFrom === 'marriage' ? `not answered for this year: it follows from marrying in ${view.person.marriedSince}`
+        : view.person.maritalFrom === 'later' ? `not answered for this year: it follows from being single (never married) in ${view.person.maritalFromYear}`
         : view.carriedFrom ? `carried from ${view.carriedFrom}, not checked for this year` : 'answered for this year',
     income: view.sources.map(s => ({
       sourceId: s.id, kind: s.kind, name: s.name, startDate: s.startDate, endDate: s.endDate, monthlyPay: ringgit(s.monthlySen),

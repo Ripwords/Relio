@@ -145,8 +145,13 @@ export async function childrenIn(db: Tx, year: number): Promise<ChildInYear[]> {
 
 export interface PersonYear {
   maritalStatus: MaritalStatus | null
-  /** `marriage`: nobody answered this for the year. It follows from the year the person married. */
-  maritalFrom: 'marriage' | null
+  /**
+   * Nobody answered this for the year. `marriage`: it follows from the year the person married.
+   * `later`: it follows from a later year in which the person was still single.
+   */
+  maritalFrom: 'marriage' | 'later' | null
+  /** The year `maritalFrom` goes by: the year of the marriage, or the later year that says single. */
+  maritalFromYear: number | null
   /** The status disagrees with the year of the marriage, and is left as it is: a year’s own “married” before it, or a filed year. */
   checkMarriage: boolean
   facts: Facts
@@ -155,37 +160,45 @@ export interface PersonYear {
   carriedFrom: number | null
 }
 
-interface StatusIn { status: MaritalStatus | null, from: PersonYear['maritalFrom'], check: boolean }
+interface StatusIn { status: MaritalStatus | null, from: PersonYear['maritalFrom'], fromYear: number | null, check: boolean }
 
 /**
  * A year’s marital status. `answered` is what the year says itself or carries from the latest earlier year, given in `answeredFor`.
  * With a year of marriage: married from then on, unless a divorce or a death was recorded since, and single before it unless a year says otherwise.
- * “Single” means never married, so it cannot stand in a year since the marriage. A filed year is never worked out again.
+ * “Single” means never married, so it cannot stand in a year since the marriage, and someone single in a later year was single in
+ * every year before it: `singleIn` is the nearest later year with a status of its own, when that status is single.
+ * Married, divorced or widowed later says nothing about earlier. A filed year is never worked out again.
  */
-export function statusIn(year: number, answered: MaritalStatus | null, answeredFor: number | null, marriedSince: number | null, filed: boolean): StatusIn {
+export function statusIn(year: number, answered: MaritalStatus | null, answeredFor: number | null, marriedSince: number | null, filed: boolean, singleIn: number | null = null): StatusIn {
   const settled = (status: MaritalStatus | null): StatusIn => ({
-    status, from: null,
+    status, from: null, fromYear: null,
     check: marriedSince !== null && (year < marriedSince ? status === 'married' : status === null || status === 'single'),
   })
-  if (marriedSince === null || filed) return settled(answered)
-  if (year < marriedSince) return answered === null ? { status: 'single', from: 'marriage', check: false } : settled(answered)
+  if (filed) return settled(answered)
+  if (marriedSince === null || year < marriedSince) {
+    if (answered !== null) return settled(answered)
+    if (marriedSince !== null) return { status: 'single', from: 'marriage', fromYear: marriedSince, check: false }
+    return singleIn === null ? settled(null) : { status: 'single', from: 'later', fromYear: singleIn, check: false }
+  }
   const ended = (answered === 'divorced' || answered === 'widowed') && answeredFor !== null && answeredFor >= marriedSince
-  return ended || answered === 'married' ? settled(answered) : { status: 'married', from: 'marriage', check: false }
+  return ended || answered === 'married' ? settled(answered) : { status: 'married', from: 'marriage', fromYear: marriedSince, check: false }
 }
 
-/** What a year says itself or carries, before the year of the marriage is taken into account. */
+/** What a year says itself or carries, before the year of the marriage and the later years are taken into account. */
 async function answersIn(db: Tx, personId: string, year: number) {
   const person = await getTaxpayer(db, personId)
-  const row = nearest(await db.select().from(personYears).where(eq(personYears.personId, personId)), year)
+  const rows = await db.select().from(personYears).where(eq(personYears.personId, personId))
+  const row = nearest(rows, year)
   const [filed] = await db.select({ year: filings.year }).from(filings).where(and(eq(filings.personId, personId), eq(filings.year, year))).limit(1)
-  return { person, row, filed: !!filed && row?.year === year }
+  const later = rows.filter(r => r.year > year && r.maritalStatus !== null).sort((a, b) => a.year - b.year)[0]
+  return { person, row, filed: !!filed && row?.year === year, singleIn: later?.maritalStatus === 'single' ? later.year : null }
 }
 
 export async function personYear(db: Tx, personId: string, year: number): Promise<PersonYear> {
-  const { person, row, filed } = await answersIn(db, personId, year)
-  const { status, from, check } = statusIn(year, row?.maritalStatus ?? null, row?.year ?? null, person.marriedSince, filed)
+  const { person, row, filed, singleIn } = await answersIn(db, personId, year)
+  const { status, from, fromYear, check } = statusIn(year, row?.maritalStatus ?? null, row?.year ?? null, person.marriedSince, filed, singleIn)
   return {
-    maritalStatus: status, maritalFrom: from, checkMarriage: check,
+    maritalStatus: status, maritalFrom: from, maritalFromYear: fromYear, checkMarriage: check,
     facts: { ...emptyFacts(), ...row?.facts },
     property: { priceSen: null, agreementDate: null, firstInterestYear: null, sharePercent: 100, ...row?.property },
     carriedFrom: row && row.year !== year ? row.year : null,
@@ -196,7 +209,7 @@ export interface PersonYearInput { maritalStatus?: MaritalStatus | null, facts?:
 
 /**
  * Saving anything, even nothing, confirms the carried answers for this year.
- * A status that only follows from the year of the marriage is not written down, so correcting that year corrects this one too.
+ * A status that only follows from the year of the marriage, or from a later year, is not written down, so correcting that year corrects this one too.
  * `freeze` writes it down: a filed year keeps what it was filed with.
  */
 export async function savePersonYear(db: Tx, personId: string, year: number, patch: PersonYearInput, freeze = false): Promise<void> {

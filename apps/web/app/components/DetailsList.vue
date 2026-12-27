@@ -14,7 +14,8 @@ const yesNo = (v: boolean | null | undefined): string => v === null || v === und
 const partner = computed(() => people.find(p => p.id === view.person.spouseId))
 /** Where the marital status comes from, when nobody answered it for this year. */
 const maritalNote = computed(() => {
-  const { marriedSince, checkMarriage, maritalFrom } = view.person
+  const { marriedSince, checkMarriage, maritalFrom, maritalFromYear } = view.person
+  if (maritalFrom === 'later') return `Follows from ${maritalFromYear}`
   if (marriedSince === null) return null
   return checkMarriage ? `You married in ${marriedSince}. Check this year.` : maritalFrom ? `Married since ${marriedSince}` : null
 })

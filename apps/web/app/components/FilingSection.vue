@@ -34,9 +34,16 @@ async function copy(group: string, row: FigureRow): Promise<void> {
   }
   catch { toast.add({ title: 'Could not copy. Select the amount and copy it yourself.', color: 'error' }) }
 }
+/** Filing freezes the details, so ones carried from an earlier year and never checked are asked about here, once. */
+const same = ref<'yes' | 'no'>()
 async function markFiled(): Promise<void> {
   emit('filing')
-  if (await act(() => send('/api/filings', 'POST', { personId: view.person.id, year: view.year, filedOn: filedOn.value, type: type.value }), 'Marked as filed')) filing.value = false
+  const body = { personId: view.person.id, year: view.year, filedOn: filedOn.value, type: type.value, detailsSame: same.value === 'yes' }
+  if (await act(() => send('/api/filings', 'POST', body), 'Marked as filed')) filing.value = false
+}
+async function checkDetails(): Promise<void> {
+  filing.value = false
+  await navigateTo({ path: '/year', hash: '#details' })
 }
 </script>
 
@@ -76,7 +83,11 @@ async function markFiled(): Promise<void> {
         <form class="space-y-4" @submit.prevent="markFiled">
           <UFormField label="Date you filed"><UInput v-model="filedOn" type="date" class="w-full" required :max="today" :min="`${view.year + 1}-01-01`" /></UFormField>
           <UFormField v-if="view.household?.jointAvailable" label="How did you file?"><URadioGroup v-model="type" :items="[{ label: 'Separately', value: 'separate' }, { label: `Together, on ${view.person.name}’s return`, value: 'joint' }, { label: `Together, on ${view.household.spouseName}’s return`, value: 'jointWithSpouse' }]" /></UFormField>
-          <UButton type="submit" label="Mark as filed" block :loading="busy" />
+          <UFormField v-if="view.carriedFrom" :label="`Details carried from ${view.carriedFrom}. Still right?`" help="Marital status and your other answers.">
+            <URadioGroup v-model="same" required :items="[{ label: 'Yes, the same', value: 'yes' }, { label: 'No, check them first', value: 'no' }]" />
+          </UFormField>
+          <UButton v-if="view.carriedFrom && same === 'no'" label="Check your details" block @click="checkDetails" />
+          <UButton v-else type="submit" label="Mark as filed" block :loading="busy" />
         </form>
       </template>
     </UModal>

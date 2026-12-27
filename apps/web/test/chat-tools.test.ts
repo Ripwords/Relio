@@ -255,6 +255,23 @@ describe('chat tools', () => {
     expect(value).not.toMatch(/Sen"/)
   })
 
+  it('tells the model where the marital status of a year comes from', async () => {
+    const told = async (year: number): Promise<string> => {
+      const set = tools()
+      const output = ok(await set.look_at_year.execute({ year }, call))
+      return set.look_at_year.toModelOutput({ toolCallId: 'call', output }).value
+    }
+    expect(await told(2025)).toContain('"maritalStatusIs":"not answered for this year"')
+    await savePersonYear(db, aina, 2026, { maritalStatus: 'single' })
+    expect(await told(2026)).toContain('"maritalStatusIs":"answered for this year"')
+    const earlier = await told(2025)
+    expect(earlier).toContain('"maritalStatus":"single"')
+    expect(earlier).toContain('"maritalStatusIs":"not answered for this year: it follows from being single (never married) in 2026"')
+    expect(await told(2027)).toContain('"maritalStatusIs":"carried from 2026, not checked for this year"')
+    await savePersonYear(db, aina, 2026, { maritalStatus: 'married' })
+    expect(await told(2025)).toContain('"maritalStatusIs":"not answered for this year"')
+  })
+
   it('takes back only a waiting claim from this conversation', async () => {
     const [first] = ok(await suggest({})).suggested as ClaimsResult['suggested']
     shown.clear()
