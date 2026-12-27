@@ -38,10 +38,9 @@ watch(() => item, (now, before) => {
 
 const isImage = computed(() => item.mime.startsWith('image/'))
 const file = computed(() => `/api/documents/${item.id}/file`)
-const linkable = computed(() => view.claims.filter(c => !item.claims.some(l => l.id === c.id)))
-const waiting = computed(() => view.claims.filter(c => c.status === 'suggested' && item.claims.some(l => l.id === c.id)))
-const settled = computed(() => item.claims.filter(c => c.status === 'confirmed'))
-const claimName = (id: string, code: string): string => view.claims.find(c => c.id === id)?.name ?? code
+const proof = computed(() => documentProof(item, form.kind, view))
+const relief = computed(() => proof.value.relief)
+const income = computed(() => proof.value.income)
 /** Only what was changed is sent, so a detail that was read for you is not taken as typed. */
 async function save(): Promise<void> {
   form.vendor = form.vendor.trim()
@@ -97,12 +96,22 @@ async function claimIt(): Promise<void> {
   if (!fields.value?.reportValidity()) return
   if (await act(save)) claiming.value = true
 }
+/** Uses this document as proof for a claim or an income, then empties the picker: what was chosen is no longer a choice. */
+async function useAsProof(target: { claimId: string } | { sourceId: string }): Promise<void> {
+  if (!await act(() => send(`/api/documents/${item.id}/link`, 'POST', target), 'Added as proof')) return
+  claimId.value = undefined
+  sourceId.value = undefined
+}
+/** Enough to tell two claims under one relief apart: what it was for, when that was noted. */
+const claimLabel = (c: YearView['claims'][number]): string => [c.name, c.note || c.vendors[0], rm(c.amountSen)].filter(Boolean).join(', ')
 async function bin(): Promise<void> {
   if (await act(() => send(`/api/documents/${item.id}`, 'DELETE'), 'Moved to the bin for 30 days')) emit('close')
 }
 
 /** What to offer for the copies of this bill. With three or more, the person ticks which ones go: nothing goes that is not ticked. */
 const choice = computed(() => copies.length ? duplicateChoice(item, copies) : null)
+/** One solid button at a time: settle the copies, else confirm what waits or start the first claim, else save. */
+const primary = computed(() => choice.value && choice.value.action !== 'none' ? 'duplicate' : relief.value?.lead ?? 'save')
 const several = computed(() => copies.length > 1)
 const what = computed(() => item.kind === 'income' ? 'pay document' : 'bill')
 /** The copies a confirmed claim uses, with what for. They are the ones that stay, so they are named first. */
@@ -304,37 +313,67 @@ async function different(others: DocumentItem[]): Promise<void> {
         <UFormField label="What is it?">
           <URadioGroup v-model="form.kind" orientation="horizontal" :ui="{ fieldset: 'flex-wrap gap-y-2' }" :items="[{ label: 'Receipt', value: 'receipt' }, { label: 'Income', value: 'income' }, { label: 'Tax payment', value: 'tax' }, { label: 'Other', value: 'other' }]" />
         </UFormField>
-        <p v-if="form.kind === 'tax'" class="text-sm text-muted">Proof of tax you paid to LHDN, such as a PCB or CP500 payment. It is kept as proof and never claimed as a relief.</p>
+        <p v-if="form.kind === 'tax'" class="text-sm text-muted">Proof of tax paid, never a relief.</p>
         <UFormField label="From"><UInput v-model="form.vendor" class="w-full" maxlength="120" placeholder="Shop, clinic or employer" /></UFormField>
         <div class="grid gap-4 sm:grid-cols-2">
           <UFormField label="Date on it"><UInput v-model="form.documentDate" type="date" class="w-full" /></UFormField>
           <UFormField label="Total"><MoneyInput v-model="form.totalSen" /></UFormField>
         </div>
         <UFormField v-if="years.length > 1" label="Tax year"><USelect v-model="form.year" :items="years.map(y => ({ label: String(y), value: y }))" class="w-full" /></UFormField>
-        <p v-if="habit && form.kind === 'receipt' && item.issuer" class="text-sm text-muted">Your other {{ item.issuer.name }} bills are under {{ habit.name }}. The button below starts with that relief.</p>
-        <div class="flex flex-wrap gap-2">
-          <UButton v-if="form.kind === 'receipt'" type="button" :label="item.claims.length ? 'Claim another relief with this' : 'Claim a relief with this'" :color="item.claims.length ? 'neutral' : 'primary'" :variant="item.claims.length ? 'outline' : 'solid'" :loading="busy" @click="claimIt" />
-          <UButton type="submit" label="Save" :color="form.kind === 'receipt' && !item.claims.length ? 'neutral' : 'primary'" :variant="form.kind === 'receipt' && !item.claims.length ? 'outline' : 'solid'" :loading="busy" />
-        </div>
+        <UButton type="submit" label="Save details" :color="primary === 'save' ? 'primary' : 'neutral'" :variant="primary === 'save' ? 'solid' : 'outline'" :loading="busy" />
       </form>
 
-      <section v-if="waiting.length">
-        <h3 class="text-sm font-medium text-highlighted">{{ waiting.length > 1 ? 'Suggested claims' : 'Suggested claim' }}</h3>
-        <p class="text-sm text-muted">{{ waiting.length > 1 ? 'Check them, then confirm. They do not count' : 'Check it, then confirm. It does not count' }} until you do.</p>
-        <ClaimLine v-for="claim in waiting" :key="claim.id" :claim="claim" :view="view" :open-document="item.id" />
+      <section v-if="relief" class="space-y-3 border-t border-default pt-4">
+        <h3 class="text-sm font-medium text-default">Tax relief</h3>
+        <div v-if="relief.confirmed.length" class="divide-y divide-default">
+          <template v-for="line in relief.confirmed" :key="line.id">
+            <ClaimLine v-if="line.claim" :claim="line.claim" :summary="line.label" :counts="line.counts" :why="line.why" :view="view" :open-document="item.id" />
+            <p v-else class="py-2 font-medium text-highlighted [overflow-wrap:anywhere]">{{ line.label }}</p>
+          </template>
+        </div>
+        <p v-else-if="!relief.waiting.length" class="font-medium text-highlighted">Not used for a relief yet</p>
+        <template v-if="relief.first">
+          <p v-if="habit && item.issuer" class="text-sm text-muted [overflow-wrap:anywhere]">Other {{ item.issuer.name }} bills are under {{ habit.name }}</p>
+          <UButton label="Claim a relief with this" :variant="primary === 'claim' ? 'solid' : 'outline'" :loading="busy" @click="claimIt" />
+        </template>
+        <div v-if="relief.waiting.length">
+          <h4 class="font-medium text-highlighted">{{ relief.waiting.length > 1 ? 'Suggested claims' : 'Suggested claim' }}</h4>
+          <p class="text-sm text-muted">Not counted until confirmed</p>
+          <template v-for="line in relief.waiting" :key="line.id">
+            <ClaimLine v-if="line.claim" :claim="line.claim" :view="view" :open-document="item.id" :solid="primary === 'confirm' && relief.waiting.length === 1" />
+            <p v-else class="py-2 text-highlighted [overflow-wrap:anywhere]">{{ line.name }}</p>
+          </template>
+        </div>
+        <details v-if="relief.more" class="group space-y-3 text-sm">
+          <summary class="-mx-2 flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-md px-2 font-medium text-default hover:bg-elevated focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+            <UIcon name="i-lucide-chevron-right" class="size-5 shrink-0 text-muted transition-transform group-open:rotate-90" />More
+          </summary>
+          <div v-if="relief.another" class="flex flex-wrap items-center justify-between gap-2">
+            <span class="min-w-0 font-medium">Covers another relief?</span>
+            <UButton label="Add a claim" color="neutral" variant="outline" :loading="busy" @click="claimIt" />
+          </div>
+          <div v-if="relief.choices.length" class="flex flex-wrap items-end gap-2">
+            <UFormField label="Proof for a claim you already entered" class="min-w-0 grow basis-56">
+              <USelect v-model="claimId" :items="relief.choices.map(c => ({ label: claimLabel(c), value: c.id }))" class="w-full" placeholder="Choose a claim" />
+            </UFormField>
+            <UButton label="Use as proof" color="neutral" variant="outline" :disabled="!claimId" :loading="busy" @click="claimId && useAsProof({ claimId })" />
+          </div>
+        </details>
       </section>
-      <section v-if="settled.length || item.sources.length" class="text-sm">
-        <h3 class="font-medium text-highlighted">Used for</h3>
-        <ul class="mt-1 space-y-1 text-muted"><li v-for="c in settled" :key="c.id">{{ claimName(c.id, c.code) }}</li><li v-for="s in item.sources" :key="s.id">{{ s.name }}</li></ul>
+      <section v-if="income" class="space-y-3 border-t border-default pt-4">
+        <h3 class="text-sm font-medium text-default">Income</h3>
+        <p v-for="source in income.sources" :key="source.id" class="font-medium text-highlighted [overflow-wrap:anywhere]">Proof for {{ source.name }}</p>
+        <div v-if="!income.sources.length && !income.choices.length" class="flex flex-wrap items-center justify-between gap-2">
+          <p class="min-w-0 font-medium text-highlighted">No income entered yet</p>
+          <UButton to="/income" label="Add income" color="neutral" variant="outline" />
+        </div>
+        <div v-if="income.choices.length" class="flex flex-wrap items-end gap-2">
+          <UFormField label="Proof for income you already entered" class="min-w-0 grow basis-56">
+            <USelect v-model="sourceId" :items="income.choices.map(s => ({ label: s.name, value: s.id }))" class="w-full" placeholder="Choose income" />
+          </UFormField>
+          <UButton label="Use as proof" color="neutral" variant="outline" :disabled="!sourceId" :loading="busy" @click="sourceId && useAsProof({ sourceId })" />
+        </div>
       </section>
-      <div v-if="form.kind === 'income' && view.sources.length" class="flex items-end gap-2">
-        <UFormField label="Which income is it for?" class="min-w-0 grow"><USelect v-model="sourceId" :items="view.sources.map(s => ({ label: s.name, value: s.id }))" class="w-full" placeholder="Choose" /></UFormField>
-        <UButton label="Attach" color="neutral" variant="outline" :disabled="!sourceId" @click="act(() => send(`/api/documents/${item.id}/link`, 'POST', { sourceId }), 'Attached')" />
-      </div>
-      <div v-else-if="form.kind !== 'income' && form.kind !== 'tax' && linkable.length" class="flex items-end gap-2">
-        <UFormField label="Attach to a claim you already have" class="min-w-0 grow"><USelect v-model="claimId" :items="linkable.map(c => ({ label: `${c.name}, ${rm(c.amountSen)}`, value: c.id }))" class="w-full" placeholder="Choose" /></UFormField>
-        <UButton label="Attach" color="neutral" variant="outline" :disabled="!claimId" @click="act(() => send(`/api/documents/${item.id}/link`, 'POST', { claimId }), 'Attached')" />
-      </div>
       <USeparator />
       <div class="flex flex-wrap justify-between gap-2">
         <UButton :to="`${file}?download=1`" external label="Download original" icon="i-lucide-download" color="neutral" variant="ghost" />

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { confirmStep, copyLine, copyPicks, dateApart, duplicateChoice, listBadge, noSuchDocument, openStep, monthLabel, personNotice, receiptsFor, recordLine, recordTitle, spendLine } from '../app/utils/records'
+import { confirmStep, copyLine, copyPicks, dateApart, documentProof, duplicateChoice, listBadge, noSuchDocument, openStep, monthLabel, personNotice, receiptsFor, recordLine, recordTitle, spendLine } from '../app/utils/records'
 import type { DocumentItem } from '../server/services/documents'
+import type { JudgedClaim } from '../server/services/year'
 import { copiesOf } from '../shared/duplicates'
 import { MIN_BAR, NO_RELIEF, activeTab, besideCopies, byMonth, filterRecords, needsYou, reliefChips, roleOf, tabChips, tabCounts, tabOf, waitsForYou } from '../shared/records'
 
@@ -330,6 +331,122 @@ describe('spending on receipts by month', () => {
     expect(monthLabel(months[2]!)).toBe('March: RM 4,245 on 2 receipts')
     expect(monthLabel(months[0]!)).toBe('January: RM 120 on 1 receipt')
     expect(monthLabel(months[4]!)).toBe('May: no receipts')
+  })
+})
+
+describe('what the open document proves', () => {
+  const first: JudgedClaim = {
+    ...claim(lifestyle.code), name: lifestyle.name, amountSen: 25_00, claimant: 'self', childId: null, note: null,
+    documentIds: ['receipt'], vendors: [], expects: [], unmet: null, keptTwice: null,
+  }
+  const second = { ...first, ...claim(medical.code), name: medical.name, amountSen: 42_50 }
+  const waiting = { ...first, ...suggested }
+  const source = { id: 'job', name: 'Contoso' }
+  const room = (code: string, leftSen: number) => ({ code, status: 'eligible' as const, capSen: 2500_00, leftSen, children: [] })
+  const year = (claims: JudgedClaim[] = []) => ({
+    year: 2026, off: [] as string[], claims, sources: [source],
+    confirmed: { claims: claims.filter(c => c.status === 'confirmed').map(c => ({ id: c.id, status: 'counted' as const, missing: [] })), reliefs: [room(lifestyle.code, 100_00)] },
+  })
+
+  it('offers a first claim alone for an unused receipt', () => {
+    expect(documentProof(doc(), 'receipt', year())).toEqual({
+      relief: { first: true, another: false, more: false, lead: 'claim', confirmed: [], waiting: [], choices: [] }, income: null,
+    })
+  })
+
+  it('offers proof for an existing claim under More, even before the first claim', () => {
+    expect(documentProof(doc(), 'receipt', year([first])).relief).toMatchObject({ first: true, another: false, more: true, choices: [first] })
+  })
+
+  it('opens the counted claim and only offers other claims as choices', () => {
+    expect(documentProof(doc({ claims: [first] }), 'receipt', year([first, second])).relief).toMatchObject({
+      confirmed: [{ claim: first, label: 'Counts under Lifestyle', amount: 'RM 25', counts: true, why: null }], first: false, another: true, more: true, lead: null, choices: [second],
+    })
+  })
+
+  it('shows both claim amounts separately and keeps More for another relief alone', () => {
+    expect(documentProof(doc({ claims: [first, second] }), 'receipt', year([first, second])).relief).toMatchObject({
+      confirmed: [{ claim: first, label: 'Counts under Lifestyle', amount: 'RM 25' }, { claim: second, label: 'Counts under Medical and dental', amount: 'RM 42.50' }],
+      another: true, more: true, choices: [],
+    })
+  })
+
+  it('leads with suggestions instead of offering a second copy of the first claim', () => {
+    expect(documentProof(doc({ claims: [waiting] }), 'receipt', year([waiting])).relief).toMatchObject({
+      confirmed: [], waiting: [{ claim: waiting }], first: false, another: true, more: true, lead: 'confirm', choices: [],
+    })
+  })
+
+  it('keeps a suggestion alongside a counted claim without offering either as a choice', () => {
+    expect(documentProof(doc({ claims: [waiting, second] }), 'receipt', year([waiting, second])).relief).toMatchObject({
+      confirmed: [{ claim: second }], waiting: [{ claim: waiting }], first: false, another: true, choices: [],
+    })
+  })
+
+  it('keeps a suggestion from another year distinct from an unused receipt', () => {
+    const item = doc({ claims: [waiting], reliefs: [lifestyle] })
+    expect(documentProof(item, 'receipt', year()).relief?.waiting).toMatchObject([{ name: 'Lifestyle', claim: undefined }])
+  })
+
+  it.each([
+    ['ineligible', 'Counts only if it is for your child'], ['needsInfo', 'Needs an answer before it counts'], ['notInThisYear', 'No such relief in 2026'],
+  ] as const)('does not call a confirmed but %s claim counted, and says why', (status, why) => {
+    const refused = { ...first, unmet: status === 'ineligible' ? 'it is for your child' : null }
+    const view = { ...year([refused, second]), confirmed: { claims: [{ id: first.id, status, missing: [] }], reliefs: [] } }
+    expect(documentProof(doc({ claims: [first] }), 'receipt', view).relief?.confirmed[0]).toMatchObject({ label: 'Not counted · Lifestyle', amount: 'RM 25', counts: false, why })
+  })
+
+  it('does not call a claim counted once its relief is switched off', () => {
+    const view = { ...year([first]), off: [lifestyle.code] }
+    expect(documentProof(doc({ claims: [first] }), 'receipt', view).relief?.confirmed[0]).toMatchObject({ label: 'Not counted · Lifestyle', counts: false, why: 'You switched this relief off' })
+  })
+
+  it('says when the relief a counted claim is under has nothing left', () => {
+    const view = { ...year([first]), confirmed: { ...year([first]).confirmed, reliefs: [room(lifestyle.code, 0)] } }
+    expect(documentProof(doc({ claims: [first] }), 'receipt', view).relief?.confirmed[0]).toMatchObject({ label: 'Counts under Lifestyle', counts: true, why: 'This relief is at its limit' })
+  })
+
+  it('makes confirming the thing to do only while a suggestion waits', () => {
+    expect(documentProof(doc({ claims: [waiting, second] }), 'receipt', year([waiting, second])).relief?.lead).toBe('confirm')
+    expect(documentProof(doc(), 'other', year([first])).relief?.lead).toBeNull()
+  })
+
+  it('keeps the relief name without guessing the result for a claim filed in another year', () => {
+    const item = doc({ claims: [first], reliefs: [lifestyle] })
+    expect(documentProof(item, 'receipt', year()).relief?.confirmed).toMatchObject([{ label: 'Proof for Lifestyle', amount: null, counts: null, why: null }])
+  })
+
+  it('shows income and the income picker only when available', () => {
+    expect(documentProof(doc({ sources: [source] }), 'income', year([first]))).toEqual({
+      relief: null, income: { sources: [source], choices: [] },
+    })
+  })
+
+  it('keeps the income section for a pay document with no income to choose, so it can say what to do', () => {
+    expect(documentProof(doc(), 'income', { ...year(), sources: [] })).toEqual({ relief: null, income: { sources: [], choices: [] } })
+    expect(documentProof(doc(), 'receipt', { ...year(), sources: [] }).income).toBeNull()
+  })
+
+  it('does not offer again the income a pay document is already proof for', () => {
+    const other = { id: 'side', name: 'Freelance design' }
+    expect(documentProof(doc({ sources: [source] }), 'income', { ...year(), sources: [source, other] }).income).toEqual({ sources: [source], choices: [other] })
+  })
+
+  it('lists the claims that have no document yet first, since they are the ones that need proof', () => {
+    const bare = { ...second, id: 'bare', documentIds: [] }
+    expect(documentProof(doc(), 'receipt', year([first, bare])).relief?.choices).toEqual([bare, first])
+  })
+
+  it('never offers claims or income for a tax payment', () => {
+    expect(documentProof(doc(), 'tax', year([first]))).toEqual({ relief: null, income: null })
+  })
+
+  it('uses the edited kind for actions without losing what the file already proves', () => {
+    const item = doc({ claims: [first], sources: [source] })
+    expect(documentProof(item, 'other', year([first]))).toMatchObject({
+      relief: { confirmed: [{ claim: first }], first: false, another: false, more: false }, income: { sources: [source], choices: [] },
+    })
+    expect(documentProof(doc(), undefined, year([first])).relief).toMatchObject({ first: false, another: false, more: true, choices: [first] })
   })
 })
 
