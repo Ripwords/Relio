@@ -862,7 +862,7 @@ Say what happened in your own words, and Chat works out what to record. It needs
 
 1. Open **Chat**. If you have a spouse in Relio or more than one year, choose the person and the year.
 2. Press one of the suggestions to start, such as **Check my year** or **Pay less tax**, or type a message, such as "I was promoted in July, from RM5,500 to RM6,500 a month" or "I bought a laptop for RM3,500". Press Enter to send, or Shift and Enter for a new line.
-3. To add photos or PDFs, press the paperclip, paste them or drop them on the box. They are saved in **Records** when you send.
+3. To add photos or PDFs, press the paperclip, paste them into the box, or drag them from your computer and drop them anywhere on the Chat page. While you drag files over the page it says **Drop to add**. Each file shows under the box with an **x** to remove it. Dropping or pasting does not send anything: press **Send** when the message is ready. A file that is not a photo or PDF is left out and named under the box, and the others are still added. They are saved in **Records** when you send.
 4. Check what it suggests. Nothing counts until you accept it.
 
 A message can have up to 4,000 characters and 10 files. If a file cannot be added, nothing is sent and your message stays in the box.

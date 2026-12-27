@@ -141,9 +141,11 @@ export function addFiles(files: File[]): { files: File[], problem: string | null
 }
 
 const READABLE = /\.(jpe?g|png|hei[cf]|pdf)$/i
+/** A photo or PDF, by its name or its type: a pasted screenshot may have only a type. */
+export const readable = (file: Pick<File, 'name' | 'type'>): boolean => READABLE.test(file.name) || /^(image\/(jpeg|png|hei[cf])|application\/pdf)$/.test(file.type)
 /** What to say about dropped or pasted files that cannot be read. The rest are attached. */
 export function unreadable(files: Pick<File, 'name' | 'type'>[]): string | null {
-  const names = files.filter(f => !READABLE.test(f.name) && !/^(image\/(jpeg|png|hei[cf])|application\/pdf)$/.test(f.type)).map(f => f.name)
+  const names = files.filter(f => !readable(f)).map(f => f.name)
   return names.length ? `Only photos and PDFs can be read. Left out: ${names.join(', ')}.` : null
 }
 
