@@ -33,10 +33,7 @@ const link = (code: string | null) => code && !view.filed ? { path: '/add', quer
             <span class="min-w-0 text-highlighted">{{ bar.name }}</span>
             <span class="money shrink-0 text-sm text-default">{{ rm(bar.usedSen) }}<span v-if="bar.capSen !== null" class="text-muted"> / {{ rm(bar.capSen) }}</span></span>
           </span>
-          <svg class="mt-2 block h-2 w-full" viewBox="0 0 100 2" preserveAspectRatio="none" aria-hidden="true">
-            <rect width="100" height="2" rx="0.6" class="fill-(--ui-bg-accented)" />
-            <rect v-if="bar.share > 0" :width="Math.max(1.5, bar.share)" height="2" rx="0.6" class="fill-(--ui-primary)" />
-          </svg>
+          <UsedBar :share="bar.share" class="mt-2" />
           <span v-if="room(bar)" class="mt-1.5 block text-sm text-muted">{{ room(bar) }}</span>
         </component>
       </li>

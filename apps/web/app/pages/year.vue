@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { Kept } from '~~/server/services/claims'
 import type { YearTax } from '~~/server/services/year'
 import { yearBars } from '~~/shared/year-summary'
 
@@ -13,28 +12,6 @@ const { data: byYear } = useLazyAsyncData('tax-by-year', async () => scope.perso
 const bars = computed(() => yearBars(byYear.value ?? []))
 
 const reliefs = computed(() => view.value?.possible.reliefs ?? [])
-/** What counts. What is only suggested has its own list above, to tick and confirm. */
-const confirmedClaims = computed(() => view.value?.claims.filter(c => c.status === 'confirmed') ?? [])
-/** Claims answered “Me” before this year had a spouse or a first child. Said once here, and never on Home. */
-const couldBe = computed(() => view.value?.couldBeFor ?? null)
-const checking = ref(false)
-const listedClaims = computed(() => checking.value && couldBe.value ? confirmedClaims.value.filter(c => couldBe.value?.claimIds.includes(c.id)) : confirmedClaims.value)
-const { act, busy } = useAct()
-const toast = useToast()
-/** Dismiss changes no claim, but the line is the only place that says which claims to look at, so it can be taken back. */
-async function keepAsIs(): Promise<void> {
-  if (!view.value) return
-  const { person, year } = view.value
-  let kept: Kept[] = []
-  if (!await act(async () => { kept = (await send<{ kept: Kept[] }>('/api/claims/keep-who', 'POST', { personId: person.id, year })).kept })) return
-  checking.value = false
-  if (!kept.length) return
-  const id = `kept-${Date.now()}`
-  toast.add({
-    id, title: 'Dismissed. Your claims are unchanged.', color: 'neutral', icon: 'i-lucide-check', duration: 15_000,
-    actions: [{ label: 'Undo', size: 'md' as const, color: 'neutral' as const, variant: 'outline' as const, onClick: () => { toast.remove(id); void act(() => send('/api/claims/keep-who-undo', 'POST', { personId: person.id, kept })) } }],
-  })
-}
 const inUse = computed(() => reliefs.value.filter(r => r.allowedSen > 0))
 const available = computed(() => reliefs.value.filter(r => r.allowedSen === 0 && !r.automatic && r.status !== 'notEligible'))
 const closed = computed(() => reliefs.value.filter(r => r.status === 'notEligible' && !view.value?.off.includes(r.code)))
@@ -99,18 +76,7 @@ const household = computed(() => {
 
     <SuggestedClaims :view="view" flat />
 
-    <section v-if="confirmedClaims.length">
-      <h2 class="font-medium text-highlighted">Claims</h2>
-      <div v-if="couldBe" class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-elevated p-3" role="status">
-        <p class="min-w-0 grow basis-40 text-sm text-default">{{ couldBeLine(couldBe.claimIds.length, couldBe.who) }}</p>
-        <!-- The two stay side by side: on a phone they go under the sentence together. -->
-        <div class="flex gap-2">
-          <UButton :label="checking ? 'Show all' : 'Check'" color="neutral" variant="outline" @click="checking = !checking" />
-          <UButton label="Dismiss" color="neutral" variant="ghost" :loading="busy" @click="keepAsIs" />
-        </div>
-      </div>
-      <div class="divide-y divide-default"><ClaimLine v-for="claim in listedClaims" :key="claim.id" :claim="claim" :view="view" /></div>
-    </section>
+    <ClaimsList :view="view" />
 
     <!-- Without income, the summary at the top is the one place that asks for it. -->
     <section v-if="view.sources.length">
