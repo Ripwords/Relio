@@ -299,7 +299,7 @@ async function different(others: DocumentItem[]): Promise<void> {
         <dl class="mt-1 space-y-1">
           <div v-for="line in payRows" :key="line.name" class="flex justify-between gap-3"><dt class="min-w-0 text-muted">{{ line.name }}</dt><dd class="shrink-0 tabular-nums text-highlighted">{{ line.amount }}</dd></div>
         </dl>
-        <p class="mt-2 text-muted">Read from the document. {{ item.pay.form === 'payslip' ? 'Nothing counts until you use the payslip totals on the Income page.' : 'Nothing is added to your income from here.' }}</p>
+        <p class="mt-2 text-muted">{{ item.pay.typed ? 'Typed by you.' : 'Read from the document.' }} {{ item.pay.form === 'payslip' ? 'Nothing counts until you use the payslip totals on the Income page.' : 'Nothing is added to your income from here.' }}</p>
       </section>
       <section v-if="result && (result.unfiled.length || checks.length)" class="space-y-2 text-sm" aria-live="polite">
         <h3 class="font-medium text-highlighted">What was found</h3>

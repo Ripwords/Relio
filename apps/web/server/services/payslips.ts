@@ -1,4 +1,4 @@
-import { and, asc, count, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
 import type { Db } from '../../db/client'
 import { documentDistinct, documentLinks, documentPay, documents, incomeEvents, incomeSources } from '../../db/schema'
 import { paidApart, paidOutDiffers, pairOf } from '../../shared/duplicates'
@@ -6,6 +6,7 @@ import { gapWrites, payChanges, payGap, payWrites, type PayGap, type PayLine, ty
 import { PAY_FIGURES, disagreeLine, totalsOffer, type PayFigure, type PayFigures } from '../../shared/payslip-totals'
 import { canonical, found, refuse, type Tx } from './common'
 import { lockSource, setSourceYear, sourcesIn, type SourceInYear } from './income'
+import { unreadReasons } from './read-outcome'
 
 /** Every amount added up. Null when there is none, or when any of them is not known. */
 const sum = (amounts: (number | null)[]): number | null => amounts.length ? amounts.reduce<number | null>((n, a) => n === null || a === null ? null : n + a, 0) : null
@@ -230,11 +231,13 @@ export async function payslipMonths(db: Tx, personId: string, year: number, toda
   })
 }
 
-/** The income documents of a year whose pay figures were never read, which may be the months that look missing. */
+/**
+ * The income documents of a year with no pay figures that reading can still give: never read, or read without success.
+ * One the person left as it is, and one a reading found not to be a payslip, are not counted: no reading changes them.
+ */
 export async function unreadPayslips(db: Db, personId: string, year: number): Promise<number> {
-  const [row] = await db.select({ n: count() }).from(documents).leftJoin(documentPay, eq(documentPay.documentId, documents.id))
-    .where(and(eq(documents.personId, personId), eq(documents.year, year), eq(documents.kind, 'income'), isNull(documents.binnedAt), isNull(documents.damagedAt), isNull(documentPay.documentId)))
-  return row?.n ?? 0
+  const { notPayslip: _, ...waiting } = await unreadReasons(db, personId, year)
+  return Object.values(waiting).reduce((n, of) => n + of, 0)
 }
 
 export interface AcceptedTotals {

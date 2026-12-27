@@ -20,6 +20,8 @@ import { deductedFrom, sourcesIn, sourcesOf, type SourceInYear } from './income'
 import type { JobOffer } from '../../shared/payslip-jobs'
 import { payslipJobOffers } from './payslip-jobs'
 import { payslipMonths, unreadPayslips, type JobPayslips } from './payslips'
+import { unreadReasons } from './read-outcome'
+import type { ReadProblem } from '../../shared/read-problems'
 import { childrenIn, getTaxpayer, personYear, type ChildInYear, type PersonYear } from './people'
 import { otherClaimNames, rulesIn, rulesOrRefuse } from './rules'
 import { owedBy, type Owed } from './settling'
@@ -97,6 +99,8 @@ export interface YearView {
   jobOffers: JobOffer[]
   /** Income documents filed under this year whose pay figures were never read. */
   unreadPayslips: number
+  /** The income documents with no pay figures, by why the last reading kept none, or `untried`. */
+  unreadWhy: Partial<Record<ReadProblem | 'untried', number>>
   claims: JudgedClaim[]
   /** The suggested claims, sorted: what looks right going by earlier confirmed claims, then what to check, each with why. */
   suggestions: Suggested[]
@@ -475,7 +479,7 @@ export async function yearView(db: Db, personId: string, year: number, today: st
     person: { id: person.id, name: person.name, birthDate: person.birthDate, gender: person.gender, spouseId: person.spouseId, marriedSince: person.marriedSince, ...answers, facts: input.facts, fromSpouse },
     carriedFrom: answers.carriedFrom,
     rules: { status: rules.status, revision: rules.revision, checkedOn: rules.checkedOn, changes: rules.changes },
-    sources, payslips: await payslipMonths(db, personId, year, today), jobOffers: await payslipJobOffers(db, personId), unreadPayslips: await unreadPayslips(db, personId, year), claims: judged,
+    sources, payslips: await payslipMonths(db, personId, year, today), jobOffers: await payslipJobOffers(db, personId), unreadPayslips: await unreadPayslips(db, personId, year), unreadWhy: await unreadReasons(db, personId, year), claims: judged,
     suggestions: waits ? sortWaiting({ rules, claims: judged, household: claimsFor, confirmed, possible, usual }) : [],
     suggested, confirmed, possible,
     taxBands: { confirmed: taxByBand(rules.bands, confirmed.chargeableSen), possible: taxByBand(rules.bands, possible.chargeableSen) },

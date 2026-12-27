@@ -108,7 +108,7 @@ describe('storing', () => {
     await save('unread')
     for (const id of [slip, ea]) await updateDocument(db, vault, id, { kind: 'income' })
     await updateDocument(db, vault, shop, { kind: 'receipt' })
-    const figures = { year: 2026, employer: 'Contoso Sdn Bhd', grossSen: RM(7000), pcbSen: RM(317.5), epfSen: RM(770), socsoSen: null, basicSen: null, employerTaxNo: null, employerEpfNo: null, detailsRead: false }
+    const figures = { year: 2026, employer: 'Contoso Sdn Bhd', grossSen: RM(7000), pcbSen: RM(317.5), epfSen: RM(770), socsoSen: null, basicSen: null, employerTaxNo: null, employerEpfNo: null, detailsRead: false, typed: false }
     await db.insert(documentPay).values([
       { documentId: slip, form: 'payslip', period: '2026-03', ...figures },
       { documentId: ea, form: 'EA', period: null, ...figures, grossSen: RM(84_000) },

@@ -181,8 +181,11 @@ const months = computed(() => {
   return groups
 })
 const filedUnder = (id: string): number | undefined => documents.value?.find(d => d.id === id)?.year
-const slips = useReadMany('payslips', skip => payslipsToRead(documents.value ?? [], skip), filedUnder)
-const sorting = useReadMany('documents', skip => documentsToSort(documents.value ?? [], skip), filedUnder)
+const readsPhotos = computed(() => settings.value?.reader?.readsPhotos ?? true)
+const slips = useReadMany('payslips', skip => payslipsToRead(documents.value ?? [], skip, readsPhotos.value), filedUnder)
+const sorting = useReadMany('documents', skip => documentsToSort(documents.value ?? [], skip, readsPhotos.value), filedUnder)
+/** The pay documents a reading failed on. Each says why, with what to do about it, so none is sent again for nothing. */
+const unreadable = computed(() => tab.value === 'payslips' && !binned.value && !search.value ? payslipProblems(documents.value ?? []) : [])
 /** The one reading on offer, or under way. One that is running stays in view under every chip, so it can be stopped. */
 const reading = computed(() => {
   const reader = settings.value?.reader
@@ -250,6 +253,7 @@ const untouched = computed(() => !typed.value && !binned.value && !documents.val
     <MonthBars v-if="charted" v-model="pickedMonth" :months="spending" :summary="spendLine(spending, view.year, relief === NO_RELIEF ? 'unused' : reliefName)" />
     <!-- Nothing is sent to the AI service until this is pressed. -->
     <ReadManyBox v-if="reading" :label="reading.label" :note="reading.note" :progress="reading.run.progress.value" :stopping="reading.run.stopping.value" @read="reading.run.readAll()" @stop="reading.run.stop()" />
+    <ReadProblems v-if="unreadable.length" :items="unreadable" :services="settings?.aiServices ?? []" :reading="!!slips.progress.value" @open="open" />
     <RepeatBillsBox v-if="repeats" :offer="repeats" :full="repeatsFull" :busy="busy" :children="view.children" @claim="claimRepeats" />
     <!-- Money received is asked about by payer, once, and not document by document. -->
     <TransferGroups v-if="tab === 'transfers' && !binned && !search && scope.person.value" :person-id="scope.person.value.id" :year="view.year" :sources="view.sources" />

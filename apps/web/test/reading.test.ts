@@ -497,6 +497,7 @@ describe('reading a stored document', () => {
     expect(await readWithProvider(db, vault, id, income, TODAY)).toEqual({
       year: 2025, kind: 'income', code: null, claimIds: [], unfiled: [], premiums: [],
       pay: { employer: 'Contoh Sdn Bhd', form: 'EA', period: null, year: 2025, totalSen: 72_000_00, pcbSen: 2310_40, epfSen: 7920_00, socsoSen: null, basicSen: null, employerTaxNo: null, employerEpfNo: null },
+      shortfall: null,
     })
     const empty = ask({ pay: { employer: null, employerTaxNo: null, employerEpfNo: null, form: 'other', period: null, year: null, gross: null, basic: null, pcb: null, epf: null, socso: null } })
     expect((await readWithProvider(db, vault, id, empty, TODAY)).pay).toBeNull()
@@ -535,7 +536,7 @@ describe('reading a stored document', () => {
       const result = await readWithProvider(db, vault, id, payslip(), TODAY)
       expect(await kept()).toEqual([{
         documentId: id, form: 'payslip', period: '2025-12', year: 2025, employer: 'Contoso Sdn Bhd', grossSen: 7000_00, pcbSen: 317_50, epfSen: 770_00, socsoSen: 41_65,
-        basicSen: null, employerTaxNo: null, employerEpfNo: null, detailsRead: true, readAt: expect.any(Date),
+        basicSen: null, employerTaxNo: null, employerEpfNo: null, detailsRead: true, readAt: expect.any(Date), typed: false,
       }])
       expect(result.pay).toMatchObject({ period: '2025-12', totalSen: 7000_00 })
       // The total on a payslip is what was paid out, which is not the pay.

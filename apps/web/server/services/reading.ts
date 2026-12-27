@@ -1,12 +1,13 @@
 import { filePremium, rulesFor, type Insured, type PremiumKind } from '@relio/tax-rules'
-import { and, eq, isNotNull } from 'drizzle-orm'
+import { and, desc, eq, isNotNull, isNull } from 'drizzle-orm'
 import type { Db } from '../../db/client'
-import { claims, documentLinks, documentPay, documents, transfers, type PayForm } from '../../db/schema'
+import { claims, documentLinks, documentPay, documents, filePasswordUses, transfers, type PayForm } from '../../db/schema'
 import type { AskModel, ModelAnswer } from '../lib/ask-model'
 import { creditIn, maskAccounts, type CreditRead } from '../lib/credit-text'
 import { photoForReader } from '../lib/photo'
 import { pdfLock } from '../lib/pdf-text'
 import { TAX_OFFICE, issuerKey } from '../../shared/issuer'
+import type { ReadProblem } from '../../shared/read-problems'
 import { BY_PREMIUM } from '../../shared/repeat-bills'
 import { readFile, type FileContents } from '../lib/read-file'
 import { invoiceUrlIn, realDate, receiptDetails, senFrom } from '../lib/receipt-text'
@@ -14,6 +15,7 @@ import { addClaim } from './claims'
 import { found, refuse, yearOf, type Tx } from './common'
 import { lockDocument, openDocument, saveDocument, updateDocument, type NewDocument, type SavedDocument, type Vault } from './documents'
 import { passwordOpened, passwordsFor, rememberPassword } from './file-passwords'
+import { clearReading, failureLog, failureOf, noteReading, shortfallOf } from './read-outcome'
 import { offReason, rulesIn } from './rules'
 import { claimChoices } from './year'
 
@@ -44,20 +46,53 @@ export async function unlockDocument(db: Db, vault: Vault, id: string, password:
   const { bytes } = await openDocument(db, vault, id)
   const lock = await pdfLock(bytes, [password])
   if (lock === 'locked') throw refuse(WRONG_PASSWORD)
-  if (lock !== 'open') await rememberPassword(db, vault.key, (await rowOf(db, id)).personId, password)
+  const { personId } = await rowOf(db, id)
+  if (lock !== 'open') await rememberPassword(db, vault.key, personId, password)
   await readDocument(db, vault, id, today)
+  if (lock !== 'open') await readWhatOpens(db, vault, personId, password, today)
   return (await rowOf(db, id)).year
+}
+
+/** A locked file is looked at this many at a time, newest first, when a password is learnt. */
+const MOST_RETRIED = 200
+
+/**
+ * Tries a password that was just learnt on the person's other files that nothing has been read from, and reads the ones it opens.
+ * A file kept while its password was unknown would otherwise stay unread until someone thought to open it. Returns how many it opened.
+ */
+export async function readWhatOpens(db: Db, vault: Vault, personId: string, password: string, today: string): Promise<number> {
+  const waiting = await db.select({ id: documents.id }).from(documents).leftJoin(filePasswordUses, eq(filePasswordUses.documentId, documents.id))
+    .where(and(eq(documents.personId, personId), eq(documents.mime, 'application/pdf'), isNull(documents.readText), isNull(documents.binnedAt), isNull(documents.damagedAt), isNull(filePasswordUses.documentId)))
+    .orderBy(desc(documents.receivedAt)).limit(MOST_RETRIED)
+  let opened = 0
+  for (const { id } of waiting) {
+    try {
+      const { bytes } = await openDocument(db, vault, id)
+      if (typeof await pdfLock(bytes, [password]) !== 'object') continue
+      await readDocument(db, vault, id, today)
+      opened++
+    }
+    catch (error) { console.warn(failureLog(id, failureOf(error))) }
+  }
+  return opened
 }
 
 /** Reads what it can on this server. Nothing leaves it, and a file that cannot be read is still kept. */
 export async function readDocument(db: Db, vault: Vault, id: string, today: string): Promise<void> {
   const { bytes, mime, locked, password } = await openForReading(db, vault, id)
-  if (locked) return
+  if (locked) {
+    const failure = { problem: 'locked' as const, detail: null, stage: 'lock', cause: 'PasswordException' }
+    await noteReading(db, id, failure)
+    console.warn(failureLog(id, failure))
+    return
+  }
+  // A password saved since the last try opens it now.
+  await clearReading(db, id, 'locked')
   let contents: FileContents
   try { contents = await readFile(bytes, mime, password) }
   catch (error) {
     // The error's name only: its message can carry text from the document.
-    console.warn(`documents: a file could not be read (${error instanceof Error ? error.name : 'unknown'})`)
+    console.warn(failureLog(id, { problem: null, detail: null, stage: 'text', cause: error instanceof Error ? error.name : 'unknown' }))
     return
   }
   const details = receiptDetails(contents.text, today)
@@ -145,6 +180,8 @@ export interface ReadResult {
     employerTaxNo: string | null
     employerEpfNo: string | null
   } | null
+  /** What an income document still lacks after this reading, which the page says with what to do about it. Null when nothing is. */
+  shortfall: { problem: ReadProblem, detail: string | null } | null
 }
 
 /** A model may not pick the reliefs filed premium by premium for a whole document. */
@@ -203,6 +240,9 @@ async function keepPay(tx: Tx, row: Row, kind: Row['kind'], pay: ReadResult['pay
   if (!pay) return
   const { employer, form, period, totalSen: grossSen, pcbSen, epfSen, socsoSen, basicSen, employerTaxNo, employerEpfNo } = pay
   if ([grossSen, pcbSen, epfSen, socsoSen].every(sen => sen === null)) return
+  // What the person typed, because a reading failed, is not replaced by another reading.
+  const [last] = await tx.select({ typed: documentPay.typed }).from(documentPay).where(eq(documentPay.documentId, row.id))
+  if (last?.typed) return
   const figures = { form, period, year: pay.year ?? (period ? Number(period.slice(0, 4)) : row.year), employer, grossSen, pcbSen, epfSen, socsoSen, basicSen, employerTaxNo, employerEpfNo }
   const read = { ...figures, detailsRead: true, readAt: new Date() }
   await tx.insert(documentPay).values({ documentId: row.id, ...read }).onConflictDoUpdate({ target: documentPay.documentId, set: read })
@@ -213,8 +253,29 @@ const yearIn = (db: Tx, row: Row, answer: ModelAnswer, today: string): Promise<n
   payYear: (row.kind ?? answer.kind) === 'income' ? payIn(answer)?.year ?? null : null,
 }, today)
 
-/** Sends one document to the provider, because the person asked. A relief it finds waits as a suggestion until it is confirmed. */
+/**
+ * Sends one document to the provider, because the person asked. A relief it finds waits as a suggestion until it is confirmed.
+ * How it ended is kept with the document, and a failure is one line in the server's log, so neither is ever a mystery.
+ */
 export async function readWithProvider(db: Db, vault: Vault, id: string, ask: AskModel, today: string): Promise<ReadResult> {
+  let result: ReadResult
+  try { result = await sendToProvider(db, vault, id, ask, today) }
+  catch (error) {
+    const failure = failureOf(error)
+    console.warn(failureLog(id, failure))
+    // The document may be gone by now, which is its own answer.
+    await noteReading(db, id, failure).catch(() => {})
+    throw error
+  }
+  // Figures the person typed stand in for what a reading did not find.
+  const [typed] = result.shortfall ? await db.select({ id: documentPay.documentId }).from(documentPay).where(and(eq(documentPay.documentId, id), eq(documentPay.typed, true))) : []
+  if (typed) result = { ...result, shortfall: null }
+  await noteReading(db, id, result.shortfall)
+  if (result.shortfall) console.warn(failureLog(id, { ...result.shortfall, stage: 'answer', cause: result.shortfall.problem === 'notPayslip' ? 'no pay in the answer' : 'pay without gross or month' }))
+  return result
+}
+
+async function sendToProvider(db: Db, vault: Vault, id: string, ask: AskModel, today: string): Promise<ReadResult> {
   const { bytes, mime, year, locked, password } = await openForReading(db, vault, id)
   // The page asks for the password when it sees this status.
   if (locked) throw refuse('This file is locked. Type its password first.', 423)
@@ -246,12 +307,13 @@ export async function readWithProvider(db: Db, vault: Vault, id: string, ask: As
       const last4 = answer.credit?.accountLast4?.replace(/\D/g, '').slice(-4) ?? ''
       const credit = { payer: answer.credit?.payer?.trim().slice(0, 120) || null, amountSen: read.totalSen, creditedOn: read.documentDate, reference: answer.credit?.reference?.trim().slice(0, 120) || null, accountLast4: last4.length === 4 ? last4 : null }
       await keepCredit(tx, vault, before, { ...credit, payer: before.vendor ?? credit.payer, amountSen: before.totalSen ?? credit.amountSen, creditedOn: before.documentDate ?? credit.creditedOn }, today)
-      return { year: (await lockDocument(tx, id)).year, kind, code: null, claimIds: [], unfiled: [], premiums: [], pay: null }
+      return { year: (await lockDocument(tx, id)).year, kind, code: null, claimIds: [], unfiled: [], premiums: [], pay: null, shortfall: null }
     }
     await updateDocument(tx, vault, id, { year: row.year, vendor, documentDate, totalSen, kind })
 
     const pay = payIn(answer)
-    const result: ReadResult = { year: row.year, kind, code: null, claimIds: [], unfiled: [], premiums: [], pay: pay && { ...pay, period: periodOf(pay, documentDate) } }
+    const kept = pay && { ...pay, period: periodOf(pay, documentDate) }
+    const result: ReadResult = { year: row.year, kind, code: null, claimIds: [], unfiled: [], premiums: [], pay: kept, shortfall: shortfallOf({ kind, pay: kept }) }
     await keepPay(tx, row, kind, result.pay)
     const dated = documentDate === null ? row.year : yearOf(documentDate)
     const used = await tx.select({ code: claims.code, amountSen: claims.amountSen }).from(documentLinks)
