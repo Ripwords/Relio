@@ -114,10 +114,9 @@ export async function payslipMonths(db: Tx, personId: string, year: number, toda
   const slips = everySlip.filter(s => s.period?.startsWith(`${year}-`))
   const ids = slips.map(s => s.id)
   const links = everySlip.length
-    // A payslip attached to an income that was removed is attached to nothing, as it would be had the income been deleted.
+    // A payslip attached to a job that was removed stays attached to it, so it counts for no other job until that one is put back or deleted for good.
     ? await db.select({ documentId: documentLinks.documentId, sourceId: documentLinks.sourceId }).from(documentLinks)
-        .innerJoin(incomeSources, and(eq(incomeSources.id, documentLinks.sourceId), isNull(incomeSources.removedAt)))
-        .where(inArray(documentLinks.documentId, everySlip.map(s => s.id)))
+        .where(and(inArray(documentLinks.documentId, everySlip.map(s => s.id)), isNotNull(documentLinks.sourceId)))
     : []
   // What the person said in Records about two documents that looked like one holds here too.
   const different = new Set((ids.length ? await db.select().from(documentDistinct).where(inArray(documentDistinct.a, ids)) : []).map(({ a, b }) => `${a} ${b}`))

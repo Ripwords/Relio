@@ -612,7 +612,7 @@ On the Income page, press any pay, bonus, payment or cost to change or remove it
 
 **Removing one line.** **Remove** asks first. The message afterwards says what was removed, with **Undo**, which puts the same line back.
 
-**Removing a whole job or income.** Press **Edit** on its card, then **Remove this job** or **Remove this income** at the bottom of the form, away from **Save**. Relio asks first. The income then stops counting in every year, with its pay, bonuses, payments, costs and yearly figures. Its payslips and other documents stay in Records and are no longer shown as proof for it. You can put it back in two ways:
+**Removing a whole job or income.** Press **Edit** on its card, then **Remove this job** or **Remove this income** at the bottom of the form, away from **Save**. Relio asks first. The income then stops counting in every year, with its pay, bonuses, payments, costs and yearly figures. Its payslips and other documents stay in Records and are no longer shown as proof for it. While it can still be put back, the payslips attached to it are not counted for another job, and Relio does not offer them as a new job. You can put it back in two ways:
 
 - **Undo** in the message shown for about 10 seconds.
 - After that, at the bottom of the Income page, in whichever year you have open: a line such as "Removed · Contoso Sdn Bhd · kept until 26 Jan 2027" with **Undo**.

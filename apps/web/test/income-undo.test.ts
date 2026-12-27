@@ -12,6 +12,7 @@ import {
   addEvent, addSource, purgeRemovedSources, removeEvent, removeSource, removedSources, restoreSource, setSourceYear, updateSource,
 } from '../server/services/income'
 import { suggestIncome } from '../server/services/income-suggestions'
+import { payslipJobOffers } from '../server/services/payslip-jobs'
 import { payslipMonths } from '../server/services/payslips'
 import { addTaxpayer, removePerson, savePersonYear } from '../server/services/people'
 import { taxByYear, yearView, yearsFor } from '../server/services/year'
@@ -101,6 +102,7 @@ describe('an income that was removed', () => {
     expect(view.confirmed.incomeSen).toBe(before.confirmed.incomeSen - before.sources[0]!.sen)
     expect(await payslipMonths(db, personId, 2026, TODAY)).toEqual([])
     expect((await documentsIn(db, personId, 2026)).flatMap(d => d.sources)).toEqual([])
+    // The checks say nothing of the job, nor of its payslips as payslips of a job to add.
     expect(JSON.stringify(await checkYear(db, personId, 2026, { today: TODAY }))).not.toContain('Acme')
 
     await removeSource(db, design, NOW)
@@ -118,13 +120,24 @@ describe('an income that was removed', () => {
     expect(await incomeCsv(2026)).toEqual(full)
   })
 
-  it('counts the payslips that were attached to it for the job that is left, as if it had never been there', async () => {
+  it('keeps the payslips attached to it: they count for no other job and are not offered as a new one, until it is deleted for good', async () => {
     const copy = (await addSource(db, { personId, kind: 'job', name: 'Acme again', startDate: '2026-01-01', monthlySen: RM(7000) })).id
     const kept = (await addSource(db, { personId, kind: 'job', name: 'Acme', startDate: '2026-01-01', monthlySen: RM(7000) })).id
     await slip('01', copy)
-    expect((await payslipMonths(db, personId, 2026, TODAY)).map(j => [j.sourceId, j.found])).toEqual([[copy, 1], [kept, 0]])
-    await removeSource(db, copy, NOW)
-    expect((await payslipMonths(db, personId, 2026, TODAY)).map(j => [j.sourceId, j.found])).toEqual([[kept, 1]])
+    const found = async () => (await payslipMonths(db, personId, 2026, TODAY)).map(j => [j.sourceId, j.found])
+    expect(await found()).toEqual([[copy, 1], [kept, 0]])
+    await removeSource(db, copy, new Date(NOW.getTime() - 31 * DAY))
+    expect(await found()).toEqual([[kept, 0]])
+    await removeSource(db, kept, NOW)
+    expect(await found()).toEqual([])
+    expect(await payslipJobOffers(db, personId)).toEqual([])
+    await restoreSource(db, kept)
+    await restoreSource(db, copy)
+    expect(await found()).toEqual([[copy, 1], [kept, 0]])
+    // Deleted for good, its payslip is free: it counts for the one job held that month.
+    await removeSource(db, copy, new Date(NOW.getTime() - 31 * DAY))
+    await purgeRemovedSources(db, NOW)
+    expect(await found()).toEqual([[kept, 1]])
   })
 
   it('cannot be changed, added to or used as proof while it is removed', async () => {

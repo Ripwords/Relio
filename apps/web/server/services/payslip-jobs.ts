@@ -19,6 +19,7 @@ export async function payslipJobOffers(db: Tx, personId: string): Promise<JobOff
   }).from(documentPay).innerJoin(documents, eq(documents.id, documentPay.documentId))
     .where(and(eq(documents.personId, personId), isNull(documents.binnedAt), eq(documentPay.form, 'payslip'), isNotNull(documentPay.period)))
   if (!slips.length) return []
+  // A job that was removed and can still be put back is among them: its payslips are not offered as a new job, which putting it back would double.
   const jobs = await db.select().from(incomeSources).where(and(eq(incomeSources.personId, personId), eq(incomeSources.kind, 'job')))
   const linked = new Set((await db.select({ documentId: documentLinks.documentId }).from(documentLinks)
     .where(and(inArray(documentLinks.documentId, slips.map(s => s.id)), isNotNull(documentLinks.sourceId)))).map(l => l.documentId))
