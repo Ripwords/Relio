@@ -41,7 +41,11 @@ function checkDates(startDate: string, endDate: string | null): void {
   if (endDate !== null && endDate < startDate) throw refuse('The end date is before the start date.')
 }
 
-export interface NewEvent { kind: SourceEvent['kind'], date: string, amountSen: number, label?: string | null }
+export interface NewEvent {
+  kind: SourceEvent['kind'], date: string, amountSen: number, label?: string | null
+  /** The notice of money received a payment was accepted from. */
+  documentId?: string | null
+}
 
 const isEntry = (kind: SourceEvent['kind']): boolean => kind === 'paid' || kind === 'cost'
 const labelOf = (event: { label?: string | null }): string | null => event.label?.trim() || null
@@ -173,7 +177,7 @@ async function followEntries(tx: Tx, source: Source, was?: string): Promise<void
   if (startDate !== source.startDate) await tx.update(incomeSources).set({ startDate }).where(eq(incomeSources.id, source.id))
 }
 
-export async function addEvent(db: Db, sourceId: string, event: NewEvent): Promise<void> {
+export async function addEvent(db: Tx, sourceId: string, event: NewEvent): Promise<void> {
   await db.transaction(async (tx) => {
     const source = await lockSource(tx, sourceId)
     checkEvent(source, event)
@@ -181,7 +185,7 @@ export async function addEvent(db: Db, sourceId: string, event: NewEvent): Promi
       await tx.delete(incomeEvents).where(and(
         eq(incomeEvents.sourceId, sourceId), eq(incomeEvents.kind, 'rate'), eq(incomeEvents.date, event.date)))
     }
-    await tx.insert(incomeEvents).values({ sourceId, kind: event.kind, date: event.date, amountSen: event.amountSen, label: labelOf(event) })
+    await tx.insert(incomeEvents).values({ sourceId, kind: event.kind, date: event.date, amountSen: event.amountSen, label: labelOf(event), documentId: event.documentId ?? null })
     await followEntries(tx, source)
   })
 }
@@ -212,7 +216,7 @@ export async function updateEvent(db: Db, id: string, change: Omit<NewEvent, 'ki
   })
 }
 
-export async function removeEvent(db: Db, id: string): Promise<void> {
+export async function removeEvent(db: Tx, id: string): Promise<void> {
   await db.transaction(async (tx) => {
     const locked = await lockEvent(tx, id)
     if (!locked) return
@@ -250,7 +254,8 @@ export interface SourceInYear {
   monthlySen: number | null
   /** Every pay line of a job, whatever the year. */
   pay: { id: string, from: string, monthlySen: number }[]
-  events: { id: string, kind: SourceEvent['kind'], date: string, amountSen: number, label: string | null }[]
+  /** `documentId` is the notice of money received a payment was accepted from, null for one typed by hand. */
+  events: { id: string, kind: SourceEvent['kind'], date: string, amountSen: number, label: string | null, documentId: string | null }[]
   figures: { totalSen: number | null, pcbSen: number | null, epfSen: number | null, socsoSen: number | null }
 }
 
@@ -297,7 +302,7 @@ export async function sourcesIn(db: Tx, personId: string, year: number): Promise
       isRegular: source.isRegular, oneOffReason: source.oneOffReason, sen, basis, entriesSen,
       monthlySen: rates.filter(r => yearOf(r.date) <= year).at(-1)?.amountSen ?? rates[0]?.amountSen ?? null,
       pay: rates.map(r => ({ id: r.id, from: r.date, monthlySen: r.amountSen })),
-      events: own.filter(e => yearOf(e.date) === year).map(({ id, kind, date, amountSen, label }) => ({ id, kind, date, amountSen, label })),
+      events: own.filter(e => yearOf(e.date) === year).map(({ id, kind, date, amountSen, label, documentId }) => ({ id, kind, date, amountSen, label, documentId })),
       figures: {
         totalSen: row?.totalSen ?? null, pcbSen: row?.pcbSen ?? null,
         epfSen: row?.epfSen ?? null, socsoSen: row?.socsoSen ?? null,

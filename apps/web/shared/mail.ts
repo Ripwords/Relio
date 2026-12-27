@@ -1,7 +1,8 @@
 import { monthName } from './months'
 
 export type MailProblem = 'signIn' | 'unreachable' | 'ai' | 'failed'
-export type MailWhat = 'pay' | 'insurance' | 'donation' | 'receipt' | 'tax'
+/** `credit`: a notice from a bank or e-wallet that money was received. */
+export type MailWhat = 'pay' | 'insurance' | 'donation' | 'receipt' | 'tax' | 'credit'
 
 const GOOGLE = 'imap.gmail.com'
 export const domainOf = (address: string): string => address.split('@')[1]?.trim().toLowerCase() ?? ''

@@ -47,12 +47,18 @@ const Pay = z.object({
   socso: printed(`The employee's own SOCSO (PERKESO) and EIS contributions for the same period, digits only. Not the employer's. ${UNREAD}`),
 })
 
-const KINDS = ['receipt', 'income', 'tax', 'other'] as const
+const KINDS = ['receipt', 'income', 'tax', 'transfer', 'other'] as const
+const Credit = z.object({
+  payer: printed('Who sent the money (originator, payer or sender), as printed. Never the bank, and never the owner of the account it went into. Null when it is not printed.'),
+  reference: printed('The payment reference or description, as printed. Null when there is none.'),
+  accountLast4: printed('The last four digits only of the account the money went into. Never the whole number.'),
+})
 const Answer = z.object({
   kind: z.preprocess(oneOf(KINDS, 'other'), z.enum(KINDS)).describe([
     'receipt: something paid for, including an insurance premium statement.',
     'income: a payslip, EA form, or proof of pay, even when it shows tax deducted.',
     'tax: proof of income tax paid to LHDN itself, such as a PCB or CP500 payment receipt. Never a receipt.',
+    'transfer: a notice from a bank or e-wallet that one payment was received into the account, such as a credit advice, an instant transfer notice or a screenshot of one incoming payment. Never a payment made to someone else, and never a statement listing many payments.',
     'other: anything else.',
   ].join(' ')),
   vendor: z.string().nullable().describe('Who issued the document, as printed.'),
@@ -62,6 +68,7 @@ const Answer = z.object({
   reliefCode: z.string().nullable().describe('The code of the one relief this receipt most likely fits, or null when none fits. Null for insurance, which goes in premiums.'),
   premiums: z.preprocess(v => v ?? [], z.array(Premium)).describe('Insurance and takaful premiums paid, one entry for each cover or rider with a price of its own. Empty for any other document, and for a quotation. Never enter the same premium twice: a total of premiums already listed is not another premium. Where both yearly and monthly amounts are printed, give only the yearly amount.'),
   pay: z.preprocess(v => v ?? null, Pay.nullable()).describe('The figures on a payslip or EA form. Null for any other document.'),
+  credit: z.preprocess(v => v ?? null, Credit.nullable()).describe('For a transfer: who paid and the reference. Its amount goes in total and the day it was credited in date. Null for any other document.'),
 })
 export type ModelAnswer = z.infer<typeof Answer>
 

@@ -83,7 +83,7 @@ describe('the chips on Records', () => {
     const sent = [doc({ kind: null, issuer: lhdn }), doc({ issuer: lhdn }), doc({ kind: 'other', issuer: lhdn }), doc({ issuer: lhdn, claims: [claim('LIFESTYLE')], reliefs: [lifestyle] }), doc({ kind: 'income', issuer: lhdn })]
     // The second was marked as a receipt, so it is one.
     expect(sent.map(tabOf)).toEqual(['tax', 'receipts', 'tax', 'receipts', 'payslips'])
-    expect(tabCounts(sent)).toEqual({ needs: 1, all: 5, receipts: 2, payslips: 1, tax: 2, other: 0 })
+    expect(tabCounts(sent)).toEqual({ needs: 1, all: 5, receipts: 2, payslips: 1, transfers: 0, tax: 2, other: 0 })
     expect(recordLine(sent[0] ?? doc())).toMatchObject({ title: 'LHDN', badge: null, icon: 'i-lucide-landmark' })
   })
 
@@ -91,15 +91,15 @@ describe('the chips on Records', () => {
     const copies = [doc({ kind: 'tax', duplicateOf: ['x'] }), doc({ claims: [claim('LIFESTYLE')], reliefs: [lifestyle], duplicateOf: ['x'] }), doc({ kind: 'income', pay: slip, duplicateOf: ['x', 'y'] }), doc({ kind: 'other' })]
     expect(copies.map(d => d.role)).toEqual(['taxPayment', 'claimed', 'payslip', 'other'])
     expect(copies.map(waitsForYou)).toEqual([true, true, true, false])
-    expect(tabCounts(copies)).toEqual({ needs: 3, all: 4, receipts: 1, payslips: 1, tax: 1, other: 1 })
+    expect(tabCounts(copies)).toEqual({ needs: 3, all: 4, receipts: 1, payslips: 1, transfers: 0, tax: 1, other: 1 })
     expect(filterRecords(copies, 'needs', null)).toEqual(copies.slice(0, 3))
     expect(filterRecords(copies, 'tax', null)).toEqual(copies.slice(0, 1))
     expect(activeTab(null, tabCounts(copies))).toBe('needs')
   })
 
   it('counts what is under each chip', () => {
-    expect(tabCounts(items)).toEqual({ needs: 4, all: 11, receipts: 4, payslips: 3, tax: 2, other: 1 })
-    expect(tabCounts([])).toEqual({ needs: 0, all: 0, receipts: 0, payslips: 0, tax: 0, other: 0 })
+    expect(tabCounts(items)).toEqual({ needs: 4, all: 11, receipts: 4, payslips: 3, transfers: 0, tax: 2, other: 1 })
+    expect(tabCounts([])).toEqual({ needs: 0, all: 0, receipts: 0, payslips: 0, transfers: 0, tax: 0, other: 0 })
   })
 
   it('leads with Needs you, and leaves out a chip with nothing under it, except All and the one chosen', () => {

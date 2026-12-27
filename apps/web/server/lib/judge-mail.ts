@@ -8,7 +8,7 @@ export interface MailQuestion { mail: OpenedMail, year: number, reliefs: { code:
 export interface Verdict { what: MailWhat | null, vendor: string | null, totalSen: number | null, reliefCode: string | null }
 export type JudgeMail = (question: MailQuestion) => Promise<Verdict>
 
-const WHAT = ['pay', 'insurance', 'donation', 'receipt', 'tax', 'none'] as const
+const WHAT = ['pay', 'insurance', 'donation', 'receipt', 'tax', 'credit', 'none'] as const
 const text = (about: string) => z.preprocess(v => typeof v === 'number' ? String(v) : v ?? null, z.string().nullable().describe(about))
 const Answer = z.object({
   what: z.preprocess(v => WHAT.some(w => w === v) ? v : 'none', z.enum(WHAT)).describe([
@@ -17,6 +17,7 @@ const Answer = z.object({
     'donation: a receipt for a gift of money.',
     'receipt: proof that something was bought and paid for.',
     'tax: a letter or statement about the owner\'s income tax, zakat, EPF, SOCSO, SSPN or PRS.',
+    'credit: a notice from a bank or e-wallet that money was received into the owner\'s account, such as a credit advice or an incoming transfer. Never money the owner sent or paid.',
     'none: anything else, such as an advertisement, quotation, reminder to pay, failed or refunded payment, newsletter, work discussion, or an invoice between companies.',
   ].join(' ')),
   vendor: text('Who was paid, or who paid the owner, as printed.'),

@@ -89,7 +89,12 @@ export const incomeEvents = pgTable('income_events', {
   date: date('date', { mode: 'string' }).notNull(),
   amountSen: sen('amount_sen').notNull(),
   label: text('label'),
-}, t => [index('income_events_source').on(t.sourceId), check('income_amount', sql`${t.amountSen} >= 0`)])
+  /** The notice of money received this payment was accepted from. One notice is counted at most once. */
+  documentId: uuid('document_id').references((): AnyPgColumn => documents.id, { onDelete: 'set null' }),
+}, t => [
+  index('income_events_source').on(t.sourceId), check('income_amount', sql`${t.amountSen} >= 0`),
+  uniqueIndex('income_events_document').on(t.documentId).where(sql`${t.documentId} is not null`),
+])
 
 /** Year totals: an EA form for a job, or net income for anything else. */
 export const sourceYears = pgTable('source_years', {
@@ -188,6 +193,37 @@ export const documentLinks = pgTable('document_links', {
   uniqueIndex('document_links_source').on(t.documentId, t.sourceId),
   check('document_link_target', sql`(${t.claimId} is null) <> (${t.sourceId} is null)`),
 ])
+
+export type TransferWhat = 'side' | 'job' | 'none'
+
+/**
+ * What a notice of money received says besides who paid, how much and when, which are the document's own details, and what the person
+ * accepted it as. Money received is not income by itself: nothing is counted from here until `what` is set by the person.
+ */
+export const transfers = pgTable('transfers', {
+  documentId: uuid('document_id').primaryKey().references(() => documents.id, { onDelete: 'cascade' }),
+  reference: text('reference'),
+  /** The last four digits of the account it went into. The whole number is never stored. */
+  accountLast4: text('account_last4'),
+  /** `side`: a payment of that side income. `job`: proof of pay from that job, which adds nothing to it. `none`: not income. Null until accepted. */
+  what: text('what').$type<TransferWhat>(),
+  sourceId: uuid('source_id').references(() => incomeSources.id, { onDelete: 'set null' }),
+  decidedAt: at('decided_at'),
+})
+
+/** What the person said money from one payer is. Later transfers from that payer are suggested the same way, and still wait to be accepted. */
+export const payerAnswers = pgTable('payer_answers', {
+  personId: uuid('person_id').notNull().references(() => people.id, { onDelete: 'cascade' }),
+  /** One key however the payer's name is printed. */
+  payerKey: text('payer_key').notNull(),
+  payerName: text('payer_name').notNull(),
+  what: text('what').$type<TransferWhat>().notNull(),
+  /** The income it belongs to. Null for `none`, and for side work that is added, named after the payer, when the first transfer is accepted. */
+  sourceId: uuid('source_id').references(() => incomeSources.id, { onDelete: 'cascade' }),
+  /** For side work still to be added: whether it is regular. Null until answered. */
+  isRegular: boolean('is_regular'),
+  createdAt: createdAt(),
+}, t => [primaryKey({ columns: [t.personId, t.payerKey] })])
 
 export const holds = pgTable('holds', {
   id: id(),
@@ -408,6 +444,18 @@ export const mailYears = pgTable('mail_years', {
   /** The date on the last email passed, to say how far it is. */
   reachedOn: date('reached_on', { mode: 'string' }),
   /** Null while there is still mail from that year to go through. */
+  doneAt: at('done_at'),
+  createdAt: createdAt(),
+}, t => [primaryKey({ columns: [t.mailboxId, t.year] })])
+
+/**
+ * A year of one mailbox that was gone through before a new sign was added, to be gone through once more for that sign alone.
+ * Rows are made when the app is upgraded, never for a mailbox connected afterwards.
+ */
+export const mailRelooks = pgTable('mail_relooks', {
+  mailboxId: uuid('mailbox_id').notNull().references(() => mailboxes.id, { onDelete: 'cascade' }),
+  year: integer('year').notNull(),
+  folders: jsonb('folders').$type<Record<string, YearMark>>().notNull().default({}),
   doneAt: at('done_at'),
   createdAt: createdAt(),
 }, t => [primaryKey({ columns: [t.mailboxId, t.year] })])

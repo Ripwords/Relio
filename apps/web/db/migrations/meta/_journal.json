@@ -169,6 +169,13 @@
       "when": 1798361492491,
       "tag": "0023_income_removed_at",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798363367714,
+      "tag": "0024_bank_credits",
+      "breakpoints": true
     }
   ]
 }

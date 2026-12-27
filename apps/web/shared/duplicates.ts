@@ -8,6 +8,8 @@ interface Copy {
   totalSen: number | null
   issuer: { key: string } | null
   pay: { form: string, period: string | null } & Record<PaidFigure, number | null> | null
+  /** The reference printed on a notice of money received. Two notices with different references are two payments, whatever else matches. */
+  reference?: string | null
 }
 
 /** A bill and its photo can carry dates this far apart: the day it was issued and the day it was paid. */
@@ -114,6 +116,9 @@ function regularApart(a: Keyed, b: Keyed): boolean {
   return early.regularFrom !== null && late.day !== null && late.day - early.regularFrom <= FAR_DAYS
 }
 
+/** Two notices of money received that each print a reference, and not the same one. */
+const otherPayment = (a: Keyed, b: Keyed): boolean => !!a.copy.reference && !!b.copy.reference && a.copy.reference.trim().toLowerCase() !== b.copy.reference.trim().toLowerCase()
+
 /** How many days lie between the dates of two documents. Null when either has none. */
 const daysApart = (a: Keyed, b: Keyed): number | null => a.day === null || b.day === null ? null : Math.abs(a.day - b.day)
 
@@ -123,7 +128,7 @@ const daysApart = (a: Keyed, b: Keyed): number | null => a.day === null || b.day
  */
 function canBeOne(a: Keyed, b: Keyed): boolean {
   const apart = daysApart(a, b)
-  if (apart !== null && apart > FAR_DAYS) return false
+  if ((apart !== null && apart > FAR_DAYS) || otherPayment(a, b)) return false
   // Two payslips for one month look alike themselves, whatever dates and totals are on them.
   if (regularApart(a, b) && (a.pay === null || a.pay !== b.pay)) return false
   return a.copy.issuer === null || b.copy.issuer === null || a.copy.issuer.key === b.copy.issuer.key
@@ -131,7 +136,7 @@ function canBeOne(a: Keyed, b: Keyed): boolean {
 
 function alike(a: Keyed, b: Keyed): boolean {
   const apart = daysApart(a, b)
-  if (apart !== null && apart > FAR_DAYS) return false
+  if ((apart !== null && apart > FAR_DAYS) || otherPayment(a, b)) return false
   // A bonus paid in the same month has a payslip of its own.
   if (a.pay !== null && a.pay === b.pay && a.copy.pay && b.copy.pay && !paidApart({ ...a.copy.pay, totalSen: a.total }, { ...b.copy.pay, totalSen: b.total })) return true
   if (a.total === null || a.total !== b.total || apart === null || apart > NEAR_DAYS) return false
