@@ -32,6 +32,7 @@ export async function repeatHabits(db: Tx, personId: string, year: number): Prom
   const household = await householdForClaims(db, personId, year)
   const possible = (code: string): string[] => answerKeys(choices.find(c => c.code === code)?.claimants ?? null, household)
   // A bill claimed when nobody else was possible says nothing about a spouse or a child there is now.
+  // One for somebody who is no longer possible still counts against the issuer: one press claims at once, so it is not offered where the bills were ever for two people.
   const habits = habitsOf(past, year, choices.map(c => c.code), claim => covers(claim.among, possible(claim.code)))
   return habits.flatMap((habit) => {
     const choice = choices.find(c => c.code === habit.code)

@@ -219,7 +219,7 @@ Home shows the same button above its list of documents to sort. With one documen
 
 ### Bills you claim the same way
 
-A phone bill or a gym fee arrives every month and goes under the same relief each time. Once you have claimed one, Relio offers the rest in one press. Under **Needs you**, above the list, it says for example "5 more bills from Telco Mobile. Your others are under Lifestyle.", with the button **Claim all 5 under Lifestyle (RM 125)**. The receipts it covers are still in the list below, without the **No relief yet** mark: the offer is the one thing asking about them.
+A phone bill or a gym fee arrives every month and goes under the same relief each time. Once you have claimed one, Relio offers the rest in one press. Under **Needs you**, above the list, it says for example "5 more bills from Telco Mobile. Your others are under Lifestyle.", with the button **Claim all 5 under Lifestyle (RM 125)**. If your others were for someone else, it says who, such as "Your others are under Sports and gym, for your spouse." The receipts it covers are still in the list below, without the **No relief yet** mark: the offer is the one thing asking about them.
 
 Relio offers this for an issuer when:
 
@@ -629,7 +629,7 @@ Relio sorts by your own records only: your confirmed claims of that year and of 
 
 **Who it was for.** When every claim you confirmed from that issuer under that relief was for the same person, a new one is taken to be for that person too, so you are not asked again. The row names them, unless it is you. This is saved only when you confirm. To change it, press the claim's text and choose someone else.
 
-Relio goes only by claims you answered when everyone possible now was already possible. "Me" from a year when you were single with no children says nothing about your spouse or child. So the first bill from each issuer after you marry or add a child asks **Who was it for?** once. The next ones follow that answer. This also applies in the same year, when you change your marital status or add a child after confirming claims.
+Relio goes only by claims you answered when everyone possible now was already possible. "Me" from a year when you were single with no children says nothing about your spouse or child. So the first bill from each issuer after you marry or add a child asks **Who was it for?** once. The next ones follow that answer, including which child when the relief is only for a child. This also applies in the same year, when you change your marital status or add a child after confirming claims.
 
 | Reason | What it means | What to do |
 |---|---|---|
@@ -701,11 +701,11 @@ Set your marital status in **Your details** on the Year page, or [add your child
 Claims you already confirmed for that year stay as they are. If some were saved as **Me** when nobody else was possible, the Year page says so once above **Claims**, such as "3 claims could be for your spouse".
 
 - **Check** lists only those claims. Open one, choose who it was for and press **Save**. **Show all** brings back the full list.
-- **Dismiss** leaves them as they are. The line does not come back for those claims.
+- **Dismiss** leaves them as they are. The line does not come back for those claims. A message offers **Undo** for about 15 seconds.
 
 The line is not shown on Home, and not for a year you have filed. A second child does not bring it back.
 
-If you divorce, or a child is no longer in your household, a claim for them is kept and marked **Not counted** with the reason.
+If you divorce, or a child is no longer in your household, a claim for them is kept and marked **Not counted** with the reason. The next bill from an issuer whose bills were for them asks **Who was it for?** once, if more than one answer is still possible and none of your other bills from that issuer settles it.
 
 ## Use the Year page
 

@@ -3,17 +3,18 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { repeatLines } from '../app/utils/records'
 import { couldBeLine } from '../app/utils/suggestions'
 import type { Db } from '../db/client'
 import { claims } from '../db/schema'
 import type { AskModel } from '../server/lib/ask-model'
 import { chatTools } from '../server/services/chat-tools'
-import { addClaim, confirmClaim, confirmMany, keepWho, stampKnownAnswers, undoConfirmed, updateClaim } from '../server/services/claims'
+import { addClaim, confirmClaim, confirmMany, keepWho, stampKnownAnswers, undoConfirmed, undoKeptWho, updateClaim } from '../server/services/claims'
 import { listDocuments, saveDocument, updateDocument, type DocumentPatch, type Vault } from '../server/services/documents'
 import { addChild, addTaxpayer, savePersonYear } from '../server/services/people'
 import { claimRepeats, repeatHabits } from '../server/services/repeat-bills'
 import { yearView } from '../server/services/year'
-import { answerKeys, covers, newlyPossible, standing, type ClaimHousehold } from '../shared/claimants'
+import { answerKeys, covers, newlyPossible, resolveClaimant, standing, type ClaimHousehold } from '../shared/claimants'
 import { habitsOf, repeatOffer, type PastClaim } from '../shared/repeat-bills'
 import { usualWho, type UsualAmount } from '../shared/suggestions'
 import { RM, emptyTables, testDb } from './db'
@@ -53,6 +54,39 @@ describe('what an earlier answer says about a later household', () => {
     expect(usualWho([past(now), past(now, { claimant: 'spouse' })], telco, 'LIFESTYLE', now)).toBeNull()
     // A wider household back then covers a narrower one now.
     expect(usualWho([past(['self', 'spouse', 'child:a'])], telco, 'LIFESTYLE', now)).toEqual({ claimant: 'self', childId: null })
+  })
+
+  it('does not go by an answer that is no longer possible, such as a spouse after a divorce', () => {
+    const telco = ['Telco Mobile']
+    const past = (claimant: 'self' | 'spouse' | 'child', childId: string | null = null): UsualAmount => ({ issuer: 'telco mobile', code: 'LIFESTYLE', amountSen: RM(25), claimant, childId, among: ['self', 'spouse', 'child:a'] })
+    // Alone again: the bills that were for the spouse say nothing, so one answer since is followed and not asked about every time.
+    expect(usualWho([past('spouse'), past('spouse')], telco, 'LIFESTYLE', ['self', 'child:a'])).toBeNull()
+    expect(usualWho([past('spouse'), past('spouse'), past('self')], telco, 'LIFESTYLE', ['self', 'child:a'])).toEqual({ claimant: 'self', childId: null })
+    // A child who is no longer in the household is no answer either.
+    expect(usualWho([past('child', 'a'), past('self')], telco, 'LIFESTYLE', ['self', 'spouse'])).toEqual({ claimant: 'self', childId: null })
+  })
+
+  it('takes the child an issuer’s bills were for when the relief is only for a child and there are two', () => {
+    const two: ClaimHousehold = { maritalStatus: 'married', children: [kid('a'), kid('b')] }
+    expect(resolveClaimant(['child'], two, { claimant: null }, { claimant: 'child', childId: 'b' })).toMatchObject({ claimant: 'child', childId: 'b', claimantProblem: null })
+    // With nothing to go by it is asked, and a child who is not there is not taken.
+    expect(resolveClaimant(['child'], two, { claimant: null }, null)).toMatchObject({ claimant: 'child', childId: null })
+    expect(resolveClaimant(['child'], two, { claimant: null }, { claimant: 'child', childId: 'gone' })).toMatchObject({ claimant: 'child', childId: null })
+    // An answer that was given stays.
+    expect(resolveClaimant(['child'], two, { claimant: 'child', childId: 'a' }, { claimant: 'child', childId: 'b' })).toMatchObject({ childId: 'a' })
+  })
+
+  it('says who a repeat bill is claimed for when it is not the person themselves', () => {
+    const offer = (claimant: 'self' | 'spouse' | 'child' | 'parent', childId: string | null = null) => ({
+      issuer: { key: 'fitlah', name: 'FitLah' }, habit: { issuer: 'fitlah', code: 'LIFESTYLE_SPORTS', claimant, childId, name: 'Sports and gym' },
+      documentIds: ['d1', 'd2'], totalSen: RM(300), noTotal: 0, otherYear: 0, noDate: 0,
+    })
+    const children = [{ id: 'a', name: 'Sofia' }]
+    expect(repeatLines(offer('self'), false, children).title).toBe('2 more bills from FitLah. Your others are under Sports and gym.')
+    expect(repeatLines(offer('spouse'), false, children).title).toBe('2 more bills from FitLah. Your others are under Sports and gym, for your spouse.')
+    expect(repeatLines(offer('child', 'a'), false, children).title).toBe('2 more bills from FitLah. Your others are under Sports and gym, for Sofia.')
+    expect(repeatLines(offer('parent'), false, children).title).toBe('2 more bills from FitLah. Your others are under Sports and gym, for your parent.')
+    expect(repeatLines(offer('spouse'), false, children).button).toBe('Claim all 2 under Sports and gym (RM 300)')
   })
 
   it('keeps the relief of a repeat bill and drops who it was for', () => {
@@ -178,6 +212,37 @@ describe('when the household grows', () => {
     expect(mei).toBeTruthy()
   })
 
+  it('asks which child a nursery bill was for once when there are two, and then follows that answer', async () => {
+    const mei = (await addChild(db, { name: 'Mei', birthDate: '2024-07-04', claimedBy: person })).id
+    const nursery = (status: 'suggested' | 'confirmed') => dental(status, 2026, { code: 'CHILDCARE_NURSERY' })
+    await nursery('confirmed')
+    await addChild(db, { name: 'Ben', birthDate: '2025-11-30', claimedBy: person })
+    const first = await nursery('suggested')
+    expect(await suggestion(first.id)).toMatchObject({ hold: 'who', ticked: false })
+    await answer(first.id, 'child', mei)
+    await confirmClaim(db, first.id)
+    const next = await nursery('suggested')
+    expect(await suggestion(next.id)).toMatchObject({ group: 'right', hold: null, ticked: true })
+    expect((await confirmMany(db, person, [next.id])).confirmed).toMatchObject([{ claimant: 'child', childId: mei }])
+  })
+
+  it('follows one answer after a divorce, though the issuer’s earlier bills were for the spouse', async () => {
+    await marry(2026)
+    const gym = (status: 'suggested' | 'confirmed', extra: Extra = {}) => dental(status, 2026, { code: 'LIFESTYLE_SPORTS', ...extra })
+    await gym('confirmed', { claimant: 'spouse' })
+    await gym('confirmed', { claimant: 'spouse' })
+    await savePersonYear(db, person, 2026, { maritalStatus: 'divorced', facts })
+    // A parent is still possible, so it is asked: once.
+    const first = await gym('suggested')
+    expect(await suggestion(first.id)).toMatchObject({ hold: 'who', ticked: false })
+    await answer(first.id, 'self')
+    await confirmClaim(db, first.id)
+    const next = await gym('suggested')
+    expect(await suggestion(next.id)).toMatchObject({ group: 'right', hold: null, ticked: true })
+    // One press claims at once, so it stays away from an issuer whose bills were for two people.
+    expect(await repeatHabits(db, person, 2026)).toEqual([])
+  })
+
   it('offers a child from the year they were born, however late they are added', async () => {
     const early = await dental('suggested', 2026)
     await savePersonYear(db, person, 2027, { maritalStatus: 'single', facts })
@@ -289,6 +354,30 @@ describe('when the household grows', () => {
       await keepWho(db, person, 2026)
       await addChild(db, { name: 'Ben', birthDate: '2026-11-30', claimedBy: person })
       expect((await view()).couldBeFor).toBeNull()
+    })
+
+    it('puts the line back when Dismiss is undone, and leaves an earlier Dismiss alone', async () => {
+      const a = await dental('confirmed')
+      await marry(2026)
+      const line = (await view()).couldBeFor
+      const kept = await keepWho(db, person, 2026)
+      expect(kept).toEqual([{ id: a.id, who: ['spouse'] }])
+      expect((await view()).couldBeFor).toBeNull()
+      await undoKeptWho(db, person, kept)
+      expect((await view()).couldBeFor).toEqual(line)
+      expect(await row(a.id)).toMatchObject({ claimant: 'self', answeredAmong: ['self'], whoKept: [] })
+
+      await keepWho(db, person, 2026)
+      await addChild(db, { name: 'Mei', birthDate: '2026-07-04', claimedBy: person })
+      const again = await keepWho(db, person, 2026)
+      expect(again).toEqual([{ id: a.id, who: ['child'] }])
+      await undoKeptWho(db, person, again)
+      expect(await row(a.id)).toMatchObject({ whoKept: ['spouse'] })
+      expect((await view()).couldBeFor).toEqual({ who: ['child'], claimIds: [a.id] })
+      // Another person's claim is not touched.
+      const other = (await addTaxpayer(db, { name: 'Badrul', birthDate: '1990-05-01', gender: 'male' })).id
+      await undoKeptWho(db, other, [{ id: a.id, who: ['spouse'] }])
+      expect(await row(a.id)).toMatchObject({ whoKept: ['spouse'] })
     })
 
     it('says nothing in a year that was married all along, or of another person’s claims', async () => {

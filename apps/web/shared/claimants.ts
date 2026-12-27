@@ -50,6 +50,13 @@ export function answerKeys(rule: readonly Claimant[] | null, household: ClaimHou
 export const covers = (among: readonly string[] | null | undefined, possible: readonly string[]): boolean =>
   !!among && possible.every(key => among.includes(key))
 
+/**
+ * Whether an earlier answer says who a claim made now is for: it was chosen when everyone possible now was possible, and it is still
+ * possible itself. A bill that was for a spouse says nothing after a divorce, so one answer since is followed and not asked about each time.
+ */
+export const saysWho = (past: { claimant: Claimant | null, childId?: string | null, among: readonly string[] | null | undefined }, possible: readonly string[]): boolean =>
+  !!past.claimant && covers(past.among, possible) && possible.includes(past.claimant === 'child' ? `child:${past.childId ?? ''}` : past.claimant)
+
 /** A spouse, or a first child, who can be the answer now and could not when it was given. A second child is not such a change. */
 export function newlyPossible(among: readonly string[] | null | undefined, possible: readonly string[]): ('spouse' | 'child')[] {
   if (!among) return []
@@ -83,7 +90,7 @@ export function standing<C extends { status: 'suggested' | 'confirmed', claimant
 /**
  * Fill blanks only. A previous answer remains visible until the person explicitly corrects it.
  * `usual`: who this person's earlier claims from the same issuer under this relief were for. It fills a blank that has several
- * possible answers, while it is still one of them.
+ * possible answers, while it is still one of them. That includes which child, for a relief that is only for a child.
  */
 export function resolveClaimant(
   rule: readonly Claimant[] | null, household: ClaimHousehold, saved: { claimant: Claimant | null, childId?: string | null },
@@ -94,7 +101,8 @@ export function resolveClaimant(
   const fits = usual && options.includes(usual.claimant) && (usual.claimant !== 'child' || household.children.some(c => c.id === usual.childId))
   const taken = saved.claimant === null && !only && fits ? usual : null
   const claimant = saved.claimant ?? only ?? taken?.claimant ?? null
-  const childId = saved.childId ?? (claimant !== 'child' ? null : household.children.length === 1 ? household.children[0]?.id ?? null : taken?.childId ?? null)
+  const usualChild = fits && usual.claimant === 'child' ? usual.childId : null
+  const childId = saved.childId ?? (claimant !== 'child' ? null : household.children.length === 1 ? household.children[0]?.id ?? null : usualChild)
   const missingChild = claimant === 'child' && childId && !household.children.some(c => c.id === childId)
   let claimantProblem: string | null = reason
   if (!reason && claimant && (missingChild || !options.includes(claimant))) {

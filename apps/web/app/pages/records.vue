@@ -249,7 +249,7 @@ const untouched = computed(() => !typed.value && !binned.value && !documents.val
     <MonthBars v-if="charted" v-model="pickedMonth" :months="spending" :summary="spendLine(spending, view.year, relief === NO_RELIEF ? 'unused' : reliefName)" />
     <!-- Nothing is sent to the AI service until this is pressed. -->
     <ReadManyBox v-if="reading" :label="reading.label" :note="reading.note" :progress="reading.run.progress.value" :stopping="reading.run.stopping.value" @read="reading.run.readAll()" @stop="reading.run.stop()" />
-    <RepeatBillsBox v-if="repeats" :offer="repeats" :full="repeatsFull" :busy="busy" @claim="claimRepeats" />
+    <RepeatBillsBox v-if="repeats" :offer="repeats" :full="repeatsFull" :busy="busy" :children="view.children" @claim="claimRepeats" />
     <div v-if="untouched" class="space-y-4 py-10 text-center">
       <p class="text-muted">Nothing for {{ view.year }} yet.</p>
       <UButton to="/add" label="Add a document or income" />

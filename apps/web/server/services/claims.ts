@@ -235,13 +235,32 @@ export async function undoConfirmed(db: Db, personId: string, confirmed: readonl
  * Leaves the confirmed claims of a year for the person themselves, now that they could be for a spouse or a first child, and stops saying so.
  * Nothing about a claim changes, and it is no answer: the next bill from the same issuer is still asked about.
  */
-export async function keepWho(db: Db, personId: string, year: number): Promise<void> {
+export async function keepWho(db: Db, personId: string, year: number): Promise<Kept[]> {
+  await getTaxpayer(db, personId)
+  return db.transaction(async (tx) => {
+    const rows = await tx.select().from(claims).where(and(eq(claims.personId, personId), eq(claims.year, year), eq(claims.status, 'confirmed'))).orderBy(claims.id).for('update')
+    const kept: Kept[] = []
+    for (const claim of rows) {
+      const who = openToOthers(claim, (await whoFor(tx, claim)).possible)
+      if (!who.length) continue
+      await tx.update(claims).set({ whoKept: [...claim.whoKept, ...who] }).where(eq(claims.id, claim.id))
+      kept.push({ id: claim.id, who })
+    }
+    return kept
+  })
+}
+
+/** What one Dismiss marked: enough to take exactly that back. */
+export interface Kept { id: string, who: ('spouse' | 'child')[] }
+
+/** Takes back one Dismiss, so the line on Year says those claims again. An earlier Dismiss of the same claim stays. */
+export async function undoKeptWho(db: Db, personId: string, kept: readonly Kept[]): Promise<void> {
   await getTaxpayer(db, personId)
   await db.transaction(async (tx) => {
-    const rows = await tx.select().from(claims).where(and(eq(claims.personId, personId), eq(claims.year, year), eq(claims.status, 'confirmed'))).orderBy(claims.id).for('update')
+    const rows = await tx.select().from(claims).where(and(eq(claims.personId, personId), inArray(claims.id, kept.map(k => k.id)))).orderBy(claims.id).for('update')
     for (const claim of rows) {
-      const others = openToOthers(claim, (await whoFor(tx, claim)).possible)
-      if (others.length) await tx.update(claims).set({ whoKept: [...claim.whoKept, ...others] }).where(eq(claims.id, claim.id))
+      const back = new Set<Claimant>(kept.find(k => k.id === claim.id)?.who)
+      await tx.update(claims).set({ whoKept: claim.whoKept.filter(w => !back.has(w)) }).where(eq(claims.id, claim.id))
     }
   })
 }

@@ -1,5 +1,5 @@
 import type { Claimant } from '@relio/tax-rules'
-import { blockedClaimant, covers } from './claimants'
+import { blockedClaimant, saysWho } from './claimants'
 import { issuerKey } from './issuer'
 
 /** A suggested claim, as far as sorting it needs to know. */
@@ -31,10 +31,11 @@ export interface UsualAmount {
  * no answer: it is taken for the same person, and saved with the press that confirms it. Null when there are none or they differ.
  * `possible`: every answer the new claim can have. Only claims answered when all of those were possible are gone by: an answer from
  * before a marriage or a child says nothing about them, so the first bill after is asked about, and the ones after it follow that answer.
+ * An answer that is no longer possible, such as a spouse after a divorce, says nothing either.
  */
 export function usualWho(usual: readonly UsualAmount[], vendors: readonly string[], code: string, possible: readonly string[]): { claimant: Claimant, childId: string | null } | null {
   const issuers = new Set(vendors.flatMap(v => issuerKey(v) ?? []))
-  const [first, ...rest] = usual.filter(u => u.code === code && issuers.has(u.issuer) && covers(u.among, possible))
+  const [first, ...rest] = usual.filter(u => u.code === code && issuers.has(u.issuer) && saysWho(u, possible))
   if (!first?.claimant || rest.some(u => u.claimant !== first.claimant || u.childId !== first.childId)) return null
   return { claimant: first.claimant, childId: first.childId }
 }
