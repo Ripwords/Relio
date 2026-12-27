@@ -4,7 +4,7 @@ export type OffsiteProvider = typeof OFFSITE_PROVIDERS[number]
 export const OFFSITE_NAMES: Record<OffsiteProvider, string> = { google: 'Google Drive', dropbox: 'Dropbox', s3: 'Other storage' }
 
 /** Why a copy or a test file did not arrive. Written by the backup container. */
-export const OFFSITE_PROBLEMS = ['signIn', 'full', 'unreachable', 'notFound', 'damaged', 'other'] as const
+export const OFFSITE_PROBLEMS = ['signIn', 'full', 'unreachable', 'notFound', 'damaged', 'apiOff', 'other'] as const
 export type OffsiteProblem = typeof OFFSITE_PROBLEMS[number]
 
 export const OFFSITE_GUIDE = 'https://github.com/Ripwords/Relio/blob/master/docs/offsite-backups.md'
@@ -55,12 +55,12 @@ export interface OffsiteView {
     detail: string | null
     connectedAt: string
     /** `at` is when the last test file arrived. */
-    test: { state: 'waiting', since: string } | { state: 'ok', at: string } | { state: 'failed', problem: OffsiteProblem }
+    test: { state: 'waiting', since: string } | { state: 'ok', at: string } | { state: 'failed', problem: OffsiteProblem, reason: string | null }
   } | null
-  /** The latest backup run. */
-  run: { finishedAt: string, offsite: 'off' | 'ok' | 'failed', problem: OffsiteProblem | null } | null
-  /** The last copy that arrived. */
-  last: { at: string, bytes: number | null } | null
+  /** The latest backup run. `reason` is one short line of what the provider said about a failure. */
+  run: { finishedAt: string, offsite: 'off' | 'ok' | 'failed', problem: OffsiteProblem | null, reason: string | null } | null
+  /** The last copy that arrived: how large all of it is there, and how many backups it holds. */
+  last: { at: string, bytes: number | null, copies: number | null } | null
 }
 
 export interface OffsiteLine {
@@ -68,6 +68,10 @@ export interface OffsiteLine {
   text: string
   /** What solves it: sign in or enter keys again, try again now, or free up space at this address. */
   action: { kind: 'signIn' } | { kind: 'retry' } | { kind: 'space', url: string } | null
+  /** Where the steps are, when the fix is made somewhere other than this page. */
+  guide?: { label: string, url: string }
+  /** What the provider said, when Relio has no sentence of its own for the failure. */
+  detail?: string
 }
 
 export function size(bytes: number): string {
@@ -86,7 +90,7 @@ function whereOf(view: OffsiteView): string {
   return d.provider === 's3' ? d.detail ?? 'your storage' : OFFSITE_NAMES[d.provider]
 }
 
-function problemLine(view: OffsiteView, problem: OffsiteProblem): OffsiteLine {
+function problemLine(view: OffsiteView, problem: OffsiteProblem, reason: string | null): OffsiteLine {
   const provider = view.inEnv ? null : view.destination?.provider ?? null
   const where = whereOf(view)
   const retry = { kind: 'retry' } as const
@@ -109,7 +113,14 @@ function problemLine(view: OffsiteView, problem: OffsiteProblem): OffsiteLine {
         ? { tone: 'problem', text: `The copy in ${where} did not pass its check. Check it there.`, action: null }
         : { tone: 'problem', text: `The copy in ${where} did not pass its check. ${folder}, then press Try now.`, action: retry }
     }
-    case 'other': return { tone: 'problem', text: `The copy to ${where} failed. Relio tries again every hour.`, action: view.inEnv ? null : retry }
+    case 'apiOff': {
+      // Trying again every hour mends nothing: someone has to enable the API in the project that owns the client.
+      const guide = { label: 'How to turn it on', url: `${OFFSITE_GUIDE}#when-relio-says-google-drive-is-switched-off` }
+      return view.inEnv
+        ? { tone: 'problem', text: `The Google Drive API is switched off for the Google project behind ${where}. Turn it on there.`, action: null, guide }
+        : { tone: 'problem', text: 'Google Drive is switched off for your Google project. Turn on the Google Drive API, then press Try now.', action: retry, guide }
+    }
+    case 'other': return { tone: 'problem', text: `The copy to ${where} failed. Relio tries again every hour.`, action: view.inEnv ? null : retry, ...(reason ? { detail: reason } : {}) }
   }
 }
 
@@ -124,7 +135,7 @@ export function offsiteLine(view: OffsiteView, now: Date, format: (at: Date) => 
         ? { tone: 'problem', text: 'The backup service has not answered. Check that it is running.', action: { kind: 'retry' } }
         : { tone: 'waiting', text: `Sending a test file to ${where}…`, action: null }
     }
-    if (d.test.state === 'failed') return problemLine(view, d.test.problem)
+    if (d.test.state === 'failed') return problemLine(view, d.test.problem, d.test.reason)
   }
   // A run from before this destination was connected says nothing about it.
   const since = !view.inEnv && d ? Date.parse(d.connectedAt) : 0
@@ -133,11 +144,27 @@ export function offsiteLine(view: OffsiteView, now: Date, format: (at: Date) => 
   if (run?.offsite === 'failed') {
     const retried = !view.inEnv && d?.test.state === 'ok' ? Date.parse(d.test.at) : 0
     if (retried > Date.parse(run.finishedAt) && now.getTime() - retried < RETRY_MS) return { tone: 'waiting', text: `Sending the copy to ${where} again…`, action: null }
-    const line = problemLine(view, run.problem ?? 'other')
+    const line = problemLine(view, run.problem ?? 'other', run.reason)
     return last ? { ...line, text: `${line.text} Last copy: ${format(new Date(last.at))}.` } : line
   }
-  if (last) return { tone: 'ok', text: `Copy in ${where}: ${format(new Date(last.at))}${last.bytes === null ? '' : `, ${size(last.bytes)}`}.`, action: null }
+  // For a place chosen here the size has a line of its own: see offsiteKept.
+  if (last) return { tone: 'ok', text: `Copy in ${where}: ${format(new Date(last.at))}${last.bytes === null || !view.inEnv ? '' : `, ${size(last.bytes)}`}.`, action: null }
   return view.inEnv
     ? { tone: 'waiting', text: `A copy goes to ${where} with the next backup.`, action: null }
     : { tone: 'waiting', text: `Connected to ${where}. The first copy is on its way.`, action: null }
+}
+
+/**
+ * What is kept in the place chosen here: where, how large, and how many backups. Null until a copy
+ * has been measured, and for storage set in .env, which Relio never prunes.
+ */
+export function offsiteKept(view: OffsiteView): string | null {
+  const d = view.destination
+  const last = view.last
+  if (view.inEnv || !d || !last || Date.parse(last.at) < Date.parse(d.connectedAt)) return null
+  const measured = [
+    ...(last.bytes === null ? [] : [size(last.bytes)]),
+    ...(last.copies === null ? [] : [`${last.copies} ${last.copies === 1 ? 'copy' : 'copies'} kept`]),
+  ]
+  return measured.length ? [whereOf(view), ...measured].join(' · ') : null
 }

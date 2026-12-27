@@ -227,6 +227,8 @@ export const backupDestination = pgTable('backup_destination', {
   testRequestedAt: at('test_requested_at'),
   testedAt: at('tested_at'),
   testProblem: text('test_problem').$type<OffsiteProblem>(),
+  /** One short line of what the provider said about a failed test. No address, number or sign-in is in it. */
+  testReason: text('test_reason'),
 }, t => [check('backup_destination_only', sql`${t.only}`)])
 
 /** The AI services someone has added. At most one is in use, and reading is off when none is. */

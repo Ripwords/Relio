@@ -61,6 +61,16 @@ The page in Relio moves on by itself. The copy goes to a folder called **Relio b
 
 Relio then says "Google sign-in expired" with **Sign in again**.
 
+### When Relio says Google Drive is switched off
+
+Relio says "Google Drive is switched off for your Google project" when the Google Drive API is not enabled in the Google Cloud project that owns the client in `.env` (step 2 above). Google lets you sign in without it, so it shows a few seconds after connecting, when Relio sends the test file.
+
+1. Open the [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com) page in the Google Cloud console. Check that the project named at the top is the one the client belongs to.
+2. Press **Enable**.
+3. Wait a minute or two, then press **Try now** in Relio.
+
+Relio does not mend this by trying again: the copy stays off until the API is on. The backup log names it in one line that starts `backup: off-site: apiOff`.
+
 ## Dropbox
 
 ### Register Relio with Dropbox (once, by whoever runs the server)
@@ -141,9 +151,9 @@ Relio works the region out from the address. Fill it in only if your storage ref
 - Relio sends a small test file at once, deletes it again, and says how that went. Then it sends the first copy.
 - After every daily backup the new part goes to the place you chose. **Settings** shows where the copy is, when the last one arrived and how large it is.
 - The copy is encrypted with `BACKUP_PASSWORD` before it leaves the server. The provider sees files with random names, their sizes and when they arrived.
-- Relio keeps the same copies there as on the server (14 daily, 8 weekly, 12 monthly) and deletes older ones, so the copy does not grow for ever. The price: anyone who took over the server could delete the copy too. If that matters more to you than the size, use [a target that refuses deletion](#a-target-that-refuses-deletion) instead.
+- Relio keeps the same copies there as on the server (14 daily, 8 weekly, 12 monthly) and deletes older ones for good, so the copy does not grow for ever. On Google Drive they skip the trash, where they would count against your storage for 30 more days. Dropbox keeps deleted files for a while by itself, without counting them against your space. Under the line about the last copy, **Settings** says how large the copy is and how many are kept, for example "Google Drive · 212 MB · 34 copies kept". The price: anyone who took over the server could delete the copy too. If that matters more to you than the size, use [a target that refuses deletion](#a-target-that-refuses-deletion) instead.
 - Once a week Relio reads part of the copy back and checks it, and all of it within about three months.
-- If a copy fails, Relio says why in **Settings**, warns on Home, and tries again every hour. **Try now** does not wait for the hour.
+- If a copy fails, Relio says why in **Settings**, warns on Home, and tries again every hour. **Try now** does not wait for the hour. For a failure Relio has no name for, **Technical details** under the line shows what the provider said, and the backup log has the same line.
 - If the weekly check finds the copy damaged, **Settings** names the folder to delete where the copy is kept. Delete it and press **Try now**: Relio sends a complete fresh copy.
 - **Disconnect** makes Relio forget the sign-in. The copies already there stay until you delete the folder or bucket yourself.
 

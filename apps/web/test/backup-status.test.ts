@@ -19,10 +19,12 @@ describe('backup state', () => {
 
   it('never calls an old or half-finished backup fine', async () => {
     await write({ finishedAt: '2026-12-25T03:00:00Z', ok: true, offsite: 'off' })
-    expect(await backupState(dir, NOW)).toMatchObject({ state: 'ok', offsite: 'off' })
+    expect(await backupState(dir, NOW)).toMatchObject({ state: 'ok', offsite: 'off', local: true })
     await write({ finishedAt: '2026-12-22T03:00:00Z', ok: true, offsite: 'ok' })
     expect((await backupState(dir, NOW)).state).toBe('late')
     await write({ finishedAt: '2026-12-25T03:00:00Z', ok: true, offsite: 'failed' })
-    expect((await backupState(dir, NOW)).state).toBe('failed')
+    expect(await backupState(dir, NOW)).toMatchObject({ state: 'failed', local: true })
+    await write({ finishedAt: '2026-12-25T03:00:00Z', ok: false, offsite: 'off' })
+    expect(await backupState(dir, NOW)).toMatchObject({ state: 'failed', local: false })
   })
 })

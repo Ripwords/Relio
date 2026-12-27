@@ -3,6 +3,7 @@
 // Google Drive or Dropbox on a server that has no app yet.
 //   offsite.mjs decrypt            the app's encrypted text on stdin, the plain text on stdout
 //   offsite.mjs sign-in PROVIDER   asks the person to sign in, then prints settings for rclone
+//   offsite.mjs reason             what restic or rclone said on stdin, one short line of it on stdout
 import { createDecipheriv, hkdfSync } from 'node:crypto'
 import { createInterface } from 'node:readline/promises'
 import { fileURLToPath } from 'node:url'
@@ -21,6 +22,32 @@ export function decryptText(payload, secret) {
   return Buffer.concat([decipher.update(bytes.subarray(SALT + IV + TAG)), decipher.final()]).toString('utf8')
 }
 
+/**
+ * One short line of what restic or rclone said about a failure, for the log, the status file and
+ * the screen. Google's own short reason follows in brackets. Addresses, long numbers and anything
+ * shaped like a token are left out, and so is every character that would need escaping in JSON or SQL.
+ */
+export function reason(said) {
+  const lines = said.split('\n').map(line => line.trim()).filter(line => /^[A-Za-z0-9]/.test(line) && /[A-Za-z]{3}/.test(line))
+  let text = lines.find(line => /error|fail|fatal|denied|refused|unable|cannot/i.test(line)) ?? lines.find(line => !/^details:?$/i.test(line)) ?? ''
+  text = text.replace(/^\d{4}\/\d\d\/\d\d \d\d:\d\d:\d\d /, '').replace(/^(ERROR|NOTICE|CRITICAL|Fatal error|Fatal)\s*:\s*/i, '').replace(/^.*googleapi: /, '')
+  // Google ends such a line with its short reason, alone or after its details.
+  const code = /, ([A-Za-z][A-Za-z_]{3,40})\s*$/.exec(text)?.[1] ?? /^, ([A-Za-z][A-Za-z_]{3,40})\s*$/m.exec(said)?.[1]
+  if (code) text = text.replace(/[.,]*, [A-Za-z_]+\s*$/, '')
+  // A sentence with a link in it tells the reader to open the link, which is not shown.
+  const link = text.search(/https?:\/\//)
+  if (link >= 0) text = text.slice(0, link).replace(/(^|\. )[^.]*$/, (_, before) => before.trim())
+  text = text
+    .replace(/\S*@\S*/g, ' ')
+    .replace(/[A-Za-z0-9_+=/.-]{24,}/g, '***')
+    .replace(/\d{6,}/g, '***')
+    .replace(/[^A-Za-z0-9 .,:;()_*/-]/g, ' ')
+    .replace(/\s+/g, ' ').trim()
+  if (!text) return ''
+  const tail = code ? ` (${code})` : ''
+  return `${text.slice(0, 160 - tail.length).trim()}${tail}`
+}
+
 const stop = (message) => { process.stderr.write(`offsite: ${message}\n`); process.exit(1) }
 const need = name => process.env[name] || stop(`${name} is not set in .env`)
 
@@ -37,7 +64,9 @@ export function settings(type, id, secret, granted, folder, now = Date.now()) {
     access_token: granted.access_token, token_type: 'Bearer', refresh_token: granted.refresh_token, expiry: new Date(now + (granted.expires_in ?? 3600) * 1000).toISOString(),
   })
   const scope = type === 'drive' ? ['scope = drive.file'] : []
-  return ['[offsite]', `type = ${type}`, `client_id = ${id}`, `client_secret = ${secret}`, ...scope, `token = ${token}`, '', '[relio]', 'type = alias', `remote = offsite:${folder}`, ''].join('\n')
+  // Google Drive alone keeps deleted files in a trash that counts against the storage.
+  const forGood = type === 'drive' ? ['use_trash = false'] : []
+  return ['[offsite]', `type = ${type}`, `client_id = ${id}`, `client_secret = ${secret}`, ...scope, `token = ${token}`, ...forGood, '', '[relio]', 'type = alias', `remote = offsite:${folder}`, ''].join('\n')
 }
 
 /** Google's sign-in for devices. `say` shows the person what to do, `wait` pauses between questions. */
@@ -76,7 +105,13 @@ async function main([command, provider]) {
     catch { stop('the stored settings cannot be opened. Check that ENCRYPTION_KEY is the one the app uses.') }
     return
   }
-  if (command !== 'sign-in' || !['google', 'dropbox'].includes(provider)) stop('usage: offsite.mjs decrypt | sign-in google|dropbox')
+  if (command === 'reason') {
+    let text = ''
+    for await (const chunk of process.stdin) text += chunk
+    process.stdout.write(reason(text))
+    return
+  }
+  if (command !== 'sign-in' || !['google', 'dropbox'].includes(provider)) stop('usage: offsite.mjs decrypt | reason | sign-in google|dropbox')
   // Everything for the person goes to the terminal, so that stdout holds the settings alone.
   const say = text => process.stderr.write(`${text}\n`)
   try {

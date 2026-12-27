@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { OFFSITE_GUIDE, OFFSITE_NAMES, notSetUp, offsiteLine, s3Problems, type OffsiteProvider, type S3Form } from '../../shared/offsite'
+import { OFFSITE_GUIDE, OFFSITE_NAMES, notSetUp, offsiteKept, offsiteLine, s3Problems, type OffsiteProvider, type S3Form } from '../../shared/offsite'
 
 /**
  * Who: the person who looks after the household's records. Job: keep a copy of the backup somewhere
@@ -15,6 +15,7 @@ const offsite = computed(() => settings.value?.offsite)
 const step = ref<OffsiteProvider | null>(null)
 const now = ref(new Date())
 const line = computed(() => offsite.value ? offsiteLine(offsite.value, now.value, settingsTime) : null)
+const kept = computed(() => offsite.value ? offsiteKept(offsite.value) : null)
 const name = computed(() => {
   const d = offsite.value?.destination
   return d ? d.provider === 's3' ? d.detail ?? 'your storage' : OFFSITE_NAMES[d.provider] : ''
@@ -197,12 +198,22 @@ const tones = { ok: { icon: 'i-lucide-cloud-check', class: 'text-success' }, wai
         <UIcon :name="tones[line.tone].icon" class="mt-0.5 size-5 shrink-0" :class="tones[line.tone].class" />
         <p class="min-w-0" aria-live="polite">{{ line.text }}</p>
       </div>
-      <div v-if="offsite.destination && !offsite.inEnv" class="mt-3 flex flex-wrap gap-2">
-        <UButton v-if="line.action?.kind === 'signIn'" variant="outline" :label="offsite.destination.provider === 's3' ? 'Enter the keys again' : 'Sign in again'" :loading="busy" @click="choose(offsite.destination.provider)" />
-        <UButton v-else-if="line.action?.kind === 'retry'" variant="outline" label="Try now" :loading="busy" @click="sendTest()" />
-        <UButton v-else-if="line.action?.kind === 'space'" variant="outline" :to="line.action.url" target="_blank" external label="Free up space" trailing-icon="i-lucide-external-link" />
-        <UButton v-if="line.tone === 'ok'" label="Send a test file" color="neutral" variant="outline" :loading="busy" @click="sendTest(true)" />
-        <UButton label="Disconnect" color="neutral" variant="ghost" @click="disconnect" />
+      <p v-if="kept" class="mt-2 text-sm text-muted">{{ kept }}</p>
+      <!-- What the provider said about a failure Relio has no sentence for, so that it can be looked up. -->
+      <details v-if="line.detail" class="mt-3 text-sm text-muted">
+        <summary class="cursor-pointer">Technical details</summary>
+        <p class="mt-1 wrap-anywhere">{{ line.detail }}</p>
+      </details>
+      <div v-if="line.guide || (offsite.destination && !offsite.inEnv)" class="mt-3 flex flex-wrap gap-2">
+        <!-- The fix is made elsewhere, so the way there comes first and trying again second. -->
+        <UButton v-if="line.guide" :to="line.guide.url" target="_blank" external :label="line.guide.label" trailing-icon="i-lucide-external-link" />
+        <template v-if="offsite.destination && !offsite.inEnv">
+          <UButton v-if="line.action?.kind === 'signIn'" variant="outline" :label="offsite.destination.provider === 's3' ? 'Enter the keys again' : 'Sign in again'" :loading="busy" @click="choose(offsite.destination.provider)" />
+          <UButton v-else-if="line.action?.kind === 'retry'" variant="outline" label="Try now" :loading="busy" @click="sendTest()" />
+          <UButton v-else-if="line.action?.kind === 'space'" variant="outline" :to="line.action.url" target="_blank" external label="Free up space" trailing-icon="i-lucide-external-link" />
+          <UButton v-if="line.tone === 'ok'" label="Send a test file" color="neutral" variant="outline" :loading="busy" @click="sendTest(true)" />
+          <UButton label="Disconnect" color="neutral" variant="ghost" @click="disconnect" />
+        </template>
       </div>
       <div v-if="offsite.destination && !offsite.keysNoted" class="mt-4 space-y-3 border-t border-default pt-3 text-sm">
         <p>Save both restore keys in a password manager or on paper.</p>

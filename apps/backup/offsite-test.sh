@@ -18,6 +18,7 @@ settings=$offsite_dir/test.conf
 said=$(mktemp)
 trap 'rm -f "$settings" "$said"' EXIT
 problem=
+reason=
 name=relio-test-$(date +%s).txt
 send() {
   date | timeout 90 rclone --config "$settings" --retries 1 --low-level-retries 2 --contimeout 15s --timeout 30s rcat "relio:$name" &&
@@ -26,12 +27,12 @@ send() {
 if ! offsite_settings "$settings"; then problem=other
 elif ! send 2> "$said"; then
   problem=$(offsite_problem "$said")
-  offsite_said "$said"
+  offsite_said "$problem" "$said"
 fi
 echo "backup: off-site test ${problem:-ok}"
 
 # Not recorded when the destination was changed meanwhile: the answer would be about the old one.
-psql -qX -v ON_ERROR_STOP=1 -c "update backup_destination set tested_at = now(), test_problem = nullif('$problem', '') where test_requested_at = '$requested'" > /dev/null
+psql -qX -v ON_ERROR_STOP=1 -c "update backup_destination set tested_at = now(), test_problem = nullif('$problem', ''), test_reason = nullif('$reason', '') where test_requested_at = '$requested'" > /dev/null
 [ -z "$problem" ] || exit 0
 arrived=0
 [ ! -e "$state/offsite.json" ] || arrived=$(stat -c %Y "$state/offsite.json")

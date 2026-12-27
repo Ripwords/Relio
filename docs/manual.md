@@ -975,7 +975,7 @@ Settings has three groups: **Documents**, **Tax return** and **Safety**. On a wi
 
 **Safety**
 
-- **Backup** shows the latest backup or off-site copy. Open it for both, including problems and how to fix them. Home also warns you if backups fail or stop. See [Keep a copy away from the server](#keep-a-copy-of-the-backup-away-from-the-server), [Back up](../README.md#back-up) and [Restore](../README.md#restore).
+- **Backup** shows the latest backup or off-site copy. Open it for both, including problems and how to fix them. Home also warns you if backups fail or stop, and says so when only the off-site copy failed. See [Keep a copy away from the server](#keep-a-copy-of-the-backup-away-from-the-server), [Back up](../README.md#back-up) and [Restore](../README.md#restore).
 - **Sign-in** lists the ways in. With only a password set up, open it for the Google and passkey guides. Otherwise it shows how you signed in, the allowed Google addresses and when each passkey was added and last used. Google addresses are set on the server. Open **Technical details** for setup errors.
   - **Add a passkey** is shown when Relio is open at its HTTPS address. Otherwise one line says what passkeys need.
   - **Remove** stops a passkey at once and signs out every device that signed in with it. **Undo**, in the message shown for about 10 seconds, puts it back. Removing the passkey you signed in with asks first, then signs you out, with no Undo.
@@ -996,15 +996,16 @@ The daily backup stays on the server. In **Settings → Safety → Backup** you 
 
 Google Drive and Dropbox are offered once whoever runs the server has registered Relio with them. Until then one line under the choices says which is not set up on this server, and **How to set it up** opens the [guide](offsite-backups.md). The guide also says where to find the keys for other storage.
 
-Afterwards one line says where the copy is, when the last one arrived and how large it is, for example "Copy in Google Drive: 27 Dec, 02:41, 1.2 GB." Relio keeps the same copies there as on the server and deletes older ones.
+Afterwards one line says where the copy is and when the last one arrived, for example "Copy in Google Drive: 27 Dec, 02:41." A second line says how large the copy is and how many are kept, for example "Google Drive · 212 MB · 34 copies kept". Relio keeps 14 daily, 8 weekly and 12 monthly copies there, the same as on the server, and deletes older ones for good.
 
 | The line says | What to do |
 |---|---|
 | **Google sign-in expired** or **Dropbox sign-in expired** | Press **Sign in again**. If Google expires every week, whoever runs the server has to publish the Google project: see the [guide](offsite-backups.md#when-google-asks-you-to-sign-in-again) |
 | **The storage did not accept the keys** | Press **Enter the keys again** |
 | **The bucket was not found** | Press **Enter the keys again** and check the bucket's name and the address |
+| **Google Drive is switched off for your Google project** | Whoever runs the server turns on the Google Drive API: **How to turn it on** opens the [steps](offsite-backups.md#when-relio-says-google-drive-is-switched-off). Then press **Try now**. Waiting does not mend it |
 | **Storage is full** | Press **Free up space**, or make room where the copy is kept |
-| **Could not reach** the place, or **The copy failed** | Relio tries again every hour. **Try now** does not wait |
+| **Could not reach** the place, or **The copy failed** | Relio tries again every hour. **Try now** does not wait. Under **The copy failed**, **Technical details** shows what the provider said |
 | **The copy did not pass its check** | The copy there is damaged. Delete the folder the line names, where the copy is kept, then press **Try now**. Relio sends a complete fresh copy |
 | **The backup service has not answered** | Whoever runs the server checks that the backup container is running, then press **Try now** |
 
