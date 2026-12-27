@@ -25,7 +25,7 @@ To install Relio, back it up or update its tax rules, see the [README](../README
 
 ## Start for the first time
 
-1. Open Relio and enter the password chosen when it was installed. Press **Sign in**.
+1. On **Sign in to Relio**, enter the password chosen during installation. Press **Sign in**.
 2. Press **Get started**.
 3. Enter your name, date of birth and gender. Only the breastfeeding equipment relief depends on gender.
 4. Press **Continue**.
@@ -47,14 +47,17 @@ If a sign-in fails, the page says why in one line. After 10 failed attempts in 1
 
 ## Find your way around
 
+On a computer, use the top bar. On a phone, **Home**, **Records**, **Add**, **Year** and **Chat** are at the bottom. **Income**, **Emails** and the gear for **Settings** stay at the top.
+
 | Page | What it is for |
 |---|---|
 | **Home** | Where your tax stands, the dates coming up, your reliefs, your income and what is still to do |
-| **Chat** | Say what you earned or paid, and check what it suggests |
 | **Records** | Every document, by month, with what still needs you first. Income entries are under **All** |
 | **Year** | Reliefs, claims, income and filing figures for one tax year |
+| **Chat** | Say what you earned or paid, and check what it suggests |
+| **Income** | Jobs, side work and other income for the year |
+| **Emails** | Review what to keep or look for an email |
 | **Add** | New documents and claims, and a way to your income |
-| **Income** (from Home, Year or Add) | Every job, side gig and other income for one year |
 | **Settings** (the gear) | Documents, tax return, safety and sign-out |
 
 If you have added your spouse, choose whose tax you are looking at. Choose the year too: the list has every year Relio has tax rules for, from the earliest up to this year, newest first, and a later year once something is recorded in it.
@@ -71,9 +74,9 @@ Home is one page about the tax year you are in and the return you file for it ne
 |---|---|
 | **Where you stand** | The estimated tax, the tax already taken from your pay, and the likely refund or amount left to pay. When something is missing it says what, and still shows the rest. See [Read the estimate](#read-the-estimate) |
 | **What's next** | The next dates, nearest first, with the days left: the last day to spend for this year's reliefs (31 December), the EA form from your employer (by the end of February), the day e-Filing opens (1 March) and the day your form is due. A date that has passed is dropped. Only steps that apply to you are listed: no EA form step once every job has its figures |
-| **Reliefs** | A bar for each relief you have used, against its limit. Until 31 December it says how much room is left and what using it would save, largest saving first. **Show all** opens the rest. Reliefs that need no receipt are added up in one line. A relief with [limits inside](#limits-inside-a-relief) says “left overall · limits inside” and lists each part you used under it with its own bar |
+| **Reliefs** | A bar for each relief you have used, against its limit. Press an eligible relief to start a claim. Until 31 December it says how much room is left and what using it would save, largest saving first. **Show all** opens the rest. Reliefs that need no receipt are added up in one line. A relief with [limits inside](#limits-inside-a-relief) says “left overall · limits inside” and lists each part you used under it with its own bar |
 | **Income** | Each month of the year: pay, bonuses, and side and other income. Months still to come are lighter |
-| **To do** | What is still open, each line leading to where you settle it. Nothing to press on the row itself |
+| **To do** | Press a line to go to the task that needs you |
 
 The filing dates come from the tax rules of the year. Relio asks one question at a time in a box between these parts, and you answer it there. For side work, **Regular** or **One-off** is saved as soon as you press it, and the notice that follows has **Undo**.
 
@@ -176,7 +179,7 @@ What to know about the key:
 ![The Records page](images/records.png)
 
 
-**The chips.** Records shows one tax year. The row of chips under the search box chooses what is listed, and each chip shows how many documents are under it. On a phone, swipe the row sideways to see the rest.
+**The chips.** Pick a filter under the search box to see its records for the year. Each chip shows a count. On a phone, the chips wrap onto more lines. The month headings count the entries in view, including income under **All**. **Added** marks the day a document arrived when it has no date of its own.
 
 | Chip | What it lists |
 |---|---|
@@ -213,11 +216,11 @@ Payslips, tax payments and documents under **Other** ask for nothing else. A pos
 
 A payslip or EA form that [AI has read](#let-ai-read-a-receipt) says what it is on its row, with the tax, EPF and SOCSO taken from that pay, such as "Payslip for December · tax RM 317.50 · EPF RM 770 · SOCSO RM 41.65". The amount on the right is the gross pay, and says so. When the gross pay could not be read, it is the total on the document, which on a payslip is usually what reached your bank.
 
-**Spending by month.** Once a year has three or more receipts with a date on them, a strip of twelve bars, January to December, sits between the chips and the list under **Needs you**, **All** and **Receipts**. Each bar is what that month's receipts add up to, and the line above says the year's total and the month with the most, such as "RM 6,420 on receipts in 2026, most in March". Only receipts count, whether a relief uses them or not: payslips, tax payments and documents under **Other** do not, so a month with only those has an empty bar. A receipt is in the month of the date on it, and one with no date is in no bar. A small month is drawn tall enough to see beside a large one, so compare amounts by pressing, not by height alone.
+**Spending by month.** Once a year has three or more receipts with a date on them, a chart of twelve bars, in two rows on a phone, sits between the chips and the list under **Needs you**, **All** and **Receipts**. Each bar is what that month's receipts add up to, and the line above says the year's total and the month with the most, such as "RM 6,420 on receipts in 2026, most in March". Only receipts count, whether a relief uses them or not: payslips, tax payments and documents under **Other** do not, so a month with only those has an empty bar. A receipt is in the month of the date on it, and one with no date is in no bar. A small month is drawn tall enough to see beside a large one, so compare amounts by pressing, not by height alone.
 
 - Press a bar to list only that month. The line above then gives that month's total and number of receipts. Press the bar again, or **Show all months**, to see the whole year.
 - Under **Receipts**, choosing a relief chip narrows the bars to that relief.
-- The strip is not shown during a search, which looks through every year, or in the bin.
+- The chart is not shown during a search, which looks through every year, or in the bin.
 
 **Read every payslip at once.** With [AI reading](#let-ai-read-a-receipt) on, the **Payslips** chip shows **Read N payslips** above the list when N payslips or other income documents have no pay figures yet, or are payslips read before Relio kept the basic salary and the employer's number. Press it and Relio reads them one after another, the same way as **Read the details for me** on each one, and shows how far it is, such as "Reading 3 of 9". Keep the page open until it finishes. **Stop** ends it after the one being read. Leaving the page stops it the same way: the one being read is finished and kept, no other file is sent, and the summary says how many are left. Press the button again to read those. A file that fails does not stop the rest, and one summary at the end says what happened:
 
@@ -359,7 +362,7 @@ Nothing found counts until you keep it and confirm its claims, the same as with 
 
 ### Go through what was found
 
-Open **Home** and press the line about emails under **To do**. They are grouped by what they are, such as payslips or insurance, and everything starts ticked. When some are from another year than this one, each year has its own heading, newest first, and its own groups and totals, and a receipt's date shows its year. Emails from two years are never in one group.
+Open **Emails** in the top bar or press the email reminder under **To do** on Home. They are grouped by what they are, such as payslips or insurance, and everything starts ticked. When some are from another year than this one, each year has its own heading, newest first, and its own groups and totals, and a receipt's date shows its year. Emails from two years are never in one group.
 
 When more than one year is waiting, each year's heading has a tick box and says how many emails it holds. Only the newest year is open. The others are folded to one line that lists what is inside, such as "Payslips 12, Insurance 3". Press a heading to open or fold it.
 
@@ -380,7 +383,7 @@ The hourly check goes by signs in the sender, subject and file names, so an emai
 
 **A payslip for a month that shows as missing.** On the job's card on the Income page, press **Look in my email** beside "Missing: …". With several months missing the button is **Look for all 3 in my email** and covers them in one go. The same search opens from **Payslips missing** under **To do** on Home and in [Check your year](#check-your-year). Relio goes by the payslips of that job you already kept: who sent them, how their subject and files are named, the month written the ways payroll systems write it (May 2026, Mei 2026, 05/2026, 2026-05), and the weeks after the month in which such an email arrives.
 
-![Emails found for three missing months, the likely ones ticked](images/email-look.png)
+![A search for Juniper with three payslips selected](images/email-look.png)
 
 1. Look at the list. Each row shows the sender, the date, the subject and the names of the attached files. Only emails from the same sender that are named like your other payslips are ticked. Press a row to read the email before you decide.
 2. Tick or untick, then press **Keep N**. The emails are kept like any other: their files go to Records and are read, and the month fills in on the Income page. **Undo** in the message puts everything back.
@@ -445,8 +448,8 @@ Open **Settings → Documents → File passwords**. With no saved passwords, thi
 
 - **What each one is for.** A row says what the password opens, such as "Opens 11 payslips from Contoso Sdn Bhd" or "Opens 3 files", and when it was last used. "No kept file needs it" means it has only opened files in emails, or files that are deleted now. One saved before Relio began counting shows the day it was saved until it opens a file again, and then "Opens at least 3 files".
 - **A long list** shows each person's first five. Press **Show N more** under them for the rest.
-- **Show** reveals that one password. **Hide** covers it again.
-- **Remove** stops Relio trying it. Your files are kept locked, exactly as they arrived, so nothing becomes unreadable: what Relio already read from them stays, and it asks for the password again the next time it reads a file that needs it. The message names what was removed, and **Undo** in it puts it back. After that it is deleted for good within a day.
+- Press the eye to **Show** one password and the crossed-out eye to **Hide** it again.
+- The bin icon (**Remove**) stops Relio trying it. Your files are kept locked, exactly as they arrived, so nothing becomes unreadable: what Relio already read from them stays, and it asks for the password again the next time it reads a file that needs it. The message names what was removed, and **Undo** in it puts it back. After that it is deleted for good within a day.
 - **Add a password** saves one before its files arrive, for example before you connect a mailbox full of locked payslips. With a spouse, choose whose files it opens. Relio says "Already saved" if it has it.
 
 To change a password, remove it and add the new one.
@@ -461,11 +464,11 @@ If the password stops working, Home says so under **To do**. In **Settings → D
 
 ## Add your income
 
-All your income for a year is on one page, **Income**. Open it from Home, the Year page or **Add**. Each job, side gig or freelance project has its own card, with the total at the bottom.
+Open **Income** in the top bar. You can also get there from Home, Year or **Add**. The total for the year sits above a chart of pay, bonuses and other income by month. If you have several sources of income, press a name below the chart to jump to that job or project. If only a yearly total is available, Relio leaves out the chart.
 
 Press **Add income** and choose **A job**, **Freelance or side gigs** or **Other income**. You stay on the page after saving, so you can add the next one straight away.
 
-**A job from your payslips.** When payslips have been read and belong to no job you have recorded, Relio offers the job instead of an empty form, on Home and at the top of the Income page under **From your payslips**. It names the employer and says what it found, such as "9 payslips, Jan to Sep 2026 · RM 54,000 so far". Press **Add as a job**. Nothing counts until you press.
+**A job from your payslips.** When payslips have been read and belong to no job you have recorded, Relio offers the job instead of an empty form, on Home and on the Income page under **From your payslips**. It names the employer and says what it found, such as "9 payslips, Jan to Sep 2026 · RM 54,000 so far". Press **Add as a job**. Nothing counts until you press.
 
 - The job starts in the month of its first payslip, in whichever year that is, and is left open.
 - The payslips are attached to it, and its pay, pay changes, bonuses, PCB, EPF and SOCSO come from them, as in [Pay and bonuses from your payslips](#pay-and-bonuses-from-your-payslips). A year with every month read also gets its totals, as in [Use the payslip totals](#use-the-payslip-totals).
@@ -631,7 +634,7 @@ Once every job has this figure, Home shows whether to expect a refund.
 
 ### Which payslips you have
 
-Once [AI has read](#let-ai-read-a-receipt) at least one payslip for a job, its card on the Income page shows twelve boxes, January to December:
+Once [AI has read](#let-ai-read-a-receipt) at least one payslip for a job, its card on the Income page shows twelve boxes from January to December, in two rows on a phone.
 
 | Box | Meaning |
 |---|---|
@@ -754,7 +757,7 @@ With one suggestion there are no tick boxes, only **Confirm**.
 
 **Repeat bills.** A line such as **7 × RM 14.84** shows the total **RM 103.88**. Tick it to select all seven, or press the line to see each bill’s date, tick box and document icon. A dash in the box means some are ticked. **Confirm N** counts individual claims, even when the line is closed.
 
-![Seven bills of one amount folded into a single line](images/suggestions.png)
+![Eight suggestions with seven matching bills grouped together](images/suggestions.png)
 
 Bills group when the issuer, relief, amount, reason, year and person the claim is for match. Different amounts, missing issuers and blocked claims stay separate. Bills that ask **Who was it for?** group too, and one answer goes to all of them. A bill without a date says **No date**. Press an individual claim to edit it, or use **Edit** in Chat.
 
@@ -851,15 +854,15 @@ If you divorce, or a child is no longer in your household, a claim for them is k
 
 ![The Year page](images/year.png)
 
-The Year page holds everything for one tax year. Some parts are closed until you open them. You can:
+The Year page starts with a summary. Just below it, open **Your details** to check the assumptions for this year or **Figures to file** to get the amounts for MyTax once you have income. **Technical details** shows when the rules were checked.
 
 - **See where your income goes**, at the top. See [below](#where-your-income-goes).
-- **Compare your tax with other years**, once two years have income. See [Your tax by year](#your-tax-by-year).
-- **See your reliefs.** Each one shows how much you have used and its limit, with any [limits inside](#limits-inside-a-relief) it. You can also see reliefs you have not used and those that are not for you this year.
+- **Get the figures to file.** See [File your tax](#file-your-tax).
+- **See your reliefs.** Press **Reliefs** to expand the list when five or more are in use. Each one shows how much you have used and its limit, with any [limits inside](#limits-inside-a-relief) it. You can also see reliefs you have not used and those that are not for you this year.
 - **Check your claims**, find one, and change or remove it. See [Claims](#claims) below.
 - **Check your income.** Press one to open it on the Income page.
 - **Change your details for the year**, such as marital status. A change applies to that year only.
-- **Get the figures to file.** See [File your tax](#file-your-tax).
+- **Compare your tax with other years** at the bottom, once two years have income. See [Your tax by year](#your-tax-by-year).
 
 At the start of a new year, Relio carries over the details of the latest earlier year. The estimate counts them, and **Your details** says "Carried from 2026, not checked yet." Home asks if everything is the same as that year. Press **Yes, the same**, or **Check them** to change something. On the Year page, **All the same** does the same as **Yes, the same**.
 
@@ -898,7 +901,7 @@ The tax is the same figure or range as on Home. When it is a range, the split is
 
 ### Your tax by year
 
-Once you have income recorded in two or more tax years, **Your tax by year** sits under the summary. It has one row for each year, oldest first, for up to the last five years with income. Each row gives the year, its tax and its reliefs in words, such as "2025  RM 4,310 tax filed, RM 21,400 reliefs", with a bar underneath. The bars are drawn against the year with the most tax, and a very small tax still gets a bar wide enough to see. The year you have open is the highlighted row.
+Once you have income recorded in two or more tax years, **Your tax by year** appears at the end of the Year page. It has one row for each year, oldest first, for up to the last five years with income. Each row gives the year, its tax and its reliefs in words, such as "2025  RM 4,310 tax filed, RM 21,400 reliefs", with a bar underneath. The bars are drawn against the year with the most tax, and a very small tax still gets a bar wide enough to see. The year you have open is the highlighted row.
 
 | A row says | Meaning |
 |---|---|
@@ -982,7 +985,7 @@ In the year a child turns 18, you still get the under-18 relief, or the relief f
 
 **What's next** on Home names your form and the day it is due, all year, even if there is still something to add first. Once the year ends, **See the figures to file** is under it. If the date passes and you have not marked the year as filed, Home says it is overdue, and keeps a line under **To do** after it moves on to the new year. Relio does not send reminders, so press **Add to calendar** there once everything is in, or at any time under **Figures to file** on the Year page, to put the date in your own calendar with a reminder two weeks before.
 
-1. Open the Year page and find **Figures to file**. The amounts you type come first, in the order MyTax asks for them.
+1. Open the Year page and expand **Figures to file** just below the summary. The amounts you type come first, in the order MyTax asks for them.
 2. Check them against your EA forms and documents.
 3. File on [MyTax](https://mytax.hasil.gov.my). Press an amount in Relio to copy it as a plain number. It keeps a tick until you leave the page, so you can see where you were. Relio does not send anything to LHDN.
 4. Compare the summary in MyTax with **MyTax should then show**. If they differ, check what you typed before you submit. If filing together saves tax, Relio shows the tax for both of you instead, because each person’s own totals are not what MyTax will show.
@@ -1036,7 +1039,7 @@ To use it, open a document in **Records** and press **Read the details for me**.
 
 Say what happened in your own words, and Chat works out what to record. It needs an AI service, the same one that [reads receipts](#let-ai-read-a-receipt).
 
-![An insurance statement split into its parts in Chat](images/chat.png)
+![Chat suggests claims for two insurance premiums](images/chat.png)
 
 1. Open **Chat**. If you have a spouse in Relio or more than one year, choose the person and the year.
 2. Press one of the suggestions to start, such as **Check my year** or **Pay less tax**, or type a message, such as "I was promoted in July, from RM5,500 to RM6,500 a month" or "I bought a laptop for RM3,500". Press Enter to send, or Shift and Enter for a new line.
@@ -1045,13 +1048,13 @@ Say what happened in your own words, and Chat works out what to record. It needs
 
 A message can have up to 4,000 characters and 10 files. If a file cannot be added, nothing is sent and your message stays in the box.
 
-**Claims.** With one claim, press **Confirm** to count it. With two or more, tick the ones that are right and press **Confirm N**, as in [Confirm suggested claims](#confirm-suggested-claims): claims that look right are ticked to begin with, and each says why. **Edit** corrects a claim first, **Remove** removes it and the document icon opens its document. A claim whose document [may be kept twice](#possible-duplicates) cannot be ticked and has **Check it** to open that document. Relio asks [who a claim was for](#claim-a-relief) in the claim's row, only when there is a choice. A claim with no possible answer cannot be ticked and shows what to check. Read any line about something to check, because Relio cannot check it for you. One that several claims share is shown once, above them.
+**Claims.** With one claim, press **Confirm** to count it. With two or more, tick the ones that are right and press **Confirm N**, as in [Confirm suggested claims](#confirm-suggested-claims): claims that look right are ticked to begin with, and each says why. The pencil (**Edit**) corrects a claim first, the bin (**Remove**) removes it and the document icon opens its document. A claim whose document [may be kept twice](#possible-duplicates) cannot be ticked and has **Check it** to open that document. Relio asks [who a claim was for](#claim-a-relief) in the claim's row, only when there is a choice. A claim with no possible answer cannot be ticked and shows what to check. Read any line about something to check, because Relio cannot check it for you. One that several claims share is shown once, above them.
 
 **What a claim is worth.** The card says how much tax confirming takes off, on the income recorded so far. "At least" means one of the claims still needs an answer. If a relief's limit leaves out part or all of a claim, the claim says how much would count. Relio works these figures out itself. They do not come from the AI service.
 
 **Not counted** lists what gives no relief, and why.
 
-**Income.** Each suggestion lists what would be recorded, such as a job and its monthly pay from each date. Press **Add** or **Dismiss**. With two or more, **Add all** does them together. To correct income after adding it, see [Correct or remove income](#correct-or-remove-income).
+**Income.** Each suggestion lists what would be recorded, such as a job and its monthly pay from each date. Press the plus to **Add** it or the × to **Dismiss** it. With two or more, **Add all** does them together. To correct income after adding it, see [Correct or remove income](#correct-or-remove-income).
 
 **If a suggestion is wrong.** Say what is wrong in a message, such as "the raise was in August". Chat takes back the suggestion and makes a new one. It can do this only while the suggestion is waiting.
 
@@ -1158,7 +1161,7 @@ Your messages, the files you attach and the records it looks up go to the servic
 
 ![The Tax rules page](images/rules.png)
 
-Press the gear, then **Tax rules**. The page lists every relief with its limit, then the tax rates, rebates and donations. A relief listed under another shares that one's limit. When its own limit is lower, it says so, such as "Restricted to RM 1,000": see [Limits inside a relief](#limits-inside-a-relief). Pick a year at the top. Each year has its own rules, so a change counts for that year only.
+Press the gear, then **Tax rules**. Read across from the relief to **Limit or rate**. Tax rates, rebates and donations follow the reliefs. A relief listed under another shares that one's limit. When its own limit is lower, it says so, such as "Restricted to RM 1,000": see [Limits inside a relief](#limits-inside-a-relief). Pick a year at the top. Each year has its own rules, so a change counts for that year only.
 
 Relio comes with rules for each year. You can change them when something is new, or wrong for you. Your changes are kept apart from Relio's rules, so you can always go back.
 
