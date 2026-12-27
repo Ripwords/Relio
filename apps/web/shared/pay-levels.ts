@@ -27,7 +27,7 @@ export interface PayLevels { levels: PayLevel[], extras: PayExtra[] }
  * Two amounts of gross pay are the same pay when they are within 2% of each other, or RM 50 for low pay. Fixed pay repeats to
  * the sen or moves by a small claim or an hour of overtime, and a yearly rise is seldom under 3%, so 2% sits between the two.
  */
-const near = (a: number, b: number): boolean => Math.abs(a - b) <= Math.max(Math.min(a, b) * 0.02, 50_00)
+export const near = (a: number, b: number): boolean => Math.abs(a - b) <= Math.max(Math.min(a, b) * 0.02, 50_00)
 
 /**
  * Extra pay is worth offering from a tenth of the level's usual month, and never under RM 100: overtime and claims paid back move

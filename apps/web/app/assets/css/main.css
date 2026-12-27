@@ -38,10 +38,10 @@
   grid-template-columns: 0 minmax(0, 1fr) max-content 2.5rem;
 }
 /* With no document to open and nothing to unfold, amounts reach the right edge. */
-.suggestion-list:not(:has(.suggestion-source, [aria-expanded])) {
+.suggestion-list:not(:has(.suggestion-source, .suggestion-go, [aria-expanded])) {
   grid-template-columns: 1.25rem minmax(0, 1fr) max-content;
 }
-.suggestion-list.single:not(:has(.suggestion-source, [aria-expanded])) {
+.suggestion-list.single:not(:has(.suggestion-source, .suggestion-go, [aria-expanded])) {
   grid-template-columns: 0 minmax(0, 1fr) max-content;
 }
 .suggestion-row {
@@ -67,6 +67,9 @@
 .single .suggestion-text > :first-child { grid-column: span 2; }
 .suggestion-source {
   @apply col-start-4 -my-2 size-10 justify-center;
+}
+.suggestion-go {
+  @apply col-start-4 size-5 self-center justify-self-center text-dimmed;
 }
 .suggestion-extra {
   @apply col-start-2 mt-2 min-w-0 justify-self-start wrap-anywhere;

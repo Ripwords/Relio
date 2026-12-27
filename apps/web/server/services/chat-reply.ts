@@ -7,6 +7,7 @@ import { converse, replyProblem, type CallOptions, type ServiceModel } from '../
 import { askWith } from '../lib/ask-model'
 import { chatInstructions } from '../lib/chat-instructions'
 import { describeError } from '../utils/describe-error'
+import type { BackupState } from './backup-status'
 import { chatTools } from './chat-tools'
 import { chatView, claimsShown, messagesOf, removeChat, reopenQuestion, saveQuestion, saveReply, saysNothing } from './chats'
 import { refuse } from './common'
@@ -22,7 +23,7 @@ interface Running { stop: AbortController, shown: Set<string> }
 /** Kept in memory, so a restart leaves no chat waiting for a reply that will never come. */
 const running = new Map<string, Running>()
 
-export interface ReplyWith { db: Db, vault: Vault, service: ServiceModel, today: string, options?: CallOptions }
+export interface ReplyWith { db: Db, vault: Vault, service: ServiceModel, today: string, options?: CallOptions, /** How the last backup went, for checking a year. */ backup?: () => Promise<BackupState> }
 
 /** The last messages, from one the person sent, so a tool's answer is never without its question. */
 async function historyFor(messages: ChatMessage[], tools: ToolSet): Promise<ModelMessage[]> {
@@ -37,7 +38,7 @@ async function historyFor(messages: ChatMessage[], tools: ToolSet): Promise<Mode
   return convertToModelMessages(told, { tools, ignoreIncompleteToolCalls: true })
 }
 
-async function start({ db, vault, service, today, options }: ReplyWith, chatId: string, { person, year, again }: SendMessage, reply: Running) {
+async function start({ db, vault, service, today, options, backup }: ReplyWith, chatId: string, { person, year, again }: SendMessage, reply: Running) {
   const { signal } = reply.stop
   const messages = await messagesOf(db, vault.key, chatId)
   for (const id of claimsShown(messages)) reply.shown.add(id)
@@ -48,7 +49,7 @@ async function start({ db, vault, service, today, options }: ReplyWith, chatId: 
   // Stop must also end the reading of a document.
   const stoppable: typeof fetch = (input, init) => base(input, { ...init, signal: init?.signal ? AbortSignal.any([signal, init.signal]) : signal })
   const tools = chatTools({
-    db, vault, today, chatId, personId: person, shown: reply.shown,
+    db, vault, today, chatId, personId: person, shown: reply.shown, backup,
     ask: askWith(service, { ...options, fetch: stoppable }),
     files: new Map(messages.flatMap(m => m.metadata?.documents ?? []).map(f => [f.id, f.fileName])),
   })

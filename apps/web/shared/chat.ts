@@ -1,4 +1,6 @@
 import type { UIMessage } from 'ai'
+import type { CheckKind, ChecksResult } from './checks'
+import type { Savings } from './savings'
 import type { Suggested } from './suggestions'
 
 export const CHAT_LIMITS = { characters: 4000, files: 10 } as const
@@ -47,6 +49,8 @@ export interface Done { done: true }
 /** What each tool shows the page. A tool may give the model more than this. */
 export type ChatTools = {
   look_at_year: { input: { year: number }, output: Done | ToolProblem }
+  check_year: { input: { year: number, only?: CheckKind[] | null }, output: ChecksResult | ToolProblem }
+  find_savings: { input: { year: number }, output: Savings | ToolProblem }
   read_document: { input: { documentId: string }, output: DocumentResult | ToolProblem }
   suggest_claims: { input: Record<string, unknown>, output: ClaimsResult | ToolProblem }
   suggest_premiums: { input: Record<string, unknown>, output: ClaimsResult | ToolProblem }

@@ -6,7 +6,7 @@ if (!scope.person.value) await navigateTo('/')
 const { data: settings } = await useFetch('/api/settings', { key: 'settings' })
 const { chatId, isNew, view, error, reload, past, messages, live, busy, status, stopping, text, files, submit, say, retry, stop, startNew, remove } = await useConversation(scope)
 
-const starters = computed(() => [`What else can I claim for ${scope.year.value}?`, 'My pay changed', 'I have side income'])
+const starters = computed(() => [`What else can I claim for ${scope.year.value}?`, 'Check my year', 'Pay less tax', 'My pay changed', 'I have side income'])
 
 const findings = computed(() => findingsOf(messages.value))
 const others = computed(() => past.value?.some(c => c.id !== chatId.value))
@@ -35,6 +35,8 @@ async function following(sending: () => Promise<void>): Promise<void> {
 }
 
 /** Records finds the year it is filed under, and says so when it is in the bin or gone. */
+/** A finding is solved in the year that was checked, which may not be the one in view. */
+const openYear = (year: number): void => { if (scope.year.value !== year) scope.year.value = year }
 const openDocument = (id: string) => navigateTo({ path: '/records', query: { document: id } })
 </script>
 
@@ -68,7 +70,7 @@ const openDocument = (id: string) => navigateTo({ path: '/records', query: { doc
       <div v-else ref="log" class="grow space-y-6" role="log" aria-label="Messages" :aria-busy="live">
         <ChatEntry
           v-for="(message, i) in messages" :key="message.id" :message="message" :findings="findings.get(message.id)" :view="view" :person-id="scope.person.value.id" :year="scope.year.value"
-          :writing="live && i === messages.length - 1" @open="openDocument"
+          :writing="live && i === messages.length - 1" @open="openDocument" @year="openYear"
         />
         <div v-if="canRetry" class="flex flex-wrap items-center gap-3">
           <p v-if="messages.at(-1)?.role === 'user'" class="text-sm text-muted">No reply came.</p>

@@ -1,7 +1,9 @@
 import { CHAT_LIMITS, type ChatMessage, type ClaimState, type ClaimSuggestion, type IncomeEntry, type IncomeState, type NewIncome, type NotCounted } from '../../shared/chat'
+import type { ChecksResult } from '../../shared/checks'
+import type { Savings } from '../../shared/savings'
 import { day, plural, rm } from './format'
 
-export interface Findings { claims: ClaimSuggestion[], notCounted: NotCounted[], incomes: string[], unread: string[] }
+export interface Findings { claims: ClaimSuggestion[], notCounted: NotCounted[], incomes: string[], unread: string[], /** What each check of a year found, as it was then. */ checks: ChecksResult[], /** Ways to pay less tax, as worked out then. */ savings: Savings[] }
 
 const fileNames = (messages: ChatMessage[]): Map<string, string> => new Map(messages.flatMap(m => m.metadata?.documents ?? []).map(d => [d.id, d.fileName]))
 
@@ -12,10 +14,16 @@ export function findingsOf(messages: ChatMessage[]): Map<string, Findings> {
   const first = (id: string): boolean => !seen.has(id) && !!seen.add(id)
   const all = new Map<string, Findings>()
   for (const message of messages.toReversed()) {
-    const found: Findings = { claims: [], notCounted: [], incomes: [], unread: [] }
+    const found: Findings = { claims: [], notCounted: [], incomes: [], unread: [], checks: [], savings: [] }
     for (const part of message.parts) {
       if (part.type === 'tool-suggest_income') {
         if (part.state === 'output-available' && !('problem' in part.output) && first(part.output.suggestionId)) found.incomes.push(part.output.suggestionId)
+      }
+      else if (part.type === 'tool-check_year') {
+        if (part.state === 'output-available' && !('problem' in part.output)) found.checks.push(part.output)
+      }
+      else if (part.type === 'tool-find_savings') {
+        if (part.state === 'output-available' && !('problem' in part.output)) found.savings.push(part.output)
       }
       else if (part.type === 'tool-read_document' || part.type === 'tool-suggest_claims' || part.type === 'tool-suggest_premiums') {
         if (part.state !== 'output-available') continue
@@ -43,6 +51,8 @@ export function workingOn(messages: ChatMessage[]): string {
   switch (part.type) {
     case 'tool-read_document': return `Reading ${fileNames(messages).get(part.input?.documentId ?? '') ?? 'your document'}`
     case 'tool-look_at_year': return 'Checking your year'
+    case 'tool-check_year': return 'Looking for anything to fix'
+    case 'tool-find_savings': return 'Working out what would save tax'
     case 'tool-suggest_income': return 'Working out your income'
     case 'tool-suggest_claims':
     case 'tool-suggest_premiums': return 'Sorting what you paid'

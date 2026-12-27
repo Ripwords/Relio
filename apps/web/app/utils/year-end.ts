@@ -1,20 +1,7 @@
 import type { ReliefResult } from '@relio/tax-engine'
 import type { YearView } from '~~/server/services/year'
+import { oftenPaid, savings } from '../../shared/year-end'
 
-/** Everyday spending people forget to claim, commonest first. */
-const oftenPaid: { code: string, label: string }[] = [
-  { code: 'INSURANCE_EDU_MEDICAL', label: 'Medical card or medical insurance' },
-  { code: 'LIFESTYLE', label: 'Phone, computer, books or home internet' },
-  { code: 'LIFESTYLE_SPORTS', label: 'Gym or sports' },
-  { code: 'MEDICAL_CHECKUP', label: 'Medical check-up' },
-  { code: 'MEDICAL_DENTAL', label: 'Dentist' },
-  { code: 'PARENTS_MEDICAL', label: 'Medical costs for your parents' },
-]
-const savings: { code: string, label: string, catch: string }[] = [
-  { code: 'PRS_ANNUITY', label: 'Private retirement scheme', catch: 'Mostly locked until you are 55.' },
-  { code: 'EPF_VOLUNTARY', label: 'Extra EPF', catch: 'Mostly locked until you are 55.' },
-  { code: 'SSPN', label: 'SSPN education savings', catch: 'Money you take out in the same year does not count.' },
-]
 const MOST_ASKED = 4
 
 export interface YearEnd {

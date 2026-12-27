@@ -83,7 +83,7 @@ describe('chat tools', () => {
   afterAll(() => rm(root, { recursive: true, force: true }))
 
   it('has no way to confirm anything', () => {
-    expect(Object.keys(tools())).toEqual(['look_at_year', 'read_document', 'suggest_claims', 'suggest_premiums', 'suggest_income', 'withdraw_suggestion'])
+    expect(Object.keys(tools())).toEqual(['look_at_year', 'check_year', 'find_savings', 'read_document', 'suggest_claims', 'suggest_premiums', 'suggest_income', 'withdraw_suggestion'])
   })
 
   it('files claims as suggestions, to the exact sen', async () => {
@@ -391,6 +391,63 @@ describe('chat tools', () => {
       await dismissIncomeSuggestion(db, first.suggestionId)
       await expect(add(first.suggestionId)).rejects.toMatchObject({ statusCode: 409 })
       expect((await db.select().from(incomeSources))[0]?.endDate).toBeNull()
+    })
+  })
+
+  describe('checking a year', () => {
+    /** What the model is given: kept by the same set of tools that ran the call. */
+    const told = (set: ReturnType<typeof tools>, tool: 'check_year' | 'find_savings', output: object) => JSON.parse(set[tool].toModelOutput({ toolCallId: 'call', output: output as never }).value)
+
+    it('gives the page each finding with its link, and the model a few of the things it is about', async () => {
+      await savePersonYear(db, aina, 2026, { maritalStatus: 'single', facts: { selfIsDisabled: false, isCitizen: true } })
+      await job()
+      for (let i = 0; i < 7; i++) await db.insert(claims).values({ personId: aina, year: 2026, code: 'LIFESTYLE', amountSen: RM(10 + i), status: 'suggested', note: `Book ${i}` })
+      const before = JSON.stringify([await rows(), await db.select().from(incomeSources)])
+      const set = tools()
+      const output = ok(await set.check_year.execute({ year: 2026 }, call))
+      expect(output.year).toBe(2026)
+      const waiting = output.findings.find(f => f.kind === 'suggestionsWaiting')
+      expect(waiting).toEqual({
+        kind: 'suggestionsWaiting', severity: 'fix', title: 'Suggested claims not confirmed', detail: '7 suggested claims, RM\u00A091 in all, do not count until you confirm them.',
+        action: { label: 'Confirm on Home', to: '/' },
+      })
+      const seen = told(set, 'check_year', output)
+      expect(seen.findings.find((f: { kind: string }) => f.kind === 'suggestionsWaiting')).toMatchObject({ about: expect.any(Array), more: 2, solvedAt: 'Confirm on Home' })
+      expect(seen.findings.find((f: { kind: string }) => f.kind === 'suggestionsWaiting').about).toHaveLength(5)
+      expect(seen.note).toMatch(/Do not repeat the list/)
+      // Nothing is changed by looking.
+      expect(JSON.stringify([await rows(), await db.select().from(incomeSources)])).toBe(before)
+    })
+
+    it('runs only the checks asked for, and says so in one line when there is nothing', async () => {
+      await job()
+      const set = tools()
+      const output = ok(await set.check_year.execute({ year: 2026, only: ['duplicateDocuments', 'duplicateClaims'] }, call))
+      expect(output).toEqual({ year: 2026, findings: [] })
+      expect(told(set, 'check_year', output).summary).toBe('Nothing to fix for 2026.')
+    })
+
+    it('checks only the person the chat is for', async () => {
+      await db.insert(claims).values({ personId: other, year: 2026, code: 'LIFESTYLE', amountSen: RM(10), status: 'suggested' })
+      expect(ok(await tools().check_year.execute({ year: 2026 }, call)).findings).toEqual([])
+      expect(ok(await tools(other).check_year.execute({ year: 2026 }, call)).findings.map(f => f.kind)).toContain('suggestionsWaiting')
+    })
+
+    it('says a year without rules cannot be checked', async () => {
+      expect(problem(await tools().check_year.execute({ year: 1999 }, call))).not.toBe('no problem')
+    })
+
+    it('works out ways to pay less tax, and tells the model each saving in ringgit', async () => {
+      await savePersonYear(db, aina, 2026, { maritalStatus: 'single', facts: { selfIsDisabled: false, isCitizen: true } })
+      await addSource(db, { personId: aina, kind: 'job', name: 'Acme', startDate: '2024-01-01', monthlySen: RM(7000) })
+      const set = tools()
+      const output = ok(await set.find_savings.execute({ year: 2026 }, call))
+      const prs = output.ideas.find(i => i.title === 'Private retirement scheme')
+      expect(prs).toMatchObject({ kind: 'topUp', savesSen: RM(382), by: '2026-12-31' })
+      const seen = told(set, 'find_savings', output)
+      expect(seen.ideas.find((i: { title: string }) => i.title === 'Private retirement scheme')).toMatchObject({ saves: 'RM 382.00', needs: 'Put in up to RM\u00A03,000', by: '2026-12-31' })
+      expect(seen.together).toMatch(/^These overlap, so the savings do not add up\./)
+      expect(await rows()).toEqual([])
     })
   })
 
