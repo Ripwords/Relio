@@ -1,19 +1,26 @@
+import { randomUUID } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PDFDocument } from '@napi-rs/canvas'
 import { eq } from 'drizzle-orm'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Db } from '../db/client'
 import { documentPay, documents, incomeSources, mailboxes, mailFinds } from '../db/schema'
+import type { ServiceModel } from '../server/lib/ai-service'
+import type { AskModel } from '../server/lib/ask-model'
 import type { JudgeMail } from '../server/lib/judge-mail'
 import { foldersToSearch, MailFailed, toSearch, type MailReader, type MailSummary, type WithMail } from '../server/lib/mail'
 import type { MailQuery } from '../server/lib/mail-search'
+import { sendMessage, viewChat } from '../server/services/chat-reply'
+import { chatTools } from '../server/services/chat-tools'
+import { listChats } from '../server/services/chats'
 import type { Vault } from '../server/services/documents'
 import { keepFound, lookForMail, lookForPayslips, type Hit } from '../server/services/mail-search'
-import { addMailbox, checkMailbox, dismissFinds, keepFinds, listFinds, listMailboxes, pickSender, unpickSender } from '../server/services/mailboxes'
+import { addMailbox, checkMailbox, dismissFinds, keepFinds, listFinds, listMailboxes, pickSender, restoreFinds, unpickSender } from '../server/services/mailboxes'
 import { addTaxpayer } from '../server/services/people'
 import { payslipMonths } from '../server/services/payslips'
+import type { FetchResult, FindResult } from '../shared/chat'
 import { emptyTables, testDb } from './db'
 import { lockedPdf } from './locked-pdf'
 
@@ -312,5 +319,156 @@ describe('looking for a missed email', () => {
     const found = await lookForPayslips(db, KEY, me, job, ['2026-05'], deps())
     expect(found).toMatchObject({ hits: [], mailboxes: 0, stuck: [{ id: box, address: 'aida@contoh.example', problem: 'signIn' }] })
     expect(mail.asked).toEqual([])
+  })
+
+  describe('from the chat', () => {
+    /** Links as webmail writes them. Each holds the folder and number of one email in the person's mailbox. */
+    const MAY = 'https://webmail.contoh.example/roundcube/?_task=mail&_mbox=Archive&_uid=1&_action=show'
+    const DEAD = 'https://webmail.contoh.example/roundcube/?_task=mail&_mbox=Archive&_uid=99&_action=show'
+    const call = { toolCallId: 'call', messages: [], context: undefined }
+    /** A reading that sees the payslip of the month the file is named for. */
+    const payslip = (month: string) => ({
+      kind: 'income', vendor: 'Kedai Contoh', date: null, total: null, currency: 'MYR', reliefCode: null, premiums: [],
+      pay: { employer: 'Kedai Contoh', employerTaxNo: null, employerEpfNo: null, form: 'payslip', period: month, year: '2026', gross: '5000', basic: null, pcb: null, epf: null, socso: null },
+    })
+    const ask = (async () => payslip('2026-05')) as unknown as AskModel
+    const tools = (links: string[] = [MAY]) => chatTools({
+      db, vault, ask, personId: me, chatId: randomUUID(), today: TODAY, files: new Map(), shown: new Set(), withMail: mail.with,
+      links: new Map(links.map((link, i) => [i + 1, link])),
+    })
+    const fetched = async (named: string[], links?: string[]) => {
+      const set = tools(links)
+      const output = await set.fetch_email.execute({ links: named }, call) as FetchResult
+      return { output, told: set.fetch_email.toModelOutput({ toolCallId: 'call', output }).value }
+    }
+    const states = async (): Promise<string[]> => (await payslipMonths(db, me, 2026, TODAY))[0]!.months.map(m => m.state).slice(2, 6)
+
+    it('keeps exactly the email a link points to, reads it, and says which months are still missing', async () => {
+      const { output, told } = await fetched(['[email link 1]'])
+      expect(output.links).toMatchObject([{ link: '[email link 1]', problem: null, emails: [{ state: 'kept', subject: 'Monthly statement for May 2026', sender: 'Kedai Contoh HR', readAs: 'Payslip for Kedai Contoh, May 2026.', received: false, locked: false }] }])
+      // May is in, June is not, and nothing else in the mailbox was kept.
+      expect(await states()).toEqual(['found', 'found', 'found', 'missing'])
+      expect(await db.select().from(documents)).toHaveLength(3)
+      expect((await db.select().from(mailFinds)).filter(f => f.status !== 'waiting')).toHaveLength(3)
+      expect(JSON.parse(told)).toMatchObject({ links: [{ link: '[email link 1]', emails: [{ is: 'kept in Records now', readAs: 'Payslip for Kedai Contoh, May 2026.' }] }], payslipsStillMissing: [{ job: 'Kedai Contoh', sourceId: job, year: 2026 }] })
+      expect(JSON.parse(told).payslipsStillMissing[0].months).toContain('2026-06')
+      // The model is told nothing of the link, the sender or the subject.
+      expect(told).not.toMatch(/webmail|_uid|Monthly statement|kedai-contoh\.example/)
+
+      // Asked for again, it is in Records already and nothing is added.
+      const again = await fetched(['[email link 1]'])
+      expect(again.output.links[0]!.emails).toMatchObject([{ state: 'already', findId: null, readAs: 'Payslip for Kedai Contoh, May 2026.' }])
+      expect(again.output.links[0]!.emails[0]!.documentId).toBe(output.links[0]!.emails[0]!.documentId)
+      expect(await db.select().from(documents)).toHaveLength(3)
+      expect(await db.select().from(mailFinds)).toHaveLength(3)
+
+      // Undone as on the email page: it is back on the list and May is missing again.
+      await restoreFinds(db, KEY, [output.links[0]!.emails[0]!.findId!])
+      expect(await states()).toEqual(['found', 'found', 'missing', 'missing'])
+    })
+
+    it('keeps a bank notice as money received that waits to be sorted, and offers no rule for its sender', async () => {
+      mail.folders.INBOX.push({ from: 'Bank Contoh <no-reply@bank-contoh.example>', subject: 'Funds received in your account', date: '2026-10-19', body: 'You have received RM 380.00 from KEDAI ACARA on 19/10/2026.' })
+      const uid = mail.folders.INBOX.length
+      const { output, told } = await fetched(['[email link 1]'], [`https://webmail.contoh.example/?_task=mail&_mbox=INBOX&_uid=${uid}`])
+      expect(output.links[0]!.emails).toMatchObject([{ state: 'kept', received: true, readAs: 'Money received. It waits under Income, Money received, for you to say what it is.' }])
+      expect(output.offers).toEqual([])
+      expect((await db.select().from(documents)).filter(d => d.kind === 'transfer')).toHaveLength(1)
+      expect(await db.select().from(incomeSources)).toHaveLength(1)
+      expect(told).toContain('Money received')
+    })
+
+    it('says in the search\'s own words why a link brought nothing, and keeps nothing', async () => {
+      const { output } = await fetched(['[email link 1]', 'https://kedai.example/receipt/42', '[email link 7]'], [DEAD])
+      expect(output.links.map(l => [l.link, l.problem, l.emails.length])).toEqual([
+        ['[email link 1]', 'The email in that link was not found in your mailboxes.', 0],
+        ['https://kedai.example/receipt/42', 'That link does not point to one email.', 0],
+        ['[email link 7]', 'That is not a link in this conversation.', 0],
+      ])
+      expect(await db.select().from(documents)).toHaveLength(2)
+      // A Gmail link with no Gmail mailbox here has nowhere to be asked, and says what would solve it.
+      const gmail = await fetched(['[email link 1]'], ['https://mail.google.com/mail/u/0/?view=pt&permthid=thread-f:1850000000000000001'])
+      expect(gmail.output.links).toMatchObject([{ problem: 'No connected mailbox can open that link.', action: 'connect' }])
+    })
+
+    it('searches and keeps nothing by itself: the person ticks', async () => {
+      const set = tools()
+      const output = await set.find_in_email.execute({ payslipMonths: { months: ['2026-06', '2026-05'] } }, call) as FindResult
+      expect(output.job).toEqual({ id: job, name: 'Kedai Contoh', months: ['2026-05', '2026-06'] })
+      expect(subjects(output.looked.hits)).toEqual(['Monthly statement for June 2026', 'Monthly statement for May 2026'])
+      expect(output.looked.hits.every(h => h.likely && h.state === 'new' && h.key.length === 64)).toBe(true)
+      const told = set.find_in_email.toModelOutput({ toolCallId: 'call', output }).value
+      expect(JSON.parse(told)).toMatchObject({ found: 2, tickedForThePerson: 2, alreadyInRecords: 0 })
+      expect(told).not.toMatch(/Monthly statement|kedai-contoh\.example/)
+      const words = await set.find_in_email.execute({ words: 'kedai lain' }, call) as FindResult
+      expect(subjects(words.looked.hits)).toEqual(['May 2026 sale'])
+      expect(await db.select().from(documents)).toHaveLength(2)
+      expect(await db.select().from(mailFinds)).toHaveLength(2)
+      expect(await states()).toEqual(['found', 'found', 'missing', 'missing'])
+    })
+
+    describe('with a model', () => {
+      const service: ServiceModel = { kind: 'other', address: 'https://ai.example.com/v1', key: 'sk-very-secret', model: 'some-model', readsPhotos: true }
+      type Delta = { content?: string, tool_calls?: object[] }
+      const line = (delta: Delta, finish: string | null = null): string => `data: ${JSON.stringify({ id: 'c', created: 1, model: 'x', choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`
+      const uses = (name: string, input: object): string[] => [line({ tool_calls: [{ index: 0, id: randomUUID(), type: 'function', function: { name, arguments: JSON.stringify(input) } }] }), line({}, 'tool_calls')]
+      const says = (...words: string[]): string[] => [...words.map(content => line({ content })), line({}, 'stop')]
+      let sent: { raw: string, stream?: boolean, tool_choice?: unknown }[]
+      let turns: string[][]
+      /** A reply is streamed. Anything else asked of the service is the reading of a file. */
+      const network: typeof fetch = async (_, init) => {
+        const raw = String(init?.body)
+        const body = JSON.parse(raw) as { stream?: boolean, tool_choice?: unknown }
+        sent.push({ ...body, raw })
+        if (!body.stream) return Response.json({ id: 'c', created: 1, model: 'x', choices: [{ index: 0, message: { role: 'assistant', content: JSON.stringify(payslip('2026-05')) }, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } })
+        const lines = turns.shift() ?? says('Done.')
+        return new Response(new ReadableStream<Uint8Array>({ start(c) { for (const text of lines) c.enqueue(new TextEncoder().encode(text)); c.close() } }), { headers: { 'content-type': 'text/event-stream' } })
+      }
+      const chat = randomUUID()
+      const send = async (text: string, again = false): Promise<void> => {
+        const stream = await sendMessage({ db, vault, service, today: TODAY, options: { fetch: network, maxRetries: 0 }, withMail: mail.with }, chat, { person: me, year: 2026, text, documentIds: [], ...(again && { again }) })
+        for await (const _ of stream) { /* read to the end */ }
+        await vi.waitFor(async () => expect((await viewChat(db, vault.key, chat)).replying).toBe(false))
+      }
+      beforeEach(() => { sent = []; turns = [] })
+
+      it('never gives the service the link, only what stands for it, and fetches the email it points to', async () => {
+        turns = [uses('fetch_email', { links: ['[email link 1]'] }), says('May 2026 is in. June is still missing.')]
+        await send(`${MAY} This is the may 2026 missing payslip add it`)
+        const replies = sent.filter(s => s.stream)
+        expect(replies).toHaveLength(2)
+        expect(replies[0]!.raw).toContain('[email link 1] This is the may 2026 missing payslip add it')
+        // The first thing the model does is fetch it, whatever it would have chosen. After that it is free.
+        expect(replies[0]!.tool_choice).toEqual({ type: 'function', function: { name: 'fetch_email' } })
+        expect(replies[1]!.tool_choice).not.toEqual(replies[0]!.tool_choice)
+        expect(replies[1]!.raw).toContain('Payslip for Kedai Contoh, May 2026.')
+        // Nothing sent to the service, in any request, holds the link or any part of it.
+        for (const { raw } of sent) expect(raw).not.toMatch(/webmail\.contoh|_uid|_mbox|roundcube/)
+        expect(await states()).toEqual(['found', 'found', 'found', 'missing'])
+        expect(await db.select().from(documents)).toHaveLength(3)
+
+        // The chat keeps what was typed, shows how the email stands now, and its title does not carry the address.
+        const view = await viewChat(db, vault.key, chat)
+        expect(JSON.stringify(view.messages[0]!.parts)).toContain(MAY)
+        expect(view.emails).toMatchObject([{ status: 'kept' }])
+        expect((await listChats(db, vault.key, me))[0]!.title).toBe('Email link This is the may 2026 missing payslip add it')
+      })
+
+      it('fetches for a message that is nothing but a link, as a page that was not reloaded sends it', async () => {
+        turns = [uses('fetch_email', { links: ['[email link 1]'] }), says('May 2026 is in.')]
+        await send(MAY)
+        const [first] = sent.filter(s => s.stream)
+        expect(first!.tool_choice).toEqual({ type: 'function', function: { name: 'fetch_email' } })
+        expect(first!.raw).toContain('[email link 1]')
+        expect(first!.raw).not.toContain('webmail.contoh')
+        expect(await states()).toEqual(['found', 'found', 'found', 'missing'])
+        // A later message without a link leaves the model to choose, and still hides the earlier link.
+        await send('thanks')
+        const last = sent.filter(s => s.stream).at(-1)!
+        expect(last.tool_choice).not.toEqual({ type: 'function', function: { name: 'fetch_email' } })
+        expect(last.raw).toContain('[email link 1]')
+        expect(last.raw).not.toContain('webmail.contoh')
+      })
+    })
   })
 })

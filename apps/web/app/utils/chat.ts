@@ -1,9 +1,9 @@
-import { CHAT_LIMITS, type ChatMessage, type ClaimState, type ClaimSuggestion, type IncomeEntry, type IncomeState, type NewIncome, type NotCounted } from '../../shared/chat'
+import { CHAT_LIMITS, type ChatMessage, type ClaimState, type ClaimSuggestion, type FetchResult, type FindResult, type IncomeEntry, type IncomeState, type NewIncome, type NotCounted } from '../../shared/chat'
 import type { ChecksResult } from '../../shared/checks'
 import type { Savings } from '../../shared/savings'
 import { day, plural, rm } from './format'
 
-export interface Findings { claims: ClaimSuggestion[], notCounted: NotCounted[], incomes: string[], unread: string[], /** What each check of a year found, as it was then. */ checks: ChecksResult[], /** Ways to pay less tax, as worked out then. */ savings: Savings[] }
+export interface Findings { claims: ClaimSuggestion[], notCounted: NotCounted[], incomes: string[], unread: string[], /** What each check of a year found, as it was then. */ checks: ChecksResult[], /** Ways to pay less tax, as worked out then. */ savings: Savings[], /** Emails fetched from links the person pasted. */ fetched: FetchResult[], /** What a search of the mailboxes found, for the person to tick. */ searches: FindResult[] }
 
 const fileNames = (messages: ChatMessage[]): Map<string, string> => new Map(messages.flatMap(m => m.metadata?.documents ?? []).map(d => [d.id, d.fileName]))
 
@@ -14,7 +14,7 @@ export function findingsOf(messages: ChatMessage[]): Map<string, Findings> {
   const first = (id: string): boolean => !seen.has(id) && !!seen.add(id)
   const all = new Map<string, Findings>()
   for (const message of messages.toReversed()) {
-    const found: Findings = { claims: [], notCounted: [], incomes: [], unread: [], checks: [], savings: [] }
+    const found: Findings = { claims: [], notCounted: [], incomes: [], unread: [], checks: [], savings: [], fetched: [], searches: [] }
     for (const part of message.parts) {
       if (part.type === 'tool-suggest_income') {
         if (part.state === 'output-available' && !('problem' in part.output) && first(part.output.suggestionId)) found.incomes.push(part.output.suggestionId)
@@ -24,6 +24,16 @@ export function findingsOf(messages: ChatMessage[]): Map<string, Findings> {
       }
       else if (part.type === 'tool-find_savings') {
         if (part.state === 'output-available' && !('problem' in part.output)) found.savings.push(part.output)
+      }
+      else if (part.type === 'tool-fetch_email') {
+        if (part.state !== 'output-available') continue
+        if ('problem' in part.output) found.unread.push(part.output.problem)
+        else found.fetched.push(part.output)
+      }
+      else if (part.type === 'tool-find_in_email') {
+        if (part.state !== 'output-available') continue
+        if ('problem' in part.output) found.unread.push(part.output.problem)
+        else found.searches.push(part.output)
       }
       else if (part.type === 'tool-read_document' || part.type === 'tool-suggest_claims' || part.type === 'tool-suggest_premiums') {
         if (part.state !== 'output-available') continue
@@ -56,6 +66,8 @@ export function workingOn(messages: ChatMessage[]): string {
     case 'tool-suggest_income': return 'Working out your income'
     case 'tool-suggest_claims':
     case 'tool-suggest_premiums': return 'Sorting what you paid'
+    case 'tool-fetch_email': return 'Fetching the email from your mailbox'
+    case 'tool-find_in_email': return 'Looking in your mailboxes'
     case 'tool-withdraw_suggestion': return 'Taking back a suggestion'
     default: return 'Thinking'
   }

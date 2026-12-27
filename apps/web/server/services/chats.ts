@@ -1,7 +1,8 @@
-import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNull, or } from 'drizzle-orm'
 import type { Db } from '../../db/client'
-import { chatMessages, chats, claims, documents } from '../../db/schema'
-import type { ChatMessage, ChatMetadata, ChatSummary, ChatView, ClaimState, ClaimWorth, SendMessage } from '../../shared/chat'
+import { chatMessages, chats, claims, documents, mailFinds } from '../../db/schema'
+import type { ChatMessage, ChatMetadata, ChatSummary, ChatView, ClaimState, ClaimWorth, EmailState, SendMessage } from '../../shared/chat'
+import { mailLinkNumbers, withoutMailLinks } from '../../shared/mail-link'
 import type { Suggested } from '../../shared/suggestions'
 import { decryptText, encryptText } from '../utils/encryption'
 import { found, refuse, type Tx } from './common'
@@ -17,7 +18,9 @@ interface Contents { parts: Parts, metadata?: ChatMetadata }
 
 const MAX_TITLE = 80
 
-const titleFrom = (text: string): string => {
+const titleFrom = (typed: string): string => {
+  // A link to an email is long, and says nothing a title needs.
+  const text = withoutMailLinks(typed, mailLinkNumbers([typed]), () => 'Email link')
   const line = text.replace(/\s+/g, ' ').trim()
   return line.length > MAX_TITLE ? `${line.slice(0, MAX_TITLE - 1).trimEnd()}…` : line
 }
@@ -127,6 +130,20 @@ async function claimStates(db: Db, personId: string, cards: string[][]): Promise
   return rows.map(row => ({ ...row, name: names.get(row.year)?.get(row.code) ?? row.code, worth: worth.get(row.id) ?? null, sorted: sorted.get(row.id) ?? null }))
 }
 
+/** How the emails that this chat fetched or found stand now, so a card never offers what was already done. */
+async function emailStates(db: Db, personId: string, messages: ChatMessage[]): Promise<EmailState[]> {
+  const ids: string[] = []
+  const keys: string[] = []
+  for (const part of messages.flatMap(m => m.parts)) {
+    if (part.type === 'tool-fetch_email' && part.state === 'output-available' && !('problem' in part.output)) ids.push(...part.output.links.flatMap(l => l.emails.flatMap(e => e.findId ?? [])))
+    if (part.type === 'tool-find_in_email' && part.state === 'output-available' && !('problem' in part.output)) keys.push(...part.output.looked.hits.map(h => h.key))
+  }
+  if (!ids.length && !keys.length) return []
+  const rows = await db.select({ id: mailFinds.id, key: mailFinds.messageKey, status: mailFinds.status, documentIds: mailFinds.documentIds }).from(mailFinds)
+    .where(and(eq(mailFinds.personId, personId), or(ids.length ? inArray(mailFinds.id, ids) : undefined, keys.length ? inArray(mailFinds.messageKey, keys) : undefined)))
+  return rows.map(({ id, key, status, documentIds }) => ({ id, key, status: status === 'waiting' ? 'waiting' : status === 'dismissed' ? 'aside' : 'kept', documentId: documentIds[0] ?? null }))
+}
+
 /** `writing` holds the claims of a reply that is still being written, whose cards are not saved yet. */
 export async function chatView(db: Db, key: string, chatId: string, writing: ReadonlySet<string> | null): Promise<ChatView> {
   const [row] = await db.select({ personId: chats.personId }).from(chats).where(eq(chats.id, chatId))
@@ -136,6 +153,7 @@ export async function chatView(db: Db, key: string, chatId: string, writing: Rea
     id: chatId, messages, replying: writing !== null,
     claims: await claimStates(db, personId, cardsOf(messages, writing ?? new Set())),
     incomes: await incomeStates(db, key, chatId),
+    emails: await emailStates(db, personId, messages),
   }
 }
 

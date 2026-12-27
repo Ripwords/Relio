@@ -1,4 +1,5 @@
 import type { UIMessage } from 'ai'
+import type { Looked, PickOffer } from '../server/services/mail-search'
 import type { CheckKind, ChecksResult } from './checks'
 import type { Savings } from './savings'
 import type { Suggested } from './suggestions'
@@ -46,6 +47,36 @@ export interface DocumentResult extends ClaimsResult { documentId: string, fileN
 export interface IncomeResult { suggestionId: string }
 export interface Done { done: true }
 
+/** One email a pasted link pointed to, as the chat fetched it. */
+export interface FetchedEmail {
+  /** The kept email, to undo by. Null when it was in Records before. */
+  findId: string | null
+  sender: string
+  subject: string
+  sentOn: string
+  state: 'kept' | 'already'
+  /** A file of it in Records. */
+  documentId: string | null
+  /** What its files were read as, in a line. */
+  readAs: string
+  /** Money received, which waits for the person to say what it is. */
+  received: boolean
+  /** A file needs its password before it can be read. */
+  locked: boolean
+}
+export interface FetchedLink {
+  /** What stands for the link, as the model named it. Never the link itself. */
+  link: string
+  /** Why it brought nothing, in a line. Null when it brought an email. */
+  problem: string | null
+  /** What solves it: connecting a mailbox, or entering a mailbox's password again. */
+  action: 'connect' | 'password' | null
+  emails: FetchedEmail[]
+}
+export interface FetchResult { links: FetchedLink[], /** Senders worth picking up from now on. */ offers: PickOffer[] }
+/** What a search of the mailboxes found, for the person to tick. `job`: the months it was looked for as payslips. */
+export interface FindResult { looked: Looked, job: { id: string, name: string, months: string[] } | null }
+
 /** What each tool shows the page. A tool may give the model more than this. */
 export type ChatTools = {
   look_at_year: { input: { year: number }, output: Done | ToolProblem }
@@ -56,6 +87,8 @@ export type ChatTools = {
   suggest_premiums: { input: Record<string, unknown>, output: ClaimsResult | ToolProblem }
   suggest_income: { input: Record<string, unknown>, output: IncomeResult | ToolProblem }
   withdraw_suggestion: { input: { id: string }, output: Done | ToolProblem }
+  fetch_email: { input: { links: string[] }, output: FetchResult | ToolProblem }
+  find_in_email: { input: Record<string, unknown>, output: FindResult | ToolProblem }
 }
 
 export interface ChatMetadata {
@@ -102,7 +135,10 @@ export interface ChatView {
   /** Only claims that still exist. One that is missing was removed. */
   claims: ClaimState[]
   incomes: IncomeState[]
+  /** How the emails on this chat's cards stand now. One that is not here was never kept or set aside. */
+  emails: EmailState[]
 }
+export interface EmailState { id: string, key: string, status: 'waiting' | 'kept' | 'aside', documentId: string | null }
 export interface SendMessage {
   person: string, year: number, text: string, documentIds: string[]
   /** Answers the last message again, after a reply that failed or never came. */

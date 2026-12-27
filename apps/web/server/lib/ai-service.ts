@@ -4,7 +4,7 @@ import { createOpenAI } from '@ai-sdk/openai'
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
 import {
   APICallError, generateText, isStepCount, Output, RetryError, streamText,
-  type FilePart, type ModelMessage, type TextPart, type TextStreamPart, type ToolSet,
+  type FilePart, type ModelMessage, type TextPart, type TextStreamPart, type ToolSet, type PrepareStepFunction,
 } from 'ai'
 import { z } from 'zod/v4'
 import { AI_SERVICES, type AiServiceKind } from '../../shared/ai-services'
@@ -153,14 +153,18 @@ export interface Conversation<T extends ToolSet> {
   messages: ModelMessage[]
   tools: T
   signal: AbortSignal
+  /** The tool the reply must start with. After it the model chooses. */
+  first?: Extract<keyof T, string>
 }
 
 /** Starts a reply that may use tools. It never throws: a failure is the stream's last part. */
-export function converse<T extends ToolSet>(service: ServiceModel, { signal, ...conversation }: Conversation<T>, options: CallOptions = {}): ReadableStream<TextStreamPart<T>> {
+export function converse<T extends ToolSet>(service: ServiceModel, { signal, first, ...conversation }: Conversation<T>, options: CallOptions = {}): ReadableStream<TextStreamPart<T>> {
+  const prepareStep: PrepareStepFunction<T> | undefined = first ? ({ stepNumber }) => stepNumber === 0 ? { toolChoice: { type: 'tool', toolName: first } } : undefined : undefined
   const { stream } = streamText<T>({
     ...conversation,
     model: modelOf(service, options.fetch ?? fetch),
     stopWhen: isStepCount(MAX_STEPS),
+    prepareStep,
     abortSignal: signal,
     maxRetries: options.maxRetries ?? 2,
     // Between them these end a reply whose service went quiet, but not one that is reading a long document.

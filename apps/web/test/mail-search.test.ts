@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { asked, gmailTokenText, onlyMailLinks, parseMailLink } from '../shared/mail-link'
+import { asked, gmailTokenText, isMailLink, linkName, mailLinkNumbers, onlyMailLinks, parseMailLink, piecesOf, withoutMailLinks } from '../shared/mail-link'
 import { matchOf, monthNamed, monthSpellings, payslipQueries, pickFor, pickMatches, sameSite, shapeOf, stableWords, wordsQueries, type KnownMail } from '../server/lib/mail-search'
 
 const known: KnownMail[] = [
@@ -125,6 +125,28 @@ describe('what was typed or pasted', () => {
   it('takes the folder and number from a Roundcube link', () => {
     expect(parseMailLink('https://webmail.kedai-contoh.example/roundcube/?_task=mail&_mbox=INBOX.Archive&_uid=412&_action=show'))
       .toEqual({ kind: 'roundcube', host: 'webmail.kedai-contoh.example', folder: 'INBOX.Archive', uid: 412 })
+  })
+  it('stands a name in for each link to an email, and leaves every other word and link as it was', () => {
+    const gmail = `https://mail.google.com/mail/u/0/#search/payslip/${gmailToken(`f:${THREAD}`)}`
+    const other = 'https://webmail.kedai-contoh.example/?_task=mail&_mbox=INBOX&_uid=7'
+    expect(parseMailLink(gmail)).toEqual({ kind: 'gmailThread', id: THREAD })
+    const typed = `${gmail} This is the may 2026 missing payslip add it. See https://kedai.example/terms, and (${other}).`
+    const numbers = mailLinkNumbers([typed, `again ${gmail}`])
+    expect([...numbers]).toEqual([[gmail, 1], [other, 2]])
+    expect(withoutMailLinks(typed, numbers)).toBe('[email link 1] This is the may 2026 missing payslip add it. See https://kedai.example/terms, and ([email link 2]).')
+    expect(withoutMailLinks(`${gmail}${other}\n${gmail}`, numbers)).toBe('[email link 1][email link 2]\n[email link 1]')
+    expect(linkName(3)).toBe('[email link 3]')
+    expect(piecesOf(`a ${other} b`)).toEqual([{ text: 'a ' }, { link: other, mail: true }, { text: ' b' }])
+    expect(isMailLink('https://kedai.example/terms')).toBe(false)
+    // Any Gmail address is kept from the service, also one that names no email.
+    expect(withoutMailLinks('https://mail.google.com/mail/u/0/#inbox', mailLinkNumbers(['https://mail.google.com/mail/u/0/#inbox']))).toBe('[email link 1]')
+  })
+  it('reads a link through marks nobody sees and a line end, as a phone or an address bar copies it', () => {
+    const token = gmailToken(`f:${THREAD}`)
+    const pasted = `\uFEFFhttps://mail.google.com/mail/u/0/#search/payslip/${token.slice(0, 12)}\u200B${token.slice(12)}\u200B\r\n`
+    expect(onlyMailLinks(pasted)).toBe(true)
+    expect(asked(pasted)).toEqual([{ kind: 'gmailThread', id: THREAD }])
+    expect(withoutMailLinks(pasted, mailLinkNumbers([pasted]))).toBe('[email link 1]\r\n')
   })
   it('has nothing to go on in any other link', () => {
     expect(parseMailLink('https://mail.google.com/mail/u/0/#inbox')).toEqual({ kind: 'unknown' })

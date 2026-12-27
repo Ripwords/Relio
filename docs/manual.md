@@ -62,6 +62,8 @@ On a computer, use the top bar. On a phone, **Home**, **Records**, **Add**, **Ye
 
 If you have added your spouse, choose whose tax you are looking at. Choose the year too: the list has every year Relio has tax rules for, from the earliest up to this year, newest first, and a later year once something is recorded in it.
 
+**When Relio was updated.** A page you left open keeps running the version it loaded. When the server has a newer one, a line under the top bar says **Relio was updated** with **Reload**. Moving to another page also loads the new version. Reload before you carry on, so that what was fixed works in that tab too.
+
 **Filling in an earlier year.** Choose the year, even if nothing is in it yet. Home shows that year, and what you add from there goes to that year. A document goes to the year of the date on it, whichever year is open. To bring in a whole year of payslips and receipts from your mailbox, see [Look through another year](#look-through-another-year).
 
 ### Home
@@ -402,7 +404,7 @@ The hourly check goes by signs in the sender, subject and file names, so an emai
 - A Gmail search link without an email in it is searched by its words.
 - Relio never opens the link. It reads the number of the email from the link itself and asks your mail server for that email.
 
-The same box is on the **Add** page as **Paste an email link**, and in **Chat**: paste nothing but the link into the message box and the send button becomes **Fetch this email**. The link is not sent as a message.
+The same box is on the **Add** page as **Paste an email link**, and in **Chat**: paste nothing but the link into the message box and the send button becomes **Fetch this email**. The link is not sent as a message. With a few words beside the link, such as "add this payslip", Chat fetches and keeps the email itself: see [Email in Chat](#email-in-chat).
 
 When a link leads nowhere, one line says why, and you can search by sender or subject in the same box:
 
@@ -1056,6 +1058,8 @@ A message can have up to 4,000 characters and 10 files. If a file cannot be adde
 
 **Income.** Each suggestion lists what would be recorded, such as a job and its monthly pay from each date. Press the plus to **Add** it or the × to **Dismiss** it. With two or more, **Add all** does them together. To correct income after adding it, see [Correct or remove income](#correct-or-remove-income).
 
+**Email.** Paste an email link or ask it to look in your email. See [Email in Chat](#email-in-chat).
+
 **If a suggestion is wrong.** Say what is wrong in a message, such as "the raise was in August". Chat takes back the suggestion and makes a new one. It can do this only while the suggestion is waiting.
 
 **Try again.** If a reply fails, press **Try again**. Your message is answered again and is not sent twice. Anything already suggested stays.
@@ -1065,6 +1069,31 @@ A message can have up to 4,000 characters and 10 files. If a file cannot be adde
 **Past chats.** **New chat** starts again. **Past chats** opens or deletes earlier ones. Deleting a chat keeps its documents, its claims and any income you added. Income suggestions you have not added go with it.
 
 Chats are not part of **Download everything**. They are in the [server backup](../README.md#back-up).
+
+### Email in Chat
+
+Chat can bring in an email from a [connected mailbox](#find-documents-in-your-email), so you do not have to download the file and attach it.
+
+**Paste an email link.** Open the email in your webmail, copy its address from the browser, and paste it into the message with a few words, such as "this is the missing May payslip, add it". Chat fetches that one email from your mailbox, keeps its files in **Records** and reads them. Pointing at one email is your decision to keep it, so there is nothing to tick. Nothing else in the mailbox is kept.
+
+The reply has a card for the email:
+
+- what it was read as, such as "Payslip for Kedai Contoh, May 2026", with the sender, the subject and the date
+- **Open**, which opens the file in Records
+- **Undo**, which puts the email back on your [email list](#go-through-what-was-found) and moves its files to the bin, the same as undoing **Keep** there
+- **Say what it is**, for a bank's notice of money received. It is not income yet: it waits under [Money received](#money-received-from-a-bank) on the Income page
+- **Enter the password**, when a file is locked. It opens the file in Records, where you [enter its password](#files-that-need-a-password)
+- **Always pick up**, when Relio did not recognise the sender by itself, so that next month's email is found without you
+
+After a payslip, Chat says which month is in now and which months of that job still have none, and offers to look for those.
+
+An email that is already in Records is not added again. The card says **Already in Records**.
+
+If the link brings nothing, the card says why in one line, as in [When something was missed](#when-something-was-missed), with **Connect a mailbox** or **Enter the password** when that is what solves it. Chat then offers to search for the email instead.
+
+In your message the link shows as **Email link · Gmail**, or the name of your webmail. Hover over it to see the address, or press it to open the email.
+
+**Ask it to look.** Say "find my September payslip", "look in my email for the dentist's receipt" or "the payslip is missing, get it". When a check of your year shows payslips missing, Chat offers to look for them. The reply lists what it found, with the likely ones ticked. Press a row to read the email first. Tick the ones you want and press **Keep N**. Chat keeps nothing from a search by itself, because a search is a guess. What you keep is read the same way as from the [email page](#when-something-was-missed), and the message that says so has **Undo**.
 
 ### Check your year
 
@@ -1155,7 +1184,7 @@ If you have only one total for life and medical together, Relio does not guess. 
 
 ### What Chat sends
 
-Your messages, the files you attach and the records it looks up go to the service in use. Each reply uses up to the last 40 messages of that chat. Leave out anything you do not want the service to see.
+Your messages, the files you attach and the records it looks up go to the service in use. A link to an email is not sent: the service is given "[email link 1]" in its place, and Relio follows the link itself. Of an email Chat fetched, the service is told what it was read as, and its files are read by the service as any kept email's are. Of a search, it is told only how many emails were found, not their senders or subjects. Each reply uses up to the last 40 messages of that chat. Leave out anything you do not want the service to see.
 
 ## See and change the tax rules
 

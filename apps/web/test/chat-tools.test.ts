@@ -83,7 +83,7 @@ describe('chat tools', () => {
   afterAll(() => rm(root, { recursive: true, force: true }))
 
   it('has no way to confirm anything', () => {
-    expect(Object.keys(tools())).toEqual(['look_at_year', 'check_year', 'find_savings', 'read_document', 'suggest_claims', 'suggest_premiums', 'suggest_income', 'withdraw_suggestion'])
+    expect(Object.keys(tools())).toEqual(['look_at_year', 'check_year', 'find_savings', 'read_document', 'suggest_claims', 'suggest_premiums', 'suggest_income', 'withdraw_suggestion', 'fetch_email', 'find_in_email'])
   })
 
   it('files claims as suggestions, to the exact sen', async () => {

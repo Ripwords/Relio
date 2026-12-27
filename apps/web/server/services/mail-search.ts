@@ -22,6 +22,8 @@ export interface FoundRef { mailboxId: string, folder: string, uid: number, uidV
 
 export interface Hit {
   ref: FoundRef
+  /** What the email is known by once it is kept or set aside. */
+  key: string
   sender: string
   senderName: string | null
   sentOn: string
@@ -106,7 +108,7 @@ async function look(db: Db, secret: string, personId: string, plan: Plan, { with
                 const key = keyOf(box, folder, uidValidity, message)
                 if (!fits || (seen.get(key)?.rank ?? -1) >= rank) continue
                 seen.set(key, {
-                  ref: { mailboxId: box.id, folder, uid: message.uid, uidValidity }, sender: senderOf(message.from), senderName: nameOf(message.from),
+                  key, ref: { mailboxId: box.id, folder, uid: message.uid, uidValidity }, sender: senderOf(message.from), senderName: nameOf(message.from),
                   sentOn: message.sentOn, subject: message.subject.slice(0, 300), attachments: message.attachments.slice(0, 10).map(a => a.slice(0, 200)),
                   likely, rank, state: 'new', period, documentId: null, mailbox: box.address,
                 })
