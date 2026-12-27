@@ -84,7 +84,7 @@ async function remove(id: string): Promise<void> {
 </script>
 
 <template>
-  <section v-if="rows.length" aria-label="Suggested claims" :class="{ 'rounded-xl border border-default p-5': !compact && !flat }">
+  <section v-if="rows.length" aria-label="Suggested claims" :class="{ panel: !compact && !flat }">
     <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <component :is="compact ? 'h4' : 'h2'" class="min-w-0 font-medium text-highlighted">{{ suggestionsHeading(rows.length) }}</component>
       <UButton v-if="!far && (only ? !only.sorted.hold : tickable.length)" v-bind="button" :variant="quiet ? 'soft' : 'solid'" @click="press" />
@@ -131,7 +131,7 @@ async function remove(id: string): Promise<void> {
       </ul>
     </div>
     <!-- With a long list the button stays in reach, above the bar at the bottom of a phone. -->
-    <div v-if="far && tickable.length" class="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 mt-2 flex items-center gap-4 border-t border-default bg-default py-3 sm:bottom-0">
+    <div v-if="far && tickable.length" class="decision mt-2">
       <p class="hidden min-w-0 grow text-sm text-muted sm:block">Only ticked claims are confirmed.</p>
       <UButton v-bind="button" size="lg" :variant="quiet ? 'soft' : 'solid'" class="w-full shrink-0 justify-center sm:w-auto" @click="press" />
     </div>

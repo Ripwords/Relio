@@ -1,19 +1,123 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
 
-/* White text on the default teal, and the default yellow on white, are too faint to read. */
-:root { --ui-primary: var(--ui-color-primary-700); --ui-warning: var(--ui-color-warning-700); }
-.dark { --ui-primary: var(--ui-color-primary-400); --ui-warning: var(--ui-color-warning-400); }
+@theme {
+  --text-xs: 0.875rem;
+  --text-xs--line-height: 1.25rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.5rem;
+  --text-2xl: 1.5rem;
+  --text-3xl: 1.75rem;
+}
+
+:root {
+  --canvas: #f5f8f8;
+  --ui-bg: #fff;
+  --ui-bg-elevated: #edf2f3;
+  --ui-bg-accented: #dae5e6;
+  --ui-text-highlighted: #112b32;
+  --ui-text: #29434a;
+  --ui-text-muted: #50666e;
+  --ui-text-dimmed: var(--ui-text-muted);
+  --ui-border: #d8e3e5;
+  --ui-border-accented: #809298;
+  --ui-primary: #08736a;
+  --ui-warning: #8e5109;
+  --ui-error: #b32842;
+  --ui-success: #136d45;
+  --ui-info: #2858a8;
+  --tint: #e0f3ef;
+  --inset: 1rem;
+  --control-radius: 0.5rem;
+  --ui-radius: 0.25rem;
+  --target: 2.75rem;
+  --rail: 1.5rem;
+  --row-gap: 0.5rem;
+  --header-height: 3.75rem;
+  --page-top: 1.25rem;
+  --nav-height: calc(3.5625rem + env(safe-area-inset-bottom));
+}
+.dark {
+  --canvas: #0d171c;
+  --ui-bg: #152329;
+  --ui-bg-elevated: #203239;
+  --ui-bg-accented: #354c54;
+  --ui-text-highlighted: #f4faf9;
+  --ui-text: #d7e5e7;
+  --ui-text-muted: #aec1c7;
+  --ui-border: #31454d;
+  --ui-border-accented: #768d96;
+  --ui-primary: #60dfc8;
+  --ui-warning: #ffca80;
+  --ui-error: #ff9daa;
+  --ui-success: #7ae4ae;
+  --ui-info: #a0c7ff;
+  --tint: #193e3d;
+}
+
+@layer base {
+  body { background: var(--canvas); color: var(--ui-text); }
+  h1, h2, h3, p, li, dd { overflow-wrap: anywhere; }
+  h1, h2 { color: var(--ui-text-highlighted); font-weight: 600; letter-spacing: -0.025em; }
+  h1 { font-size: var(--text-xl); line-height: 1.25; }
+  h2 { font-size: var(--text-lg); }
+  button:enabled, summary, [role="option"] { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; }
+  html { scroll-padding-block: 1rem calc(var(--nav-height) + 1rem); }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer components {
+  .app-shell > header > div { height: var(--header-height); }
+  .app-shell > main { padding-block: var(--page-top); }
+  .page-width { @apply mx-auto w-full max-w-4xl px-4 sm:px-6; }
+  .app-shell { min-height: 100dvh; padding-bottom: var(--nav-height); }
+  .nav-link {
+    @apply min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2 text-sm font-medium text-muted hover:bg-elevated min-[54rem]:px-3;
+  }
+  .nav-link[aria-current="page"], .nav-current {
+    @apply font-semibold text-primary;
+    background: var(--tint);
+  }
+  .page-head { @apply flex flex-wrap items-center justify-between gap-2; }
+  .page-head h1 { @apply min-w-0; }
+  .panel, .empty-state {
+    background: var(--ui-bg);
+    border: 1px solid var(--ui-border);
+    border-radius: calc(var(--control-radius) + var(--inset));
+    padding: var(--inset);
+  }
+  .empty-state { @apply flex flex-col items-center gap-4 py-10 text-center text-muted; }
+  .row-end { @apply size-5 justify-self-center text-muted; }
+  .row-title { @apply min-w-0 font-medium text-highlighted wrap-anywhere; }
+  .notice {
+    @apply border-y border-default bg-transparent py-3;
+  }
+}
+@media (min-width: 40rem) {
+  :root { --nav-height: 0px; --page-top: 2rem; }
+  .app-shell { padding-bottom: 2rem; }
+  main h1 { font-size: var(--text-3xl); }
+}
 
 .settings-row {
-  @apply grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_1.25rem] items-center gap-x-3 gap-y-0.5 py-3 text-left focus-visible:outline-2 focus-visible:outline-primary;
+  @apply grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_var(--rail)] items-center gap-x-2 gap-y-0.5 py-3 text-left focus-visible:outline-2 focus-visible:outline-primary;
 }
 .settings-row > :last-child {
-  @apply col-start-2 row-span-2 row-start-1;
+  @apply col-start-2 row-span-2 row-start-1 justify-self-center;
 }
 @media (min-width: 40rem) {
   .settings-row {
-    grid-template-columns: 10.25rem minmax(0, 1fr) 1.25rem;
+    grid-template-columns: 10.25rem minmax(0, 1fr) var(--rail);
     min-height: 3.75rem;
   }
   .settings-row > :last-child {
@@ -22,27 +126,21 @@
   }
 }
 
-/* An amount, with digits at their natural widths: equal-width ones leave gaps around each 1. */
+/* The last digit stays in place as filters and totals change. */
 .money {
-  font-variant-numeric: proportional-nums;
+  font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
 }
 
 /* Tick, text, amount and the way to the document: four columns shared by every row of a list, all on the first line. */
 .suggestion-list {
-  @apply grid gap-x-2 sm:gap-x-3;
-  grid-template-columns: 1.25rem minmax(0, 1fr) max-content 2.5rem;
+  display: grid;
+  column-gap: var(--row-gap);
+  grid-template-columns: 1.25rem minmax(0, 1fr) max-content var(--rail);
 }
 .suggestion-list.single {
-  grid-template-columns: 0 minmax(0, 1fr) max-content 2.5rem;
-}
-/* With no document to open and nothing to unfold, amounts reach the right edge. */
-.suggestion-list:not(:has(.suggestion-source, .suggestion-go, [aria-expanded])) {
-  grid-template-columns: 1.25rem minmax(0, 1fr) max-content;
-}
-.suggestion-list.single:not(:has(.suggestion-source, .suggestion-go, [aria-expanded])) {
-  grid-template-columns: 0 minmax(0, 1fr) max-content;
+  grid-template-columns: 0 minmax(0, 1fr) max-content var(--rail);
 }
 .suggestion-row {
   @apply col-span-full grid grid-cols-subgrid items-start py-3;
@@ -53,7 +151,7 @@
 .suggestion-tick [data-slot="base"]::before {
   content: "";
   position: absolute;
-  inset: -10px -6px;
+  inset: -12px -8px -12px -16px;
 }
 .suggestion-text {
   @apply col-start-2 col-end-4 grid min-w-0 grid-cols-subgrid content-start items-start rounded-md text-left wrap-anywhere focus-visible:outline-2 focus-visible:outline-primary;
@@ -66,7 +164,7 @@
 }
 .single .suggestion-text > :first-child { grid-column: span 2; }
 .suggestion-source {
-  @apply col-start-4 -my-2 size-10 justify-center;
+  @apply col-start-4 -my-2 size-11 justify-self-center justify-center;
 }
 .suggestion-go {
   @apply col-start-4 size-5 self-center justify-self-center text-dimmed;
@@ -81,5 +179,58 @@
   @apply grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3;
 }
 .value-row.with-action {
-  grid-template-columns: minmax(0, 1fr) auto 1rem;
+  grid-template-columns: minmax(0, 1fr) auto var(--rail);
+  column-gap: var(--row-gap);
 }
+
+.value-row.with-action > :is(.iconify, .row-end) { grid-column: 3; justify-self: center; }
+.value-row > .money { grid-column: 2; }
+button.suggestion-text { min-height: var(--target); }
+:where(.suggestion-row, .value-row, .settings-row):is(button, a):hover {
+  background-color: var(--ui-bg-elevated);
+}
+
+@layer components {
+  .line {
+    @apply grid min-h-14 w-full items-center py-2 text-left;
+    grid-template-columns: 1.25rem minmax(0, 1fr) auto var(--rail);
+    column-gap: var(--row-gap);
+  }
+  .line > .row-end { grid-column: 4; }
+  .line > .money { grid-column: 3; }
+  .line:hover { background: var(--ui-bg-elevated); }
+  .filter {
+    @apply inline-flex min-h-11 items-center justify-center gap-1 rounded-lg px-2 text-sm font-medium text-muted hover:bg-elevated;
+  }
+  .filter[aria-pressed="true"] { background: var(--tint); color: var(--ui-primary); }
+  .upload-options { @apply grid gap-2 sm:grid-cols-2; }
+  .upload-options > p { @apply col-span-full mt-1; }
+  .upload-options > :is(button, a) { @apply min-h-12; }
+  .decision { @apply sticky z-10 flex items-center gap-4 rounded-2xl border border-default bg-default p-2; bottom: calc(var(--nav-height) + 0.5rem); }
+  .page-stack { @apply space-y-5 sm:space-y-6; }
+}
+
+/* Keep the prompt above the bottom navigation, including the phone safe area. */
+.chat-page {
+  min-height: calc(100dvh - var(--header-height) - 1px - var(--nav-height) - var(--page-top));
+  margin-bottom: calc(-1 * var(--page-top));
+}
+@media (min-width: 40rem) {
+  .chat-page { margin-bottom: calc(-1 * var(--page-top) - 2rem); }
+}
+
+/* Keep the visible mark compact while the associated label covers the choice. */
+[data-slot="item"]:has([role="radio"]),
+[data-slot="root"]:has(> [data-slot="container"] > [role="checkbox"]):has(label) {
+  position: relative;
+  min-width: var(--target);
+  min-height: var(--target);
+  align-items: center;
+}
+:is([data-slot="item"], [data-slot="root"]):has(> [data-slot="container"] > :is([role="radio"], [role="checkbox"])) > [data-slot="wrapper"] > label::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+}
+.value-row.income-head { grid-template-columns: minmax(0, 1fr) fit-content(48%) var(--rail); }

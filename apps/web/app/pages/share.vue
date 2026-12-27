@@ -29,24 +29,24 @@ async function open(d: Item): Promise<void> {
 </script>
 
 <template>
-  <div class="mx-auto max-w-md space-y-6">
+  <div class="page-stack">
     <div>
       <h1 class="text-xl font-semibold text-highlighted">{{ title }}</h1>
-      <p v-if="saved.length" class="mt-1 text-muted">Open {{ saved.length === 1 ? 'it' : 'one' }} to say what it is for, or do that later from Home.</p>
+      <p v-if="saved.length" class="mt-1 text-muted">Open a document to sort it now, or find it later in Records.</p>
     </div>
     <UAlert v-for="problem in problems" :key="problem" color="neutral" variant="subtle" icon="i-lucide-circle-alert" :title="problem" />
-    <section v-for="list in lists" :key="list.title ?? ''">
+    <section v-for="list in lists" class="panel" :key="list.title ?? ''">
       <h2 v-if="list.title" class="text-sm font-medium text-muted">{{ list.title }}</h2>
       <ul class="divide-y divide-default">
         <li v-for="d in list.items" :key="d.id">
-          <button type="button" class="flex min-h-14 w-full items-center gap-3 py-2 text-left" @click="open(d)">
+          <button type="button" class="line" @click="open(d)">
             <UIcon name="i-lucide-file" class="size-5 shrink-0 text-muted" />
-            <span class="min-w-0 grow"><span class="block truncate text-highlighted">{{ d.fileName }}</span><span class="block text-sm text-muted">{{ where(d) }}</span></span>
-            <UIcon name="i-lucide-chevron-right" class="size-5 shrink-0 text-dimmed" />
+            <span class="col-span-2 min-w-0"><span class="block wrap-anywhere text-highlighted">{{ d.fileName }}</span><span class="block text-sm text-muted">{{ where(d) }}</span></span>
+            <UIcon name="i-lucide-chevron-right" class="row-end" />
           </button>
         </li>
       </ul>
     </section>
-    <UButton to="/" label="Done" size="xl" block />
+    <UButton to="/" label="Done" size="xl" class="w-full sm:w-auto" />
   </div>
 </template>

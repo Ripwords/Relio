@@ -20,7 +20,7 @@ async function sayRegular(sourceId: string, name: string, isRegular: boolean): P
 </script>
 
 <template>
-  <section class="rounded-xl bg-elevated p-5" aria-label="Next question">
+  <section class="notice" aria-label="Next question">
     <QuestionForm v-if="next.kind === 'question'" :key="JSON.stringify(next.question)" :question="next.question" :view="view" />
     <div v-else-if="next.kind === 'payMissing'" class="space-y-4">
       <h2 class="font-medium text-highlighted">What does {{ next.name }} pay you?</h2>

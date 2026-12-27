@@ -9,15 +9,15 @@ const steps = [
 </script>
 
 <template>
-  <section class="rounded-xl border border-default p-5" aria-labelledby="home-start">
+  <section class="panel" aria-labelledby="home-start">
     <h2 id="home-start" class="font-medium text-highlighted">Start your {{ year }} tax year</h2>
     <p class="mt-1 text-sm text-muted">Relio keeps your income and receipts together, and works out your tax and what you can still claim.</p>
     <ol class="mt-2 divide-y divide-default">
       <li v-for="(step, i) in steps" :key="step.to">
-        <NuxtLink :to="step.to" class="flex min-h-14 items-center gap-3 py-2">
+        <NuxtLink :to="step.to" class="line">
           <UIcon :name="step.icon" class="size-5 shrink-0" :class="i === 0 ? 'text-primary' : 'text-muted'" />
-          <span class="min-w-0 grow"><span class="block text-highlighted">{{ step.label }}</span><span class="block text-sm text-muted">{{ step.detail }}</span></span>
-          <UIcon name="i-lucide-chevron-right" class="size-5 shrink-0 text-dimmed" />
+          <span class="min-w-0 col-span-2"><span class="block text-highlighted">{{ step.label }}</span><span class="block text-sm text-muted">{{ step.detail }}</span></span>
+          <UIcon name="i-lucide-chevron-right" class="row-end" />
         </NuxtLink>
       </li>
     </ol>

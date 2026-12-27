@@ -23,7 +23,7 @@ const request = useRequestFetch()
 const query = computed(() => ({
   person: scope.person.value?.id, ...(search.value ? { search: search.value } : { year: scope.year.value }), ...(binned.value ? { binned: 1, year: undefined } : {}),
 }))
-const { data: documents } = await useAsyncData('documents', async () => scope.person.value ? request<DocumentItem[]>('/api/documents', { query: query.value }) : [], { watch: [query] })
+const { data: documents, status: documentStatus } = await useAsyncData('documents', async () => scope.person.value ? request<DocumentItem[]>('/api/documents', { query: query.value }) : [], { watch: [query] })
 
 /** The chip the person pressed, or the one a link from Home asked for. Until then the page opens on what needs them. */
 const picked = ref<RecordTab | null>(route.query.show === 'payslips' ? 'payslips' : route.query.show === 'transfers' ? 'transfers' : route.query.show === 'needs' ? 'needs' : null)
@@ -129,12 +129,13 @@ function openCopy(id: string): unknown {
 interface Entry extends RecordLine {
   key: string
   date: string
+  added?: boolean
   go: () => unknown
   /** Listed straight under another copy of the same bill. */
   follows?: boolean
 }
 const listed = computed<Entry[]>(() => filterRecords(documents.value ?? [], tab.value, relief.value).map(d => ({
-  ...recordLine(d), key: d.id, date: d.documentDate ?? d.receivedOn, go: () => { if (d.year !== scope.year.value) scope.year.value = d.year; return open(d.id) },
+  ...recordLine(d), key: d.id, added: !d.documentDate, date: d.documentDate ?? d.receivedOn, go: () => { if (d.year !== scope.year.value) scope.year.value = d.year; return open(d.id) },
 })))
 /** Pay changes, bonuses and the like. They are not documents, so they are under All only. */
 const income = computed<Entry[]>(() => {
@@ -230,8 +231,8 @@ const untouched = computed(() => !typed.value && !binned.value && !documents.val
 </script>
 
 <template>
-  <div v-if="view" class="space-y-5">
-    <div class="flex flex-wrap items-center justify-between gap-3">
+  <div v-if="view" class="space-y-4">
+    <div class="page-head">
       <h1 class="text-xl font-semibold text-highlighted">{{ binned ? 'Bin' : 'Records' }}</h1>
       <ScopeBar v-if="!binned" :scope="scope" />
       <UButton v-else label="Back to records" color="neutral" variant="outline" @click="binned = false" />
@@ -242,7 +243,7 @@ const untouched = computed(() => !typed.value && !binned.value && !documents.val
       <RecordChips v-if="reliefs.length" :model-value="relief" :chips="reliefs" label="Receipts by relief" @update:model-value="pickedRelief = $event === relief ? null : $event" />
     </div>
     <!-- A link to a document that cannot be opened here says why, and what to do. -->
-    <div v-if="cannotOpen" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/25 bg-warning/10 p-4" role="status">
+    <div v-if="cannotOpen" class="notice flex flex-wrap items-center justify-between gap-3" role="status">
       <p class="min-w-0 text-default">{{ cannotOpen.text }}</p>
       <UButton :label="cannotOpen.button" color="neutral" variant="outline" @click="cannotOpen.act()" />
     </div>
@@ -252,34 +253,42 @@ const untouched = computed(() => !typed.value && !binned.value && !documents.val
     <RepeatBillsBox v-if="repeats" :offer="repeats" :full="repeatsFull" :busy="busy" :children="view.children" @claim="claimRepeats" />
     <!-- Money received is asked about by payer, once, and not document by document. -->
     <TransferGroups v-if="tab === 'transfers' && !binned && !search && scope.person.value" :person-id="scope.person.value.id" :year="view.year" :sources="view.sources" />
-    <div v-if="untouched" class="space-y-4 py-10 text-center">
+    <div v-if="documentStatus === 'pending' && !documents?.length" role="status" aria-label="Loading records" class="space-y-2">
+      <USkeleton v-for="n in 3" :key="n" class="h-14 w-full" />
+    </div>
+    <div v-else-if="untouched" class="empty-state">
       <p class="text-muted">Nothing for {{ view.year }} yet.</p>
       <UButton to="/add" label="Add a document or income" />
     </div>
-    <div v-else-if="!entries.length && monthShown !== null" class="space-y-4 py-10 text-center">
+    <div v-else-if="!entries.length && monthShown !== null" class="empty-state">
       <p class="text-muted">Nothing here in {{ monthName(monthShown) }} {{ view.year }}.</p>
       <UButton label="Show all months" color="neutral" variant="outline" @click="pickedMonth = null" />
     </div>
-    <p v-else-if="!entries.length && (binned || (tab === 'all' && !relief))" class="py-10 text-center text-muted">{{ binned ? 'The bin is empty.' : 'Nothing found.' }}</p>
-    <div v-else-if="!entries.length" class="space-y-4 py-10 text-center">
+    <p v-else-if="!entries.length && (binned || (tab === 'all' && !relief))" class="empty-state">{{ binned ? 'The bin is empty.' : 'Nothing found.' }}</p>
+    <div v-else-if="!entries.length" class="empty-state">
       <p class="text-muted">{{ relief ? 'No receipts under this relief' : nothing[tab] }}{{ search ? ' in what was found' : ` in ${view.year}` }}.</p>
       <UButton label="Show all" color="neutral" variant="outline" @click="showAll" />
     </div>
-    <section v-for="group in months" :key="group.label">
-      <h2 class="text-sm font-medium text-muted">{{ group.label }}</h2>
-      <ul class="divide-y divide-default">
-        <li v-for="entry in group.entries" :key="entry.key">
-          <button type="button" class="grid min-h-14 w-full grid-cols-[1.25rem_minmax(0,1fr)_auto] items-center gap-3 py-2 text-left" :class="entry.follows ? 'pl-8' : ''" @click="entry.go()">
-            <UIcon :name="entry.icon" class="size-5 shrink-0 text-muted" />
-            <span class="min-w-0 grow sm:flex sm:items-center sm:gap-3">
-              <span class="block min-w-0 grow"><span class="block truncate text-highlighted">{{ entry.title }}</span><span class="block text-sm text-muted [overflow-wrap:anywhere]">{{ day(entry.date) }}<template v-if="entry.detail">, {{ entry.detail }}</template></span></span>
-              <span v-if="entry.badge" class="mt-1 inline-block max-w-full shrink-0 rounded-md px-2 py-0.5 text-sm font-medium sm:mt-0" :class="entry.badge === 'File damaged' ? 'bg-error/10 text-error' : 'bg-warning/10 text-warning'">{{ entry.badge }}</span>
-            </span>
-            <span v-if="entry.amountSen !== null" class="money">{{ rm(entry.amountSen) }}<span v-if="entry.amountOf" class="block text-sm text-muted">{{ entry.amountOf }}</span></span>
-          </button>
-        </li>
-      </ul>
-    </section>
+    <div v-if="months.length" class="panel space-y-3 py-2">
+      <section v-for="group in months" :key="group.label">
+        <h2 class="border-b border-default py-1 text-base font-semibold">{{ group.label }} <span class="text-sm font-normal text-muted">· {{ group.entries.length }}</span></h2>
+        <ul class="divide-y divide-default">
+          <li v-for="entry in group.entries" :key="entry.key">
+            <button type="button" class="value-row with-action min-h-14 w-full py-2 text-left" :class="{ 'border-l-2 border-accented pl-2': entry.follows }" @click="entry.go()">
+              <span class="row-title line-clamp-2" :title="entry.title">{{ entry.title }}</span>
+              <span v-if="entry.amountSen !== null" class="money">
+                {{ rm(entry.amountSen) }}<span v-if="entry.amountOf" class="block text-sm text-muted">{{ entry.amountOf }}</span>
+              </span>
+              <UIcon :name="entry.icon" class="row-end" />
+              <span class="col-span-2 min-w-0 text-sm text-muted wrap-anywhere">
+                <span v-if="entry.badge" class="font-medium" :class="entry.badge === 'File damaged' ? 'text-error' : 'text-warning'">{{ entry.badge }} · </span>
+                <template v-if="entry.added">Added </template>{{ day(entry.date) }}<template v-if="entry.detail"> · {{ entry.detail }}</template>
+              </span>
+            </button>
+          </li>
+        </ul>
+      </section>
+    </div>
     <UButton v-if="!binned && !untouched" label="Open the bin" color="neutral" variant="link" class="px-0" @click="showBin()" />
 
     <USlideover :open="!!opened" :title="opened ? recordTitle(opened) : undefined" :description="opened ? `Added ${day(opened.receivedOn)}` : undefined" @update:open="(o: boolean) => { if (!o) open(null) }">

@@ -13,7 +13,7 @@ const emit = defineEmits<{ read: [], stop: [] }>()
 </script>
 
 <template>
-  <div class="rounded-lg bg-elevated p-4">
+  <div class="notice">
     <div v-if="progress" class="flex items-center justify-between gap-3">
       <p role="status" class="min-w-0 text-highlighted">{{ stopping ? `Stopping after ${progress.at} of ${progress.of}` : `Reading ${progress.at} of ${progress.of}` }}</p>
       <UButton label="Stop" color="neutral" variant="outline" class="shrink-0" :disabled="stopping" @click="emit('stop')" />

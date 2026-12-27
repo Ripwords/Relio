@@ -66,8 +66,8 @@ async function accept(): Promise<void> {
 </script>
 
 <template>
-  <section class="space-y-3 rounded-xl border border-default p-4" :aria-label="`Money received from ${payer}`">
-    <component :is="group.waiting.length ? 'button' : 'header'" :type="group.waiting.length ? 'button' : undefined" class="value-row w-full text-left" :class="group.waiting.length ? 'with-action rounded-lg outline-primary focus-visible:outline-2 focus-visible:outline-offset-4' : ''" :aria-expanded="group.waiting.length ? !folded : undefined" @click="shut = !shut">
+  <section class="space-y-3 panel" :aria-label="`Money received from ${payer}`">
+    <component :is="group.waiting.length ? 'button' : 'header'" :type="group.waiting.length ? 'button' : undefined" class="value-row min-h-11 w-full text-left" :class="group.waiting.length ? 'with-action rounded-lg outline-primary focus-visible:outline-2 focus-visible:outline-offset-4' : ''" :aria-expanded="group.waiting.length ? !folded : undefined" @click="shut = !shut">
       <span class="block min-w-0 wrap-anywhere">
         <span class="block font-medium text-highlighted" role="heading" aria-level="3">{{ payer }}</span>
         <span class="block text-sm text-muted">{{ group.waiting.length ? `${countOf(group.waiting.length)} to sort${group.answer && folded ? ' · suggested, same payer as before' : ''}` : `${countOf(group.transfers.length)}, all sorted` }}</span>
@@ -77,7 +77,7 @@ async function accept(): Promise<void> {
     </component>
 
     <template v-if="group.waiting.length && !folded">
-      <div v-if="!asking && group.answer" class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-elevated p-3">
+      <div v-if="!asking && group.answer" class="flex flex-wrap items-center gap-x-3 gap-y-1 notice">
         <p class="min-w-0 text-sm text-default"><span class="font-medium text-highlighted">Suggested · same payer as before.</span> {{ answerWords(group.answer, sources) }}. Nothing is added until you press.</p>
         <UButton label="Change" color="neutral" variant="link" class="px-0" @click="changing = true" />
       </div>
@@ -87,7 +87,7 @@ async function accept(): Promise<void> {
       <ul class="divide-y divide-default border-y border-default">
         <li v-for="t in shown" :key="t.documentId" class="flex items-center gap-1">
           <label class="flex size-11 shrink-0 cursor-pointer items-center justify-center"><UCheckbox size="xl" :model-value="!unticked.has(t.documentId)" :disabled="busy" :aria-label="`Include ${transferDay(t)}, ${t.amountSen ? rm(t.amountSen) : 'amount not read'}`" @update:model-value="on => tick(t.documentId, on === true)" /></label>
-          <button type="button" class="value-row with-action min-h-14 grow rounded-lg px-2 py-2 text-left hover:bg-elevated focus-visible:outline-2 focus-visible:outline-primary" @click="open(t)">
+          <button type="button" class="value-row with-action min-h-14 grow rounded-lg py-2 text-left hover:bg-elevated focus-visible:outline-2 focus-visible:outline-primary" @click="open(t)">
             <span class="min-w-0" :class="{ 'opacity-60': unticked.has(t.documentId) }"><span class="block text-highlighted">{{ transferDay(t) }}</span><span v-if="transferDetail(t)" class="block text-sm wrap-anywhere text-muted">{{ transferDetail(t) }}</span></span>
             <span class="money" :class="{ 'opacity-60': unticked.has(t.documentId) }">{{ t.amountSen ? rm(t.amountSen) : '' }}</span>
             <UIcon name="i-lucide-chevron-right" class="size-4 text-dimmed" /><span class="sr-only">Open this transfer</span>
@@ -96,7 +96,7 @@ async function accept(): Promise<void> {
       </ul>
       <UButton v-if="folds" :label="all ? 'Show fewer' : `Show ${group.waiting.length - FEW} more`" color="neutral" variant="ghost" :trailing-icon="all ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" @click="all = !all" />
       <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <UButton :label="acceptLabel(choice, ticked)" :variant="lead ? 'solid' : 'soft'" size="lg" :loading="busy" :disabled="!choice || !ticked.length" @click="accept" />
+        <UButton :label="acceptLabel(choice, ticked)" variant="outline" size="lg" :loading="busy" :disabled="!choice || !ticked.length" @click="accept" />
         <p v-if="!choice" class="min-w-0 text-sm text-muted">Choose what it is first.</p>
         <p v-else-if="ticked.length < group.waiting.length" class="min-w-0 text-sm text-muted">{{ group.waiting.length - ticked.length }} unticked {{ group.waiting.length - ticked.length === 1 ? 'stays' : 'stay' }} waiting.</p>
       </div>
@@ -110,7 +110,7 @@ async function accept(): Promise<void> {
       </button>
       <ul v-if="sortedOpen" class="divide-y divide-default border-y border-default">
         <li v-for="t in done" :key="t.documentId">
-          <button type="button" class="value-row with-action min-h-14 w-full rounded-lg px-2 py-2 text-left hover:bg-elevated focus-visible:outline-2 focus-visible:outline-primary" @click="open(t)">
+          <button type="button" class="value-row with-action min-h-14 w-full rounded-lg py-2 text-left hover:bg-elevated focus-visible:outline-2 focus-visible:outline-primary" @click="open(t)">
             <span class="min-w-0"><span class="block text-highlighted">{{ transferDay(t) }}</span><span class="block text-sm wrap-anywhere text-muted">{{ answerWords({ what: t.what ?? 'none', sourceId: t.sourceId, sourceName: null }, sources) }}</span></span>
             <span class="money">{{ t.amountSen ? rm(t.amountSen) : '' }}</span>
             <UIcon name="i-lucide-pencil" class="size-4 text-dimmed" /><span class="sr-only">Change this transfer</span>

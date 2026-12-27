@@ -8,7 +8,7 @@ const { view } = await useYear(scope)
 if (!scope.person.value) await navigateTo('/')
 
 /** Several years are worked out for this, so it is asked for after the page is up, and only here. */
-const { data: byYear } = useLazyAsyncData('tax-by-year', async () => scope.person.value ? $fetch<YearTax[]>('/api/tax-by-year', { query: { person: scope.person.value.id } }) : [], { server: false, watch: [() => scope.person.value?.id] })
+const { data: byYear, status: historyStatus } = useLazyAsyncData('tax-by-year', async () => scope.person.value ? $fetch<YearTax[]>('/api/tax-by-year', { query: { person: scope.person.value.id } }) : [], { server: false, watch: [() => scope.person.value?.id] })
 const bars = computed(() => yearBars(byYear.value ?? []))
 
 const reliefs = computed(() => view.value?.possible.reliefs ?? [])
@@ -35,24 +35,33 @@ const household = computed(() => {
     const extraSen = h.jointSen - h.separateSen
     if (h.jointAvailable) lines.unshift(extraSen >= 100 ? `File separately. Filing together would cost about ${rmAbout(extraSen)} more.` : 'File separately. Filing together would not save anything.')
     else if (h.jointAvailable === false) lines.unshift('File separately. You do not meet the conditions for filing together this year.')
-    else lines.unshift('To see if filing together would save tax, answer the questions about your spouse in your details below.')
+    else lines.unshift('To see if filing together would save tax, answer the questions about your spouse in your details.')
   }
   return { lines, h }
 })
 </script>
 
 <template>
-  <div v-if="view" class="space-y-10">
-    <div class="flex flex-wrap items-center justify-between gap-3">
+  <div v-if="view" class="page-stack">
+    <div class="page-head">
       <h1 class="text-xl font-semibold text-highlighted">Tax year {{ view.year }}</h1>
       <ScopeBar :scope="scope" />
     </div>
 
     <YearSummary :view="view" :today="scope.today.value" />
-    <YearBars v-if="bars.length" v-model="scope.year.value" :bars="bars" />
+    <div class="panel divide-y divide-default py-1">
+      <FoldSection id="details" :title="`Your details for ${view.year}`" hint="What the estimate assumes about you">
+        <DetailsList :view="view" :people="scope.people.value" />
+      </FoldSection>
+      <FoldSection v-if="view.sources.length" id="file" title="Figures to file" :hint="view.filed ? `Filed on ${day(view.filed.filedOn)}` : `Form ${view.form}, due ${day(view.due)}`">
+        <FilingSection :key="view.year" :view="view" :today="scope.today.value" @filing="stay" />
+      </FoldSection>
+      <FoldSection title="Technical details">
+        <p class="text-sm text-muted">Tax rules for {{ view.year }}, revision {{ view.rules.revision }}, last checked {{ day(view.rules.checkedOn) }}.</p>
+      </FoldSection>
+    </div>
 
-    <section>
-      <h2 class="font-medium text-highlighted">Reliefs</h2>
+    <FoldSection class="panel py-2" title="Reliefs" :hint="plural(inUse.length, 'relief') + ' in use'" :initially-open="inUse.length < 5">
       <div v-if="inUse.length" class="divide-y divide-default"><ReliefLine v-for="relief in inUse" :key="relief.code" :relief="relief" :ended="scope.today.value > `${view.year}-12-31` ? view.year : undefined" /></div>
       <div class="divide-y divide-default border-t border-default">
         <FoldSection v-if="available.length" :title="scope.today.value > `${view.year}-12-31` ? 'Not used' : 'Not used yet'" :hint="plural(available.length, 'relief')">
@@ -67,44 +76,36 @@ const household = computed(() => {
           <ul class="space-y-2 text-sm text-muted"><li v-for="relief in closed" :key="relief.code">{{ relief.name }}</li></ul>
         </FoldSection>
       </div>
-    </section>
+    </FoldSection>
 
-    <section v-if="household && household.lines.length">
+    <section class="panel" v-if="household && household.lines.length">
       <h2 class="font-medium text-highlighted">With {{ household.h.spouseName }}</h2>
       <ul class="mt-2 space-y-2 text-sm"><li v-for="line in household.lines" :key="line">{{ line }}</li></ul>
     </section>
 
-    <SuggestedClaims :view="view" flat />
+    <SuggestedClaims :view="view" />
 
     <ClaimsList :view="view" />
 
     <!-- Without income, the summary at the top is the one place that asks for it. -->
-    <section v-if="view.sources.length">
+    <section v-if="view.sources.length" class="panel">
       <div class="flex items-center justify-between gap-4">
         <h2 class="font-medium text-highlighted">Income</h2>
         <UButton to="/income" label="Add or change" color="neutral" variant="outline" />
       </div>
       <ul class="divide-y divide-default">
         <li v-for="s in view.sources" :key="s.id">
-          <NuxtLink :to="{ path: '/income', hash: `#income-${s.id}` }" class="flex min-h-14 items-center justify-between gap-4 py-2">
+          <NuxtLink :to="{ path: '/income', hash: `#income-${s.id}` }" class="value-row with-action min-h-14 py-2">
             <span class="min-w-0"><span class="block text-highlighted">{{ s.name }}</span><span class="block text-sm text-muted">{{ incomeBasis[s.basis] }}</span></span>
-            <span v-if="s.basis !== 'unknown'" class="shrink-0 tabular-nums">{{ rm(s.sen) }}</span>
+            <span v-if="s.basis !== 'unknown'" class="money">{{ rm(s.sen) }}</span>
+            <UIcon name="i-lucide-chevron-right" class="row-end" />
           </NuxtLink>
         </li>
       </ul>
     </section>
 
-    <div class="divide-y divide-default border-y border-default">
-      <FoldSection id="details" :title="`Your details for ${view.year}`" hint="What the estimate assumes about you">
-        <DetailsList :view="view" :people="scope.people.value" />
-      </FoldSection>
-      <FoldSection v-if="view.sources.length" id="file" title="Figures to file" :hint="view.filed ? `Filed on ${day(view.filed.filedOn)}` : `Form ${view.form}, due ${day(view.due)}`">
-        <FilingSection :key="view.year" :view="view" :today="scope.today.value" @filing="stay" />
-      </FoldSection>
-      <FoldSection title="Technical details">
-        <p class="text-sm text-muted">Tax rules for {{ view.year }}, revision {{ view.rules.revision }}, last checked {{ day(view.rules.checkedOn) }}.</p>
-      </FoldSection>
-    </div>
+    <USkeleton v-if="['idle', 'pending'].includes(historyStatus) && !bars.length" class="h-36 w-full" aria-label="Loading tax history" />
+    <YearBars v-else-if="bars.length" v-model="scope.year.value" :bars="bars" />
     <UButton v-if="following" :label="`See ${following}`" trailing-icon="i-lucide-arrow-right" color="neutral" variant="link" class="px-0" @click="scope.year.value = following" />
   </div>
 </template>

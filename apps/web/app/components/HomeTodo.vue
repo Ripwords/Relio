@@ -9,7 +9,7 @@ const groups = computed(() => [{ heading: null, rows: all.value ? [...lead, ...r
 </script>
 
 <template>
-  <section aria-labelledby="home-todo">
+  <section class="panel" aria-labelledby="home-todo">
     <h2 id="home-todo" class="font-medium text-highlighted">To do</h2>
     <CheckList v-if="lead.length || (all && rest.length)" :groups="groups" @open="year => $emit('open', year)" />
     <p v-else class="mt-1 text-muted">{{ calm }}</p>

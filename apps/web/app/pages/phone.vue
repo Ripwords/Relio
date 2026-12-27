@@ -136,7 +136,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="flex min-h-[calc(100dvh-5rem)] flex-col gap-6">
+  <div class="flex flex-col gap-6">
     <h1 class="text-2xl font-semibold text-highlighted">Add to Relio</h1>
 
     <section v-if="state === 'open'" class="space-y-3">
@@ -157,7 +157,7 @@ onBeforeUnmount(() => {
       <p class="text-muted">Relio could not be reached. Check your connection.</p>
       <UButton label="Try again" size="xl" block color="neutral" variant="outline" class="min-h-12" @click="check" />
     </section>
-    <p v-else class="text-muted">Opening</p>
+    <div v-else class="space-y-3" role="status" aria-label="Opening"><USkeleton class="h-12" /><USkeleton class="h-12" /></div>
 
     <section v-if="items.length">
       <div class="flex min-h-11 items-center justify-between gap-3">

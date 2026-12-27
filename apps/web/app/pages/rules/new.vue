@@ -24,13 +24,13 @@ const add = (fields: ReliefFields) => propose(
 </script>
 
 <template>
-  <div class="mx-auto max-w-xl space-y-6">
+  <div class="page-stack">
     <div>
       <BackToRules :year="year" />
       <h1 class="text-xl font-semibold text-highlighted">Add a relief</h1>
       <p class="mt-1 text-sm text-muted">For {{ year }} only.</p>
     </div>
-    <ReliefForm :year="year" :busy="doing !== null" action="Add" @save="add" @input="problem = null">
+    <ReliefForm class="panel" :year="year" :busy="doing !== null" action="Add" @save="add" @input="problem = null">
       <template #after-name>
         <UFormField label="Part of" help="Inside a heading, it also counts towards the heading’s limit."><USelect v-model="heading" :items="headings" class="w-full" /></UFormField>
       </template>

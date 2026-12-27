@@ -66,9 +66,10 @@ const calm = computed(() => {
 </script>
 
 <template>
-  <div v-if="!scope.person.value" class="mx-auto flex min-h-[70dvh] max-w-sm flex-col justify-center">
+  <div v-if="!scope.person.value" class="panel mx-auto mt-12 max-w-md">
+    <img src="/favicon.svg" width="40" height="40" alt="Relio" class="mb-4">
     <div v-if="!starting" class="space-y-5">
-      <div><h1 class="text-2xl font-semibold text-highlighted">Keep your tax reliefs in one place</h1><p class="mt-2 text-muted">Add income and receipts through the year. Relio works out what you can claim and what you will owe.</p></div>
+      <div><h1 class="text-2xl font-semibold text-highlighted">Keep your tax reliefs in one place</h1><p class="mt-2 text-muted">Track income and receipts to estimate your tax.</p></div>
       <UButton label="Get started" size="xl" block @click="starting = true" />
     </div>
     <div v-else class="space-y-5">
@@ -77,12 +78,12 @@ const calm = computed(() => {
     </div>
   </div>
 
-  <div v-else-if="view" class="space-y-6">
-    <div class="flex flex-wrap items-center justify-between gap-3">
+  <div v-else-if="view" class="page-stack">
+    <div class="page-head">
       <h1 class="text-xl font-semibold text-highlighted">Tax year {{ view.year }}</h1>
       <ScopeBar :scope="scope" />
     </div>
-    <div class="grid gap-4 sm:grid-cols-2">
+    <div class="grid gap-4 md:grid-cols-2">
       <HomeStart v-if="fresh" :year="view.year" />
       <HomeStand v-else :view="view" :today="today" @add-pcb="job => addPcb(view!.year, job)" />
       <HomeNext :view="view" :today="today" :later="later" @open="year => scope.year.value = year" />

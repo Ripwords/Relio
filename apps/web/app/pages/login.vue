@@ -65,7 +65,7 @@ async function usePasskey(): Promise<void> {
 <template>
   <div class="space-y-5">
     <form class="space-y-5" @submit.prevent="signIn">
-      <h1 class="text-2xl font-semibold text-highlighted">Relio</h1>
+      <h1 class="text-2xl font-semibold text-highlighted">Sign in to Relio</h1>
       <UAlert v-if="route.query.shared" color="neutral" variant="subtle" icon="i-lucide-circle-alert" title="Nothing was saved" description="You were signed out. Sign in, then share it again." />
       <UAlert v-if="notice" color="error" variant="subtle" icon="i-lucide-circle-alert" :title="notice" />
       <UFormField label="Password" :error="problem || undefined">

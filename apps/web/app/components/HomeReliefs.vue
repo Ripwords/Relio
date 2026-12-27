@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { NuxtLink } from '#components'
 import type { YearView } from '~~/server/services/year'
 import { ringgit } from '~~/shared/checks'
 import type { Idea } from '~~/shared/savings'
@@ -19,7 +20,7 @@ const link = (code: string | null) => code && !view.filed ? { path: '/add', quer
 </script>
 
 <template>
-  <section v-if="found.bars.length" aria-labelledby="home-reliefs">
+  <section v-if="found.bars.length" class="panel" aria-labelledby="home-reliefs">
     <div class="flex flex-wrap items-baseline justify-between gap-x-4">
       <h2 id="home-reliefs" class="font-medium text-highlighted">Reliefs</h2>
       <p class="text-sm text-muted">{{ open ? `Still open until ${shortDay(lastSpendingDay(view.year))}` : `What you used in ${view.year}` }}</p>
@@ -30,7 +31,7 @@ const link = (code: string | null) => code && !view.filed ? { path: '/add', quer
     </NuxtLink>
     <ul class="mt-1 divide-y divide-default">
       <li v-for="bar in shown" :key="bar.name">
-        <component :is="link(bar.code) ? resolveComponent('NuxtLink') : 'div'" :to="link(bar.code) ?? undefined" class="block py-3" :aria-label="link(bar.code) ? `Add a claim under ${bar.name}` : undefined">
+        <component :is="link(bar.code) ? NuxtLink : 'div'" :to="link(bar.code) ?? undefined" class="block py-3" :aria-label="link(bar.code) ? `Add a claim under ${bar.name}` : undefined">
           <span class="flex items-baseline justify-between gap-3">
             <span class="min-w-0 text-highlighted">{{ bar.name }}</span>
             <span class="money shrink-0 text-sm text-default">{{ rm(bar.usedSen) }}<span v-if="bar.capSen !== null" class="text-muted"> / {{ rm(bar.capSen) }}</span></span>
@@ -41,7 +42,7 @@ const link = (code: string | null) => code && !view.filed ? { path: '/add', quer
         <!-- A part with a limit of its own has its own bar, so the room above is never read as open to it. Unused ones stay folded. -->
         <ul v-if="bar.parts.length" class="pb-2 pl-4">
           <li v-for="part in bar.parts.filter(p => p.usedSen > 0 || unfolded.includes(bar.name))" :key="part.name">
-            <component :is="link(part.code) ? resolveComponent('NuxtLink') : 'div'" :to="link(part.code) ?? undefined" class="block py-2" :aria-label="link(part.code) ? `Add a claim under ${part.name}` : undefined">
+            <component :is="link(part.code) ? NuxtLink : 'div'" :to="link(part.code) ?? undefined" class="block min-h-11 py-2" :aria-label="link(part.code) ? `Add a claim under ${part.name}` : undefined">
               <span class="flex items-baseline justify-between gap-3">
                 <span class="min-w-0 text-sm text-default">{{ part.name }}</span>
                 <span class="money shrink-0 text-sm text-default">{{ rm(part.usedSen) }}<span class="text-muted"> / {{ rm(part.capSen ?? 0) }}</span></span>
@@ -61,6 +62,6 @@ const link = (code: string | null) => code && !view.filed ? { path: '/add', quer
       </li>
     </ul>
     <UButton v-if="!all && found.bars.length > shown.length" :label="`Show all ${found.bars.length}`" color="neutral" variant="link" class="px-0" @click="all = true" />
-    <p v-if="found.automaticSen > 0" class="mt-1 text-sm text-muted">{{ rm(found.automaticSen) }} more is counted for you automatically. <NuxtLink to="/year" class="text-default underline decoration-muted underline-offset-4">See every relief</NuxtLink></p>
+    <p v-if="found.automaticSen > 0" class="mt-1 text-sm text-muted">{{ rm(found.automaticSen) }} more is counted for you automatically. <NuxtLink to="/year" class="inline-flex min-h-11 items-center text-primary underline underline-offset-4">See every relief</NuxtLink></p>
   </section>
 </template>

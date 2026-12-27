@@ -16,7 +16,7 @@ const lines = computed(() => repeatLines(offer, full, children))
 </script>
 
 <template>
-  <section class="flex flex-col items-start gap-2 rounded-lg bg-elevated p-4" aria-label="Bills you claim the same way">
+  <section class="flex flex-col items-start gap-2 notice" aria-label="Bills you claim the same way">
     <p class="min-w-0 text-highlighted [overflow-wrap:anywhere]">{{ lines.title }}</p>
     <p v-for="note in lines.notes" :key="note" class="min-w-0 text-sm text-muted">{{ note }}</p>
     <UButton

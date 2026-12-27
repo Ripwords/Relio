@@ -43,8 +43,9 @@ async function removePerson(): Promise<void> {
     <SettingsRow id="people" title="People" :summary="everyone.length === 1 ? 'Just you · Add family' : plural(everyone.length, 'person', 'people')">
       <ul class="divide-y divide-default">
         <li v-for="p in everyone" :key="p.id">
-          <button type="button" class="flex min-h-12 w-full items-center justify-between gap-4 py-2 text-left" @click="change(p)">
+          <button type="button" class="value-row with-action min-h-12 w-full py-2 text-left" @click="change(p)">
             <span class="min-w-0">{{ p.name }}</span><span class="shrink-0 text-sm text-muted">{{ p.child ? 'Child' : p.id === me?.id ? 'You' : p.marriedSince ? `Spouse since ${p.marriedSince}` : 'Spouse' }}</span>
+            <UIcon name="i-lucide-pencil" class="row-end" />
           </button>
         </li>
       </ul>

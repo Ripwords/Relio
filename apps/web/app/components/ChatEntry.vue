@@ -20,7 +20,7 @@ const incomes = computed(() => (findings?.incomes ?? []).flatMap(id => view?.inc
 <template>
   <div v-if="message.role === 'user'" data-role="user" class="flex flex-col items-end gap-2">
     <span class="sr-only">You said</span>
-    <p v-if="words" class="max-w-[85%] rounded-xl bg-elevated px-4 py-2 whitespace-pre-wrap wrap-anywhere">{{ words }}</p>
+    <p v-if="words" class="max-w-[85%] rounded-2xl rounded-br-sm bg-(--tint) px-4 py-2 whitespace-pre-wrap wrap-anywhere">{{ words }}</p>
     <ul v-if="message.metadata?.documents?.length" class="flex max-w-full flex-wrap justify-end gap-2">
       <li v-for="file in message.metadata.documents" :key="file.id" class="max-w-full">
         <UButton :label="file.fileName" icon="i-lucide-file" color="neutral" variant="outline" class="max-w-full" :aria-label="`Open ${file.fileName}`" @click="emit('open', file.id)" />
@@ -28,8 +28,8 @@ const incomes = computed(() => (findings?.incomes ?? []).flatMap(id => view?.inc
     </ul>
   </div>
   <div v-else data-role="assistant" class="space-y-3">
-    <span class="sr-only">Reply</span>
-    <p v-if="words" class="whitespace-pre-wrap wrap-anywhere">{{ words }}</p>
+    <span class="flex items-center gap-2 text-sm font-semibold text-primary"><img src="/favicon.svg" width="20" height="20" alt="">Relio</span>
+    <p v-if="words" class="max-w-prose whitespace-pre-wrap wrap-anywhere">{{ words }}</p>
     <ChatClaims v-if="claims.length || findings?.notCounted.length" :person-id="personId" :year="year" :claims="claims" :states="view?.claims ?? []" :not-counted="findings?.notCounted ?? []" />
     <ChatIncome v-if="incomes.length" :incomes="incomes" />
     <ChatSavings v-for="(result, i) in findings?.savings" :key="`s${i}`" :result="result" @open="y => emit('year', y)" />

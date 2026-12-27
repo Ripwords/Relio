@@ -25,9 +25,9 @@ const foundIn = (count: number): string => count ? `${plural(count, 'change')} t
 </script>
 
 <template>
-  <div class="mx-auto max-w-xl space-y-10">
-    <div class="space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-3">
+  <div class="page-stack">
+    <div class="space-y-3">
+      <div class="page-head">
         <h1 class="text-xl font-semibold text-highlighted">Tax rules</h1>
         <USelect v-if="rules" v-model="year" :items="rules.years.toReversed()" aria-label="Tax year" class="w-24" />
       </div>
@@ -42,12 +42,12 @@ const foundIn = (count: number): string => count ? `${plural(count, 'change')} t
 
     <RuleReading v-if="reading !== null" />
 
-    <section v-if="drafts?.length">
+    <section v-if="drafts?.length" class="panel">
       <h2 class="font-medium text-highlighted">Waiting for you to check</h2>
       <ul class="divide-y divide-default">
         <li v-for="d in drafts" :key="d.id">
-          <NuxtLink :to="`/rules/drafts/${d.id}`" class="flex min-h-14 items-center gap-3 py-2">
-            <span class="min-w-0 grow"><span class="block text-highlighted wrap-anywhere">{{ d.title }}</span><span class="block text-sm text-muted">{{ d.year }}, {{ foundIn(d.proposals.length).toLowerCase() }}</span></span>
+          <NuxtLink :to="`/rules/drafts/${d.id}`" class="value-row with-action min-h-14 py-2">
+            <span class="col-span-2 min-w-0"><span class="block text-highlighted wrap-anywhere">{{ d.title }}</span><span class="block text-sm text-muted">{{ d.year }}, {{ foundIn(d.proposals.length).toLowerCase() }}</span></span>
             <UIcon name="i-lucide-chevron-right" class="size-5 shrink-0 text-dimmed" />
           </NuxtLink>
         </li>
@@ -55,7 +55,7 @@ const foundIn = (count: number): string => count ? `${plural(count, 'change')} t
     </section>
 
     <template v-if="rules">
-      <section v-if="conflicts.length" class="rounded-xl bg-elevated p-4">
+      <section v-if="conflicts.length" class="notice">
         <h2 class="font-medium text-highlighted">Relio updated {{ conflicts.length === 1 ? 'a rule' : 'rules' }} you changed</h2>
         <p class="mt-1 text-sm text-muted">Yours is still in use. Choose which to keep.</p>
         <ul class="mt-2 divide-y divide-default">
@@ -67,7 +67,7 @@ const foundIn = (count: number): string => count ? `${plural(count, 'change')} t
         </ul>
       </section>
 
-      <section v-if="rules.notUsed.length" class="rounded-xl bg-elevated p-4">
+      <section v-if="rules.notUsed.length" class="notice">
         <h2 class="font-medium text-highlighted">Changes that no longer work</h2>
         <p class="mt-1 text-sm text-muted">Relio’s rules have moved on, so these are not used.</p>
         <ul class="mt-2 divide-y divide-default">
@@ -78,20 +78,34 @@ const foundIn = (count: number): string => count ? `${plural(count, 'change')} t
         </ul>
       </section>
 
-      <section v-for="group in groups" :key="group.title">
-        <h2 class="font-medium text-highlighted">{{ group.title }}</h2>
-        <ul class="divide-y divide-default">
-          <li v-for="row in group.rows" :key="row.target">
-            <NuxtLink :to="linkTo(row)" class="flex min-h-12 items-center gap-3 py-2" :style="{ paddingLeft: `${row.depth * 1.25}rem` }">
-              <span class="min-w-0 grow">
-                <span class="block wrap-anywhere" :class="row.off ? 'text-muted' : 'text-highlighted'">{{ row.name }}</span>
-                <span v-if="noteOf(row)" class="block text-sm text-muted">{{ noteOf(row) }}</span>
-              </span>
-              <span v-if="row.limit" class="max-w-[45%] shrink-0 text-right text-sm tabular-nums" :class="{ 'text-muted': row.off }">{{ row.restricted ? 'Restricted to ' : '' }}{{ keepAmounts(row.limit) }}</span>
-              <UIcon name="i-lucide-chevron-right" class="size-5 shrink-0 text-dimmed" />
-            </NuxtLink>
-          </li>
-        </ul>
+      <section v-for="group in groups" :key="group.title" class="panel py-2">
+        <table class="w-full table-fixed text-left">
+          <thead>
+            <tr class="border-b border-default">
+              <th scope="col" class="py-3 text-lg font-semibold text-highlighted">{{ group.title }}</th>
+              <th scope="col" class="w-2/5 pr-8 text-right text-sm font-medium text-muted sm:w-1/3">Limit or rate</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-default">
+            <tr v-for="row in group.rows" :key="row.target" class="relative hover:bg-elevated focus-within:bg-elevated">
+              <th scope="row" class="py-1 pr-2 font-normal" :style="{ paddingLeft: row.depth + 'rem' }">
+                <NuxtLink :to="linkTo(row)" class="block min-h-11 content-center wrap-anywhere after:absolute after:inset-0" :class="row.depth || row.off ? 'text-default' : 'row-title'">
+                  {{ row.name }}
+                  <span v-if="noteOf(row)" class="block text-sm font-medium text-warning">{{ noteOf(row) }}</span>
+                </NuxtLink>
+              </th>
+              <td class="py-2">
+                <div class="value-row with-action">
+                  <div class="col-span-2 text-right text-sm tabular-nums" :class="{ 'text-muted': row.off }">
+                    <span v-if="row.restricted && row.limit" class="block text-sm text-muted">Restricted to</span>
+                    <span v-if="row.limit" class="font-medium">{{ keepAmounts(row.limit) }}</span>
+                  </div>
+                  <UIcon name="i-lucide-chevron-right" class="row-end" />
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </section>
     </template>
 

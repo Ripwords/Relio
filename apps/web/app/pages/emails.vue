@@ -41,8 +41,8 @@ function open(find: EmailItem, isAside: boolean): void {
 </script>
 
 <template>
-  <div class="space-y-4">
-    <div class="flex flex-wrap items-center justify-between gap-3">
+  <div class="page-stack">
+    <div class="page-head">
       <h1 class="text-xl font-semibold text-highlighted">From your email</h1>
       <USelect
         v-if="scope.people.value.length > 1" :model-value="scope.person.value?.id" aria-label="Person"
@@ -56,16 +56,16 @@ function open(find: EmailItem, isAside: boolean): void {
         <h2 v-else-if="y.heading" class="pt-2 text-lg font-semibold text-highlighted">{{ y.heading }}</h2>
         <EmailGroupCard v-for="group in isOpen(y.year) ? y.groups : []" :key="`${scope.person.value?.id}-${group.key}`" v-model:unticked="unticked" :group="group" :this-year="thisYear" :named-year="y.heading !== null" :busy="busy" @open="find => open(find, false)" />
       </template>
-      <div class="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 flex items-center gap-4 rounded-xl border border-accented bg-elevated p-3 shadow-lg sm:bottom-4">
+      <div class="decision">
         <p class="hidden min-w-0 grow text-sm text-muted sm:block">{{ decision.aside.length ? 'Unticked emails are set aside. You can bring them back for 30 days.' : 'Everything is ticked.' }}</p>
         <UButton :label="progress ?? decision.label" size="lg" :color="decision.keep.length ? 'primary' : 'neutral'" class="w-full shrink-0 justify-center sm:w-auto" :loading="busy" @click="decide(decision.keep, decision.aside, thisYear)" />
       </div>
     </template>
-    <div v-else class="space-y-4 rounded-xl border border-default p-5">
+    <div v-else class="empty-state">
       <p class="text-muted">{{ connected ? 'Nothing is waiting. New emails that may matter for tax show up here.' : 'Connect a mailbox and Relio looks for payslips, receipts and insurance statements for you.' }}</p>
       <UButton v-if="!connected" to="/settings#email" label="Connect a mailbox" />
     </div>
-    <FoldSection v-if="connected" id="look" title="Look for an email" hint="For anything Relio did not pick up">
+    <FoldSection v-if="connected" id="look" class="panel py-1" title="Look for an email" hint="For anything Relio did not pick up">
       <form class="flex flex-wrap items-end gap-2" @submit.prevent="lookFor">
         <UFormField label="Sender, subject, or a link to the email" help="Paste links copied from your webmail, one to a line, to go straight to those emails." class="min-w-0 grow basis-full">
           <UTextarea v-model="wanted.text" autocomplete="off" autoresize :rows="1" :maxrows="6" class="w-full" maxlength="4000" aria-label="Sender, subject, or a link to the email" @keydown.enter.exact.prevent="lookFor" />

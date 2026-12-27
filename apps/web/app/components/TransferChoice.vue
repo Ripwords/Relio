@@ -36,9 +36,9 @@ watchEffect(() => {
 })
 
 const items = computed(() => [
-  { value: 'side', label: WHAT_LABEL.side, description: one ? 'Freelance or part-time work. It becomes a payment of that income.' : 'Freelance or part-time work. Each transfer becomes a payment of that income.' },
-  { value: 'job', label: WHAT_LABEL.job, description: 'Your salary reaching the bank. Kept as proof only and never added: that pay is already counted from your payslips or EA form.' },
-  { value: 'none', label: WHAT_LABEL.none, description: 'A refund, a gift, a loan, or your own money moved between accounts. Kept in Records and not counted.' },
+  { value: 'side', label: WHAT_LABEL.side, description: one ? 'Count it as a payment for side work.' : 'Count each transfer as a payment for side work.' },
+  { value: 'job', label: WHAT_LABEL.job, description: 'Proof only. Your payslips or EA form already cover this pay.' },
+  { value: 'none', label: WHAT_LABEL.none, description: 'Keep a refund, gift, loan or transfer between your accounts in Records only.' },
 ])
 </script>
 
@@ -57,7 +57,7 @@ const items = computed(() => [
       </template>
     </template>
     <template v-else-if="what === 'job'">
-      <div v-if="!jobs.length" class="flex flex-col items-start gap-2 rounded-lg bg-elevated p-3">
+      <div v-if="!jobs.length" class="flex flex-col items-start gap-2 notice">
         <p class="text-sm text-default">There is no job in your income yet to keep this with.</p>
         <UButton to="/income?change=newJob" label="Add the job" color="neutral" variant="outline" />
       </div>

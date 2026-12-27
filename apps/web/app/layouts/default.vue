@@ -1,42 +1,50 @@
 <script setup lang="ts">
 const places = [
   { label: 'Home', to: '/', icon: 'i-lucide-house' },
-  { label: 'Chat', to: '/chat', icon: 'i-lucide-message-circle' },
   { label: 'Records', to: '/records', icon: 'i-lucide-files' },
   { label: 'Year', to: '/year', icon: 'i-lucide-calendar-check' },
+  { label: 'Chat', to: '/chat', icon: 'i-lucide-message-circle' },
 ]
+const shortcuts = [
+  { label: 'Income', to: '/income', icon: 'i-lucide-wallet' },
+  { label: 'Emails', to: '/emails', icon: 'i-lucide-mail' },
+]
+const add = { label: 'Add', to: '/add', icon: 'i-lucide-plus' }
+const mobile = [...places.slice(0, 2), add, ...places.slice(2)]
 const route = useRoute()
 const { person } = await useScope()
 </script>
 
 <template>
-  <div class="min-h-dvh pb-24 sm:pb-12">
-    <header v-if="person" class="border-b border-default">
-      <div class="mx-auto flex h-14 max-w-3xl items-center gap-1 px-4">
-        <NuxtLink to="/" class="mr-auto font-semibold text-highlighted">Relio</NuxtLink>
-        <nav class="hidden gap-1 sm:flex" aria-label="Main">
-          <UButton
-            v-for="place in places" :key="place.to" :to="place.to" :label="place.label" color="neutral"
-            :variant="route.path === place.to ? 'soft' : 'ghost'" :aria-current="route.path === place.to ? 'page' : undefined"
-          />
+  <div class="app-shell">
+    <header v-if="person" class="border-b border-default bg-default">
+      <div class="page-width flex items-center gap-1">
+        <NuxtLink to="/" class="mr-auto flex min-h-11 shrink-0 items-center gap-2 text-lg font-semibold tracking-tight text-highlighted">
+          <img src="/favicon.svg" width="28" height="28" alt="">Relio
+        </NuxtLink>
+        <nav class="flex items-center gap-1" aria-label="Pages">
+          <NuxtLink
+            v-for="place in [...places, ...shortcuts]" :key="place.to" :to="place.to"
+            class="nav-link" :class="places.includes(place) ? 'hidden sm:flex' : 'flex'"
+          >
+            <UIcon :name="place.icon" class="hidden size-4 min-[54rem]:block" />{{ place.label }}
+          </NuxtLink>
+          <NuxtLink to="/add" class="nav-link hidden text-primary sm:flex">
+            <UIcon :name="add.icon" class="size-5" />Add
+          </NuxtLink>
         </nav>
-        <UButton to="/add" label="Add" icon="i-lucide-plus" class="ml-2 hidden sm:flex" />
-        <UButton to="/settings" icon="i-lucide-settings" color="neutral" variant="ghost" aria-label="Settings" />
-      </div>
-    </header>
-    <main class="mx-auto max-w-3xl px-4 py-6">
-      <slot />
-    </main>
-    <nav v-if="person" class="fixed inset-x-0 bottom-0 z-10 border-t border-default bg-default pb-[env(safe-area-inset-bottom)] sm:hidden" aria-label="Main">
-      <div class="grid grid-cols-5">
-        <NuxtLink
-          v-for="place in [...places, { label: 'Add', to: '/add', icon: 'i-lucide-circle-plus' }]" :key="place.to" :to="place.to"
-          class="flex min-h-14 flex-col items-center justify-center gap-0.5 text-sm"
-          :class="route.path === place.to ? 'font-medium text-primary' : 'text-muted'" :aria-current="route.path === place.to ? 'page' : undefined"
-        >
-          <UIcon :name="place.icon" class="size-5" />{{ place.label }}
+        <NuxtLink to="/settings" class="nav-link flex" aria-label="Settings" :class="{ 'nav-current': route.path.startsWith('/rules') }">
+          <UIcon name="i-lucide-settings" class="size-5" />
         </NuxtLink>
       </div>
+    </header>
+    <main class="page-width">
+      <slot />
+    </main>
+    <nav v-if="person" class="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-default bg-default pb-[env(safe-area-inset-bottom)] sm:hidden" aria-label="Main">
+      <NuxtLink v-for="place in mobile" :key="place.to" :to="place.to" class="nav-link flex min-h-14 flex-col gap-0.5 px-0">
+        <UIcon :name="place.icon" class="size-5" :class="{ 'text-primary': place === add }" />{{ place.label }}
+      </NuxtLink>
     </nav>
   </div>
 </template>

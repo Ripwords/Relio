@@ -44,12 +44,12 @@ defineExpose({ pick })
   <div class="space-y-2" @drop.capture="check($event.dataTransfer?.files)" @paste.capture="check($event.clipboardData?.files)">
     <UChatPrompt
       ref="prompt" v-model="text" :files="files" accept="image/jpeg,image/png,image/heic,image/heif,application/pdf,.heic,.heif" :status="busy ? 'streaming' : 'ready'"
-      placeholder="Say what you earned or paid" aria-label="Message" :maxrows="8" :autofocus="false" class="rounded-[14px] bg-default p-2" :ui="{ body: 'px-1' }"
+      placeholder="Say what you earned or paid" aria-label="Message" :maxrows="8" :autofocus="false" class="rounded-2xl bg-default p-2" :ui="{ body: 'px-1' }"
       @update:files="attach" @submit="submit"
     >
       <template #files="{ files: chosen, remove }">
         <ul class="flex min-w-0 flex-wrap gap-2" aria-label="Files to send">
-          <li v-for="(file, i) in chosen" :key="`${file.name}${file.lastModified}${i}`" class="flex max-w-full items-center gap-1 rounded-[10px] bg-elevated p-1 ps-3 text-sm">
+          <li v-for="(file, i) in chosen" :key="`${file.name}${file.lastModified}${i}`" class="flex max-w-full items-center gap-1 rounded-lg bg-elevated p-1 ps-3 text-sm">
             <span class="min-w-0 truncate">{{ file.name }}</span>
             <UButton icon="i-lucide-x" color="neutral" variant="ghost" :aria-label="`Remove ${file.name}`" :disabled="busy" @click="remove(i)" />
           </li>
@@ -63,7 +63,7 @@ defineExpose({ pick })
       </template>
     </UChatPrompt>
     <div v-if="dragging" class="pointer-events-none fixed inset-0 z-50 p-3" aria-hidden="true">
-      <div class="flex size-full flex-col items-center justify-center gap-2 rounded-[14px] border-2 border-dashed border-primary bg-default/90 text-highlighted">
+      <div class="flex size-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-primary bg-default/90 text-highlighted">
         <UIcon name="i-lucide-file-plus" class="size-8 text-primary" />
         <p class="text-lg font-medium">Drop to add</p>
         <p class="text-sm text-muted">Photos and PDFs join your message. Nothing is sent yet.</p>

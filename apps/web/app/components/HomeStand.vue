@@ -36,7 +36,7 @@ const payDocuments = computed(() => view.unreadPayslips)
 </script>
 
 <template>
-  <section class="rounded-xl border border-default p-5" aria-labelledby="stand">
+  <section class="panel bg-(--tint)" aria-labelledby="stand">
     <template v-if="filed">
       <template v-if="owed && !missing">
         <h2 id="stand" class="text-sm text-muted">{{ refund ? `Refund to expect for ${view.year}` : `Left to pay for ${view.year}` }}</h2>
@@ -61,7 +61,7 @@ const payDocuments = computed(() => view.unreadPayslips)
 
     <template v-else-if="estimate && figure">
       <h2 id="stand" class="text-sm text-muted">{{ figure.label }}</h2>
-      <p class="mt-1 font-semibold tabular-nums text-highlighted" :class="figure.amount.includes(' to ') ? 'text-2xl' : 'text-2xl sm:text-3xl'">{{ figure.amount }}</p>
+      <p class="mt-1 font-semibold tabular-nums text-highlighted" :class="figure.amount.includes(' to ') ? 'text-xl tracking-tight' : 'text-2xl sm:text-3xl'">{{ figure.amount }}</p>
       <dl v-if="settled && estimate.paidSen !== null" class="mt-3 space-y-1 text-sm">
         <div class="flex items-baseline justify-between gap-3"><dt class="min-w-0 text-muted">Estimated tax</dt><dd class="money text-default">{{ tax }}</dd></div>
         <div class="flex items-baseline justify-between gap-3"><dt class="min-w-0 text-muted">{{ view.instalmentsSen ? 'Paid through PCB and instalments' : 'Paid through PCB' }}</dt><dd class="money text-default">{{ rmAbout(estimate.paidSen) }}</dd></div>
@@ -69,9 +69,9 @@ const payDocuments = computed(() => view.unreadPayslips)
       <p v-else-if="estimate.balance" class="mt-2 text-sm">{{ balanceText(estimate.balance, { deducted: view.pcbSen !== null, instalments: !!view.instalmentsSen }) }}</p>
       <p v-else-if="pcb" class="mt-2 text-sm text-muted">
         <span v-if="pcb.lead" class="block text-default">{{ pcb.lead }}</span>
-        <NuxtLink v-if="pcb.link" :to="pcb.link.to" class="inline-block py-1 font-medium text-primary">{{ pcb.link.label }}</NuxtLink>
+        <NuxtLink v-if="pcb.link" :to="pcb.link.to" class="inline-flex min-h-11 items-center py-1 font-medium text-primary">{{ pcb.link.label }}</NuxtLink>
         <span v-if="pcb.after" class="block">{{ pcb.after }}</span>
-        <NuxtLink v-if="pcb.typeIt" :to="pcb.typeIt" class="inline-block py-1 text-default underline decoration-muted underline-offset-4">Or type the year’s total yourself</NuxtLink>
+        <NuxtLink v-if="pcb.typeIt" :to="pcb.typeIt" class="inline-flex min-h-11 items-center py-1 text-default underline decoration-muted underline-offset-4">Or type the year’s total yourself</NuxtLink>
       </p>
       <p v-if="ranged" class="mt-2 text-sm text-muted">{{ estimateWhy(view) }}</p>
       <p v-if="estimate.partial" class="mt-2 text-sm text-muted">Some income has no amount yet, so this will go up.</p>
@@ -85,7 +85,7 @@ const payDocuments = computed(() => view.unreadPayslips)
       <template v-if="view.jobOffers.length">
         <p class="mt-2 text-sm text-muted">Your payslips show {{ view.jobOffers.length === 1 ? 'a job' : `${view.jobOffers.length} jobs` }}. Add {{ view.jobOffers.length === 1 ? 'it' : 'one' }} and its pay comes from them. Nothing counts until you press, and you can undo it.</p>
         <JobOffers class="mt-3" :offers="view.jobOffers" :person-id="view.person.id" :today="today" solid />
-        <NuxtLink to="/income?change=add" class="mt-1 inline-block py-1 text-sm text-default underline decoration-muted underline-offset-4">Add income another way</NuxtLink>
+        <NuxtLink to="/income?change=add" class="mt-1 inline-flex min-h-11 items-center py-1 text-sm text-default underline decoration-muted underline-offset-4">Add income another way</NuxtLink>
       </template>
       <template v-else>
         <p class="mt-2 text-sm text-muted">
@@ -93,7 +93,7 @@ const payDocuments = computed(() => view.unreadPayslips)
           <template v-else>Add a job, side income, or anything else you were paid for in {{ view.year }}.</template>
         </p>
         <UButton to="/income?change=add" label="Add income" class="mt-4" />
-        <NuxtLink v-if="payDocuments" :to="{ path: '/records', query: { show: 'payslips' } }" class="ml-4 inline-block py-1 text-sm text-default underline decoration-muted underline-offset-4">Open the pay documents</NuxtLink>
+        <NuxtLink v-if="payDocuments" :to="{ path: '/records', query: { show: 'payslips' } }" class="ml-4 inline-flex min-h-11 items-center py-1 text-sm text-default underline decoration-muted underline-offset-4">Open the pay documents</NuxtLink>
       </template>
     </template>
   </section>

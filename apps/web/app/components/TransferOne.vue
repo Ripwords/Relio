@@ -39,7 +39,7 @@ async function askAgain(): Promise<void> {
       <template v-if="now"><dt class="text-muted">Now</dt><dd class="text-default">{{ now }}</dd></template>
     </dl>
     <UButton :to="{ path: '/records', query: { document: transfer.documentId } }" label="Open the document" icon="i-lucide-file-text" color="neutral" variant="outline" />
-    <p v-if="!isRead(transfer)" class="rounded-lg bg-elevated p-3 text-sm text-default">Its amount or date could not be read, so it cannot be counted as income yet. Open the document and type them in.</p>
+    <p v-if="!isRead(transfer)" class="notice text-sm text-default">Its amount or date could not be read, so it cannot be counted as income yet. Open the document and type them in.</p>
     <TransferChoice v-model="choice" :payer="transfer.payer" :sources="sources" :start="start" one />
     <p class="text-sm text-muted">This changes only this transfer. What you said about the payer stays for the rest.</p>
     <div class="flex flex-wrap gap-2">

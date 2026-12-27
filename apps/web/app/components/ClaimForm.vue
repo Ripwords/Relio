@@ -73,7 +73,7 @@ async function save(): Promise<void> {
 
 <template>
   <form class="space-y-4" @submit.prevent="save">
-    <section v-if="twice" class="space-y-3 rounded-lg border border-warning/25 bg-warning/10 p-3" aria-label="Possible duplicate">
+    <section v-if="twice" class="space-y-3 notice" aria-label="Possible duplicate">
       <p class="text-sm text-default">This document may be kept twice. If both copies are confirmed, one bill counts twice. {{ twice === openDocument ? 'Say which copy to keep in the notice on this document, then confirm.' : 'Open it and say which copy to keep, then confirm.' }} You can still change this claim and save it.</p>
       <UButton v-if="twice !== openDocument" :to="{ path: '/records', query: { document: twice } }" label="Open the document" icon="i-lucide-copy" color="neutral" variant="outline" block />
     </section>

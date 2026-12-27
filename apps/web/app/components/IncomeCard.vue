@@ -85,7 +85,7 @@ const lookInMail = useMailLookup()
 const lackingFix = 'To count it, open that month\u2019s payslip above and read it again, or enter the year\u2019s total under Edit.'
 /** One box for each month. A month with a payslip filed under this year opens it, or the first of several. */
 const boxes = computed(() => (payslips?.months ?? []).map((m, i) => ({
-  key: i, letter: monthName(i + 1).slice(0, 1), state: m.state, says: `${monthName(i + 1)}: ${monthState(m)}`,
+  key: i, letter: monthName(i + 1).slice(0, 3), state: m.state, says: `${monthName(i + 1)}: ${monthState(m)}`,
   to: m.documentIds[0] ? { path: '/records', query: { document: m.documentIds[0] } } : null,
   look: m.state === 'found' ? 'bg-primary text-inverted' : m.state === 'disagree' ? 'border border-warning bg-warning/15 text-warning' : m.state === 'missing' ? 'border border-dashed border-inverted' : 'bg-elevated/60',
   icon: m.state === 'found' ? 'i-lucide-check' : m.state === 'disagree' ? 'i-lucide-triangle-alert' : null,
@@ -180,21 +180,21 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
 </script>
 
 <template>
-  <article :id="`income-${source.id}`" class="scroll-mt-6 space-y-3 rounded-xl border border-default p-4">
-    <div class="flex items-start justify-between gap-3 pr-7">
+  <article :id="`income-${source.id}`" class="panel scroll-mt-6 space-y-3">
+    <div class="value-row with-action items-start income-head">
       <div class="min-w-0">
-        <h2 class="font-medium break-words text-highlighted">{{ source.name }}</h2>
+        <h2 class="font-semibold text-highlighted">{{ source.name }}</h2>
         <p class="text-sm text-muted">{{ kind }}<template v-if="noAmountYet" /><template v-else-if="oneOff && runs">, {{ runs }}</template><template v-else-if="source.endDate">, ended {{ day(source.endDate) }}</template></p>
       </div>
-      <div v-if="source.basis !== 'unknown'" class="max-w-1/2 shrink-0 text-right">
-        <p class="money font-medium text-highlighted">{{ rm(source.sen) }}</p>
+      <div v-if="source.basis !== 'unknown'" class="min-w-0 text-right">
+        <p class="money font-semibold text-highlighted">{{ rm(source.sen) }}</p>
         <p class="text-sm text-muted">{{ incomeBasis[source.basis] }}</p>
       </div>
       <p v-else class="shrink-0 text-sm text-muted">{{ incomeBasis.unknown }}</p>
     </div>
 
     <!-- What the payslips show against what is recorded: every level and bonus, so the list reads as the year, with only the lines the records lack marked. -->
-    <section v-if="changes" class="flex flex-col items-start gap-2 rounded-lg bg-elevated p-3" :aria-label="`Pay from the payslips of ${source.name}`">
+    <section v-if="changes" class="flex flex-col items-start gap-2 notice" :aria-label="`Pay from the payslips of ${source.name}`">
       <h3 class="text-sm font-medium text-highlighted">From your payslips</h3>
       <ul class="w-full space-y-1.5 text-sm">
         <li v-for="line in changes.lines" :key="line.key" class="grid grid-cols-[1rem_minmax(0,1fr)] items-center gap-2">
@@ -213,7 +213,7 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
       <p class="text-sm text-muted"><template v-if="withAllowances">Monthly pay includes allowances. </template>{{ choosing ? 'Only the ticked lines are recorded' : 'Nothing changes until you press' }}, and you can undo it.</p>
     </section>
     <!-- Irregular pay has no levels to list: one line with the two totals, and one press to record the payslip months as paid. -->
-    <section v-else-if="gap" class="flex flex-col items-start gap-2 rounded-lg bg-elevated p-3" :aria-label="`Pay from the payslips of ${source.name}`">
+    <section v-else-if="gap" class="flex flex-col items-start gap-2 notice" :aria-label="`Pay from the payslips of ${source.name}`">
       <h3 class="text-sm font-medium text-highlighted">From your payslips</h3>
       <p class="min-w-0 text-sm break-words text-default">{{ payGapLine(gap, payslips?.over ?? false) }}</p>
       <UButton label="Use payslip amounts" variant="soft" :loading="busy" @click="useMonths" />
@@ -235,21 +235,21 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
             <button type="button" class="value-row with-action min-h-11 w-full py-2 text-left" :aria-expanded="monthsOpen" @click="monthsOpen = !monthsOpen">
               <span class="min-w-0 grow"><span class="block break-words">{{ monthsPaidText(months) }}</span><span class="block text-sm text-muted">Month by month</span></span>
               <span class="money">{{ rm(months.totalSen) }}</span>
-              <UIcon :name="monthsOpen ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" class="size-4 shrink-0 text-dimmed" />
+              <UIcon :name="monthsOpen ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" class="row-end" />
             </button>
           </li>
           <li v-if="line.to">
             <NuxtLink :to="line.to" class="value-row with-action min-h-11 py-2 outline-primary focus-visible:outline-2" :aria-label="`Open the document for ${line.text}, ${line.amount}`">
               <span class="min-w-0 grow"><span class="block wrap-anywhere">{{ line.text }}</span><span v-if="line.detail" class="block text-sm text-muted">{{ line.detail }}</span></span>
               <span class="money">{{ line.amount }}</span>
-              <UIcon name="i-lucide-file-text" class="size-4 shrink-0 text-dimmed" />
+              <UIcon name="i-lucide-file-text" class="row-end" />
             </NuxtLink>
           </li>
           <li v-else-if="!months?.ids.includes(line.id) || monthsOpen">
             <button type="button" class="value-row with-action min-h-11 w-full py-2 text-left" :class="months?.ids.includes(line.id) ? 'pl-4' : ''" @click="emit('open', line.action, line.id)">
               <span class="min-w-0 grow"><span class="block break-words">{{ line.text }}</span><span v-if="line.detail" class="block text-sm text-muted">{{ line.detail }}</span></span>
               <span class="money">{{ line.amount }}<span v-if="line.monthly" class="block text-sm text-muted">a month</span></span>
-              <UIcon name="i-lucide-pencil" class="size-4 shrink-0 text-dimmed" />
+              <UIcon name="i-lucide-pencil" class="row-end" />
               <span class="sr-only">Change</span>
             </button>
           </li>
@@ -260,7 +260,7 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
     <!-- Shown once at least one payslip has been read, counted or in doubt, so nobody who keeps none is asked for twelve. The payslips come from AI reading; their totals count only once accepted here. -->
     <section v-if="payslips && (payslips.found || disagree)" class="space-y-2" :aria-label="`Payslips for ${year}`">
       <h3 class="text-sm font-medium text-highlighted">Payslips</h3>
-      <ol class="grid grid-cols-12 gap-1">
+      <ol class="grid grid-cols-6 gap-1 sm:grid-cols-12">
         <li v-for="box in boxes" :key="box.key" class="min-w-0 text-center text-sm" :class="box.state === 'outside' ? 'text-dimmed' : 'text-muted'">
           <NuxtLink v-if="box.to" :to="box.to" :aria-label="`${box.says}. Open it`" :title="box.says" class="block rounded-sm outline-primary focus-visible:outline-2 focus-visible:outline-offset-2">
             <span class="flex h-7 items-center justify-center rounded-sm" :class="box.look"><UIcon v-if="box.icon" :name="box.icon" class="size-4" /></span>
@@ -287,7 +287,7 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
       </div>
       <UButton v-if="apart.length > apartShown.length" :label="`and ${apart.length - apartShown.length} more`" color="neutral" variant="link" class="px-0" @click="apartAll = true" />
       <!-- Two payslips for one month that may be one read twice. Neither is counted until the person says which it is. -->
-      <div v-if="disagree" class="flex flex-col items-start gap-2 rounded-lg border border-warning/25 bg-warning/10 p-3">
+      <div v-if="disagree" class="flex flex-col items-start gap-2 notice">
         <p class="text-sm text-default">{{ disagree.line }}</p>
         <div class="flex flex-wrap gap-2">
           <UButton v-for="(id, i) in disagree.documentIds" :key="id" :to="{ path: '/records', query: { document: id } }" :label="`Open payslip ${i + 1}`" color="neutral" variant="outline" />
@@ -296,7 +296,7 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
         <UButton :label="separateLabel(disagree.slips)" color="neutral" variant="ghost" :loading="busy" @click="countApart" />
       </div>
       <p v-if="lacking && !accepting && !(payslips.complete && waitingFor)" class="text-sm text-muted">{{ lacking }} {{ lackingFix }}</p>
-      <div v-if="accepting" class="flex flex-col items-start gap-2 rounded-lg bg-elevated p-3">
+      <div v-if="accepting" class="flex flex-col items-start gap-2 notice">
         <p class="text-sm text-default">
           <template v-if="accepting.state === 'use'">Every month is read. Use these as the {{ year }} figures for {{ source.name }}:</template>
           <template v-else>Your payslips add up differently from the figures in use:</template>
@@ -322,14 +322,14 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
           <button type="button" class="value-row with-action min-h-11 w-full py-2 text-left" :aria-expanded="receivedOpen.has(m.month)" @click="openMonth(m.month)">
             <span class="min-w-0">{{ monthName(m.month) }}<span v-if="m.payments.length > 1" class="text-muted"> · {{ countOf(m.payments.length) }}</span></span>
             <span class="money">{{ rm(m.sen) }}</span>
-            <UIcon :name="receivedOpen.has(m.month) ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" class="size-4 shrink-0 text-dimmed" />
+            <UIcon :name="receivedOpen.has(m.month) ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" class="row-end" />
           </button>
           <ul v-if="receivedOpen.has(m.month)" class="pb-1">
             <li v-for="p in m.payments" :key="p.id">
               <NuxtLink :to="{ path: '/records', query: { document: p.documentId } }" class="value-row with-action min-h-11 rounded-lg py-2 pl-4 outline-primary hover:bg-elevated focus-visible:outline-2" :aria-label="`Open the document for ${shortDay(p.date)}, ${rm(p.amountSen)}`">
                 <span class="min-w-0"><span class="block">{{ shortDay(p.date) }}</span><span v-if="p.label" class="block text-sm wrap-anywhere text-muted">{{ p.label }}</span></span>
                 <span class="money">{{ rm(p.amountSen) }}</span>
-                <UIcon name="i-lucide-file-text" class="size-4 shrink-0 text-dimmed" />
+                <UIcon name="i-lucide-file-text" class="row-end" />
               </NuxtLink>
             </li>
           </ul>

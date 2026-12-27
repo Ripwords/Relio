@@ -77,12 +77,12 @@ async function keepAsIs(): Promise<void> {
 </script>
 
 <template>
-  <section v-if="all.length" aria-labelledby="year-claims">
+  <section v-if="all.length" class="panel" aria-labelledby="year-claims">
     <div class="flex flex-wrap items-baseline justify-between gap-x-4">
       <h2 id="year-claims" class="font-medium text-highlighted">Claims</h2>
       <p class="text-sm text-muted" role="status">{{ claimsLine(found.summary) }}</p>
     </div>
-    <div v-if="couldBe" class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-elevated p-3" role="status">
+    <div v-if="couldBe" class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 notice" role="status">
       <p class="min-w-0 grow basis-40 text-sm text-default">{{ couldBeLine(couldBe.claimIds.length, couldBe.who) }}</p>
       <!-- The two stay side by side: on a phone they go under the sentence together. -->
       <div class="flex gap-2">
@@ -98,7 +98,7 @@ async function keepAsIs(): Promise<void> {
       <div v-if="shows.length > 1" class="flex basis-full flex-wrap gap-1" role="group" aria-label="Which claims to list">
         <UButton
           v-for="s in shows" :key="s.value" :label="s.label" color="neutral" :variant="filter.show === s.value ? 'soft' : 'ghost'"
-          :aria-pressed="filter.show === s.value" :class="filter.show === s.value ? 'text-highlighted' : 'text-muted'" @click="show = s.value"
+          :aria-pressed="filter.show === s.value" class="filter" @click="show = s.value"
         />
       </div>
     </div>
@@ -142,7 +142,7 @@ async function keepAsIs(): Promise<void> {
       <UButton v-if="folds" :label="allOpen ? 'Collapse all' : 'Expand all'" color="neutral" variant="link" class="px-0" @click="opened = allOpen ? [] : found.categories.map(c => c.code)" />
     </template>
   </section>
-  <section v-else-if="!view.suggestions.length && !view.filed" aria-labelledby="year-claims">
+  <section v-else-if="!view.suggestions.length && !view.filed" class="panel" aria-labelledby="year-claims">
     <h2 id="year-claims" class="font-medium text-highlighted">Claims</h2>
     <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
       <p class="min-w-0 grow basis-40 text-muted">Nothing claimed for {{ view.year }} yet. A receipt for a relief lowers your tax.</p>

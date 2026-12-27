@@ -7,14 +7,14 @@ async function signOut(): Promise<void> {
 
 <template>
   <div>
-    <div class="mb-5 flex items-center justify-between gap-3">
+    <div class="page-head mb-5">
       <h1 class="text-xl font-semibold text-highlighted">Settings</h1>
       <UButton label="Sign out" icon="i-lucide-log-out" color="neutral" variant="ghost" @click="signOut" />
     </div>
     <div class="space-y-6">
       <section id="documents" class="scroll-mt-6">
         <h2 class="mb-2 text-lg font-semibold text-highlighted">Documents</h2>
-        <div class="divide-y divide-default rounded-xl border border-default px-4">
+        <div class="panel divide-y divide-default py-0">
           <EmailAdding />
           <PhoneAdding />
           <FilePasswords />
@@ -23,7 +23,7 @@ async function signOut(): Promise<void> {
       </section>
       <section id="tax-return" class="scroll-mt-6">
         <h2 class="mb-2 text-lg font-semibold text-highlighted">Tax return</h2>
-        <div class="divide-y divide-default rounded-xl border border-default px-4">
+        <div class="panel divide-y divide-default py-0">
           <slot />
           <NuxtLink id="rules" to="/rules" class="settings-row group scroll-mt-6">
             <span class="font-medium text-highlighted group-hover:text-primary">Tax rules</span>
@@ -34,7 +34,7 @@ async function signOut(): Promise<void> {
       </section>
       <section id="safety" class="scroll-mt-6">
         <h2 class="mb-2 text-lg font-semibold text-highlighted">Safety</h2>
-        <div class="divide-y divide-default rounded-xl border border-default px-4">
+        <div class="panel divide-y divide-default py-0">
           <OffsiteBackup />
           <SignInSettings />
           <DocumentRetention />
