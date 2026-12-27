@@ -1,4 +1,4 @@
-import type { Claimant, EducationLevel, MaritalStatus } from '@relio/tax-rules'
+import type { Claimant, Coverage, CoverageCode, EducationLevel, Insured, MaritalStatus, PremiumKind } from '@relio/tax-rules'
 import type { Facts, Property } from '@relio/tax-engine'
 import { sql } from 'drizzle-orm'
 import {
@@ -194,6 +194,44 @@ export const documentReadings = pgTable('document_readings', {
   detail: text('detail'),
   triedAt: at('tried_at').notNull().defaultNow(),
 })
+
+/**
+ * One line of an insurance premium statement, as the last reading copied it, with what the person said about it.
+ * Nothing counts from here: the rules turn a line into a suggested claim, or say why it does not count.
+ */
+export const documentPremiums = pgTable('document_premiums', {
+  id: id(),
+  documentId: uuid('document_id').notNull().references(() => documents.id, { onDelete: 'cascade' }),
+  /** Where the line stands on the statement. */
+  position: integer('position').notNull(),
+  label: text('label').notNull(),
+  policyNo: text('policy_no'),
+  /** The coverage type the statement prints for the line, in its own words. Null when it prints none. */
+  coverageType: text('coverage_type'),
+  /** What the reading made of the line. Used only when no coverage type is printed. */
+  kind: text('kind').$type<PremiumKind>().notNull(),
+  insured: text('insured').$type<Insured>(),
+  /** Null when the amount could not be read. */
+  amountSen: sen('amount_sen'),
+  /** The statement is addressed to someone other than the person it is filed under. Only that is kept, never the name. */
+  issuedToOther: boolean('issued_to_other').notNull().default(false),
+  /** The relief the person picked, where the rules leave a choice. */
+  chosen: text('chosen').$type<CoverageCode>(),
+  /** What the person said the line covers, where the printed type is not one the rules know. `none`: nothing that counts. */
+  said: text('said').$type<Coverage | 'none'>(),
+  /** The relief and amount last suggested for the line. A suggestion the person removed is not made again by itself. */
+  offered: text('offered'),
+  claimId: uuid('claim_id').references(() => claims.id, { onDelete: 'set null' }),
+}, t => [index('document_premiums_document').on(t.documentId), index('document_premiums_claim').on(t.claimId)])
+
+/** Whether the person pays for a policy whose statement is issued to someone else. Asked once, and followed for every later statement of that policy. */
+export const policyAnswers = pgTable('policy_answers', {
+  personId: uuid('person_id').notNull().references(() => people.id, { onDelete: 'cascade' }),
+  /** The policy number, letters and digits only. A statement that prints none is known by its document. */
+  policyKey: text('policy_key').notNull(),
+  pays: boolean('pays').notNull(),
+  createdAt: createdAt(),
+}, t => [primaryKey({ columns: [t.personId, t.policyKey] })])
 
 /** Two documents that look like the same bill, which the person said are different. Stored once, with the lower ID first. */
 export const documentDistinct = pgTable('document_distinct', {

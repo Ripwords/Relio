@@ -2,6 +2,7 @@ import type { UIMessage } from 'ai'
 import type { Looked, PickOffer } from '../server/services/mail-search'
 import type { CheckKind, ChecksResult } from './checks'
 import type { Savings } from './savings'
+import type { Statement } from './statements'
 import type { Suggested } from './suggestions'
 
 export const CHAT_LIMITS = { characters: 4000, files: 10 } as const
@@ -14,7 +15,7 @@ export interface ClaimSuggestion {
   /** Something only the person can check, such as how long the policy runs. */
   check: string | null
 }
-export interface NotCounted { year?: number, label: string, amountSen: number | null, reason: string, ask: string | null }
+export interface NotCounted { year?: number, /** The document it is a line of, when the live statement says it instead. */ documentId?: string, label: string, amountSen: number | null, reason: string, ask: string | null }
 
 /** Money in or a cost, for side work and other income. */
 export interface IncomeEntry { kind: 'paid' | 'cost', date: string, amountSen: number, label: string | null }
@@ -139,6 +140,8 @@ export interface ChatView {
   incomes: IncomeState[]
   /** How the emails on this chat's cards stand now. One that is not here was never kept or set aside. */
   emails: EmailState[]
+  /** The premium statements among this chat's files, as they stand now: their questions, and the lines that do not count. */
+  statements: Statement[]
 }
 export interface EmailState { id: string, key: string, status: 'waiting' | 'kept' | 'aside', documentId: string | null }
 export interface SendMessage {

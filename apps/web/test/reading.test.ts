@@ -12,7 +12,7 @@ import { invoiceUrlIn, receiptDetails } from '../server/lib/receipt-text'
 import type { AskModel } from '../server/lib/ask-model'
 import { linkToSource, saveDetails, saveDocument, type Vault } from '../server/services/documents'
 import { addTaxpayer, savePersonYear } from '../server/services/people'
-import { updateClaim } from '../server/services/claims'
+import { addClaim, updateClaim } from '../server/services/claims'
 import { addDocument, readDocument, readWithProvider, unlockDocument } from '../server/services/reading'
 import { saveChange } from '../server/services/rule-edits'
 import { yearView } from '../server/services/year'
@@ -490,7 +490,16 @@ describe('reading a stored document', () => {
     it('files each premium once, however often it is read', async () => {
       const id = await add(await receipt())
       await read(statement([life]), id)
-      expect(await read(statement([life, card]), id)).toMatchObject({ claimIds: [], unfiled: [{ label: 'Medical card' }] })
+      // A line the first reading missed is suggested by the next, and the line already filed is not filed again.
+      expect((await read(statement([life, card]), id)).claimIds).toHaveLength(1)
+      expect(await read(statement([life, card]), id)).toMatchObject({ claimIds: [], unfiled: [] })
+      expect(await filed()).toHaveLength(2)
+    })
+
+    it('adds nothing to a document a claim was entered for by hand', async () => {
+      const id = await add(await receipt())
+      await addClaim(db, { personId: person, year: 2026, code: 'LIFE_INSURANCE', amountSen: 4200_00, claimant: 'self', status: 'confirmed', documentIds: [id] })
+      expect(await read(statement([life, card]), id)).toMatchObject({ claimIds: [], unfiled: [{ label: 'Life cover', reason: expect.stringContaining('already used') }, { label: 'Medical card' }] })
       expect(await filed()).toHaveLength(1)
     })
   })

@@ -24,7 +24,7 @@ describe('what a reply found', () => {
       { type: 'tool-suggest_premiums', toolCallId: 'b', state: 'output-available', input: {}, output: { suggested: [], notCounted: [{ ...notCounted }] } },
       { type: 'tool-suggest_income', toolCallId: 'c', state: 'output-available', input: {}, output: { suggestionId: 's' } },
     )])
-    expect(found.get('one')).toEqual({ claims: [{ claimId: 'x', label: 'Medical card', check: null }], notCounted: [notCounted], incomes: ['s'], unread: [], checks: [], savings: [], fetched: [], searches: [] })
+    expect(found.get('one')).toEqual({ claims: [{ claimId: 'x', label: 'Medical card', check: null }], notCounted: [notCounted], documents: ['d'], incomes: ['s'], unread: [], checks: [], savings: [], fetched: [], searches: [] })
   })
   it('says which file could not be read, and leaves other problems to the reply', () => {
     const asked: ChatMessage = { id: 'q', role: 'user', metadata: { documents: [{ id: 'd', fileName: 'scan.pdf' }] }, parts: [] }

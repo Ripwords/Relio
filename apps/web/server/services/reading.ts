@@ -1,7 +1,7 @@
-import { filePremium, rulesFor, type Insured, type PremiumKind } from '@relio/tax-rules'
+import { rulesFor, type Insured, type PremiumKind } from '@relio/tax-rules'
 import { and, desc, eq, isNotNull, isNull } from 'drizzle-orm'
 import type { Db } from '../../db/client'
-import { claims, documentLinks, documentPay, documents, filePasswordUses, transfers, type PayForm } from '../../db/schema'
+import { documentLinks, documentPay, documents, filePasswordUses, people, transfers, type PayForm } from '../../db/schema'
 import type { AskModel, ModelAnswer } from '../lib/ask-model'
 import { creditIn, maskAccounts, type CreditRead } from '../lib/credit-text'
 import { photoForReader } from '../lib/photo'
@@ -9,6 +9,7 @@ import { pdfLock } from '../lib/pdf-text'
 import { TAX_OFFICE, issuerKey } from '../../shared/issuer'
 import type { ReadProblem } from '../../shared/read-problems'
 import { BY_PREMIUM } from '../../shared/repeat-bills'
+import { issuedToSomeoneElse } from '../../shared/statements'
 import { readFile, type FileContents } from '../lib/read-file'
 import { invoiceUrlIn, realDate, receiptDetails, senFrom } from '../lib/receipt-text'
 import { addClaim } from './claims'
@@ -16,7 +17,7 @@ import { found, refuse, yearOf, type Tx } from './common'
 import { lockDocument, openDocument, saveDocument, updateDocument, type NewDocument, type SavedDocument, type Vault } from './documents'
 import { passwordOpened, passwordsFor, rememberPassword } from './file-passwords'
 import { clearReading, failureLog, failureOf, noteReading, shortfallOf } from './read-outcome'
-import { offReason, rulesIn } from './rules'
+import { keepPremiums, settleStatements, statementsOf, type ReadPremium } from './statements'
 import { claimChoices } from './year'
 
 type Row = typeof documents.$inferSelect
@@ -309,7 +310,7 @@ async function sendToProvider(db: Db, vault: Vault, id: string, ask: AskModel, t
       await keepCredit(tx, vault, before, { ...credit, payer: before.vendor ?? credit.payer, amountSen: before.totalSen ?? credit.amountSen, creditedOn: before.documentDate ?? credit.creditedOn }, today)
       return { year: (await lockDocument(tx, id)).year, kind, code: null, claimIds: [], unfiled: [], premiums: [], pay: null, shortfall: null }
     }
-    // The number that tells this paper from another like it. A later reading that finds none leaves what the last one found.
+    // The number that tells this paper from another like it. A later reading that finds none leaves what the last one found. A premium with no policy number of its own goes by it.
     const reference = kind === 'receipt' ? answer.reference?.trim().slice(0, 120) || null : null
     await updateDocument(tx, vault, id, { year: row.year, vendor, documentDate, totalSen, kind, ...(reference ? { reference } : {}) })
 
@@ -318,8 +319,7 @@ async function sendToProvider(db: Db, vault: Vault, id: string, ask: AskModel, t
     const result: ReadResult = { year: row.year, kind, code: null, claimIds: [], unfiled: [], premiums: [], pay: kept, shortfall: shortfallOf({ kind, pay: kept }) }
     await keepPay(tx, row, kind, result.pay)
     const dated = documentDate === null ? row.year : yearOf(documentDate)
-    const used = await tx.select({ code: claims.code, amountSen: claims.amountSen }).from(documentLinks)
-      .leftJoin(claims, eq(claims.id, documentLinks.claimId)).where(eq(documentLinks.documentId, id))
+    const used = await tx.select({ id: documentLinks.id }).from(documentLinks).where(eq(documentLinks.documentId, id))
     const suggest = async (code: string, amountSen: number, note: string | null): Promise<void> => {
       const claim = await addClaim(tx, { personId: row.personId, year: row.year, code, amountSen, claimant: null, note, status: 'suggested', documentIds: [id] })
       result.claimIds.push(claim.id)
@@ -331,32 +331,27 @@ async function sendToProvider(db: Db, vault: Vault, id: string, ask: AskModel, t
       return result
     }
 
-    const blocked = row.binnedAt ? 'This document is in the bin.'
-      : kind !== 'receipt' ? 'This document is not marked as a receipt.'
-        : row.year !== askedYear ? 'The tax year was changed during the reading. Read it again.'
-          : dated !== row.year ? `This document is for ${dated}, not ${row.year}.`
-            : used.length ? 'This document is already used. Add this premium yourself if it is missing.' : null
-    const rules = await rulesIn(tx, row.year)
-    for (const premium of answer.premiums) {
-      const label = premium.label.trim().slice(0, 120) || 'Premium'
+    const lines = answer.premiums.flatMap((premium): ReadPremium[] => {
       const amountSen = answer.currency === 'MYR' ? printedSen(premium.amount) : null
-      if (amountSen === 0) continue
-      if (amountSen === null) {
-        result.unfiled.push({ label, amountSen, reason: 'Its amount in ringgit could not be read.', ask: null })
-        continue
-      }
+      if (amountSen === 0) return []
       const { kind: buys, insured } = premium
-      result.premiums.push({ label, kind: buys, insured, amountSen })
-      const filed = filePremium(row.year, { kind: buys, insured, amountSen })
-      const off = filed.counts && rules ? offReason(rules, filed.code) : null
-      if (!filed.counts) result.unfiled.push({ label, amountSen, reason: filed.reason, ask: filed.ask })
-      else if (off) result.unfiled.push({ label, amountSen, reason: off, ask: null })
-      else if (!blocked) {
-        result.code ??= filed.code
-        await suggest(filed.code, filed.amountSen, label)
-      }
-      else if (!used.some(c => c.code === filed.code && c.amountSen === filed.amountSen)) result.unfiled.push({ label, amountSen, reason: blocked, ask: null })
+      return [{ label: premium.label.trim().slice(0, 120) || 'Premium', policyNo: premium.policyNo?.trim().slice(0, 60) || reference?.slice(0, 60) || null, coverageType: premium.coverageType?.trim().slice(0, 60) || null, kind: buys, insured, amountSen }]
+    })
+    result.premiums = lines.flatMap(({ label, kind: buys, insured, amountSen }) => amountSen === null ? [] : [{ label, kind: buys, insured, amountSen }])
+    // Nothing is kept of a reading that cannot be relied on: it says why, and the next reading starts clean.
+    const unusable = row.binnedAt ? 'This document is in the bin.' : row.year !== askedYear ? 'The tax year was changed during the reading. Read it again.' : null
+    if (unusable) {
+      result.unfiled = lines.map(({ label, amountSen }) => ({ label, amountSen, reason: amountSen === null ? 'Its amount in ringgit could not be read.' : unusable, ask: null }))
+      return result
     }
+    // The lines are kept as printed, and the rules decide each one: what counts becomes a suggested claim, and the rest says why not.
+    const [person] = await tx.select({ name: people.name }).from(people).where(eq(people.id, row.personId))
+    await keepPremiums(tx, id, lines, issuedToSomeoneElse(answer.addressee, person?.name ?? ''))
+    const made = await settleStatements(tx, row.personId, { documentIds: [id] })
+    result.claimIds = made.map(c => c.id)
+    result.code = made[0]?.code ?? null
+    const [statement] = await statementsOf(tx, row.personId, { documentIds: [id] })
+    result.unfiled = (statement?.lines ?? []).flatMap(l => l.state === 'notCounted' ? [{ label: l.label, amountSen: l.amountSen, reason: l.reason ?? '', ask: l.ask }] : [])
     return result
   })
 }
