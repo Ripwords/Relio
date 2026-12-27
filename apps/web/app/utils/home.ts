@@ -2,11 +2,10 @@ import type { ReliefResult } from '@relio/tax-engine'
 import type { YearView } from '~~/server/services/year'
 import type { Owed } from '~~/server/services/settling'
 import { payIn } from '../../shared/pay'
-import { disagreeWhat } from '../../shared/payslip-totals'
+import { bySeverity, type CheckKind, type CheckRow, type ShownFinding } from '../../shared/checks'
+import type { Idea } from '../../shared/savings'
 import { claimTarget, estimateRange } from '../../shared/year-summary'
 import { day, monthName, plural, rmAbout, shortDay } from './format'
-import { pcbPrompt } from './payslip'
-import { waitingLine } from './records'
 
 const DAY_MS = 86_400_000
 /** Whole days from one date to another. Below zero when the second is earlier. */
@@ -139,29 +138,33 @@ export interface ReliefBar {
 }
 
 /** How many reliefs the chart shows before the rest is folded away. */
-export const RELIEFS_SHOWN = 5
+export const RELIEFS_SHOWN = 6
+/** With nothing claimed yet, the few reliefs worth the most stand in. */
+const RELIEFS_UNUSED_SHOWN = 3
 
 type ReliefView = Pick<YearView, 'confirmed' | 'possible' | 'claimable' | 'filed'>
 
 /**
- * The reliefs this person can use, each with what is used of its limit. `open`: the year can still be spent in, so the room worth
- * the most tax comes first. Otherwise what was used comes first. `lead` is how many of them matter: used, or still worth something.
+ * The reliefs this person can use, each with what is used of its limit. The ones they use come first, because those are the ones
+ * that matter to them. `open`: the year can still be spent in, so within each part the room worth the most tax comes first.
+ * Otherwise what was used the most does. `lead` is how many show before the rest is folded away.
  */
 export function reliefBars(view: ReliefView, open: boolean): { bars: ReliefBar[], lead: number, automaticSen: number } {
   // The lower figure's reliefs, as the Year page lists them. A filed year shows the records as they stand.
   const end = view.filed || view.possible.taxSen > view.confirmed.taxSen ? view.confirmed : view.possible
+  const used = (b: ReliefBar): number => b.usedSen > 0 ? 1 : 0
   const bars = end.reliefs
     .filter((r: ReliefResult) => !r.automatic && r.status !== 'notEligible' && (r.allowedSen > 0 || r.leftSen > 0))
     .map((r): ReliefBar => ({
       code: claimTarget(r, view.claimable), name: r.name, usedSen: r.allowedSen, capSen: r.capSen, leftSen: r.leftSen, worthSen: r.couldSaveSen,
       share: r.capSen ? Math.min(100, r.allowedSen / r.capSen * 100) : r.allowedSen > 0 ? 100 : 0,
     }))
-    .sort((a, b) => open
+    .sort((a, b) => used(b) - used(a) || (open
       ? b.worthSen - a.worthSen || b.usedSen - a.usedSen || b.leftSen - a.leftSen
-      : b.usedSen - a.usedSen || b.worthSen - a.worthSen || b.leftSen - a.leftSen)
-  const matter = bars.filter(b => b.usedSen > 0 || b.worthSen > 0).length
+      : b.usedSen - a.usedSen || b.worthSen - a.worthSen || b.leftSen - a.leftSen))
+  const inUse = bars.filter(b => b.usedSen > 0).length
   return {
-    bars, lead: Math.min(RELIEFS_SHOWN, matter || bars.length),
+    bars, lead: inUse ? Math.min(RELIEFS_SHOWN, inUse) : Math.min(RELIEFS_UNUSED_SHOWN, bars.length),
     automaticSen: end.reliefs.filter(r => r.automatic).reduce((n, r) => n + r.allowedSen, 0),
   }
 }
@@ -216,80 +219,51 @@ export const incomeMonthLabel = (m: IncomeMonth): string => {
   return `${monthName(m.month)}: ${parts.join(', ') || 'nothing recorded'}${m.ahead && parts.length ? ', expected' : ''}`
 }
 
-interface Way { path: string, query?: Record<string, string>, hash?: string }
-export interface Todo {
-  key: string
-  label: string
-  detail: string | null
-  /** Where it is done. Without one, `year` is the year to open instead. */
-  to: Way | null
-  year?: number
-  icon: string
-  warning: boolean
-}
+/** How many rows the list of what is open shows before the rest is folded away. */
+export const TODO_SHOWN = 5
 
-export interface TodoExtras {
-  today: string
-  /** What the card above the list is already asking, so it is not asked twice. */
+export interface TodoWith {
+  /** The question the card above the list is already asking, so it is not listed as well. */
   asked: YearView['next']['kind'] | null
-  /** The job whose EA form the timeline already leads to. */
-  eaInTimeline: string | null
+  /** The timeline already leads to the EA form, or to the return that is due. */
+  eaInTimeline: boolean
+  dueInTimeline: boolean
   emails: number
-  /** The address of a mailbox whose password stopped working. */
-  lockedMailbox: string | null
+  /** What is open that is not about the year: documents kept long enough, news about the rules. */
   notices: { title: string, description: string, to: string }[]
 }
 
-type TodoView = Pick<YearView, 'year' | 'filed' | 'next' | 'unsorted' | 'recordsWaiting' | 'payslips' | 'sources' | 'missingPcb' | 'unreadPayslips' | 'missingEa' | 'carriedFrom' | 'questions' | 'person' | 'unfiledYear'>
-
-const settingsWay = (to: string): Way => {
-  const [path = '/settings', hash] = to.split('#')
-  return hash ? { path, hash: `#${hash}` } : { path }
+/** The findings of a year's check that Home shows in a place of its own, so the list does not say them again. */
+const SHOWN_ELSEWHERE: Partial<Record<CheckKind, (w: TodoWith) => boolean>> = {
+  // The suggested claims are listed under the list, with who each was for.
+  suggestionsWaiting: () => true,
+  whoUnanswered: () => true,
+  // Offered where the income is.
+  payslipsNoJob: () => true,
+  questionsUnanswered: w => w.asked === 'question',
+  detailsCarried: w => w.asked === 'checkDetails',
+  incomeAmountMissing: w => w.asked === 'payMissing' || w.asked === 'sideIncomeMissing',
+  sideWorkUnsorted: w => w.asked === 'regularMissing',
+  eaMissing: w => w.asked === 'eaMissing' || w.eaInTimeline,
 }
 
-/** Everything still open for a year, each with the one place it is done. Empty when nothing waits. */
-export function todoItems(view: TodoView, extras: TodoExtras): Todo[] {
-  const items: Todo[] = []
-  const add = (key: string, label: string, to: Way | null, icon: string, more: Partial<Todo> = {}): void => { items.push({ key, label, detail: null, to, icon, warning: false, ...more }) }
-  const over = extras.today > lastSpendingDay(view.year)
-  const needs: Way = { path: '/records', query: { show: 'needs' } }
-
-  if (extras.emails) add('emails', `${plural(extras.emails, 'email')} to look at`, { path: '/emails' }, 'i-lucide-mail')
-  const waiting = waitingLine(view.recordsWaiting)
-  if (view.unsorted.length) add('sort', `${plural(view.unsorted.length, 'document')} to sort`, needs, 'i-lucide-file-question-mark', { detail: waiting && endsWithStop(waiting) })
-  else if (waiting) add('records', endsWithStop(waiting), needs, 'i-lucide-receipt')
-
-  for (const slips of view.payslips) {
-    const job = view.sources.find(s => s.id === slips.sourceId)
-    if (!job) continue
-    const card: Way = { path: '/income', hash: `#income-${job.id}` }
-    const disagree = disagreeWhat(slips.months)
-    if (disagree) add(`disagree-${job.id}`, disagree, card, 'i-lucide-triangle-alert', { detail: job.name })
-    const missing = slips.months.flatMap((m, i) => m.state === 'missing' ? [monthName(i + 1)] : [])
-    // Someone who keeps no payslips at all is not missing any.
-    if (slips.found && missing.length) {
-      add(`payslips-${job.id}`, `${plural(missing.length, 'payslip')} missing from ${job.name}`, card, 'i-lucide-calendar-x', { detail: missing.length <= 4 ? missing.join(', ') : null })
-    }
-  }
-  // A year still running has no figure for the tax taken from pay, so nothing is asked for.
-  const pcb = over && !view.filed ? pcbPrompt(view) : null
-  if (pcb?.link) add('pcb', pcb.link.label, pcb.link.to, 'i-lucide-banknote', { detail: pcb.lead })
-  if (over && !view.filed) {
-    for (const job of view.missingEa) {
-      const asked = extras.asked === 'eaMissing' && view.next.kind === 'eaMissing' && view.next.sourceId === job.id
-      if (asked || job.id === extras.eaInTimeline) continue
-      add(`ea-${job.id}`, `Add the EA form from ${job.name}`, { path: '/income', query: { change: 'edit', source: job.id } }, 'i-lucide-file-text')
-    }
-  }
-  const details: Way = { path: '/year', hash: '#details' }
-  if (view.carriedFrom !== null && extras.asked !== 'checkDetails' && !view.filed) add('details', `Check your details for ${view.year}`, details, 'i-lucide-user-check', { detail: `Copied from ${view.carriedFrom}.` })
-  const questions = view.questions.length + (view.person.maritalStatus === null ? 1 : 0) - (extras.asked === 'question' ? 1 : 0)
-  if (questions > 0 && !view.filed) add('questions', `${plural(questions, extras.asked === 'question' ? 'more question' : 'question')} about you`, details, 'i-lucide-circle-help', { detail: 'Each answer can change what counts.' })
-  if (view.next.kind === 'filedChanged') add('changed', 'Your records changed after you filed', { path: '/year', hash: '#file' }, 'i-lucide-git-compare', { detail: 'The filed figures are kept as they were.' })
-  if (view.unfiledYear) add('unfiled', `${view.unfiledYear} is not marked as filed`, null, 'i-lucide-calendar-clock', { year: view.unfiledYear, warning: true, detail: 'Mark it if you filed it. If not, file it soon.' })
-  if (extras.lockedMailbox) add('mailbox', 'Relio can no longer read your email', { path: '/settings', hash: '#email' }, 'i-lucide-mail-warning', { warning: true, detail: `Enter the password for ${extras.lockedMailbox} again.` })
-  for (const notice of extras.notices) add(`notice-${notice.title}`, notice.title, settingsWay(notice.to), 'i-lucide-triangle-alert', { warning: true, detail: notice.description })
-  return items
+/**
+ * What is still open, as rows that each lead to where it is done: emails first, then the year's check, what to fix before what to
+ * look at, then notices. `lead` is what shows at once. What is only good to know, and anything past the first few, waits in `rest`.
+ */
+export function todoRows(findings: readonly ShownFinding[], w: TodoWith): { lead: CheckRow[], rest: CheckRow[] } {
+  const open = findings.filter(f => !SHOWN_ELSEWHERE[f.kind]?.(w) && !(f.kind === 'notFiled' && w.dueInTimeline && !f.action.year))
+  const row = (f: ShownFinding, i: number): CheckRow => ({ key: `${f.kind}-${i}`, title: f.title, detail: f.detail, to: f.action.to, ...(f.action.year ? { year: f.action.year } : {}) })
+  const acts = bySeverity(open.filter(f => f.severity !== 'fyi')).map(row)
+  const all: CheckRow[] = [
+    ...(w.emails ? [{ key: 'emails', title: `${plural(w.emails, 'email')} to look at`, detail: 'Found in your mailbox. Choose which to keep.', to: '/emails' }] : []),
+    ...acts,
+    ...w.notices.map((n): CheckRow => ({ key: `notice-${n.title}`, title: n.title, detail: n.description, to: n.to })),
+  ]
+  return { lead: all.slice(0, TODO_SHOWN), rest: [...all.slice(TODO_SHOWN), ...open.filter(f => f.severity === 'fyi').map(row)] }
 }
 
-const endsWithStop = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}${/[.!?]$/.test(text) ? '' : '.'}`
+/** Ideas Home already shows another way: the suggestions have their own list, and room left in a relief is what the chart draws. */
+const IDEAS_SHOWN_ELSEWHERE: readonly Idea['kind'][] = ['confirmSuggestions', 'roomLeft', 'topUp']
+/** The idea worth the most tax that Home does not already show. Null when there is none. */
+export const topIdea = (ideas: readonly Idea[]): Idea | null => ideas.find(i => !IDEAS_SHOWN_ELSEWHERE.includes(i.kind)) ?? null

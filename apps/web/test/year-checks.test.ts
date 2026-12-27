@@ -316,8 +316,8 @@ describe('a messy year', () => {
     expect(JSON.stringify(await check({ backup: { state: 'late', finishedAt: '2027-05-10T02:00:00.000Z', offsite: 'off' } }))).toBe(before)
   })
 
-  it('hits every kind but the ones that need another household or a filed year', () => {
-    const other: CheckKind[] = ['couldBeFor', 'betterClaimedBySpouse', 'jobEndedNoIncome', 'filedChanged']
+  it('hits every kind but the ones that need another household, a filed year or payslips with no job', () => {
+    const other: CheckKind[] = ['payslipsNoJob', 'couldBeFor', 'betterClaimedBySpouse', 'jobEndedNoIncome', 'filedChanged']
     expect(CHECK_KINDS.filter(k => !found.some(f => f.kind === k))).toEqual(CHECK_KINDS.filter(k => other.includes(k)))
   })
 })

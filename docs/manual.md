@@ -30,7 +30,7 @@ To install Relio, back it up or update its tax rules, see the [README](../README
 3. Enter your name, date of birth and gender. Only the breastfeeding equipment relief depends on gender.
 4. Press **Continue**.
 
-Home then asks for one thing at a time, such as your marital status and your income. Answer what you can. An unanswered question is never treated as a "no".
+Home then shows how to start: add your income, connect your email or add a receipt. It asks for one thing at a time, such as your marital status. Answer what you can. An unanswered question is never treated as a "no".
 
 ### Other ways to sign in
 
@@ -49,7 +49,7 @@ If a sign-in fails, the page says why in one line. After 10 failed attempts in 1
 
 | Page | What it is for |
 |---|---|
-| **Home** | Your estimate and the next thing to do |
+| **Home** | Where your tax stands, the dates coming up, your reliefs, your income and what is still to do |
 | **Chat** | Say what you earned or paid, and check what it suggests |
 | **Records** | Every document, by month, with what still needs you first. Income entries are under **All** |
 | **Year** | Reliefs, claims, income and filing figures for one tax year |
@@ -59,15 +59,33 @@ If a sign-in fails, the page says why in one line. After 10 failed attempts in 1
 
 If you have added your spouse, choose whose tax you are looking at. Choose the year too: the list has every year Relio has tax rules for, from the earliest up to this year, newest first, and a later year once something is recorded in it.
 
-**Filling in an earlier year.** Choose the year, even if nothing is in it yet. Home asks for that year's income first, and what you add from there goes to that year. A document goes to the year of the date on it, whichever year is open. To bring in a whole year of payslips and receipts from your mailbox, see [Look through another year](#look-through-another-year).
+**Filling in an earlier year.** Choose the year, even if nothing is in it yet. Home shows that year, and what you add from there goes to that year. A document goes to the year of the date on it, whichever year is open. To bring in a whole year of payslips and receipts from your mailbox, see [Look through another year](#look-through-another-year).
 
-![Home with the estimate and the next thing to do](images/home.png)
+### Home
 
-In December, Home also shows **Before 31 December**. It asks about common spending you have not claimed yet, and shows how much tax you would save by putting money into retirement or education savings. The figures come from your own estimate. Each saving is worked out on its own, so two together can save slightly less than the sum. The list appears once every income has an amount and there is tax to save. Press **Hide** if you don't need it.
+Home is one page about the tax year you are in and the return you file for it next year.
 
-Home lists the documents you still have to sort. When Records has other things waiting, Home says so in one line under that list, such as "3 receipts have no relief yet, and 2 documents may be copies of the same bill". Press it to open Records on **Needs you**. The numbers are the receipts with no relief yet and the documents that may be copies of another there, each copy counted. A document that is still to sort is counted in neither, because Home already lists it. The line is not shown when there is nothing to count.
+![Home with where you stand, what is next and the reliefs](images/home.png)
 
-After a year ends, Home keeps opening on that year until you mark it as filed or its filing season is over.
+| Part | What it shows |
+|---|---|
+| **Where you stand** | The estimated tax, the tax already taken from your pay, and the likely refund or amount left to pay. When something is missing it says what, and still shows the rest. See [Read the estimate](#read-the-estimate) |
+| **What's next** | The next dates, nearest first, with the days left: the last day to spend for this year's reliefs (31 December), the EA form from your employer (by the end of February), the day e-Filing opens (1 March) and the day your form is due. A date that has passed is dropped. Only steps that apply to you are listed: no EA form step once every job has its figures |
+| **Reliefs** | A bar for each relief you have used, against its limit. Until 31 December it says how much room is left and what using it would save, largest saving first. **Show all** opens the rest. Reliefs that need no receipt are added up in one line |
+| **Income** | Each month of the year: pay, bonuses, and side and other income. Months still to come are lighter |
+| **To do** | What is still open, each line leading to where you settle it. Nothing to press on the row itself |
+
+The filing dates come from the tax rules of the year. Relio asks one question at a time in a box between these parts, and you answer it there. For side work, **Regular** or **One-off** is saved as soon as you press it, and the notice that follows has **Undo**.
+
+A brand-new Relio shows **Start your tax year** in place of the estimate, with three ways to begin, and the dates.
+
+**To do** comes from the same checks as [Check your year](#check-your-year), without the ones Home already shows elsewhere. Emails found in your mailbox come first. Notices about backups, documents kept long enough and tax rule news are lines in the same list. The first five show, **Show all** opens the rest, and what needs nothing from you is under **good to know**. When nothing is open it says "Nothing is waiting."
+
+Until 31 December, **Reliefs** can also show **A way to pay less**: the one idea from [Pay less tax](#pay-less-tax) that saves the most and is not already a bar above it, with a link to all of them. The figures come from your own estimate.
+
+Documents still to sort, receipts with no claim and possible copies are lines under **To do**. Each opens Records where they are.
+
+After a year ends, Home keeps opening on that year until you mark it as filed or its last filing day has passed, as long as it has income, a claim or a document. A year you have filed shows what you filed, the refund to expect or the tax left to pay, and "2026 is filed. Nothing else is due for it."
 
 ## Add a document
 
@@ -116,7 +134,7 @@ What to know about the code:
 
 #### Share from any app, without a code
 
-Set this up once and you can share a photo or PDF from any app straight to Relio, with no computer. It is kept like any other document, in the year of the date on it, or the year Relio opens on when it cannot read a date. **Home** lists it under **Say what this document is for** until you do, named by who it is from, or as "Document to sort" with its amount and file name.
+Set this up once and you can share a photo or PDF from any app straight to Relio, with no computer. It is kept like any other document, in the year of the date on it, or the year Relio opens on when it cannot read a date. Until you say what it is for, **Home** counts it under **To do** as a document not read or sorted, and Records lists it under **Needs you**.
 
 ![The page after sharing files from an Android phone](images/share.png)
 
@@ -215,7 +233,7 @@ Nothing is sent until you press the button, and damaged files and documents in t
 - **Receipts with no relief found.** They stay under **Needs you** as **No relief yet**. Claim a relief with each, or mark it as **Other**.
 - **Needs its password.** The file is locked, and is not offered again until you reload the page. Open it to [type its password](#files-that-need-a-password).
 
-Home shows the same button above its list of documents to sort. With one document to sort there is no button: open it. Nothing is sent until you press the button. Damaged files, documents in the bin and documents from LHDN, which [sort themselves](#find-a-document), are never sent this way.
+With one document to sort there is no button: open it. Nothing is sent until you press the button. Damaged files, documents in the bin and documents from LHDN, which [sort themselves](#find-a-document), are never sent this way.
 
 ### Bills you claim the same way
 
@@ -319,7 +337,7 @@ This is optional. Relio can look through a mailbox every hour for payslips, rece
 
 **Gmail** needs a password made just for Relio, called an app password. Turn on 2-Step Verification in your Google account, [make an app password](https://myaccount.google.com/apppasswords) and paste it into Relio. Google may not offer one for work or school accounts, or with Advanced Protection. It stops working when you change your Google password.
 
-The first check goes back to 1 January of the year you connect the mailbox, and from then on Relio follows new mail. A full mailbox can take several hourly checks. When something is found, Home shows how many emails there are to look at. For mail from before that, see [Look through another year](#look-through-another-year).
+The first check goes back to 1 January of the year you connect the mailbox, and from then on Relio follows new mail. A full mailbox can take several hourly checks. When something is found, Home says how many emails there are to look at, first under **To do**. For mail from before that, see [Look through another year](#look-through-another-year).
 
 ### Look through another year
 
@@ -339,7 +357,7 @@ Nothing found counts until you keep it and confirm its claims, the same as with 
 
 ### Go through what was found
 
-Open **Home** and press the line about emails. They are grouped by what they are, such as payslips or insurance, and everything starts ticked. When some are from another year than this one, each year has its own heading, newest first, and its own groups and totals, and a receipt's date shows its year. Emails from two years are never in one group.
+Open **Home** and press the line about emails under **To do**. They are grouped by what they are, such as payslips or insurance, and everything starts ticked. When some are from another year than this one, each year has its own heading, newest first, and its own groups and totals, and a receipt's date shows its year. Emails from two years are never in one group.
 
 When more than one year is waiting, each year's heading has a tick box and says how many emails it holds. Only the newest year is open. The others are folded to one line that lists what is inside, such as "Payslips 12, Insurance 3". Press a heading to open or fold it.
 
@@ -387,13 +405,23 @@ To change a password, remove it and add the new one.
 
 **A work mailbox** may belong to your employer. Check that they allow this, above all with AI reading on, because an invoice to a client can look like a receipt.
 
-If the password stops working, Home tells you. In **Settings → Documents → Email**, press **Enter the password** beside the mailbox. **Disconnect** deletes the password and the emails still waiting. What you kept stays.
+If the password stops working, Home says so under **To do**. In **Settings → Documents → Email**, press **Enter the password** beside the mailbox. **Disconnect** deletes the password and the emails still waiting. What you kept stays.
 
 ## Add your income
 
 All your income for a year is on one page, **Income**. Open it from Home, the Year page or **Add**. Each job, side gig or freelance project has its own card, with the total at the bottom.
 
 Press **Add income** and choose **A job**, **Freelance or side gigs** or **Other income**. You stay on the page after saving, so you can add the next one straight away.
+
+**A job from your payslips.** When payslips have been read and belong to no job you have recorded, Relio offers the job instead of an empty form, on Home and at the top of the Income page under **From your payslips**. It names the employer and says what it found, such as "9 payslips, Jan to Sep 2026 · RM 54,000 so far". Press **Add as a job**. Nothing counts until you press.
+
+- The job starts in the month of its first payslip, in whichever year that is, and is left open.
+- The payslips are attached to it, and its pay, pay changes, bonuses, PCB, EPF and SOCSO come from them, as in [Pay and bonuses from your payslips](#pay-and-bonuses-from-your-payslips). A year with every month read also gets its totals, as in [Use the payslip totals](#use-the-payslip-totals).
+- Months with no payslip stay visible as missing. See [Which payslips you have](#which-payslips-you-have).
+- Payslips are grouped by the employer's tax or EPF number, or by its name when there is no number. Two employers are two offers. A payslip that fits a job you already have is offered to that job, not as a new one.
+- The notice that follows has **Undo**, which removes the job and frees the payslips. If the payslips changed since the offer was shown, Relio says so and adds nothing: look at the offer again.
+
+To type the job yourself, press **Add income another way**.
 
 ![The Income page](images/income.png)
 
@@ -467,7 +495,7 @@ If the two jobs overlap, both count for those days. The old job stays in your re
 
 ### Side gigs and freelance work
 
-Choose **Freelance or side gigs**. Say what you do and whether it is regular or a one-off. One entry can hold payments from any number of clients. Add a second entry if you do a different kind of work.
+Choose **Freelance or side gigs**. Say what you do and whether it is regular or a one-off. If you leave that out, Home asks, and you answer there with **Regular** or **One-off**. One entry can hold payments from any number of clients. Add a second entry if you do a different kind of work.
 
 Then choose how to enter the money:
 
@@ -685,16 +713,18 @@ The range closes when you enter the EPF and SOCSO figures from your EA form and 
 
 "Some income has no amount yet, so this will go up" means a job or side income is missing its amount.
 
-Once every job has its PCB, Home also shows about how much you may get back or still have to pay. If the estimate is a range, this is a range too, and it can run from a refund to an amount to pay. Until then, Home says how to get the missing figure:
+The figure at the top of Home is the most useful one known: the likely refund or amount left to pay once every job has its PCB, and the estimated tax until then. The estimated tax and what was paid through PCB are under it. If you have side income with no tax taken from it, a line says about how much to keep aside.
+
+Once every job has its PCB, Home shows about how much you may get back or still have to pay. If the estimate is a range, this is a range too, and it can run from a refund to an amount to pay. Until then, Home says how to get the missing figure:
 
 | Home says | When | What to do |
 |---|---|---|
-| **Add the PCB taken by** your employer | No payslip of that job has been read, or none of them shows tax | Press it and type the year's total |
+| **Add the PCB taken by** your employer | The year is over or you left the job, and no payslip of that job has been read, or none of them shows tax | Press it and type the year's total |
 | "10 of 12 payslips from … read", then **Add May and September** | The year is over or you left the job, and months are missing | Add those payslips. If payslips are waiting to be read, the link is **Go to N unread payslips** and opens them in Records. **Or type the year's total yourself** is underneath |
 | "All 12 payslips from … are read", then **Use their totals** | Every month is read | Press it, then [**Use these totals**](#use-the-payslip-totals) on the job's card |
 | "December has two payslips that disagree", then **Open them to check** | Two payslips for one month may be one read twice | Press it and [settle them](#two-payslips-for-one-month) on the job's card |
 | "Tax is missing on December's payslip", then **Add the PCB taken by** your employer | Every month is read, but one payslip shows no tax | Read that payslip again from the job's card, or press the link and type the year's total |
-| "RM 2,832.50 tax taken from pay so far, from 11 payslips" | The year is still running | Nothing. The year's figure cannot be known yet, so Home works out no refund from part of a year |
+| "RM 2,832.50 tax taken from pay so far, from 11 payslips", or nothing | The year is still running | Nothing. The year's figure cannot be known yet, so Home works out no refund from part of a year |
 
 The [summary on the Year page](#where-your-income-goes) shows these same figures, with how they come about.
 
@@ -802,7 +832,7 @@ In the year a child turns 18, you still get the under-18 relief, or the relief f
 
 ## File your tax
 
-Once the year ends, Home shows which form to use and when it is due, even if there is still something to add first. If the date passes and you have not marked the year as filed, Home says so, and keeps a note there after it moves on to the new year if you confirmed any claims for the old one. Relio does not send reminders, so press **Add to calendar** there once everything is in, or at any time under **Figures to file** on the Year page, to put the date in your own calendar with a reminder two weeks before.
+**What's next** on Home names your form and the day it is due, all year, even if there is still something to add first. Once the year ends, **See the figures to file** is under it. If the date passes and you have not marked the year as filed, Home says it is overdue, and keeps a line under **To do** after it moves on to the new year. Relio does not send reminders, so press **Add to calendar** there once everything is in, or at any time under **Figures to file** on the Year page, to put the date in your own calendar with a reminder two weeks before.
 
 1. Open the Year page and find **Figures to file**. The amounts you type come first, in the order MyTax asks for them.
 2. Check them against your EA forms and documents.
@@ -915,6 +945,7 @@ The reply shows one list. Each row says what was found in one line, with the num
 | A relief your spouse should claim | A relief either of you can claim saves more tax on the other's return |
 | Repeat bill with a month missing | An issuer billed you in four months or more, and one or two months in between have no bill |
 | Income with no amount | A job or side income has no amount for the year |
+| Payslips that belong to no job | Payslips have been read for an employer you have no job for, so none of their pay counts. See [Add your income](#add-your-income) |
 | Side work not marked regular or one-off | This decides whether you file Form B or BE |
 | EA form not entered | The year is over and a job still uses an estimate |
 | No income after a job ended | A job ended more than a month ago and nothing is recorded after it |
@@ -1011,7 +1042,7 @@ Changes that could not be confirmed in the text are listed under **Not used**, w
 
 ### Keep up with rule changes
 
-Relio watches for news, but it never changes a rule by itself. The one thing it does alone is note that a year's rules have become law, which changes no figure. News is at the bottom of **Tax rules**, and Home tells you when there is some.
+Relio watches for news, but it never changes a rule by itself. The one thing it does alone is note that a year's rules have become law, which changes no figure. News is at the bottom of **Tax rules**, and Home says under **To do** when there is some.
 
 **Ministry of Finance.** Every Monday, Relio looks at the Ministry's site for new pages about income tax. Press **Dismiss** once you have read one. The first check only notes what is already there.
 
@@ -1043,7 +1074,7 @@ Settings has three groups: **Documents**, **Tax return** and **Safety**. Each ro
 
 **Safety**
 
-- **Backup** shows the latest backup or off-site copy. Open it for both, including problems and how to fix them. Home also warns you if backups fail or stop, and says so when only the off-site copy failed. See [Keep a copy away from the server](#keep-a-copy-of-the-backup-away-from-the-server), [Back up](../README.md#back-up) and [Restore](../README.md#restore).
+- **Backup** shows the latest backup or off-site copy. Open it for both, including problems and how to fix them. Home also says so under **To do** if backups fail or stop, or when only the off-site copy failed. See [Keep a copy away from the server](#keep-a-copy-of-the-backup-away-from-the-server), [Back up](../README.md#back-up) and [Restore](../README.md#restore).
 - **Sign-in** lists the ways in. With only a password set up, open it for the Google and passkey guides. Otherwise it shows how you signed in, the allowed Google addresses and when each passkey was added and last used. Google addresses are set on the server. Open **Technical details** for setup errors.
   - **Add a passkey** is shown when Relio is open at its HTTPS address. Otherwise one line says what passkeys need.
   - **Remove** stops a passkey at once and signs out every device that signed in with it. **Undo**, in the message shown for about 10 seconds, puts it back. Removing the passkey you signed in with asks first, then signs you out, with no Undo.

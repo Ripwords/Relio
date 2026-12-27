@@ -394,7 +394,7 @@ export function chatTools(context: ToolContext) {
       description: `Checks one year's records for problems, by fixed rules, and changes nothing: possible duplicate documents and claims, missing or disagreeing payslips, claims that do not count or are over a limit, receipts and suggestions still waiting, gaps in repeat bills and in income, and housekeeping such as an unfiled return, unread documents, email and backups. Use it when the person asks whether anything is wrong or missing, to check or review their year, about duplicates or missing payslips, and always before you say a year is ready to file. Leave out "only" to run every check.`,
       inputSchema: z.object({
         year: z.number().int(),
-        only: z.array(z.enum(CHECK_KINDS)).nullish().describe('Only these checks, when the person asked about one thing. duplicateDocuments, duplicateClaims and payslipsDisagree for duplicates. missingPayslips, noPayslips, payslipFiguresMissing and payslipTotalsDiffer for payslips.'),
+        only: z.array(z.enum(CHECK_KINDS)).nullish().describe('Only these checks, when the person asked about one thing. duplicateDocuments, duplicateClaims and payslipsDisagree for duplicates. missingPayslips, noPayslips, payslipFiguresMissing, payslipTotalsDiffer and payslipsNoJob for payslips.'),
       }),
       run: async ({ year, only }): Promise<{ output: ChecksResult, told: unknown }> => {
         const findings = await checkYear(db, personId, year, { today: context.today, backup: await context.backup?.(), ...(only?.length ? { only } : {}) })

@@ -8,6 +8,7 @@ import { addSource, removeSource } from '../server/services/income'
 import { acceptJobOffer, payslipJobOffers } from '../server/services/payslip-jobs'
 import { addTaxpayer, savePersonYear } from '../server/services/people'
 import { yearView } from '../server/services/year'
+import { checkYear } from '../server/services/year-checks'
 import { jobOffers } from '../shared/payslip-jobs'
 import { RM, emptyTables, testDb } from './db'
 
@@ -71,6 +72,9 @@ describe('a job offered from payslips that belong to no job', () => {
     const before = await yearView(db, personId, 2026, TODAY)
     expect(before.sources).toEqual([])
     expect(before.jobOffers).toHaveLength(1)
+    const [finding] = await checkYear(db, personId, 2026, { today: TODAY, only: ['payslipsNoJob'] })
+    expect(finding).toMatchObject({ severity: 'fix', title: 'Payslips that belong to no job', action: { to: '/income' } })
+    expect(finding?.detail).toBe('Contoso Sdn Bhd: 31 payslips, February 2024 to September 2026, and no job recorded for them. None of their pay is counted until you add the job.')
   })
   it('creates the job with its pay, rise and tax from the payslips, and leaves nothing to offer', async () => {
     for (const p of [...months(2024, 2, 12), ...months(2025, 1, 12), ...months(2026, 1, 9)]) await slip(p, { gross: p < '2025-07' ? 5000 : 6000 })

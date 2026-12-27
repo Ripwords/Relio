@@ -51,11 +51,11 @@ async function useAmounts(): Promise<void> {
       <p class="money text-default">{{ rm(chart.totalSen) }}<span v-if="partial" class="text-sm text-muted"> so far</span></p>
     </div>
     <template v-if="chart.charted">
-      <svg class="mt-3 block h-28 w-full" :viewBox="`0 0 120 ${HEIGHT}`" preserveAspectRatio="none" role="img" :aria-label="`Income by month in ${view.year}. ${columns.map(c => c.label).join('. ')}.`">
+      <svg class="mt-3 block h-20 w-full" :viewBox="`0 0 120 ${HEIGHT}`" preserveAspectRatio="none" role="img" :aria-label="`Income by month in ${view.year}. ${columns.map(c => c.label).join('. ')}.`">
         <g v-for="(column, i) in columns" :key="column.month" :opacity="column.ahead ? 0.4 : 1">
           <title>{{ column.label }}</title>
-          <rect :x="i * 10 + 1" y="0" width="8" :height="HEIGHT" class="fill-(--ui-bg-elevated)" />
-          <rect v-for="part in column.stack" :key="part.fill" :x="i * 10 + 1" :y="part.y" width="8" :height="part.height" :class="part.fill" />
+          <rect :x="i * 10 + 1.5" y="0" width="7" :height="HEIGHT" class="fill-(--ui-bg-elevated)" />
+          <rect v-for="part in column.stack" :key="part.fill" :x="i * 10 + 1.5" :y="part.y" width="7" :height="part.height" :class="part.fill" />
         </g>
       </svg>
       <div class="mt-1 grid grid-cols-12 text-center text-sm text-muted" aria-hidden="true">

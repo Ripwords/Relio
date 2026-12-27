@@ -332,6 +332,14 @@ function income({ year, today, view, documents: all }: Looked): Finding[] {
       items: [incomeItem(source)], action: { label: 'Answer', to: `/income?change=edit&source=${source.id}` },
     })
   }
+  for (const offer of view.jobOffers) {
+    const [from, to] = [offer.first, offer.last].map(period => `${monthName(Number(period.slice(5, 7)))} ${period.slice(0, 4)}`)
+    found.push({
+      kind: 'payslipsNoJob', severity: 'fix', title: 'Payslips that belong to no job',
+      detail: `${offer.name}: ${counted(offer.documentIds.length, 'payslip')}${from === to ? ` for ${from}` : `, ${from} to ${to}`}, and no job recorded for them. None of their pay is counted until you add the job.`,
+      items: offer.documentIds.map(id => ({ type: 'document' as const, id, label: `Payslip from ${offer.name}` })), action: { label: 'Add it as a job', to: '/income' },
+    })
+  }
   const [ea] = view.missingEa
   if (ea) {
     found.push({

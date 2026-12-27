@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { TodoExtras } from '~/utils/home'
+import type { ChecksResult } from '~~/shared/checks'
+import type { Savings } from '~~/shared/savings'
 
 useHead({ title: 'Relio' })
 const scope = await useScope()
@@ -11,7 +12,6 @@ async function addPcb(year: number, job: { id: string, personId: string }): Prom
   scope.year.value = year
   await navigateTo({ path: '/income', query: { change: 'edit', source: job.id } })
 }
-const { data: settings } = await useFetch('/api/settings', { key: 'settings' })
 const { data: retention } = await useFetch('/api/retention', { key: 'retention' })
 const { data: mailboxes } = await useFetch('/api/mailboxes', { key: 'mailboxes' })
 const { data: emails } = await useEmails(scope.person)
@@ -20,7 +20,8 @@ const { data: ruleNews } = await useFetch('/api/rules/changes', { key: 'rule-cha
 const today = computed(() => scope.today.value)
 /** Nothing is recorded and nothing is connected: the page says how to begin. */
 const fresh = computed(() => !!view.value && !view.value.filed && !view.value.sources.length && !view.value.claims.length && !view.value.jobOffers.length && !view.value.documentCount && !mailboxes.value?.length && !emails.value?.waiting.length)
-const eaStep = computed(() => view.value ? cycleSteps(view.value, today.value).find(s => s.key === 'ea') : undefined)
+const steps = computed(() => view.value ? cycleSteps(view.value, today.value) : [])
+const eaStep = computed(() => steps.value.find(s => s.key === 'ea'))
 /** The question Home asks in a card of its own, answered where it is asked. An EA form the timeline already leads to is not asked for twice. */
 const asked = computed(() => {
   const next = view.value?.next
@@ -36,20 +37,32 @@ const ruleReminder = computed(() => {
   if (ruleNews.value?.reminder === 'law') return { title: 'A weekly check has stopped working', description: 'For a month, Relio has not been able to check whether the provisional tax rules have become law.' }
   return null
 })
-const todos = computed(() => {
-  if (!view.value) return []
-  const backup = settings.value ? backupNotice(settings.value.backup) : null
-  const notices: TodoExtras['notices'] = [
-    ...(backup ? [backup] : []),
+const request = useRequestFetch()
+const scopeKey = computed(() => view.value ? `person=${view.value.person.id}&year=${view.value.year}` : null)
+/** The year's check and the ways to pay less, worked out from the records alone. Both follow the year in view. */
+const { data: checks } = await useAsyncData('home-checks', async () => scopeKey.value ? request<ChecksResult>(`/api/year/checks?${scopeKey.value}`) : null, { watch: [scopeKey] })
+const { data: savings } = await useAsyncData('home-savings', async () => scopeKey.value ? request<Savings>(`/api/year/savings?${scopeKey.value}`) : null, { watch: [scopeKey] })
+const { data: settings } = await useFetch('/api/settings', { key: 'settings' })
+/** The check says when backups failed or stopped. Only it not saying so leaves the off-site copy to be named here. */
+const backup = computed(() => settings.value && !checks.value?.findings.some(f => f.kind === 'backupLate') ? backupNotice(settings.value.backup) : null)
+const todos = computed(() => todoRows(checks.value?.year === view.value?.year ? checks.value?.findings ?? [] : [], {
+  asked: asked.value, eaInTimeline: steps.value.some(s => s.key === 'ea' && s.sourceId), dueInTimeline: steps.value.some(s => s.key === 'due' || s.key === 'late'),
+  emails: emails.value?.waiting.length ?? 0,
+  notices: [
+    ...(backup.value ? [backup.value] : []),
     ...(retention.value?.review ? [{ title: 'Some documents have been kept long enough', description: 'Decide whether to keep them longer.', to: '/settings#keeping' }] : []),
     ...(ruleReminder.value ? [{ ...ruleReminder.value, to: '/rules#news' }] : []),
-  ]
-  return todoItems(view.value, {
-    today: today.value, asked: asked.value, eaInTimeline: eaStep.value?.sourceId ?? null, emails: emails.value?.waiting.length ?? 0,
-    lockedMailbox: mailboxes.value?.find(m => m.problem === 'signIn')?.address ?? null, notices,
-  })
+  ],
+}))
+/** One way to pay less, while the year can still be spent in. */
+const idea = computed(() => view.value && !view.value.filed && today.value <= lastSpendingDay(view.value.year) && savings.value?.year === view.value.year ? topIdea(savings.value.ideas) : null)
+/** Said when the list is empty. The suggestions and a missing income are asked for in their own places, so it does not claim there is nothing at all. */
+const calm = computed(() => {
+  if (!view.value) return ''
+  if (asked.value || view.value.suggestions.length || !view.value.sources.length) return 'Nothing else is waiting.'
+  if (view.value.filed) return 'Nothing is waiting.'
+  return today.value > lastSpendingDay(view.value.year) ? `Nothing is waiting. Receipts and payslips dated ${view.value.year} can still be added.` : 'Nothing is waiting. Add receipts as you get them.'
 })
-const calm = computed(() => view.value && today.value > lastSpendingDay(view.value.year) ? `Nothing is waiting. Receipts and payslips dated ${view.value.year} can still be added.` : 'Nothing is waiting. Add receipts as you get them.')
 </script>
 
 <template>
@@ -77,9 +90,9 @@ const calm = computed(() => view.value && today.value > lastSpendingDay(view.val
     <OwedCard v-for="owed in view.owed.filter(o => o.year !== view!.year || !view!.filed)" :key="`${view.person.id}:${owed.year}:${owed.version}`" :owed="owed" :person-id="view.person.id" :today="today" @add-pcb="job => addPcb(owed.year, job)" />
     <NextCard v-if="asked" :view="view" />
     <template v-if="!fresh">
-      <HomeReliefs :view="view" :today="today" />
+      <HomeReliefs :view="view" :today="today" :idea="idea" />
       <HomeIncome v-if="view.sources.length" :view="view" :today="today" />
-      <HomeTodo :items="todos" :calm="calm" @open="year => scope.year.value = year" />
+      <HomeTodo :lead="todos.lead" :rest="todos.rest" :calm="calm" @open="year => { if (year) scope.year.value = year }" />
       <SuggestedClaims :view="view" :quiet="!!asked || !view.sources.length" />
     </template>
     <RuleChangeNotice v-if="ruleNews?.changes.length && !view.filed" :year="view.year" :changes="ruleNews.changes" :revision="ruleNews.revision" />

@@ -7,6 +7,16 @@ const { act, busy } = useAct()
 const editing = ref<string | null>(null)
 const source = computed(() => view.sources.find(s => s.id === editing.value))
 const next = computed(() => view.next)
+const toast = useToast()
+/** Answered where it is asked, so no form with other buttons is opened for it. Undo makes it unanswered again. */
+async function sayRegular(sourceId: string, name: string, isRegular: boolean): Promise<void> {
+  if (!await act(() => send(`/api/income/${sourceId}`, 'PATCH', { isRegular }))) return
+  const id = `regular-${sourceId}-${Date.now()}`
+  toast.add({ id, title: `${name} is marked as ${isRegular ? 'regular' : 'one-off'}`, color: 'success', icon: 'i-lucide-check', duration: 10_000, actions: [{
+    label: 'Undo', size: 'md' as const, color: 'neutral' as const, variant: 'outline' as const,
+    onClick: () => { toast.remove(id); void act(() => send(`/api/income/${sourceId}`, 'PATCH', { isRegular: null, oneOffReason: null }), 'Put back as it was') },
+  }] })
+}
 </script>
 
 <template>
@@ -27,8 +37,11 @@ const next = computed(() => view.next)
       </div>
     </div>
     <div v-else-if="next.kind === 'regularMissing'" class="space-y-4">
-      <h2 class="font-medium text-highlighted">Do you do {{ next.name }} regularly?</h2>
-      <UButton label="Answer" @click="editing = next.sourceId" />
+      <div><h2 class="font-medium text-highlighted">Do you do {{ next.name }} regularly?</h2><p class="mt-1 text-sm text-muted">Regular work is a business, filed on Form B. One-off work is filed with your other income.</p></div>
+      <div class="flex flex-wrap gap-2">
+        <UButton label="Regular" color="neutral" variant="outline" :loading="busy" @click="sayRegular(next.sourceId, next.name, true)" />
+        <UButton label="One-off" color="neutral" variant="outline" :loading="busy" @click="sayRegular(next.sourceId, next.name, false)" />
+      </div>
     </div>
     <div v-else-if="next.kind === 'eaMissing'" class="space-y-4">
       <div><h2 class="font-medium text-highlighted">Add the EA form from {{ next.name }}</h2><p class="mt-1 text-sm text-muted">Employers give it out by the end of February {{ view.year + 1 }}. It replaces the estimate with exact figures.</p></div>

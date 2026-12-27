@@ -16,7 +16,13 @@ const ranged = computed(() => !!estimate.value && rmAbout(estimate.value.tax.low
 /** The tax already paid settles the figure on top, so the tax itself moves to a line below. */
 const settled = computed(() => !!estimate.value?.outcome && estimate.value.outcome !== 'either')
 /** Without a job's monthly tax deductions, nobody can say what is left to pay. This is the way to them. */
-const pcb = computed(() => estimate.value && !estimate.value.partial && !estimate.value.balance ? pcbPrompt(view) : null)
+const pcb = computed(() => {
+  const prompt = estimate.value && !estimate.value.partial && !estimate.value.balance ? pcbPrompt(view) : null
+  const job = view.sources.find(s => s.id === view.missingPcb[0]?.id)
+  // A job still running in a year still running has no figure for the year yet, so nothing is asked for.
+  const known = today > lastSpendingDay(view.year) || (!!job?.endDate && job.endDate < today)
+  return prompt && (known || !prompt.link) && (prompt.lead || prompt.link) ? prompt : null
+})
 const keepSen = computed(() => view.asideSen - (view.instalmentsSen ?? 0))
 const together = computed(() => filedTogether(view))
 
@@ -55,7 +61,7 @@ const payDocuments = computed(() => view.unreadPayslips)
 
     <template v-else-if="estimate && figure">
       <h2 id="stand" class="text-sm text-muted">{{ figure.label }}</h2>
-      <p class="mt-1 text-2xl font-semibold tabular-nums text-highlighted sm:text-3xl">{{ figure.amount }}</p>
+      <p class="mt-1 font-semibold tabular-nums text-highlighted" :class="figure.amount.includes(' to ') ? 'text-2xl' : 'text-2xl sm:text-3xl'">{{ figure.amount }}</p>
       <dl v-if="settled && estimate.paidSen !== null" class="mt-3 space-y-1 text-sm">
         <div class="flex items-baseline justify-between gap-3"><dt class="min-w-0 text-muted">Estimated tax</dt><dd class="money text-default">{{ tax }}</dd></div>
         <div class="flex items-baseline justify-between gap-3"><dt class="min-w-0 text-muted">{{ view.instalmentsSen ? 'Paid through PCB and instalments' : 'Paid through PCB' }}</dt><dd class="money text-default">{{ rmAbout(estimate.paidSen) }}</dd></div>

@@ -1,11 +1,13 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Db } from '../db/client'
-import { cycleSteps, daysUntil, eaFormDay, incomeMonths, reliefBars, standFigure, standOf, stepText, stepWhen, todoItems, type TodoExtras } from '../app/utils/home'
+import { cycleSteps, daysUntil, eaFormDay, incomeMonths, reliefBars, standFigure, standOf, stepText, stepWhen, todoRows, topIdea, type TodoWith } from '../app/utils/home'
 import { addClaim } from '../server/services/claims'
 import { fileYear } from '../server/services/filing'
 import { addEvent, addSource, setSourceYear } from '../server/services/income'
 import { addTaxpayer, savePersonYear } from '../server/services/people'
 import { defaultYear, yearView } from '../server/services/year'
+import type { ShownFinding } from '../shared/checks'
+import type { Idea } from '../shared/savings'
 import { RM, emptyTables, testDb } from './db'
 
 let db: Db
@@ -142,13 +144,22 @@ describe('the reliefs chart', () => {
     await addClaim(db, { personId: id, year: 2026, code: 'LIFESTYLE', amountSen: RM(2500), claimant: 'self', status: 'confirmed' })
     const view = await yearView(db, id, 2026, '2026-12-27')
     const open = reliefBars(view, true)
+    const name = (code: string) => view.possible.reliefs.find(r => r.code === code)?.name
+    // In use: Lifestyle, at its limit, and the EPF and SOCSO expected from pay. The one with room worth tax comes first.
+    expect(open.lead).toBe(3)
+    expect(new Set(open.bars.slice(0, 3).map(b => b.name))).toEqual(new Set([name('INSURANCE_LIFE_EPF'), name('SOCSO_EIS'), name('LIFESTYLE')]))
     expect(open.bars[0]!.worthSen).toBeGreaterThan(0)
-    expect(open.bars.map(b => b.worthSen)).toEqual([...open.bars.map(b => b.worthSen)].sort((a, b) => b - a))
-    expect(open.lead).toBe(5)
-    expect(open.automaticSen).toBeGreaterThan(0)
-    const used = open.bars.find(b => b.name === view.confirmed.reliefs.find(r => r.code === 'LIFESTYLE')?.name)
-    expect(used).toMatchObject({ usedSen: RM(2500), capSen: RM(2500), leftSen: 0, share: 100 })
-    expect(reliefBars(view, false).bars[0]!.usedSen).toBeGreaterThan(0)
+    const rest = open.bars.slice(3)
+    expect(rest.every(b => b.usedSen === 0)).toBe(true)
+    expect(rest.map(b => b.worthSen)).toEqual([...rest.map(b => b.worthSen)].sort((a, b) => b - a))
+    expect(open.automaticSen).toBe(RM(9000))
+    expect(open.bars.find(b => b.name === name('LIFESTYLE'))).toMatchObject({ usedSen: RM(2500), capSen: RM(2500), leftSen: 0, share: 100 })
+    // Once the year is over, what was used the most leads.
+    const closed = reliefBars(view, false).bars.slice(0, 3).map(b => b.usedSen)
+    expect(closed).toEqual([...closed].sort((a, b) => b - a))
+    // With nothing claimed, the three worth the most stand in.
+    const bare = await yearView(db, id, 2026, '2026-12-27')
+    expect(reliefBars({ ...bare, possible: bare.confirmed, confirmed: { ...bare.confirmed, reliefs: bare.confirmed.reliefs.map(r => ({ ...r, allowedSen: 0 })) }, filed: bare.filed ?? ({} as never) }, true).lead).toBe(3)
   })
 })
 
@@ -173,23 +184,26 @@ describe('income by month', () => {
 })
 
 describe('what is left to do', () => {
-  const none: TodoExtras = { today: '2026-12-27', asked: null, eaInTimeline: null, emails: 0, lockedMailbox: null, notices: [] }
-  it('is empty when nothing waits, and lists each open thing once', async () => {
-    const id = await person()
-    await job(id)
-    const view = await yearView(db, id, 2026, '2026-12-27')
-    expect(todoItems(view, none)).toEqual([])
-    const items = todoItems(view, { ...none, emails: 3, lockedMailbox: 'aina@example.com', notices: [{ title: 'Backups have stopped', description: 'No backup has finished recently.', to: '/settings#backup' }] })
-    expect(items.map(i => i.label)).toEqual(['3 emails to look at', 'Relio can no longer read your email', 'Backups have stopped'])
-    expect(items[2]).toMatchObject({ to: { path: '/settings', hash: '#backup' }, warning: true })
+  const none: TodoWith = { asked: null, eaInTimeline: false, dueInTimeline: false, emails: 0, notices: [] }
+  const finding = (kind: ShownFinding['kind'], severity: ShownFinding['severity'] = 'fix', year?: number): ShownFinding =>
+    ({ kind, severity, title: kind, detail: `About ${kind}.`, action: { label: 'Open', to: `/${kind}`, ...(year ? { year } : {}) } })
+  it('is empty when nothing waits', () => {
+    expect(todoRows([], none)).toEqual({ lead: [], rest: [] })
   })
-  it('asks for the EA form after the year ends, unless the card or the timeline already does', async () => {
-    const id = await person()
-    const j = await job(id)
-    const view = await yearView(db, id, 2026, '2027-03-10')
-    const after = { ...none, today: '2027-03-10' }
-    expect(todoItems(view, after).map(i => i.key)).toContain(`ea-${j.id}`)
-    expect(todoItems(view, { ...after, eaInTimeline: j.id }).map(i => i.key)).not.toContain(`ea-${j.id}`)
-    expect(todoItems(view, { ...after, asked: 'eaMissing' }).map(i => i.key)).not.toContain(`ea-${j.id}`)
+  it('leaves out what Home shows in a place of its own', () => {
+    const found = [finding('suggestionsWaiting'), finding('whoUnanswered'), finding('payslipsNoJob'), finding('questionsUnanswered'), finding('eaMissing', 'look'), finding('notFiled'), finding('notFiled', 'fix', 2025)]
+    expect(todoRows(found, none).lead.map(r => r.key)).toEqual(['questionsUnanswered-0', 'notFiled-1', 'notFiled-2', 'eaMissing-3'])
+    expect(todoRows(found, { ...none, asked: 'question', eaInTimeline: true, dueInTimeline: true }).lead).toEqual([{ key: 'notFiled-0', title: 'notFiled', detail: 'About notFiled.', to: '/notFiled', year: 2025 }])
+  })
+  it('puts emails first, what to fix before what to look at, and folds the rest away', () => {
+    const found = [finding('overLimit', 'fyi'), finding('unclaimedReceipts', 'look'), finding('duplicateClaims'), finding('damagedFiles'), finding('missingPayslips', 'look'), finding('mailboxProblem')]
+    const { lead, rest } = todoRows(found, { ...none, emails: 3, notices: [{ title: 'Income tax news', description: 'Something was published.', to: '/rules#news' }] })
+    expect(lead.map(r => r.title)).toEqual(['3 emails to look at', 'duplicateClaims', 'damagedFiles', 'mailboxProblem', 'unclaimedReceipts'])
+    expect(rest.map(r => r.title)).toEqual(['missingPayslips', 'Income tax news', 'overLimit'])
+  })
+  it('picks the idea worth the most that is not the list of suggestions', () => {
+    const idea = (kind: Idea['kind'], savesSen: number): Idea => ({ kind, title: kind, detail: '', savesSen, needs: '', needsSen: null, by: null, action: { label: '', to: '/' } })
+    expect(topIdea([idea('confirmSuggestions', 900_00), idea('topUp', 400_00), idea('roomLeft', 100_00), idea('jointReturn', 80_00)])?.kind).toBe('jointReturn')
+    expect(topIdea([idea('confirmSuggestions', 900_00)])).toBeNull()
   })
 })
