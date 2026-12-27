@@ -196,15 +196,40 @@ export const documentDistinct = pgTable('document_distinct', {
   b: uuid('b').notNull().references(() => documents.id, { onDelete: 'cascade' }),
 }, t => [primaryKey({ columns: [t.a, t.b] }), index('document_distinct_b').on(t.b), check('document_distinct_order', sql`${t.a} < ${t.b}`)])
 
+/**
+ * What a document is proof for: a claim, an income in general, or one payment or cost of an income. A link is evidence only: it changes
+ * no figure. `auto` is one the matching made by itself, which the person can take off like any other.
+ */
 export const documentLinks = pgTable('document_links', {
   id: id(),
   documentId: uuid('document_id').notNull().references(() => documents.id, { onDelete: 'cascade' }),
   claimId: uuid('claim_id').references(() => claims.id, { onDelete: 'cascade' }),
   sourceId: uuid('source_id').references(() => incomeSources.id, { onDelete: 'cascade' }),
+  eventId: uuid('event_id').references(() => incomeEvents.id, { onDelete: 'cascade' }),
+  auto: boolean('auto').notNull().default(false),
 }, t => [
   uniqueIndex('document_links_claim').on(t.documentId, t.claimId),
   uniqueIndex('document_links_source').on(t.documentId, t.sourceId),
-  check('document_link_target', sql`(${t.claimId} is null) <> (${t.sourceId} is null)`),
+  uniqueIndex('document_links_event').on(t.documentId, t.eventId),
+  index('document_links_event_id').on(t.eventId),
+  check('document_link_target', sql`num_nonnulls(${t.claimId}, ${t.sourceId}, ${t.eventId}) = 1`),
+])
+
+/**
+ * "Not this document": the person took a document off a claim, an income or a payment. The matching never links or offers that pair
+ * again, and a payslip is no longer counted for a job it was taken off. Linking the pair by hand forgets it.
+ */
+export const documentRefusals = pgTable('document_refusals', {
+  id: id(),
+  documentId: uuid('document_id').notNull().references(() => documents.id, { onDelete: 'cascade' }),
+  claimId: uuid('claim_id').references(() => claims.id, { onDelete: 'cascade' }),
+  sourceId: uuid('source_id').references(() => incomeSources.id, { onDelete: 'cascade' }),
+  eventId: uuid('event_id').references(() => incomeEvents.id, { onDelete: 'cascade' }),
+}, t => [
+  uniqueIndex('document_refusals_claim').on(t.documentId, t.claimId),
+  uniqueIndex('document_refusals_source').on(t.documentId, t.sourceId),
+  uniqueIndex('document_refusals_event').on(t.documentId, t.eventId),
+  check('document_refusal_target', sql`num_nonnulls(${t.claimId}, ${t.sourceId}, ${t.eventId}) = 1`),
 ])
 
 export type TransferWhat = 'side' | 'job' | 'none'

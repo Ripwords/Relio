@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
 import type { Db } from '../../db/client'
-import { documentDistinct, documentLinks, documentPay, documents, incomeEvents, incomeSources } from '../../db/schema'
+import { documentDistinct, documentLinks, documentPay, documentRefusals, documents, incomeEvents, incomeSources } from '../../db/schema'
 import { paidApart, paidOutDiffers, pairOf } from '../../shared/duplicates'
 import { gapWrites, payChanges, payGap, payWrites, type PayGap, type PayLine, type PayWrites } from '../../shared/pay-levels'
 import { PAY_FIGURES, disagreeLine, totalsOffer, type PayFigure, type PayFigures } from '../../shared/payslip-totals'
@@ -119,6 +119,12 @@ export async function payslipMonths(db: Tx, personId: string, year: number, toda
     ? await db.select({ documentId: documentLinks.documentId, sourceId: documentLinks.sourceId }).from(documentLinks)
         .where(and(inArray(documentLinks.documentId, everySlip.map(s => s.id)), isNotNull(documentLinks.sourceId)))
     : []
+  // A payslip the person took off a job is not that job's, whatever the month or its numbers say.
+  const refused = new Set((everySlip.length
+    ? await db.select({ documentId: documentRefusals.documentId, sourceId: documentRefusals.sourceId }).from(documentRefusals)
+        .where(and(inArray(documentRefusals.documentId, everySlip.map(s => s.id)), isNotNull(documentRefusals.sourceId)))
+    : []).map(r => `${r.documentId} ${r.sourceId}`))
+  const notRefused = (slip: Slip, jobId: string): boolean => !refused.has(`${slip.id} ${jobId}`)
   // What the person said in Records about two documents that looked like one holds here too.
   const different = new Set((ids.length ? await db.select().from(documentDistinct).where(inArray(documentDistinct.a, ids)) : []).map(({ a, b }) => `${a} ${b}`))
   const saidDifferent = (one: Slip, other: Slip): boolean => different.has(Object.values(pairOf(one.id, other.id)).join(' '))
@@ -129,7 +135,7 @@ export async function payslipMonths(db: Tx, personId: string, year: number, toda
     const attached = links.filter(l => l.documentId === slip.id).map(l => l.sourceId)
     if (attached.length) return { attached: true, jobIds: everyJob.filter(j => attached.includes(j.id)).map(j => j.id) }
     const held = everyJob.filter(j => slip.period !== null && heldIn(j, slip.period))
-    return { attached: false, jobIds: held.length === 1 ? held.map(j => j.id) : [] }
+    return { attached: false, jobIds: held.length === 1 ? held.map(j => j.id).filter(id => notRefused(slip, id)) : [] }
   }
   const numbersOf = (slip: Slip): string[] => [...(slip.employerTaxNo ? [`tax ${slip.employerTaxNo}`] : []), ...(slip.employerEpfNo ? [`epf ${slip.employerEpfNo}`] : [])]
   /**
@@ -194,7 +200,7 @@ export async function payslipMonths(db: Tx, personId: string, year: number, toda
     // What the person attached stays where they put it, and the only job of a month keeps its payslip.
     if (attached || jobIds.length) return jobs.filter(j => jobIds.includes(j.id)).map(j => j.id)
     const jobId = named(slip) ?? leftTo.get(slip.id)
-    return jobId !== undefined && jobs.some(j => j.id === jobId) ? [jobId] : []
+    return jobId !== undefined && jobs.some(j => j.id === jobId) && notRefused(slip, jobId) ? [jobId] : []
   }
   const owned = newestFirst.map(slip => ({ slip, jobIds: jobsOf(slip) }))
   const here = (of: readonly Slip[]): string[] => of.filter(s => s.filedUnder === year).map(s => s.id)

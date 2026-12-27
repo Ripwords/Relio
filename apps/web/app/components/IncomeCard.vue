@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { SourceInYear } from '~~/server/services/income'
 import type { AcceptedTotals, DocumentPair, JobPayslips } from '~~/server/services/payslips'
+import type { FigureProof } from '~~/server/services/proof'
 import { payChanges, payGap, payLevels, type PayGap, type PayLine } from '~~/shared/pay-levels'
 import { disagreeLine, totalsOffer } from '~~/shared/payslip-totals'
 import { payIn } from '~~/shared/pay'
@@ -28,7 +29,15 @@ interface Line {
   date?: string
   /** A payment accepted from a notice of money received opens that document. */
   to?: { path: string, query: { document: string } }
+  /** A payment or cost typed by hand: the documents that support it, and the ones that may. Left out where the page loaded none. */
+  proof?: FigureProof
+  kind?: 'paid' | 'cost'
 }
+const proofs = useNuxtData<ProofMap>('proof').data
+/** The payment or cost whose picker of documents is open. */
+const attaching = ref<string | null>(null)
+/** The documents filed under this year that prove the income in general, such as its EA form. */
+const general = computed(() => proofs.value?.[source.id]?.documents ?? [])
 /** Whole single months, such as payslip months recorded as paid, fold into one row that opens. */
 const months = computed(() => source.kind === 'job' ? monthsPaid(year, payIn(year, source)) : null)
 const monthsOpen = ref(false)
@@ -40,6 +49,7 @@ const lines = computed((): Line[] => [
     id: e.id, action: e.kind === 'bonus' ? 'bonus' : e.kind === 'cost' ? 'cost' : 'payment',
     text: e.label ?? incomeEvent[e.kind].label, detail: e.label && e.kind === 'cost' ? `${shortDay(e.date)}, cost` : shortDay(e.date),
     amount: rm(e.kind === 'cost' ? -e.amountSen : e.amountSen), date: e.date,
+    ...(e.kind === 'paid' || e.kind === 'cost' ? { kind: e.kind, proof: proofs.value?.[e.id] } : {}),
   })),
 ])
 /** A one-off job is a short list of phases, so its bank transfers are rows of that list, in date order, and not a section of their own. */
@@ -200,6 +210,11 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
       </div>
     </header>
 
+    <p v-if="general.length" class="flex flex-wrap items-center gap-x-2 text-sm text-muted">
+      <UIcon name="i-lucide-file-text" class="size-4 shrink-0" /><span>Proof:</span>
+      <NuxtLink v-for="d in general" :key="d.id" :to="{ path: '/records', query: { document: d.id } }" class="min-w-0 wrap-anywhere text-default underline decoration-muted underline-offset-4 hover:decoration-inherit">{{ proofName(d) }}</NuxtLink>
+    </p>
+
     <!-- What the payslips show against what is recorded: every level and bonus, so the list reads as the year, with only the lines the records lack marked. -->
     <section v-if="changes" class="flex flex-col items-start gap-2 notice" :aria-label="`Pay from the payslips of ${source.name}`">
       <h3 class="text-sm font-medium text-highlighted">From your payslips</h3>
@@ -251,6 +266,19 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
               <span class="money">{{ line.amount }}</span>
               <UIcon name="i-lucide-file-text" class="row-end" />
             </NuxtLink>
+          </li>
+          <!-- A payment or cost: pressing it changes it, and the last column is the way to its document, or to attaching one. -->
+          <li v-else-if="line.proof && line.kind && person">
+            <div class="value-row with-action">
+              <button type="button" class="col-span-2 grid min-h-11 grid-cols-subgrid items-center rounded-md py-2 text-left outline-primary hover:bg-elevated focus-visible:outline-2" @click="emit('open', line.action, line.id)">
+                <span class="min-w-0"><span class="block break-words">{{ line.text }}</span><span class="block text-sm text-muted">{{ line.detail }}<template v-if="!line.proof.documents.length"> · No document</template></span></span>
+                <span class="money">{{ line.amount }}</span>
+                <span class="sr-only">Change</span>
+              </button>
+              <UButton v-if="line.proof.documents[0]" :to="{ path: '/records', query: { document: line.proof.documents[0].id } }" icon="i-lucide-file-text" color="neutral" variant="ghost" class="col-start-3 size-11 justify-center justify-self-center" :aria-label="`Open the document for ${line.text}, ${line.amount}`" />
+              <UButton v-else icon="i-lucide-paperclip" color="neutral" variant="ghost" class="col-start-3 size-11 justify-center justify-self-center" :aria-label="`Attach a document to ${line.text}, ${line.amount}`" @click="attaching = line.id" />
+            </div>
+            <ProofHint class="-mt-1 pb-1" :proof="line.proof" :target="{ eventId: line.id }" :what="`${line.text}, ${line.amount}`" :person-id="person.id" :year="year" :kind="line.kind" :open="attaching === line.id" @update:open="(open: boolean) => { attaching = open ? line.id : null }" />
           </li>
           <li v-else-if="!months?.ids.includes(line.id) || monthsOpen">
             <button type="button" class="value-row with-action min-h-11 w-full py-2 text-left" :class="months?.ids.includes(line.id) ? 'pl-4' : ''" @click="emit('open', line.action, line.id)">

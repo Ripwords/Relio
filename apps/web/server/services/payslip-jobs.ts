@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
 import type { Db } from '../../db/client'
-import { documentLinks, documentPay, documents, incomeEvents, incomeSources } from '../../db/schema'
+import { documentLinks, documentPay, documentRefusals, documents, incomeEvents, incomeSources } from '../../db/schema'
 import { gapWrites, payWrites } from '../../shared/pay-levels'
 import { jobOffers, type JobOffer, type LooseSlip } from '../../shared/payslip-jobs'
 import { totalsOffer } from '../../shared/payslip-totals'
@@ -23,9 +23,12 @@ export async function payslipJobOffers(db: Tx, personId: string): Promise<JobOff
   const jobs = await db.select().from(incomeSources).where(and(eq(incomeSources.personId, personId), eq(incomeSources.kind, 'job')))
   const linked = new Set((await db.select({ documentId: documentLinks.documentId }).from(documentLinks)
     .where(and(inArray(documentLinks.documentId, slips.map(s => s.id)), isNotNull(documentLinks.sourceId)))).map(l => l.documentId))
-  const held = (period: string): boolean => jobs.some(j => j.startDate.slice(0, 7) <= period && (j.endDate === null || j.endDate.slice(0, 7) >= period))
+  // A payslip the person took off a job is not that job's, so a job held in its month does not keep it from being offered as a new one.
+  const refused = new Set((await db.select({ documentId: documentRefusals.documentId, sourceId: documentRefusals.sourceId }).from(documentRefusals)
+    .where(and(inArray(documentRefusals.documentId, slips.map(s => s.id)), isNotNull(documentRefusals.sourceId)))).map(r => `${r.documentId} ${r.sourceId}`))
+  const held = (period: string, id: string): boolean => jobs.some(j => j.startDate.slice(0, 7) <= period && (j.endDate === null || j.endDate.slice(0, 7) >= period) && !refused.has(`${id} ${j.id}`))
   const numbersOf = (s: typeof slips[number]): string[] => [...(s.taxNo ? [`tax:${s.taxNo}`] : []), ...(s.epfNo ? [`epf:${s.epfNo}`] : [])]
-  const owned = slips.filter(s => linked.has(s.id) || (s.period !== null && held(s.period)))
+  const owned = slips.filter(s => linked.has(s.id) || (s.period !== null && held(s.period, s.id)))
   const known = new Set(owned.flatMap(numbersOf))
   const loose = slips.flatMap((s): LooseSlip[] => s.period === null || owned.includes(s) || numbersOf(s).some(n => known.has(n))
     ? [] : [{ id: s.id, period: s.period, grossSen: s.grossSen, employer: s.employer ?? s.vendor, taxNo: s.taxNo, epfNo: s.epfNo }])

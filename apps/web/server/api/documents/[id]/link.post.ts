@@ -1,12 +1,13 @@
 import { z } from 'zod'
 import { getDb } from '../../../../db/client'
-import { linkToClaim, linkToSource } from '../../../services/documents'
+import { linkProof } from '../../../services/proof'
 
-const Body = z.union([z.object({ claimId: zId }).strict(), z.object({ sourceId: zId }).strict()])
+const Body = z.union([z.object({ claimId: zId }).strict(), z.object({ sourceId: zId }).strict(), z.object({ eventId: zId }).strict()])
 
+/** Uses a document as proof for a claim, an income, or one payment or cost. `replaced`: the incomes a payslip or EA form was taken off to go here. */
 export default defineEventHandler(async (event) => {
   const id = idOf(event)
   const target = await bodyOf(event, Body)
-  await getDb().transaction(tx => 'claimId' in target ? linkToClaim(tx, id, target.claimId) : linkToSource(tx, id, target.sourceId))
-  return { ok: true }
+  const { replaced } = await getDb().transaction(tx => linkProof(tx, id, target))
+  return { ok: true, replaced }
 })

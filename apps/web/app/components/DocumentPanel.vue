@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { FetchError } from 'ofetch'
 import { filePremium, type Claimant } from '@relio/tax-rules'
-import type { BinnedCopies, DocumentItem } from '~~/server/services/documents'
+import type { BinnedCopies, DocumentItem, Support } from '~~/server/services/documents'
+import type { TakenProof } from '~~/server/services/proof'
 import type { ReadResult } from '~~/server/services/reading'
 import type { NamedHabit } from '~~/server/services/repeat-bills'
 import type { YearView } from '~~/server/services/year'
@@ -21,9 +22,13 @@ const reader = useAct()
 /** What is saved, in the shape the form edits it. */
 const saved = (from: DocumentItem) => ({ kind: from.kind ?? undefined, vendor: from.vendor ?? '', documentDate: from.documentDate ?? '', totalSen: from.totalSen, year: from.year })
 const form = reactive(saved(item))
+/** Whose it is. It is listed under the person in view, so that is its owner until another is chosen here. */
+const { people } = await useScope()
+const owner = ref(view.person.id)
 const result = ref<ReadResult>()
 const claiming = ref(false)
 const claimId = ref<string>()
+/** The income, or one payment or cost of it, chosen to use this as proof for: `source <id>` or `event <id>`. */
 const sourceId = ref<string>()
 watch(() => item, (now, before) => {
   const [next, last] = [saved(now), saved(before)]
@@ -56,10 +61,13 @@ async function save(): Promise<void> {
     ...(form.documentDate !== last.documentDate ? { documentDate: form.documentDate || null } : {}),
     ...(form.totalSen !== last.totalSen ? { totalSen: form.totalSen } : {}),
     ...(form.year !== last.year ? { year: form.year } : {}),
+    ...(owner.value !== view.person.id ? { personId: owner.value } : {}),
   }
   if (!Object.keys(changes).length) return
   await send(`/api/documents/${item.id}`, 'PATCH', changes)
   if (changes.year) emit('moved', changes.year)
+  // It is someone else's now, so it is no longer in this list.
+  if (changes.personId) emit('close')
 }
 
 const askPassword = usePassword()
@@ -101,12 +109,22 @@ async function claimIt(): Promise<void> {
   if (!fields.value?.reportValidity()) return
   if (await act(save)) claiming.value = true
 }
-/** Uses this document as proof for a claim or an income, then empties the picker: what was chosen is no longer a choice. */
-async function useAsProof(target: { claimId: string } | { sourceId: string }): Promise<void> {
-  if (!await act(() => send(`/api/documents/${item.id}/link`, 'POST', target), 'Added as proof')) return
+type Target = { claimId: string } | { sourceId: string } | { eventId: string }
+/** Uses this document as proof for a claim, an income or one payment, then empties the picker: what was chosen is no longer a choice. */
+async function useAsProof(target: Target): Promise<void> {
+  if (!await act(() => send(`/api/documents/${item.id}/link`, 'POST', target), income.value?.moves && 'sourceId' in target ? 'Moved' : 'Added as proof')) return
   claimId.value = undefined
   sourceId.value = undefined
 }
+/** What the income picker offers: each income in general, then the payments and costs of exactly this amount. */
+const incomeChoices = computed(() => [
+  ...(income.value?.choices ?? []).map(s => ({ label: s.name, value: `source ${s.id}` })),
+  ...(income.value?.figures ?? []).map(f => ({ label: `${f.sourceName} · ${supportFigure(f)}`, value: `event ${f.event.id}` })),
+])
+const chosenTarget = computed((): Target | null => {
+  const [what, id] = (sourceId.value ?? '').split(' ')
+  return !id ? null : what === 'event' ? { eventId: id } : { sourceId: id }
+})
 /** Enough to tell two claims under one relief apart: what it was for, when that was noted. */
 const claimLabel = (c: YearView['claims'][number]): string => [c.name, c.note || c.vendors[0], rm(c.amountSen)].filter(Boolean).join(', ')
 async function bin(): Promise<void> {
@@ -158,6 +176,22 @@ const datesApart = computed(() => {
  * an open panel hides the rest of the page, toasts included, from the keyboard and from screen readers.
  */
 const last = ref<{ title: string, description: string | undefined, undo: () => Promise<unknown> }>()
+/**
+ * Takes this document off as proof. No figure changes and nothing is deleted, except the payment a notice of money received added,
+ * which the line says before it is pressed. It is said here with Undo, which puts back exactly what was there.
+ */
+async function removeProof(target: Target, name: string, also = ''): Promise<void> {
+  let taken: TakenProof | undefined
+  if (!await act(async () => { taken = await send<TakenProof>(`/api/documents/${item.id}/unlink`, 'POST', target) }) || !taken?.removed) return
+  const back = taken
+  done(`No longer proof for ${name}`, also || ('claimId' in target ? 'The claim stays as it is, without this document.' : 'No amount changed.'), () => send(`/api/documents/${item.id}/unlink-undo`, 'POST', { ...back }))
+  // The line was at the bottom of a long panel and what is said about it is at the top, so the panel goes there.
+  await nextTick()
+  said.value?.scrollIntoView({ block: 'start' })
+}
+const said = useTemplateRef<HTMLElement>('said')
+const supportTarget = (s: Support): Target => s.event ? { eventId: s.event.id } : { sourceId: s.sourceId }
+const supportName = (s: Support): string => [s.sourceName, supportFigure(s)].filter(Boolean).join(' · ')
 async function undoLast(): Promise<void> {
   if (last.value && await act(last.value.undo, 'Put back as it was')) last.value = undefined
 }
@@ -219,7 +253,7 @@ async function different(others: DocumentItem[]): Promise<void> {
 
 <template>
   <div class="space-y-5">
-    <section v-if="last && !item.binnedAt" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-success/25 bg-success/10 p-4 text-sm" aria-label="What was just done">
+    <section v-if="last && !item.binnedAt" ref="said" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-success/25 bg-success/10 p-4 text-sm" aria-label="What was just done">
       <div role="status" class="min-w-0">
         <p class="flex items-center gap-2 text-base font-medium text-highlighted"><UIcon name="i-lucide-check" class="size-5 shrink-0 text-success" />{{ last.title }}</p>
         <p v-if="last.description" class="text-muted">{{ last.description }}</p>
@@ -330,16 +364,20 @@ async function different(others: DocumentItem[]): Promise<void> {
           <UFormField label="Total"><MoneyInput v-model="form.totalSen" /></UFormField>
         </div>
         <UFormField v-if="years.length > 1" label="Tax year"><USelect v-model="form.year" :items="years.map(y => ({ label: String(y), value: y }))" class="w-full" /></UFormField>
+        <UFormField v-if="people.length > 1" label="Whose is it" :help="owner !== view.person.id ? 'Moving it takes it off the claims and income it is proof for here.' : undefined">
+          <USelect v-model="owner" :items="people.map(p => ({ label: p.name, value: p.id }))" class="w-full" />
+        </UFormField>
         <UButton type="submit" label="Save details" :color="primary === 'save' ? 'primary' : 'neutral'" :variant="primary === 'save' ? 'solid' : 'outline'" :loading="busy" />
       </form>
 
       <section v-if="relief" class="space-y-3 border-t border-default pt-4">
         <h3 class="text-sm font-medium text-default">Tax relief</h3>
         <div v-if="relief.confirmed.length" class="divide-y divide-default">
-          <template v-for="line in relief.confirmed" :key="line.id">
-            <ClaimLine v-if="line.claim" :claim="line.claim" :summary="line.label" :counts="line.counts" :why="line.why" :view="view" :open-document="item.id" />
-            <p v-else class="py-2 font-medium text-highlighted [overflow-wrap:anywhere]">{{ line.label }}</p>
-          </template>
+          <div v-for="line in relief.confirmed" :key="line.id" class="flex items-start gap-1">
+            <ClaimLine v-if="line.claim" class="min-w-0 grow" :claim="line.claim" :summary="line.label" :counts="line.counts" :why="line.why" :view="view" :open-document="item.id" />
+            <p v-else class="min-w-0 grow py-2 font-medium text-highlighted [overflow-wrap:anywhere]">{{ line.label }}</p>
+            <UButton icon="i-lucide-x" color="neutral" variant="ghost" class="mt-1 size-11 shrink-0 justify-center" :loading="busy" :aria-label="`Remove as proof for ${line.claim?.name ?? line.label}`" @click="removeProof({ claimId: line.id }, line.claim?.name ?? 'this claim')" />
+          </div>
         </div>
         <p v-else-if="!relief.waiting.length" class="font-medium text-highlighted">Not used for a relief yet</p>
         <template v-if="relief.first">
@@ -379,16 +417,25 @@ async function different(others: DocumentItem[]): Promise<void> {
       </section>
       <section v-if="income" class="space-y-3 border-t border-default pt-4">
         <h3 class="text-sm font-medium text-default">Income</h3>
-        <p v-for="source in income.sources" :key="source.id" class="font-medium text-highlighted [overflow-wrap:anywhere]">Proof for {{ source.name }}</p>
-        <div v-if="!income.sources.length && !income.choices.length" class="flex flex-wrap items-center justify-between gap-2">
+        <ul v-if="income.supports.length" class="divide-y divide-default">
+          <li v-for="s in income.supports" :key="s.event?.id ?? s.sourceId" class="flex items-start gap-1">
+            <p class="min-w-0 grow py-2 font-medium text-highlighted wrap-anywhere">
+              Proof for <NuxtLink :to="{ path: '/income', hash: `#income-${s.sourceId}` }" class="underline decoration-muted underline-offset-4 hover:decoration-inherit">{{ s.sourceName }}</NuxtLink><template v-if="s.event"> · {{ supportFigure(s) }}</template>
+              <span v-if="s.added" class="block text-sm font-normal text-muted">Removing this also removes the {{ rm(s.event?.amountSen ?? 0) }} payment it added.</span>
+              <span v-else-if="s.auto" class="block text-sm font-normal text-muted">Linked automatically</span>
+            </p>
+            <UButton icon="i-lucide-x" color="neutral" variant="ghost" class="mt-0.5 size-11 shrink-0 justify-center" :loading="busy" :aria-label="`Remove as proof for ${supportName(s)}`" @click="removeProof(supportTarget(s), supportName(s), s.added ? `The ${rm(s.event?.amountSen ?? 0)} payment it added was removed too.` : '')" />
+          </li>
+        </ul>
+        <div v-if="!income.supports.length && !incomeChoices.length" class="flex flex-wrap items-center justify-between gap-2">
           <p class="min-w-0 font-medium text-highlighted">No income entered yet</p>
           <UButton to="/income" label="Add income" color="neutral" variant="outline" />
         </div>
-        <div v-if="income.choices.length" class="flex flex-wrap items-end gap-2">
-          <UFormField label="Proof for income you already entered" class="min-w-0 grow basis-56">
-            <USelect v-model="sourceId" :items="income.choices.map(s => ({ label: s.name, value: s.id }))" class="w-full" placeholder="Choose income" />
+        <div v-if="incomeChoices.length" class="flex flex-wrap items-end gap-2">
+          <UFormField :label="income.moves ? 'Belongs to another income?' : 'Proof for income you already entered'" class="min-w-0 grow basis-56">
+            <USelect v-model="sourceId" :items="incomeChoices" class="w-full" :placeholder="income.figures.length ? 'Choose income or a payment' : 'Choose income'" />
           </UFormField>
-          <UButton label="Use as proof" color="neutral" variant="outline" :disabled="!sourceId" :loading="busy" @click="sourceId && useAsProof({ sourceId })" />
+          <UButton :label="income.moves ? 'Move it there' : 'Use as proof'" color="neutral" variant="outline" :disabled="!chosenTarget" :loading="busy" @click="chosenTarget && useAsProof(chosenTarget)" />
         </div>
       </section>
       <USeparator />

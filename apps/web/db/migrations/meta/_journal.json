@@ -197,6 +197,13 @@
       "when": 1798369263560,
       "tag": "0027_document_readings",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1798372298380,
+      "tag": "0028_proof_links",
+      "breakpoints": true
     }
   ]
 }
