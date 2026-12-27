@@ -387,7 +387,7 @@ To change a password, remove it and add the new one.
 
 **A work mailbox** may belong to your employer. Check that they allow this, above all with AI reading on, because an invoice to a client can look like a receipt.
 
-If the password stops working, Home tells you. In **Settings → Documents → Email**, open the mailbox and press **Enter the password**. **Disconnect** deletes the password and the emails still waiting. What you kept stays.
+If the password stops working, Home tells you. In **Settings → Documents → Email**, press **Enter the password** beside the mailbox. **Disconnect** deletes the password and the emails still waiting. What you kept stays.
 
 ## Add your income
 
@@ -616,13 +616,15 @@ A claim suggested by [AI reading](#let-ai-read-a-receipt) or [Chat](#chat) count
 
 1. On Home, Year and in Records, check **Looks right** and **Check these**. Each claim says why it is there. Chat keeps claims with the reply that suggested them.
 2. Tick or untick any claim. The box beside a group's name ticks or unticks the whole group.
-3. Press **Confirm N**. N is the number ticked. Only the ticked claims are confirmed. On Home and Year, the button stays at the bottom of the screen when more than five claims are waiting.
+3. Press **Confirm N**. N is the number ticked. Only the ticked claims are confirmed. On Home and Year, the button stays at the bottom of the screen when the list has more than five lines.
 
 With one suggestion there are no tick boxes, only **Confirm**.
 
 **Repeat bills.** A line such as **7 × RM 14.84** shows the total **RM 103.88**. Tick it to select all seven, or press the line to see each bill’s date, tick box and document icon. A dash in the box means some are ticked. **Confirm N** counts individual claims, even when the line is closed.
 
-Bills group when the issuer, relief, amount, reason, year and person the claim is for match. Different amounts, missing issuers, questions and blocked claims stay separate. A bill without a date says **Undated**. Press an individual claim to edit it, or use **Edit** in Chat.
+![Seven bills of one amount folded into a single line](images/suggestions.png)
+
+Bills group when the issuer, relief, amount, reason, year and person the claim is for match. Different amounts, missing issuers and blocked claims stay separate. Bills that ask **Who was it for?** group too, and one answer goes to all of them. A bill without a date says **No date**. Press an individual claim to edit it, or use **Edit** in Chat.
 
 | Group | Ticked to begin with | What is in it |
 |---|---|---|
@@ -957,11 +959,11 @@ If the Act is listed but something is missing or different, the year stays as it
 
 ![The Settings page](images/settings.png)
 
-Choose **Documents**, **Tax return** or **Safety** from the side list, or the jump links at the top on a phone. Each row shows its current state. Press it to see the controls. A plus opens setup directly.
+Settings has three groups: **Documents**, **Tax return** and **Safety**. On a wide screen a list at the side jumps to each. Each row shows its current state. Press it to see the controls. A plus opens setup directly.
 
 **Documents**
 
-- **Email** shows the latest check or a problem. Press a mailbox to check it now, manage skipped senders or disconnect. **Look through another year** covers every mailbox. See [Find documents in your email](#find-documents-in-your-email).
+- **Email** shows the latest check or a problem. Press a mailbox to check it now, manage skipped senders or disconnect. A mailbox Relio can no longer sign in to has **Enter the password** beside it. **Look through another year** covers every mailbox. See [Find documents in your email](#find-documents-in-your-email).
 - **Phone** opens **Show the code**, iPhone keys and **Set up sharing from your phone**. See [Add from your phone](#add-from-your-phone).
 - **File passwords** shows how many are saved. See [Saved file passwords](#saved-file-passwords).
 - **AI reading** shows the service in use. See [Let AI read a receipt](#let-ai-read-a-receipt).
@@ -1010,7 +1012,7 @@ Afterwards one line says where the copy is, when the last one arrived and how la
 
 The first time you connect, open **Technical details** under the reminder to see the two keys needed to restore on another server. You need `ENCRYPTION_KEY` and `BACKUP_PASSWORD` from the server's `.env` file. Keep both in a password manager or on paper, then press **I have both**.
 
-If **Backup** says **Off-site**, open **Technical details**. The storage set in .env is chosen and changed by whoever runs the server.
+If **Backup** says **Off-site**, open **Technical details**. The storage set in .env is chosen and changed by whoever runs the server. A problem with that copy is written out under **Backup**.
 
 iCloud Drive is not supported, because Apple has no sign-in a server can keep without your main Apple ID password. Use one of the places above.
 
