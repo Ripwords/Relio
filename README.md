@@ -132,7 +132,9 @@ Relio backs up the database and encrypted documents daily at 02:30 by default (`
 
 It keeps 14 daily, 8 weekly and 12 monthly copies in `BACKUP_DIR`. The default, `./backups`, is on the same server. Point it at another disk if you can.
 
-For an off-site copy, set `BACKUP_OFFSITE_REPOSITORY` to an append-only restic repository. In `.env`, fill in only the pair of [credentials](.env.example) your repository uses. Relio never deletes backups from that repository. SFTP is unsupported.
+For a copy away from the server, open **Settings**, **Backup** in the app and choose Google Drive, Dropbox or other storage (Backblaze B2, Cloudflare R2, any S3 storage). Google Drive and Dropbox each need a registration that you make once: follow [Keep a copy of the backup away from the server](docs/offsite-backups.md). The copy is encrypted before it leaves, and sent after every backup.
+
+Relio keeps the same 14 daily, 8 weekly and 12 monthly copies there and deletes older ones, so the copy stays a known size. The price is that someone who took over the server could delete the copy too. To rule that out, set `BACKUP_OFFSITE_REPOSITORY` in `.env` to a restic repository that refuses deletion instead, with the pair of [credentials](.env.example) it uses. It wins over the choice in the app, and Relio never deletes from it. SFTP is unsupported.
 
 ```bash
 docker compose exec backup backup.sh   # back up now
@@ -141,7 +143,7 @@ docker compose logs backup             # see what happened
 
 ### Restore
 
-1. On a new server, set the original `ENCRYPTION_KEY` and `BACKUP_PASSWORD` in `.env`. Copy over `BACKUP_DIR`, or configure the off-site repository and add `--offsite` to both `restore` commands below. Restore before starting the app for the first time.
+1. On a new server, set the original `ENCRYPTION_KEY` and `BACKUP_PASSWORD` in `.env`. Copy over `BACKUP_DIR`, or [restore from the copy away from the server](#restore-from-the-copy-away-from-the-server). Restore before starting the app for the first time.
 2. Stop the app and backups, then list the available copies.
 
    ```bash
@@ -157,6 +159,36 @@ docker compose logs backup             # see what happened
    ```
 
 4. Open a document to check the encryption key. The restore cannot check it for you.
+
+#### Restore from the copy away from the server
+
+Use this when the server and its `BACKUP_DIR` are gone. You need the copy, `ENCRYPTION_KEY` and `BACKUP_PASSWORD`.
+
+1. Install Relio on the new server as in [Run it on a server](#run-it-on-a-server), but do not start it. In `.env`, set `ENCRYPTION_KEY` and `BACKUP_PASSWORD` to the original values.
+2. Tell the new server how to reach the copy.
+
+   | The copy is in | In `.env` | Add to the `restore` command |
+   |---|---|---|
+   | Google Drive | `GOOGLE_BACKUP_CLIENT_ID` and `GOOGLE_BACKUP_CLIENT_SECRET`, the same client as before | `--from google` |
+   | Dropbox | `DROPBOX_APP_KEY` and `DROPBOX_APP_SECRET`, the same app as before | `--from dropbox` |
+   | Other storage | `BACKUP_OFFSITE_REPOSITORY=s3:https://ADDRESS/BUCKET/relio`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. If the storage refuses them, also `AWS_DEFAULT_REGION` | `--offsite` |
+
+3. Restore. For Google Drive the command shows an address and a code: open the address on any device, type the code and press Allow. For Dropbox it shows an address: open it, press Allow, and paste the code it gives into the terminal.
+
+   ```bash
+   docker compose run --rm restore --from google
+   ```
+
+   To choose an older copy, list them first with `--list`, then add `--snapshot ID`. Each command asks you to sign in again.
+
+4. For other storage, remove `BACKUP_OFFSITE_REPOSITORY` and the two keys from `.env` again. The restored database remembers the place chosen in the app, and Relio goes on sending copies there.
+5. Start Relio and open a document to check the encryption key.
+
+   ```bash
+   docker compose up -d
+   ```
+
+On a server that still runs, `--offsite` alone reads from the place chosen in the app.
 
 ## Update the tax rules
 

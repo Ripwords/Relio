@@ -15,12 +15,21 @@ x-backup-env: &backup-env
   PGDATABASE: ${POSTGRES_DB:-relio}
   BACKUP_AT: ${BACKUP_AT:-02:30}
   BACKUP_PASSWORD: ${BACKUP_PASSWORD:-}
+  # Opens the place for the off-site copy that was chosen in the app.
+  ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
+  # For signing in to Google Drive or Dropbox while restoring on a new server.
+  GOOGLE_BACKUP_CLIENT_ID: ${GOOGLE_BACKUP_CLIENT_ID:-}
+  GOOGLE_BACKUP_CLIENT_SECRET: ${GOOGLE_BACKUP_CLIENT_SECRET:-}
+  DROPBOX_APP_KEY: ${DROPBOX_APP_KEY:-}
+  DROPBOX_APP_SECRET: ${DROPBOX_APP_SECRET:-}
+  # An off-site target set here wins over the one chosen in the app.
   BACKUP_OFFSITE_REPOSITORY: ${BACKUP_OFFSITE_REPOSITORY:-}
-  # Sign-in for the off-site target. Only the pair it uses is needed.
+  # Sign-in for that target. Only the pair it uses is needed.
   RESTIC_REST_USERNAME: ${RESTIC_REST_USERNAME:-}
   RESTIC_REST_PASSWORD: ${RESTIC_REST_PASSWORD:-}
   AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
   AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+  AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-}
   B2_ACCOUNT_ID: ${B2_ACCOUNT_ID:-}
   B2_ACCOUNT_KEY: ${B2_ACCOUNT_KEY:-}
 
@@ -76,6 +85,13 @@ services:
       NUXT_SESSION_SECRET: ${SESSION_SECRET:-}
       NUXT_SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
+      # Relio's own registration with each provider, for the off-site copy. Empty means not set up.
+      GOOGLE_BACKUP_CLIENT_ID: ${GOOGLE_BACKUP_CLIENT_ID:-}
+      GOOGLE_BACKUP_CLIENT_SECRET: ${GOOGLE_BACKUP_CLIENT_SECRET:-}
+      DROPBOX_APP_KEY: ${DROPBOX_APP_KEY:-}
+      DROPBOX_APP_SECRET: ${DROPBOX_APP_SECRET:-}
+      # Only whether it is set: the address itself can hold a password.
+      BACKUP_OFFSITE_IN_ENV: ${BACKUP_OFFSITE_REPOSITORY:+yes}
     volumes:
       - documents:/data/documents
       - backup-state:/data/backup-state:ro
@@ -106,6 +122,8 @@ services:
       migrate:
         condition: service_completed_successfully
     init: true
+    # The sign-in for the off-site copy, while it is in use.
+    tmpfs: ["/run/offsite:mode=700,size=1m"]
     # Reads files that belong to the web user, and writes to a folder on the host.
     cap_drop: [ALL]
     cap_add: [DAC_OVERRIDE]
@@ -132,6 +150,8 @@ services:
       postgres:
         condition: service_healthy
     init: true
+    # The sign-in for the off-site copy, while it is in use.
+    tmpfs: ["/run/offsite:mode=700,size=1m"]
     cap_drop: [ALL]
     cap_add: [DAC_OVERRIDE, CHOWN, FOWNER]
     security_opt: ["no-new-privileges:true"]

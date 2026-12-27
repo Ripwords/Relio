@@ -1,11 +1,17 @@
 #!/bin/sh
-# Runs the backup and restore scripts against real Postgres, restic and an append-only rest-server.
+# Runs the backup and restore scripts against real Postgres, restic, an append-only rest-server,
+# and S3 storage served by rclone, which stands in for the place chosen in the app.
 # Usage: apps/backup/test.sh   Needs Docker. Removes everything it starts.
+# RELIO_TEST_DIR names another folder for its files, when Docker cannot mount the one the code is in.
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 # Beside the code, because Docker Desktop does not share the system's temporary folder.
-tmp=$(mktemp -d "$root/backups.test.XXXXXX")
+tmp=$(mktemp -d "${RELIO_TEST_DIR:-$root}/backups.test.XXXXXX")
 offsite=relio-test-offsite
+cloud=relio-test-cloud
+key_id=relio-test-key-id
+secret=relio-test-secret-key-0001
+app_key=an-app-key-of-enough-length-00000001
 passed=0
 
 write_env() {
@@ -15,11 +21,13 @@ APP_PASSWORD=unused
 BACKUP_PASSWORD=${1:-a-test-password-of-enough-length-0001}
 BACKUP_DIR=$tmp/backups
 BACKUP_OFFSITE_REPOSITORY=${2:-}
+ENCRYPTION_KEY=$app_key
+${3:-}
 ENV
 }
 stack() { p=$1; shift; docker compose --progress quiet -p "relio-test-$p" --env-file "$tmp/env" -f "$root/docker-compose.yml" "$@"; }
 cleanup() {
-  docker rm -fv "$offsite" >/dev/null 2>&1 || true
+  docker rm -fv "$offsite" "$cloud" >/dev/null 2>&1 || true
   for p in a b; do stack "$p" --profile restore down -v --remove-orphans >/dev/null 2>&1 || true; done
   rm -rf "$tmp"
 }
@@ -61,6 +69,21 @@ purge_document() {
 names() { sql "$1" -c "select string_agg(file_name, ' ' order by file_name) from documents"; }
 files() { tool "$1" 'cd /documents && for f in *; do [ "$(sha256sum < "$f" | cut -d" " -f1)" = "$f" ] || echo damaged; done; ls | wc -l' | tr -d ' '; }
 status() { tool "$1" 'cat /state/status.json'; }
+# The settings as the app writes them (s3Settings), encrypted as the app encrypts them (encryptText).
+choose() {
+  settings=$(printf '[offsite]\ntype = s3\nprovider = Other\nendpoint = http://%s:9000\nregion = us-east-1\naccess_key_id = %s\nsecret_access_key = %s\nno_check_bucket = true\n\n[relio]\ntype = alias\nremote = offsite:%s/relio\n' "${4:-$cloud}" "$key_id" "$2" "$3")
+  stored=$(stack "$1" run --rm -T --no-deps -e SETTINGS="$settings" --entrypoint node restore --input-type=module -e "
+    import { createCipheriv, hkdfSync, randomBytes } from 'node:crypto'
+    const salt = randomBytes(16), iv = randomBytes(12)
+    const cipher = createCipheriv('aes-256-gcm', Buffer.from(hkdfSync('sha256', process.env.ENCRYPTION_KEY, salt, 'relio', 32)), iv)
+    const text = Buffer.concat([cipher.update(process.env.SETTINGS), cipher.final()])
+    process.stdout.write(Buffer.concat([salt, iv, cipher.getAuthTag(), text]).toString('base64'))")
+  sql "$1" -c "delete from backup_destination; insert into backup_destination (provider, detail, encrypted_settings, test_requested_at) values ('s3', '$3', '$stored', now())"
+}
+send_test() { stack "$1" run --rm -T --no-deps backup offsite-test.sh; }
+tested() { sql "$1" -c "select coalesce(test_problem, 'ok') from backup_destination where tested_at >= test_requested_at"; }
+# What is in the cloud, seen with the storage's own keys rather than through Relio.
+cloud() { tool a "RCLONE_CONFIG=/dev/null RCLONE_CONFIG_C_TYPE=s3 RCLONE_CONFIG_C_PROVIDER=Other RCLONE_CONFIG_C_ENDPOINT=http://$cloud:9000 RCLONE_CONFIG_C_ACCESS_KEY_ID=$key_id RCLONE_CONFIG_C_SECRET_ACCESS_KEY=$secret rclone $*"; }
 snapshot() { tool "$1" 'RESTIC_REPOSITORY=/backups RESTIC_PASSWORD=$BACKUP_PASSWORD restic snapshots --json' | tr ',' '\n' | sed -n 's/.*"short_id":"\([^"]*\)".*/\1/p' | sed -n "${2}p"; }
 
 write_env
@@ -126,7 +149,77 @@ refused 'the off-site copy cannot be deleted' 403 tool a 'RESTIC_REPOSITORY=$BAC
 docker rm -fv "$offsite" >/dev/null
 docker run -d --name "$offsite" --network relio-test-a_default --memory 128m -e OPTIONS=--append-only restic/rest-server:0.14.0 >/dev/null
 refused 'an off-site target that turns the sign-in away is an error' 'cannot be opened' backup a
-case $(status a) in *'"ok":true,"offsite":"failed"}') pass 'and the local copy still counts' ;; *) fail "status: $(status a)" ;; esac
+case $(status a) in *'"ok":true,"offsite":"failed","offsiteProblem":"signIn"}') pass 'and the local copy still counts' ;; *) fail "status: $(status a)" ;; esac
+
+# The place chosen in the app, which .env no longer names.
+docker rm -fv "$offsite" >/dev/null
+write_env
+docker run -d --name "$cloud" --network relio-test-a_default --memory 128m --entrypoint rclone relio-backup:latest serve s3 --addr :9000 --auth-key "$key_id,$secret" /srv >/dev/null
+tries=0
+until cloud mkdir c:relio-copy >/dev/null 2>&1; do tries=$((tries + 1)); [ "$tries" -lt 20 ] || fail 'the stand-in storage did not start'; sleep 1; done
+
+backup a >> "$tmp/log" 2>&1
+case $(status a) in *'"ok":true,"offsite":"off"}') pass 'with nothing chosen there is no off-site copy' ;; *) fail "status: $(status a)" ;; esac
+
+choose a "$secret" relio-copy
+send_test a >> "$tmp/log" 2>&1
+same 'a test file reaches the place chosen in the app' ok "$(tested a)"
+same 'and is deleted again' '' "$(cloud lsf -R c:relio-copy)"
+holds 'and a first copy is asked for at once' tool a 'test -e /state/run-now'
+backup a >> "$tmp/log" 2>&1 || { cat "$tmp/log"; fail 'copy to the place chosen in the app'; }
+case $(status a) in *'"ok":true,"offsite":"ok"}') pass 'the copy goes there' ;; *) fail "status: $(status a)" ;; esac
+case $(tool a 'cat /state/offsite.json') in '{"at":"20'*'Z","bytes":'[1-9]*'}') pass 'with its time and size recorded' ;; *) fail "offsite.json: $(tool a 'cat /state/offsite.json')" ;; esac
+holds 'the request for a copy is used up' tool a 'test ! -e /state/run-now'
+holds 'part of it was read back this week' tool a 'test "$(cat /state/offsite-checked)" = "$(date +%G-%V)"'
+if cloud cat c:relio-copy/relio/data | grep -aq 'Private Name'; then fail 'it is encrypted there'; else pass 'it is encrypted there'; fi
+there() { tool a "export RCLONE_CONFIG=/run/offsite/t.conf RESTIC_PASSWORD=\$BACKUP_PASSWORD; . offsite-lib.sh; mkdir -p /run/offsite; offsite_settings \$RCLONE_CONFIG && restic -r rclone:relio: $*"; }
+here() { tool a "RESTIC_REPOSITORY=/backups RESTIC_PASSWORD=\$BACKUP_PASSWORD restic $*"; }
+count() { "$1" snapshots --json | tr ',' '\n' | grep -c '"short_id"'; }
+same 'it holds the same backups as the local copy' "$(count here)" "$(count there)"
+# Every run copies a new backup there. Without pruning, the two runs below would leave two more there than here.
+add_document a five
+backup a >> "$tmp/log" 2>&1
+backup a >> "$tmp/log" 2>&1
+same 'and is pruned by the same rule' "$(count here)" "$(count there)"
+
+write_env '' "s3:http://$cloud:9000/relio-copy/relio" "AWS_ACCESS_KEY_ID=$key_id
+AWS_SECRET_ACCESS_KEY=$secret"
+docker network connect relio-test-b_default "$cloud"
+restore b --force --offsite > "$tmp/log-b" 2>&1 || { cat "$tmp/log-b"; fail 'restore from the cloud copy alone'; }
+same 'a new server restores from the cloud copy alone, with the keys in .env' 'five four three' "$(names b)"
+same 'and every file is intact' 3 "$(files b)"
+write_env
+restore b --force --offsite > "$tmp/log-b" 2>&1 || { cat "$tmp/log-b"; fail 'restore from the place chosen in the app'; }
+same 'afterwards it restores from the place chosen in the app' 'five four three' "$(names b)"
+sql b -c 'delete from backup_destination'
+refused 'with nowhere to read from, it says what to set' 'use --from google' restore b --force --offsite
+refused 'an unknown place to sign in to is refused' Usage restore b --from icloud
+
+# The service as it runs every day: it notices the request, sends the file, then makes the copy.
+before=$(tool a 'cat /state/offsite.json')
+choose a "$secret" relio-copy
+stack a up -d --no-deps backup >/dev/null 2>&1
+tries=0
+until [ "$(tested a)" = ok ]; do tries=$((tries + 1)); [ "$tries" -lt 40 ] || fail 'the running service answers a request for a test file'; sleep 1; done
+pass 'the running service answers a request for a test file'
+tries=0
+until [ "$(tool a 'cat /state/offsite.json')" != "$before" ]; do tries=$((tries + 1)); [ "$tries" -lt 60 ] || fail 'and then makes the copy that was asked for'; sleep 1; done
+pass 'and then makes the copy that was asked for'
+stack a rm -sf backup >/dev/null 2>&1
+
+choose a wrong-secret-key-000000001 relio-copy
+send_test a >> "$tmp/log" 2>&1
+same 'keys the storage turns away are a sign-in problem' signIn "$(tested a)"
+refused 'and stop the copy at once' 'off-site' backup a
+case $(status a) in *'"ok":true,"offsite":"failed","offsiteProblem":"signIn"}') pass 'while the local copy still counts' ;; *) fail "status: $(status a)" ;; esac
+choose a "$secret" no-such-bucket
+send_test a >> "$tmp/log" 2>&1
+same 'a bucket that is not there is named as that' notFound "$(tested a)"
+choose a "$secret" relio-copy relio-test-nowhere
+send_test a >> "$tmp/log" 2>&1
+same 'storage that cannot be reached is named as that' unreachable "$(tested a)"
+sql a -c 'delete from backup_destination'
+docker rm -fv "$cloud" >/dev/null
 
 write_env
 mv "$tmp/backups" "$tmp/unplugged"
@@ -142,5 +235,5 @@ case $(status a) in *'"ok":false,"offsite":"off"}') pass 'and is reported' ;; *)
 write_env change-me-run-openssl-rand-hex-32
 refused 'the example password is refused' 'set BACKUP_PASSWORD' stack a run --rm -T --no-deps backup
 
-if grep -E 'Private Name|a-test-password' "$tmp/log" "$tmp/log-b"; then fail 'logs hold nothing private'; else pass 'logs hold nothing private'; fi
+if grep -E "Private Name|a-test-password|$secret|$app_key" "$tmp/log" "$tmp/log-b"; then fail 'logs hold nothing private'; else pass 'logs hold nothing private'; fi
 echo "$passed checks passed"

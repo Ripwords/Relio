@@ -7,6 +7,7 @@ import {
 } from 'drizzle-orm/pg-core'
 import type { AiServiceKind } from '../shared/ai-services'
 import type { MailProblem } from '../shared/mail'
+import type { OffsiteProblem, OffsiteProvider } from '../shared/offsite'
 import type { RecordKind } from '../shared/records'
 import type { FiledSnapshot } from '../server/services/filing'
 
@@ -205,6 +206,21 @@ export const settings = pgTable('settings', {
   key: text('key').primaryKey(),
   value: text('value').notNull(),
 })
+
+/** Where the copy of each backup away from this server goes. One at a time. */
+export const backupDestination = pgTable('backup_destination', {
+  only: boolean('only').primaryKey().default(true),
+  provider: text('provider').$type<OffsiteProvider>().notNull(),
+  /** The bucket, for storage that has one. */
+  detail: text('detail'),
+  /** The sign-in and where to put the copy, encrypted. Only the backup container opens it. */
+  encryptedSettings: text('encrypted_settings').notNull(),
+  connectedAt: at('connected_at').notNull().defaultNow(),
+  /** Set by the app. The backup container sends a test file and records how it went. */
+  testRequestedAt: at('test_requested_at'),
+  testedAt: at('tested_at'),
+  testProblem: text('test_problem').$type<OffsiteProblem>(),
+}, t => [check('backup_destination_only', sql`${t.only}`)])
 
 /** The AI services someone has added. At most one is in use, and reading is off when none is. */
 export const aiServices = pgTable('ai_services', {

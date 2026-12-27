@@ -12,6 +12,7 @@ status=/state/status.json
 
 due() {
   [ -e "$status" ] || return 0
+  [ ! -e /state/run-now ] || return 0
   now=$(date +%s)
   last=$(stat -c %Y "$status")
   if grep -qE '"ok":false|"offsite":"failed"' "$status"; then [ $((now - last)) -ge 3600 ]; return; fi
@@ -20,10 +21,16 @@ due() {
   [ "$last" -lt "$slot" ]
 }
 
-trap 'exit 0' INT TERM
+# Answers "Send a test file" in the app within seconds, also while a backup runs.
+while :; do
+  offsite-test.sh || true
+  sleep 5
+done &
+watcher=$!
+trap 'kill "$watcher" 2> /dev/null; exit 0' INT TERM
 echo "backup: daily at $at"
 while :; do
-  pause=60
+  pause=15
   if due; then
     code=0
     backup.sh || code=$?
