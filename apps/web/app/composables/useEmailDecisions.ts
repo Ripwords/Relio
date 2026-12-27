@@ -1,3 +1,4 @@
+import type { FoundKept, FoundRef, PickOffer } from '~~/server/services/mail-search'
 import type { KeepResult, KeptReading } from '~~/server/services/mailboxes'
 import { filedByYear, filedElsewhere } from '~~/shared/filed'
 
@@ -96,5 +97,19 @@ export function useEmailDecisions() {
     })
   }
 
-  return { decide, undo, act, busy, progress }
+  /**
+   * Keeps emails a search found. Their files are read as kept emails are, which is what fills a month with its payslip.
+   * Returns the senders worth picking up from now on, or null when nothing could be kept.
+   */
+  async function keepFound(person: string, refs: FoundRef[], pay: boolean): Promise<PickOffer[] | null> {
+    let result: FoundKept | undefined
+    if (!await act(async () => { result = await send<FoundKept>('/api/emails/found', 'POST', { person, refs, pay }) }) || !result) return null
+    const { already, offers } = result
+    if (already && !result.kept.length) toast.add({ title: already === 1 ? 'That email is already in Records' : 'Those emails are already in Records', color: 'neutral', icon: 'i-lucide-check' })
+    // Reading can take a while, and the person does not have to wait for it.
+    void report(result, [])
+    return offers
+  }
+
+  return { decide, keepFound, undo, act, busy, progress }
 }

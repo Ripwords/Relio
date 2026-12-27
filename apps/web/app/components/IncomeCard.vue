@@ -75,6 +75,12 @@ async function useEntries(): Promise<void> {
   }] })
 }
 const missing = computed(() => payslips && missingMonths(payslips))
+/** The months with no payslip, to ask the mailbox for. Only offered to someone who has a mailbox connected. */
+const missingPeriods = computed(() => (payslips?.months ?? []).flatMap((m, i) => m.state === 'missing' ? [`${year}-${String(i + 1).padStart(2, '0')}`] : []))
+const { data: mailboxes } = useFetch('/api/mailboxes', { key: 'mailboxes' })
+const { person } = await useScope()
+const hasMail = computed(() => mailboxes.value?.some(m => m.personId === person.value?.id) ?? false)
+const lookInMail = useMailLookup()
 /** What brings a figure back that only some payslips show. */
 const lackingFix = 'To count it, open that month\u2019s payslip above and read it again, or enter the year\u2019s total under Edit.'
 /** One box for each month. A month with a payslip filed under this year opens it, or the first of several. */
@@ -268,7 +274,10 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
         </li>
       </ol>
       <p class="text-sm text-default">{{ payslipLine(payslips) }}</p>
-      <p v-if="missing" class="text-sm text-default">{{ missing }}</p>
+      <div v-if="missing" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <p class="min-w-0 text-sm text-default">{{ missing }}</p>
+        <UButton v-if="hasMail && person" :label="lookLabel(missingPeriods.length)" icon="i-lucide-mail-search" color="neutral" variant="outline" class="shrink-0" @click="lookInMail({ personId: person.id, job: { id: source.id, name: source.name, months: missingPeriods } })" />
+      </div>
       <p v-if="added" class="text-sm text-muted">{{ added }}</p>
       <!-- Adding payslips together on the person's word changes the tax counted, so the way back stays here and not in a message that goes away. -->
       <div v-for="line in apartShown" :key="`${line.month} ${line.pairs.map(p => `${p.a} ${p.b}`).join(' ')}`" class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">

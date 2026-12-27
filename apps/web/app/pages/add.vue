@@ -60,6 +60,11 @@ async function added(sent: { id: string, personId: string, year: number }[]): Pr
   else if (sent.length) await navigateTo('/records')
 }
 
+/** An email already in a connected mailbox is fetched from there, by its link or by a search. */
+const { data: mailboxes } = await useFetch('/api/mailboxes', { key: 'mailboxes' })
+const lookInMail = useMailLookup()
+const hasMail = computed(() => mailboxes.value?.some(m => m.personId === scope.person.value?.id) ?? false)
+
 const phoneLink = usePhoneLink()
 async function fromPhone(): Promise<void> {
   const person = scope.person.value
@@ -93,6 +98,7 @@ async function fromPhone(): Promise<void> {
         <UButton label="Choose files" icon="i-lucide-upload" size="xl" block color="neutral" variant="outline" :disabled="!!uploading" @click="picker?.click()" />
         <!-- A phone has its own camera. This is for a computer, with the phone beside it. -->
         <UButton label="Add from your phone" icon="i-lucide-qr-code" size="xl" block color="neutral" variant="ghost" class="pointer-coarse:hidden" :disabled="!!uploading" @click="fromPhone" />
+        <UButton v-if="hasMail && !attachTo" label="Paste an email link" icon="i-lucide-mail-search" size="xl" block color="neutral" variant="ghost" :disabled="!!uploading" @click="lookInMail({ personId: scope.person.value.id })" />
         <p class="text-sm text-muted" aria-live="polite">{{ uploading ? `Adding ${uploading}` : 'Photos and PDFs. Keep the paper originals too.' }}</p>
         <input ref="camera" type="file" accept="image/*" capture="environment" class="hidden" aria-label="Take a photo" @change="picked">
         <input ref="picker" type="file" accept="image/jpeg,image/png,image/heic,image/heif,application/pdf,.heic,.heif" multiple class="hidden" aria-label="Choose files" @change="picked">

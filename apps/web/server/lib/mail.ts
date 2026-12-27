@@ -1,5 +1,6 @@
-import { ImapFlow, type FetchMessageObject, type ListResponse, type MessageStructureObject } from 'imapflow'
+import { ImapFlow, type FetchMessageObject, type ListResponse, type MessageStructureObject, type SearchObject } from 'imapflow'
 import type { MailHeader } from './mail-rules'
+import type { MailQuery } from './mail-search'
 
 export interface MailAccount { host: string, address: string, password: string }
 export interface MailSummary extends MailHeader { uid: number, messageId: string | null, to: string[], sentOn: string }
@@ -17,6 +18,12 @@ export interface MailReader {
   open(path: string, uid: number): Promise<Uint8Array | null>
   /** Looks in every folder, because mail gets moved. */
   openById(messageId: string): Promise<Uint8Array | null>
+  /** Every folder that can be opened, also the ones a check leaves out. For a search someone asked for. */
+  everyFolder(): Promise<string[]>
+  /** Whether the server understands Gmail's own search words. */
+  gmail: boolean
+  /** The newest mail in a folder that fits, oldest first and at most so many. A folder or a question the server refuses finds nothing. */
+  find(path: string, query: MailQuery, most: number): Promise<{ uidValidity: string, messages: MailSummary[], more: boolean }>
 }
 export type WithMail = <T>(account: MailAccount, use: (mail: MailReader) => Promise<T>) => Promise<T>
 
@@ -26,6 +33,9 @@ export class MailFailed extends Error {
     this.name = 'MailFailed'
   }
 }
+
+export interface Days { since: string, before?: string }
+const shifted = (date: string, by: number): string => new Date(Date.parse(`${date}T00:00:00Z`) + by * 86_400_000).toISOString().slice(0, 10)
 
 const MAX_MESSAGE = 30 * 1024 * 1024
 const NOT_READ = new Set(['\\Sent', '\\Drafts', '\\Junk', '\\Trash', '\\Flagged', '\\Important'])
@@ -37,6 +47,25 @@ export function foldersToRead(list: Pick<ListResponse, 'path' | 'specialUse' | '
   return all ? [all.path] : open.filter(f => !NOT_READ.has(f.specialUse ?? '')).map(f => f.path)
 }
 
+/** Where someone's own search looks: everything that can be opened. Gmail's folder with everything stands for its labels, and the bin and spam are added to it. */
+export function foldersToSearch(list: Pick<ListResponse, 'path' | 'specialUse' | 'flags'>[]): string[] {
+  const open = list.filter(f => !f.flags.has('\\Noselect') && !f.flags.has('\\NonExistent') && f.specialUse !== '\\Drafts')
+  const all = open.find(f => f.specialUse === '\\All')
+  return (all ? [all, ...open.filter(f => f.specialUse === '\\Junk' || f.specialUse === '\\Trash')] : open).map(f => f.path)
+}
+
+/** A question in the mail server's terms. Days are asked a day wide on each side, as its clock may not be Malaysia's. */
+export function toSearch({ from, subject, text, since, before, messageId, uid, raw, gmailThread, gmailMessage, any }: MailQuery): SearchObject {
+  const days = since ? searchDays({ since, before }) : before ? { before: shifted(before, 1) } : {}
+  return {
+    ...(from ? { from } : {}), ...(subject ? { subject } : {}), ...(text ? { text } : {}), ...days,
+    ...(messageId ? { header: { 'message-id': messageId } } : {}), ...(uid ? { uid: String(uid) } : {}), ...(raw ? { gmraw: raw } : {}),
+    // Sent as X-GM-THRID and X-GM-MSGID to a server with Gmail's extension.
+    ...(gmailThread ? { threadId: gmailThread } : {}), ...(gmailMessage ? { emailId: gmailMessage } : {}),
+    ...(any?.length ? { or: any.map(toSearch) } : {}),
+  }
+}
+
 export function fileNames(part: MessageStructureObject | undefined): string[] {
   if (!part) return []
   const name = part.dispositionParameters?.filename ?? part.parameters?.name
@@ -45,8 +74,6 @@ export function fileNames(part: MessageStructureObject | undefined): string[] {
 
 const day = (date: Date): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }).format(date)
 
-export interface Days { since: string, before?: string }
-const shifted = (date: string, by: number): string => new Date(Date.parse(`${date}T00:00:00Z`) + by * 86_400_000).toISOString().slice(0, 10)
 
 /** A mail server counts days by its own clock, which can be most of a day from Malaysia's. Asking for a day more on each side misses nothing. */
 export const searchDays = ({ since, before }: Days): Days => ({ since: shifted(since, -1), ...(before ? { before: shifted(before, 1) } : {}) })
@@ -127,6 +154,24 @@ function readerFor(client: ImapFlow): MailReader {
         if (bytes) return bytes
       }
       return null
+    },
+    everyFolder: async () => foldersToSearch(await client.list()),
+    gmail: client.capabilities.has('X-GM-EXT-1'),
+    async find(path, query, most) {
+      try {
+        return await inFolder(path, async () => {
+          const box = client.mailbox
+          if (!box) throw new MailFailed('unreachable')
+          const uids = (await client.search(toSearch(query), { uid: true }) || []).sort((a, b) => b - a)
+          const some = uids.slice(0, most)
+          return { uidValidity: String(box.uidValidity), messages: await summaries(some, { since: query.since ?? '0000-01-01', ...(query.before ? { before: query.before } : {}) }), more: uids.length > some.length }
+        })
+      }
+      catch (error) {
+        // A server that cannot search a folder, or does not know a way of asking, has found nothing there. A lost connection is another matter.
+        if (error instanceof MailFailed || !client.usable) throw new MailFailed('unreachable')
+        return { uidValidity: '', messages: [], more: false }
+      }
     },
   }
   return reader

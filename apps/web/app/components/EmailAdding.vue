@@ -156,6 +156,15 @@ onUnmounted(() => clearInterval(timer))
             </li>
           </ul>
         </section>
+        <section v-if="opened.picked.length">
+          <h3 class="text-sm font-medium text-highlighted">Senders you always pick up</h3>
+          <ul class="divide-y divide-default">
+            <li v-for="p in opened.picked" :key="p.id" class="flex items-center justify-between gap-3 py-2">
+              <span class="min-w-0"><span class="block wrap-anywhere">{{ p.sender }}</span><span v-if="p.words" class="block text-sm text-muted wrap-anywhere">With “{{ p.words }}” in the subject</span></span>
+              <UButton label="Remove" color="neutral" variant="ghost" class="shrink-0" :aria-label="`Remove ${p.sender}`" @click="act(() => send(`/api/mail-picks/${p.id}`, 'DELETE'), 'No longer picked up by itself')" />
+            </li>
+          </ul>
+        </section>
         <div class="flex flex-wrap gap-2">
           <UButton v-if="opened.problem === 'signIn'" label="Enter the password" @click="signInAgain()" />
           <UButton v-else :label="opened.checking ? 'Checking' : 'Check now'" :loading="opened.checking || busy" @click="act(() => send(`/api/mailboxes/${opened!.id}/check`, 'POST'))" />

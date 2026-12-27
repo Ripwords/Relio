@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onlyMailLinks } from '~~/shared/mail-link'
 useHead({ title: 'From your email · Relio' })
 const scope = await useScope()
 if (!scope.person.value) await navigateTo('/')
@@ -18,6 +19,20 @@ const chosen = ref(new Map<number, boolean>())
 const isOpen = (year: number): boolean => openYear(years.value, year, chosen.value)
 const setOpen = (year: number, open: boolean): void => { chosen.value = new Map(chosen.value).set(year, open) }
 const opened = ref<{ find: EmailItem, aside: boolean }>()
+
+/** For anything the hourly check did not pick up. A job's missing months arrive in the address, from Home or the year's checks, and are looked for at once. */
+const lookInMail = useMailLookup()
+const wanted = reactive({ text: '', month: '' })
+function lookFor(): void {
+  if (scope.person.value && wanted.text.trim()) lookInMail({ personId: scope.person.value.id, text: wanted.text.trim(), month: wanted.month || null })
+}
+const route = useRoute()
+onMounted(() => {
+  const months = String(route.query.months ?? '').split(',').filter(m => /^\d{4}-(0[1-9]|1[0-2])$/.test(m))
+  if (!scope.person.value || typeof route.query.job !== 'string' || !months.length) return
+  lookInMail({ personId: scope.person.value.id, job: { id: route.query.job, months } })
+  void navigateTo({ path: '/emails' }, { replace: true })
+})
 const panel = ref(false)
 function open(find: EmailItem, isAside: boolean): void {
   opened.value = { find, aside: isAside }
@@ -50,6 +65,15 @@ function open(find: EmailItem, isAside: boolean): void {
       <p class="text-muted">{{ connected ? 'Nothing is waiting. New emails that may matter for tax show up here.' : 'Connect a mailbox and Relio looks for payslips, receipts and insurance statements for you.' }}</p>
       <UButton v-if="!connected" to="/settings#email" label="Connect a mailbox" />
     </div>
+    <FoldSection v-if="connected" id="look" title="Look for an email" hint="For anything Relio did not pick up">
+      <form class="flex flex-wrap items-end gap-2" @submit.prevent="lookFor">
+        <UFormField label="Sender, subject, or a link to the email" help="Paste links copied from your webmail, one to a line, to go straight to those emails." class="min-w-0 grow basis-full">
+          <UTextarea v-model="wanted.text" autocomplete="off" autoresize :rows="1" :maxrows="6" class="w-full" maxlength="4000" aria-label="Sender, subject, or a link to the email" @keydown.enter.exact.prevent="lookFor" />
+        </UFormField>
+        <UFormField v-if="!onlyMailLinks(wanted.text)" label="Month (optional)"><UInput v-model="wanted.month" type="month" class="w-44" /></UFormField>
+        <UButton type="submit" label="Look" color="neutral" variant="outline" :disabled="!wanted.text.trim()" />
+      </form>
+    </FoldSection>
     <FoldSection v-if="aside.length" :title="`Set aside (${aside.length})`" hint="Open one to bring it back. They leave this list after 30 days.">
       <ul><li v-for="find in aside" :key="find.id" class="flex"><EmailRow :find="find" :this-year="thisYear" @open="open(find, true)" /></li></ul>
     </FoldSection>

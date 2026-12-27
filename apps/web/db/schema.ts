@@ -6,7 +6,7 @@ import {
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core'
 import type { AiServiceKind } from '../shared/ai-services'
-import type { MailProblem } from '../shared/mail'
+import type { MailProblem, MailWhat } from '../shared/mail'
 import type { OffsiteProblem, OffsiteProvider } from '../shared/offsite'
 import type { LinkFileStatus } from '../shared/phone-link'
 import type { RecordKind } from '../shared/records'
@@ -505,3 +505,14 @@ export const mailSkips = pgTable('mail_skips', {
   mailboxId: uuid('mailbox_id').notNull().references(() => mailboxes.id, { onDelete: 'cascade' }),
   sender: text('sender').notNull(),
 }, t => [uniqueIndex('mail_skips_sender').on(t.mailboxId, t.sender)])
+
+/** Senders someone always wants picked up, though nothing about their mail says tax. The opposite of a skip. */
+export const mailPicks = pgTable('mail_picks', {
+  id: id(),
+  mailboxId: uuid('mailbox_id').notNull().references(() => mailboxes.id, { onDelete: 'cascade' }),
+  sender: text('sender').notNull(),
+  /** Words the subject must have, separated by spaces. Null takes everything from the sender. */
+  words: text('words'),
+  /** What their mail is listed as when nothing else says. */
+  what: text('what').$type<MailWhat>().notNull(),
+}, t => [uniqueIndex('mail_picks_sender').on(t.mailboxId, t.sender)])

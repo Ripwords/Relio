@@ -29,6 +29,8 @@ function exchange(): Exchange | null {
 const { atEnd, toEnd, restart } = useFollowEnd(() => [messages.value, status.value], exchange)
 watch(chatId, restart, { flush: 'sync' })
 const composer = useTemplateRef('composer')
+const lookInMail = useMailLookup()
+const fetchMail = (links: string): void => { if (scope.person.value) lookInMail({ personId: scope.person.value.id, text: links }) }
 async function following(sending: () => Promise<void>): Promise<void> {
   toEnd()
   await sending()
@@ -81,7 +83,7 @@ const openDocument = (id: string) => navigateTo({ path: '/records', query: { doc
       <div class="sticky bottom-[calc(57px+env(safe-area-inset-bottom))] z-[5] bg-default pb-4 sm:bottom-0">
         <UButton v-if="!atEnd && messages.length" icon="i-lucide-arrow-down" color="neutral" variant="outline" aria-label="Go to the latest message" class="absolute -top-10 right-0" @click="toEnd()" />
         <p class="min-h-7 text-sm text-muted" role="status">{{ status }}</p>
-        <ChatComposer ref="composer" v-model:text="text" v-model:files="files" :busy="busy" :stopping="stopping" :service="isNew && !live ? settings.reader.name : null" @send="following(submit)" @stop="stop" />
+        <ChatComposer ref="composer" v-model:text="text" v-model:files="files" :busy="busy" :stopping="stopping" :service="isNew && !live ? settings.reader.name : null" @send="following(submit)" @stop="stop" @fetch="fetchMail" />
       </div>
     </template>
 

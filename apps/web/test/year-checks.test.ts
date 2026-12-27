@@ -179,7 +179,8 @@ describe('a messy year', () => {
   it('finds the months with no payslip, for each employer', () => {
     expect(one('missingPayslips')).toMatchObject({
       severity: 'look', title: 'Payslips missing', detail: 'KEJORA TECH SDN BHD: no payslip for May, September and December (8 of 12 kept).',
-      items: [{ type: 'income', id: ids.kejora }], action: { label: 'Add payslips', to: '/add' },
+      // A mailbox is connected, so the row opens a search of it for those months.
+      items: [{ type: 'income', id: ids.kejora }], action: { label: 'Look in my email', to: `/emails?job=${ids.kejora}&months=2026-05,2026-09,2026-12` },
     })
   })
 

@@ -37,6 +37,16 @@ const NOISE = /\b(otp|tac|one.time (?:pass|code)|verification code|password rese
  * Money received is recognised only when asked for with `credit`: most of it is not income, so the mailbox checks never collect it
  * by themselves and a bank's notice is added by hand. Without it, such an email is whatever the other signs make of it.
  */
+/** A bank names its files without spaces, such as RemittanceAdvice-0012.pdf. */
+const saidBy = ({ subject, attachments }: Pick<MailHeader, 'subject' | 'attachments'>): string =>
+  `${subject}\n${attachments.join(' ').replace(/[_.]+/g, ' ').replace(/-+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2')}`
+
+/**
+ * Whether an email reads like a bank's or e-wallet's notice of money received, whatever the mailbox checks do with such mail.
+ * Someone who looks for one on purpose can keep it as that, and its sender is never offered to be picked up always: too many are not income.
+ */
+export const moneyReceived = (header: Pick<MailHeader, 'subject' | 'attachments'>): boolean => CREDIT.test(saidBy(header)) && !NOT_CREDIT.test(saidBy(header))
+
 export function likelyTax({ from, subject, attachments }: MailHeader, { credit = false }: { credit?: boolean } = {}): MailWhat | null {
   const files = attachments.join(' ').replace(/[_.]+/g, ' ')
   if (!attachments.length && NOISE.test(subject)) return null
