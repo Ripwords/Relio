@@ -18,17 +18,6 @@ const lhdnStatus = computed(() => {
     lhdn?.due && 'Please look at the table yourself.',
   ].filter(Boolean).join(' ')
 })
-/** How the weekly look for the Act went. Empty before the first one. */
-const lawStatus = computed(() => {
-  const watch = rules.value?.law.watch
-  if (!watch?.state) return ''
-  if (watch.state === 'ok') return watch.checkedOn ? `Last checked ${day(watch.checkedOn)}.` : ''
-  return [
-    'The last check did not work.',
-    watch.checkedOn && `It last worked on ${day(watch.checkedOn)}.`,
-    watch.blind && 'Please look at the page yourself. If the Act is listed there, updating Relio brings the confirmed rules.',
-  ].filter(Boolean).join(' ')
-})
 const problem = ref<{ id: string, text: string } | null>(null)
 async function draft(id: string, title: string): Promise<void> {
   problem.value = null
@@ -70,7 +59,7 @@ async function draft(id: string, title: string): Promise<void> {
           {{ y.year }} rules became law on {{ day(y.law.gazettedOn) }} (<a :href="y.law.url" target="_blank" rel="noopener noreferrer" class="underline">{{ y.act }}, Act {{ y.law.number }}</a>).
         </p>
         <p v-else class="mt-4 text-sm" :class="rules.law.watch?.blind ? 'rounded-xl bg-elevated p-4' : 'text-muted'">
-          The {{ y.year }} rules are not law yet. Every week, Relio looks for {{ y.act }} on <a :href="BUDGET" target="_blank" rel="noopener noreferrer" class="underline">LHDN’s Budget page</a> and treats them as law once the Act is published there. You do not need to do anything. {{ lawStatus }}
+          {{ lawWaiting(y.year, y.act, rules.law.watch).before }}<a :href="BUDGET" target="_blank" rel="noopener noreferrer" class="underline">LHDN’s Budget page</a>{{ lawWaiting(y.year, y.act, rules.law.watch).after }}
         </p>
       </template>
     </template>

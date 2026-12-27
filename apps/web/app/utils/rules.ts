@@ -1,5 +1,6 @@
 import type { EducationLevel, FactKey, MaritalStatus } from '@relio/tax-rules'
 import type { Condition } from '../../shared/rules'
+import { day } from './format'
 import { educationItems, maritalItems } from './labels'
 
 export type ConditionPart = Condition[number]
@@ -80,3 +81,21 @@ export const keepAmounts = (words: string): string => words.replaceAll('RM ', 'R
 /** Why a page of rules could not be shown. A failure inside the server has nothing useful to say. */
 export const loadProblem = ({ statusCode, statusMessage }: { statusCode?: number, statusMessage?: string }): string =>
   statusCode !== 500 && statusMessage ? statusMessage : 'Something went wrong. Try again.'
+
+/**
+ * The line under News for a year whose rules are not law yet, as the words before and after the link to LHDN's Budget page.
+ * Once the page has gone unread for a month, Relio can no longer be relied on to see the Act, so the line asks the person to look.
+ */
+export function lawWaiting(year: number, act: string, watch: { state: 'ok' | 'refused' | 'failed' | null, checkedOn: string | null, blind: boolean } | null): { before: string, after: string } {
+  const lead = `The ${year} rules are not law yet.`
+  if (watch?.blind) {
+    return {
+      before: `${lead} Relio has not been able to read `,
+      after: ` ${watch.checkedOn ? `since ${day(watch.checkedOn)}` : 'for a month'}. Look for ${act} there yourself. If it is listed, update Relio to get the confirmed rules.`,
+    }
+  }
+  const status = !watch?.state ? ''
+    : watch.state === 'ok' ? watch.checkedOn ? ` Last checked ${day(watch.checkedOn)}.` : ''
+      : ` The last check did not work.${watch.checkedOn ? ` It last worked on ${day(watch.checkedOn)}.` : ''}`
+  return { before: `${lead} Every week, Relio looks for ${act} on `, after: ` and treats the rules as law by itself once the Act is there.${status}` }
+}

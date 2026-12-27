@@ -12,6 +12,7 @@ import { rulesInUse } from '../server/services/rules'
 import { getSetting } from '../server/services/settings'
 import type { GetPage, Page } from '../server/services/site-reader'
 import { yearView } from '../server/services/year'
+import { lawWaiting } from '../app/utils/rules'
 import { emptyTables, testDb } from './db'
 
 const HOST = 'https://www.hasil.gov.my'
@@ -254,5 +255,27 @@ describe('the weekly look for the Act that makes a year law', () => {
     const full = site({ [LIST]: ok(listing(entry('Akta Kewangan 2026 (Akta 890)'))), [FILE]: ok(act({ words: next.law!.phrases.map(p => p.text) })) })
     expect((await run(full.get, '2027-01-18', [next])).became).toEqual([YEAR])
     expect(await lawOf(db, next)).toMatchObject({ revision: next.revision, seenOn: '2027-01-18' })
+  })
+})
+
+describe('the line under News while a year waits for its Act', () => {
+  const line = (watch: Parameters<typeof lawWaiting>[2]) => { const l = lawWaiting(2027, 'Finance Act 2026', watch); return `${l.before}[LHDN’s Budget page]${l.after}` }
+  const start = 'The 2027 rules are not law yet. Every week, Relio looks for Finance Act 2026 on [LHDN’s Budget page] and treats the rules as law by itself once the Act is there.'
+
+  it('says what Relio does and when it last looked', () => {
+    expect(line({ state: null, checkedOn: null, blind: false })).toBe(start)
+    expect(line(null)).toBe(start)
+    expect(line({ state: 'ok', checkedOn: '2026-12-21', blind: false })).toBe(`${start} Last checked 21 Dec 2026.`)
+  })
+
+  it('says when a check did not work', () => {
+    expect(line({ state: 'failed', checkedOn: '2026-12-14', blind: false })).toBe(`${start} The last check did not work. It last worked on 14 Dec 2026.`)
+    expect(line({ state: 'refused', checkedOn: null, blind: false })).toBe(`${start} The last check did not work.`)
+  })
+
+  it('after a month without a look, asks the person to look and no longer says Relio will see to it', () => {
+    const blind = line({ state: 'failed', checkedOn: '2026-11-23', blind: true })
+    expect(blind).toBe('The 2027 rules are not law yet. Relio has not been able to read [LHDN’s Budget page] since 23 Nov 2026. Look for Finance Act 2026 there yourself. If it is listed, update Relio to get the confirmed rules.')
+    expect(line({ state: 'refused', checkedOn: null, blind: true })).toContain('Relio has not been able to read [LHDN’s Budget page] for a month. Look for')
   })
 })
