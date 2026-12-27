@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { likelyTax, NEW_SIGNS } from '../server/lib/mail-rules'
+import { likelyTax } from '../server/lib/mail-rules'
 
-const guess = (subject: string, attachments: string[] = [], from = 'Bank Alerts <no-reply@bank.example>') => likelyTax({ from, subject, attachments })
+const guess = (subject: string, attachments: string[] = [], from = 'Bank Alerts <no-reply@bank.example>') => likelyTax({ from, subject, attachments }, { credit: true })
 
 describe('money received from a bank or e-wallet', () => {
   it.each([
@@ -91,7 +91,14 @@ describe('money received from a bank or e-wallet', () => {
     expect(guess('Hello there')).toBeNull()
   })
 
-  it('names the signs that are new, so mail already looked through is looked at again for those only', () => {
-    expect(NEW_SIGNS).toEqual(['credit'])
+  it('is not looked for unless asked, so the mailbox checks never collect it by themselves', () => {
+    const unasked = (subject: string, attachments: string[] = []) => likelyTax({ from: 'Bank Alerts <no-reply@bank.example>', subject, attachments })
+    expect(unasked('DFT IBG CREDIT ADVICE')).toBeNull()
+    expect(unasked('You have received a DuitNow transfer')).toBeNull()
+    expect(unasked('Transaction notification', ['Credit_Advice_20261126.pdf'])).toBeNull()
+    expect(unasked('WANG MASUK: RM500.00')).toBeNull()
+    // What the other signs made of an email before money received was known is what they make of it again.
+    expect(unasked('Payment received into your account')).toBe('receipt')
+    expect(unasked('Salary credit advice for November')).toBe('pay')
   })
 })
