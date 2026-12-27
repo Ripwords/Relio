@@ -4,7 +4,7 @@ import type { ReadJob, ReadTally } from './read-many'
 import type { ReadProblem } from './read-problems'
 
 /** What the server can go on with after the request that asked for it has ended. */
-export const JOB_KINDS = ['keep-emails', 'keep-found', 'read-documents', 'check-mail', 'look-through', 'search-mail', 'rule-draft', 'backup-test', 'chat-reply'] as const
+export const JOB_KINDS = ['keep-emails', 'keep-found', 'read-documents', 'check-mail', 'look-through', 'search-mail', 'rule-draft', 'backup-test', 'backup-connect', 'backup-run', 'chat-reply'] as const
 export type JobKind = typeof JOB_KINDS[number]
 export type JobState = 'queued' | 'running' | 'done' | 'failed' | 'cancelled'
 
@@ -54,6 +54,8 @@ export type JobAbout =
   | { kind: 'look-through', year: number, mailboxes: number, found: number, problem: MailProblem | null, /** Every mailbox is through the year. Otherwise the hourly check goes on. */ finished: boolean }
   | { kind: 'search-mail', /** The months of a job's payslips that were looked for. Null for a search in the person's own words. */ months: string[] | null, hits: number }
   | { kind: 'rule-draft', title: string, draftId: string | null }
+  | { kind: 'backup-connect', provider: 'google' | 'dropbox' }
+  | { kind: 'backup-run', mode: 'backup' | 'read' }
   | { kind: 'backup-test', ok: boolean, problem: OffsiteProblem | null }
   | { kind: 'chat-reply', chatId: string }
 

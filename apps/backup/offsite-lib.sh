@@ -13,8 +13,10 @@ export RCLONE_DRIVE_USE_TRASH=false
 
 # Writes the settings chosen in the app to the file named. 1: none is chosen. 2: they cannot be read.
 offsite_settings() {
-  stored=$(psql -qAtX -v ON_ERROR_STOP=1 -c 'select encrypted_settings from backup_destination') || return 2
+  stored=$(psql -qAtX -v ON_ERROR_STOP=1 -c 'select (extract(epoch from connected_at)*1000)::bigint, encrypted_settings from backup_destination') || return 2
   [ -n "$stored" ] || return 1
+  offsite_connected=${stored%%|*}
+  stored=${stored#*|}
   mkdir -p "$offsite_dir"
   printf %s "$stored" | offsite.mjs decrypt > "$1" || { rm -f "$1"; return 2; }
 }
@@ -23,6 +25,7 @@ offsite_settings() {
 offsite_problem() {
   # Not a sign-in problem although Google answers 403: signing in again changes nothing.
   if grep -qiE 'accessNotConfigured|SERVICE_DISABLED|API has not been used in project|before or it is disabled' "$1"; then echo apiOff
+  elif grep -qiE 'wrong password|no key found' "$1"; then echo password
   elif grep -qiE 'storageQuotaExceeded|insufficient_space|insufficient storage|QuotaExceeded|quota exceeded|no space left' "$1"; then echo full
   elif grep -qiE 'invalid_grant|invalid_access_token|expired_access_token|invalid_client|unauthorized|InvalidAccessKeyId|SignatureDoesNotMatch|AccessDenied|expired or revoked|no refresh token' "$1"; then echo signIn
   elif grep -qiE 'NoSuchBucket|bucket does not exist' "$1"; then echo notFound

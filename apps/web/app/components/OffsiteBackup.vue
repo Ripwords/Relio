@@ -1,172 +1,162 @@
 <script setup lang="ts">
-import type { JobView } from '~~/shared/jobs'
-import { OFFSITE_GUIDE, OFFSITE_NAMES, notSetUp, offsiteKept, offsiteLine, s3Problems, type OffsiteProvider, type S3Form } from '../../shared/offsite'
+import { fixes, protection } from '~~/shared/backup'
+import { OFFSITE_GUIDE, OFFSITE_NAMES, notSetUp, offsiteLine, size, s3Problems, type OffsiteProvider, type S3Form } from '~~/shared/offsite'
 
-/**
- * Who: the person who looks after the household's records. Job: keep a copy of the backup somewhere
- * other than this server. Steps: choose where, sign in or paste keys, and Relio sends a test file.
- */
 const { data: settings, refresh } = await useFetch('/api/settings', { key: 'settings' })
 const { act, busy } = useAct()
 const jobs = useJobs()
 const confirm = useConfirm()
-const toast = useToast()
+const active = jobs.active(['backup-run', 'backup-test', 'backup-connect'])
 const offsite = computed(() => settings.value?.offsite)
-
-/** The step in view while connecting. Null shows the choices, or the line once connected. */
-const step = ref<OffsiteProvider | null>(null)
+const report = computed(() => offsite.value?.report)
+const destination = computed(() => offsite.value?.inEnv ? null : offsite.value?.destination)
+const provider = computed(() => offsite.value?.inEnv ? 'env' : destination.value?.provider ?? null)
+const name = computed(() => provider.value === 'env' ? 'Server-managed storage' : provider.value ? OFFSITE_NAMES[provider.value] : '')
 const now = ref(new Date())
 const line = computed(() => offsite.value ? offsiteLine(offsite.value, now.value, settingsTime) : null)
-const kept = computed(() => offsite.value ? offsiteKept(offsite.value) : null)
-const name = computed(() => {
-  const d = offsite.value?.destination
-  return d ? d.provider === 's3' ? d.detail ?? 'your storage' : OFFSITE_NAMES[d.provider] : ''
+const last = computed(() => {
+  const copy = offsite.value?.last
+  if (!provider.value || !copy || (destination.value && Date.parse(copy.at) < Date.parse(destination.value.connectedAt))) return null
+  return copy
+})
+const free = computed(() => line.value?.tone === 'ok' ? report.value?.latest?.free : null)
+const local = computed(() => {
+  const b = settings.value?.backup
+  const recorded = report.value?.history.find(r => r.kind === 'local' && r.ok)?.at
+  return recorded ?? (b && b.state !== 'none' && b.local ? b.finishedAt : null)
+})
+const localFailed = computed(() => {
+  const b = settings.value?.backup
+  return b && b.state !== 'none' && !b.local
+})
+const status = computed(() => protection({
+  local: local.value, copied: last.value?.at ?? null, tested: report.value?.test?.at ?? null,
+  connected: Boolean(provider.value), saved: Boolean(report.value?.saved),
+  failed: Boolean(localFailed.value), problem: line.value?.tone === 'problem' || destination.value?.test.state === 'waiting',
+  testFailed: report.value?.test?.ok === false,
+}, now.value.getTime()))
+const safe = computed(() => status.value === 'protected')
+const summary = computed(() => [safe.value ? 'Protected' : 'Needs attention', name.value,
+  last.value ? settingsTime(new Date(last.value.at)) : local.value ? 'Local only' : 'No backup yet',
+  last.value?.bytes != null ? size(last.value.bytes) : null,
+].filter(Boolean).join(' · '))
+const message = computed(() => {
+  switch (status.value) {
+    case 'connect': return 'Keep a copy away from this server in case you lose it.'
+    case 'save': return 'Save your backup password and document key away from this server.'
+    case 'local': return fixes[report.value?.history.find(r => r.kind === 'local')?.problem ?? 'local']
+    case 'destination': {
+      if (line.value?.action?.kind === 'signIn' && provider.value === 'google') return 'Google sign-in expired. Reconnect to resume copies.'
+      if (line.value?.action?.kind === 'space') return 'Storage is full. Make room before the next copy.'
+      return line.value?.text.split(' Last copy:')[0]
+    }
+    case 'backup': return last.value ? 'No fresh backup in the last 48 hours. Check the backup service.' : 'Make a backup to send the first off-site copy.'
+    case 'read': return 'Check that you can read your latest off-site copy.'
+    case 'failed': return fixes[report.value?.test?.problem ?? 'other']
+    case 'protected': return ''
+  }
+})
+const next = computed(() => {
+  const schedule = report.value?.schedule
+  const b = settings.value?.backup
+  if (!schedule) return 'Check backup service'
+  if (!b || b.state === 'none') return 'At startup'
+  if (b.state === 'failed') {
+    const retry = new Date(Date.parse(b.finishedAt) + 3600000)
+    return retry <= now.value ? 'Retry due' : settingsTime(retry)
+  }
+  return schedule.at + (schedule.zone === 'Asia/Kuala_Lumpur' ? ' MYT' : ' ' + schedule.zone)
 })
 
-const local = computed(() => settings.value ? backupSummary(settings.value.backup, null) : '')
-const summary = computed(() => {
-  const site = offsite.value
-  if (!site || !settings.value) return local.value
-  const destination = site.inEnv ? 'Off-site' : site.destination ? OFFSITE_NAMES[site.destination.provider] : ''
-  const copy = line.value?.tone === 'problem' ? `${destination} · Copy needs attention`
-    : line.value?.tone === 'waiting' ? `${destination} · Copy pending`
-    : line.value && site.last ? `${destination} · ${settingsTime(new Date(site.last.at))}` : null
-  return backupSummary(settings.value.backup, copy)
-})
-const warning = computed(() => line.value?.tone === 'problem' || ['late', 'failed'].includes(settings.value?.backup.state ?? ''))
-
-// While a test file or the first copy is on its way, the line follows it.
-let watching: ReturnType<typeof setInterval> | undefined
-watch(() => line.value?.tone === 'waiting' && !offsite.value?.inEnv, (waiting) => {
-  clearInterval(watching)
-  if (waiting && import.meta.client) watching = setInterval(() => { now.value = new Date(); void refresh() }, 3000)
-}, { immediate: true })
-
+const step = ref<OffsiteProvider | null>(null)
+const choosing = ref(false)
+const saving = ref(false)
+const password = useTemplateRef('password')
 const google = ref<{ userCode: string, address: string } | null>(null)
-const googleEnded = ref<'denied' | 'expired' | null>(null)
-/** Why no code could be shown. It stays on screen: it can name a setting to fix. */
-const googleProblem = ref('')
-const starting = ref(false)
-let asking: ReturnType<typeof setTimeout> | undefined
-function stopGoogle(): void {
-  clearTimeout(asking)
-  google.value = null
+const connecting = jobs.active('backup-connect')
+watch(() => connecting.value?.stage, async stage => {
+  if (stage !== 'code' || import.meta.server) { google.value = null; return }
+  await challenge()
+}, { immediate: true })
+async function challenge() {
+  const result = await $fetch('/api/offsite/google-poll', { method: 'POST' }).catch(() => null)
+  if (result?.challenge && connecting.value?.stage === 'code') google.value = result.challenge
 }
-async function askGoogle(): Promise<void> {
-  try {
-    const answer = await $fetch('/api/offsite/google-poll', { method: 'POST' })
-    if (!google.value) return
-    if (answer.state === 'pending') { asking = setTimeout(askGoogle, answer.interval * 1000); return }
-    stopGoogle()
-    if (answer.state === 'approved') { step.value = null; await refresh() }
-    else googleEnded.value = answer.state === 'denied' ? 'denied' : 'expired'
+let timer: ReturnType<typeof setTimeout>
+onMounted(() => {
+  if (location.hash === '#backup') nextTick(() => document.getElementById('backup')?.scrollIntoView())
+  const tick = () => {
+    if (!google.value && connecting.value?.stage === 'code') void challenge()
+    now.value = new Date()
+    if (document.visibilityState === 'visible') void refresh()
+    timer = setTimeout(tick, line.value?.tone === 'waiting' ? 5000 : 60000)
   }
-  // A dropped connection is not the end of the sign-in.
-  catch { if (google.value) asking = setTimeout(askGoogle, 5000) }
-}
-async function startGoogle(): Promise<void> {
-  if (starting.value) return
-  stopGoogle()
-  googleEnded.value = null
-  googleProblem.value = ''
-  step.value = 'google'
-  starting.value = true
-  try {
-    const shown = await $fetch('/api/offsite/google', { method: 'POST' })
-    google.value = shown
-    asking = setTimeout(askGoogle, shown.interval * 1000)
-  }
-  catch (error) { googleProblem.value = problemOf(error) }
-  finally { starting.value = false }
-}
+  timer = setTimeout(tick, 5000)
+})
+onBeforeUnmount(() => clearTimeout(timer))
 
 const dropboxCode = ref('')
 const s3 = reactive<S3Form>({ endpoint: '', bucket: '', keyId: '', secretKey: '', region: '' })
 const s3Wrong = ref<ReturnType<typeof s3Problems>>({})
-async function connect(run: () => Promise<unknown>): Promise<void> {
-  if (!await act(run)) return
+function back() {
   step.value = null
+  choosing.value = false
   dropboxCode.value = ''
   s3.secretKey = ''
 }
-const connectDropbox = (): Promise<void> => connect(() => send('/api/offsite/dropbox', 'POST', { code: dropboxCode.value }))
-// A message goes as soon as its field is put right.
+async function connect(provider: OffsiteProvider, body?: Record<string, unknown>) {
+  if (destination.value && !await confirm('Replace the current connection?', 'Future copies go to the new connection. Existing backups stay where they are.', 'Replace connection')) return
+  if (await act(() => jobs.start('/api/offsite/' + provider, body))) back()
+}
+const connectDropbox = () => connect('dropbox', { code: dropboxCode.value })
 watch(s3, () => {
   const still = s3Problems(s3)
   s3Wrong.value = Object.fromEntries(Object.entries(s3Wrong.value).filter(([field]) => field in still))
 })
-async function connectS3(): Promise<void> {
+async function connectS3() {
   s3Wrong.value = s3Problems(s3)
-  if (Object.keys(s3Wrong.value).length) return
-  await connect(() => send('/api/offsite/s3', 'POST', { ...s3, region: s3.region.trim() || null }))
+  if (!Object.keys(s3Wrong.value).length) await connect('s3', { ...s3, region: s3.region.trim() || null })
 }
-
-function choose(provider: OffsiteProvider): void {
-  if (provider === 'google') { void startGoogle(); return }
-  // Entering the keys again starts from the bucket already in use.
-  const d = offsite.value?.destination
-  if (provider === 's3' && !s3.bucket && d?.provider === 's3') s3.bucket = d.detail ?? ''
-  step.value = provider
+function choose(p: OffsiteProvider) {
+  if (p === 'google') { void connect('google'); return }
+  if (p === 's3' && destination.value?.provider === 's3') s3.bucket = destination.value.detail ?? ''
+  step.value = p
 }
-function back(): void {
-  stopGoogle()
-  step.value = null
+async function disconnect() {
+  if (await confirm('Disconnect ' + name.value + '?', 'Relio forgets the connection. Existing copies stay there. Reconnect to send new copies.', 'Disconnect')) await act(() => send('/api/offsite', 'DELETE'), 'Disconnected')
 }
-/** Set by "Send a test file", so that a good answer is said once. A failed one has its own line. */
-const testAsked = ref(false)
-async function sendTest(checking = false): Promise<void> {
-  if (await act(async () => { jobs.quiet(await send<JobView>('/api/offsite/test', 'POST')) })) testAsked.value = checking
+async function run(mode: 'backup' | 'read' | 'check') {
+  const [title, detail, action] = {
+    backup: ['Back up now?', 'Makes a backup and applies the usual retention rules.', 'Back up'],
+    read: ['Test the latest off-site copy?', 'Reads the whole copy without replacing anything. Your provider may charge for downloads.', 'Run test'],
+    check: ['Check this connection?', 'Sends and deletes a small test file. A missing or failed copy is retried.', 'Check'],
+  }[mode] as [string, string, string]
+  if (await confirm(title, detail, action)) await act(() => mode === 'check' ? jobs.start('/api/offsite/test') : jobs.start('/api/offsite/run', { mode }))
 }
-watch(() => offsite.value?.destination?.test.state, (state, before) => {
-  if (before !== 'waiting' || !testAsked.value) return
-  testAsked.value = false
-  if (state === 'ok') toast.add({ title: 'The test file arrived', color: 'success', icon: 'i-lucide-check', duration: 2500 })
-})
-async function disconnect(): Promise<void> {
-  if (await confirm(`Disconnect ${name.value}?`, `Relio stops sending copies there. The copies already in ${name.value} stay until you delete them yourself.`, 'Disconnect')) await act(() => send('/api/offsite', 'DELETE'), 'Disconnected')
-}
-onBeforeUnmount(() => { clearInterval(watching); clearTimeout(asking) })
-
 const all = computed(() => [
   { provider: 'google' as const, hint: 'Sign in with a short code', ready: offsite.value?.providers.google ?? false },
   { provider: 'dropbox' as const, hint: 'Sign in and paste a code', ready: Boolean(offsite.value?.providers.dropboxAddress) },
-  { provider: 's3' as const, hint: 'Backblaze B2, Cloudflare R2 or any S3 storage', ready: true },
+  { provider: 's3' as const, hint: 'Backblaze B2, Cloudflare R2 or S3', ready: true },
 ])
 const choices = computed(() => all.value.filter(c => c.ready))
 const missing = computed(() => notSetUp(all.value.filter(c => !c.ready).map(c => c.provider)))
-const tones = { ok: { icon: 'i-lucide-cloud-check', class: 'text-success' }, waiting: { icon: 'i-lucide-loader-circle', class: 'animate-spin text-muted' }, problem: { icon: 'i-lucide-circle-alert', class: 'text-error' } } as const
+const needsAccess = computed(() => line.value?.action?.kind === 'signIn')
+const reconnect = computed(() => choices.value.some(c => c.provider === provider.value))
+function save() {
+  if (!password.value) return
+  password.value.open = true
+  password.value.scrollIntoView({ block: 'nearest' })
+}
 </script>
 
 <template>
-  <SettingsRow v-if="offsite" id="backup" title="Backup" :summary="summary" :warning="warning">
-    <p v-if="summary !== local" class="mb-3 text-sm text-muted">On this server · {{ local }}</p>
+  <SettingsRow v-if="offsite && report" id="backup" title="Backup" :summary="summary" :warning="!safe" @collapse="back">
     <div v-if="step" class="space-y-4">
       <div class="flex items-center justify-between gap-3">
         <h3 class="min-w-0 font-medium text-highlighted">{{ OFFSITE_NAMES[step] }}</h3>
-        <UButton label="Back" color="neutral" variant="ghost" class="shrink-0" @click="back" />
+        <UButton label="Back" color="neutral" variant="ghost" @click="back" />
       </div>
-
-      <template v-if="step === 'google'">
-        <ol v-if="google" class="list-decimal space-y-3 pl-5">
-          <li>On any device, open <a :href="google.address" target="_blank" rel="noopener" class="font-medium text-primary underline wrap-anywhere">{{ google.address.replace(/^https:\/\/(www\.)?/, '') }}</a>.</li>
-          <li>
-            Enter this code:
-            <CopyField :value="google.userCode" label="Code" class="mt-2" />
-          </li>
-          <li class="text-muted" aria-live="polite">Press Allow. This page moves on by itself.</li>
-        </ol>
-        <div v-else-if="googleEnded" class="space-y-3">
-          <p>{{ googleEnded === 'denied' ? 'The sign-in was refused.' : 'The code ran out.' }}</p>
-          <UButton label="Get a new code" :loading="starting" @click="startGoogle" />
-        </div>
-        <p v-else-if="starting" class="text-muted">Asking Google for a code…</p>
-        <div v-else class="space-y-3">
-          <p v-if="googleProblem" class="text-error" role="alert">{{ googleProblem }}</p>
-          <UButton label="Get a code" @click="startGoogle" />
-        </div>
-      </template>
-
-      <form v-else-if="step === 'dropbox'" class="space-y-4" @submit.prevent="connectDropbox">
+      <form v-if="step === 'dropbox'" class="space-y-4" @submit.prevent="connectDropbox">
         <ol class="list-decimal space-y-3 pl-5">
           <li>
             <UButton :to="offsite.providers.dropboxAddress ?? undefined" target="_blank" external label="Open Dropbox" trailing-icon="i-lucide-external-link" color="neutral" variant="outline" />
@@ -189,58 +179,83 @@ const tones = { ok: { icon: 'i-lucide-cloud-check', class: 'text-success' }, wai
         </div>
       </form>
     </div>
-
-    <template v-else-if="line">
-      <!-- A problem is said openly: folded away, the warning on the row led nowhere. -->
-      <details v-if="offsite.inEnv && line.tone !== 'problem'" class="text-sm text-muted">
-        <summary class="cursor-pointer">Technical details</summary>
-        {{ line.text }}
+    <div v-else class="space-y-4 text-sm">
+      <div v-if="google" class="space-y-2">
+        <p>Open <a :href="google.address" target="_blank" rel="noopener" class="text-primary underline">Google</a>, enter this code and press Allow.</p>
+        <CopyField :value="google.userCode" label="Code" />
+      </div>
+      <template v-else>
+        <dl v-if="local || last || report.test" class="grid grid-cols-2 gap-3 rounded-xl bg-muted p-3 sm:grid-cols-4">
+          <div v-if="local"><dt class="text-muted">Local</dt><dd class="font-medium">{{ settingsTime(new Date(local)) }}</dd></div>
+          <div v-if="last"><dt class="text-muted">Off-site</dt><dd class="font-medium">{{ settingsTime(new Date(last.at)) }}</dd></div>
+          <div v-if="last || report.test">
+            <dt class="text-muted">Restore test</dt>
+            <dd v-if="report.test" class="font-medium" :class="report.test.ok ? 'text-success' : 'text-error'">{{ report.test.ok ? 'Passed' : 'Failed' }} · {{ settingsTime(new Date(report.test.at)) }}</dd>
+            <dd v-else>Not tested yet</dd>
+          </div>
+          <div><dt class="text-muted">Next run</dt><dd class="font-medium">{{ next }}</dd></div>
+        </dl>
+        <p v-if="message && !choosing && !active" class="flex items-start gap-2" aria-live="polite">
+          <UIcon name="i-lucide-circle-alert" class="mt-0.5 size-5 shrink-0 text-warning" />
+          <span class="min-w-0">{{ message }}</span>
+        </p>
+        <div v-if="!choosing && provider" class="flex flex-wrap gap-2">
+          <UButton v-if="needsAccess && reconnect && destination" label="Reconnect" :disabled="!!active || busy" @click="choose(destination.provider)" />
+          <UButton v-if="status === 'save' && !saving" label="Save password" icon="i-lucide-key-round" @click="save" />
+          <UButton v-if="line?.guide" :to="line.guide.url" target="_blank" external :label="line.guide.label" />
+          <UButton v-if="line?.action?.kind === 'space'" :to="line.action.url" target="_blank" external label="Free up space" />
+          <UButton v-if="last" label="Test restore" :color="['read', 'failed'].includes(status) ? 'primary' : 'neutral'" :variant="['read', 'failed'].includes(status) ? 'solid' : 'outline'" :disabled="!!active || busy" @click="run('read')" />
+          <UButton label="Back up now" :color="['backup', 'local', 'protected'].includes(status) ? 'primary' : 'neutral'" :variant="['backup', 'local', 'protected'].includes(status) ? 'solid' : 'outline'" :disabled="!!active || busy" @click="run('backup')" />
+        </div>
+        <div v-if="choosing || !provider" class="space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <h4 class="font-medium">{{ choosing ? 'Switch destination' : 'Connect storage' }}</h4>
+            <UButton v-if="choosing" label="Cancel" color="neutral" variant="ghost" @click="back" />
+          </div>
+          <UButton v-if="choices.length === 1" label="Connect S3 storage" :disabled="!!active || busy" @click="choose('s3')" />
+          <ul v-else class="divide-y divide-default">
+            <li v-for="c in choices" :key="c.provider">
+              <button type="button" :disabled="!!active || busy" class="flex min-h-12 w-full items-center justify-between gap-4 py-2 text-left" @click="choose(c.provider)">
+                <span class="min-w-0"><span class="block font-medium text-primary">{{ OFFSITE_NAMES[c.provider] }}</span><span class="block text-muted">{{ c.hint }}</span></span>
+                <UIcon name="i-lucide-chevron-right" class="size-5 shrink-0 text-muted" />
+              </button>
+            </li>
+          </ul>
+          <p v-if="missing" class="text-muted">{{ missing.text }} <a :href="OFFSITE_GUIDE + missing.anchor" target="_blank" rel="noopener" class="text-primary underline">{{ missing.link }}</a></p>
+          <UButton v-if="!provider" label="Back up locally now" color="neutral" variant="outline" :disabled="!!active || busy" @click="run('backup')" />
+        </div>
+        <div v-else class="space-y-2 border-t border-default pt-3">
+          <p class="font-medium">{{ name }}<span v-if="report.latest?.account" class="font-normal"> · {{ report.latest.account }}</span></p>
+          <p v-if="free != null || last?.copies != null" class="text-muted">
+            {{ [last?.copies != null ? plural(last.copies, 'copy', 'copies') + ' kept' : null, free != null ? size(free) + ' free' : null].filter(Boolean).join(' · ') }}
+          </p>
+          <p v-if="offsite.inEnv">Change storage in .env on the server.</p>
+          <div v-else-if="destination" class="flex flex-wrap gap-1">
+            <UButton label="Check connection" color="neutral" variant="outline" :disabled="!!active || busy" @click="run('check')" />
+            <UButton v-if="reconnect && !needsAccess" label="Reconnect" color="neutral" variant="ghost" :disabled="!!active || busy" @click="choose(destination.provider)" />
+            <UButton v-if="choices.length > 1 || !reconnect" label="Switch" color="neutral" variant="ghost" :disabled="!!active || busy" @click="choosing = true" />
+            <UButton label="Disconnect" color="neutral" variant="ghost" :disabled="!!active || busy" @click="disconnect" />
+          </div>
+          <details v-if="line?.detail || destination?.detail" class="text-muted">
+            <summary class="cursor-pointer">Technical details</summary>
+            <p v-if="destination?.detail">Bucket · {{ destination.detail }}</p>
+            <p>{{ line?.detail }}</p>
+          </details>
+        </div>
+      </template>
+      <details ref="password" @toggle="saving = !!password?.open" class="border-t border-default pt-3">
+        <summary class="cursor-pointer font-medium">Backup password <span class="font-normal text-muted">· {{ report.saved ? 'Saved' : 'Keep a copy' }}</span></summary>
+        <BackupPassword :saved="report.saved" />
       </details>
-      <div v-else class="flex items-start gap-3">
-        <UIcon :name="tones[line.tone].icon" class="mt-0.5 size-5 shrink-0" :class="tones[line.tone].class" />
-        <p class="min-w-0" aria-live="polite">{{ line.text }}</p>
-      </div>
-      <p v-if="kept" class="mt-2 text-sm text-muted">{{ kept }}</p>
-      <!-- What the provider said about a failure Relio has no sentence for, so that it can be looked up. -->
-      <details v-if="line.detail" class="mt-3 text-sm text-muted">
-        <summary class="cursor-pointer">Technical details</summary>
-        <p class="mt-1 wrap-anywhere">{{ line.detail }}</p>
+      <details class="border-t border-default pt-3">
+        <summary class="cursor-pointer font-medium">Restore or move to a new server</summary>
+        <BackupRestore :provider="provider" />
       </details>
-      <div v-if="line.guide || (offsite.destination && !offsite.inEnv)" class="mt-3 flex flex-wrap gap-2">
-        <!-- The fix is made elsewhere, so the way there comes first and trying again second. -->
-        <UButton v-if="line.guide" :to="line.guide.url" target="_blank" external :label="line.guide.label" trailing-icon="i-lucide-external-link" />
-        <template v-if="offsite.destination && !offsite.inEnv">
-          <UButton v-if="line.action?.kind === 'signIn'" variant="outline" :label="offsite.destination.provider === 's3' ? 'Enter the keys again' : 'Sign in again'" :loading="busy" @click="choose(offsite.destination.provider)" />
-          <UButton v-else-if="line.action?.kind === 'retry'" variant="outline" label="Try now" :loading="busy" @click="sendTest()" />
-          <UButton v-else-if="line.action?.kind === 'space'" variant="outline" :to="line.action.url" target="_blank" external label="Free up space" trailing-icon="i-lucide-external-link" />
-          <UButton v-if="line.tone === 'ok'" label="Send a test file" color="neutral" variant="outline" :loading="busy" @click="sendTest(true)" />
-          <UButton label="Disconnect" color="neutral" variant="ghost" @click="disconnect" />
-        </template>
+      <div class="space-y-2 border-t border-default pt-3">
+        <h4 class="font-medium">Recent runs</h4>
+        <p class="text-muted">Relio keeps the last 10, hourly copies for 48 hours, 14 daily, 8 weekly and 12 monthly, then removes older copies{{ offsite.inEnv ? ' locally only' : '' }}.</p>
+        <BackupHistory :history="report.history" />
       </div>
-      <div v-if="offsite.destination && !offsite.keysNoted" class="mt-4 space-y-3 border-t border-default pt-3 text-sm">
-        <p>Save both restore keys in a password manager or on paper.</p>
-        <details>
-          <summary class="cursor-pointer">Technical details</summary>
-          Keep <b>ENCRYPTION_KEY</b> and <b>BACKUP_PASSWORD</b> from this server’s .env file.
-        </details>
-        <UButton label="I have both" color="neutral" variant="outline" :loading="busy" @click="act(() => send('/api/offsite/keys-noted', 'POST'))" />
-      </div>
-    </template>
-
-    <template v-else>
-      <h3 class="font-medium text-highlighted">Keep an off-site copy</h3>
-      <p class="text-sm text-muted">Encrypted before it leaves this server.</p>
-      <ul class="mt-1 divide-y divide-default">
-        <li v-for="c in choices" :key="c.provider">
-          <button type="button" class="flex min-h-12 w-full items-center justify-between gap-4 py-2 text-left" @click="choose(c.provider)">
-            <span class="min-w-0"><span class="block">{{ OFFSITE_NAMES[c.provider] }}</span><span class="block text-sm text-muted">{{ c.hint }}</span></span>
-            <UIcon name="i-lucide-chevron-right" class="size-5 shrink-0 text-dimmed" />
-          </button>
-        </li>
-      </ul>
-      <p v-if="missing" class="mt-2 text-sm text-muted">
-        {{ missing.text }} <ULink :to="`${OFFSITE_GUIDE}${missing.anchor}`" target="_blank" class="text-primary underline">{{ missing.link }}</ULink>
-      </p>
-    </template>
+    </div>
   </SettingsRow>
 </template>

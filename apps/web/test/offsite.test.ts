@@ -355,10 +355,11 @@ describe('the line about the copy away from this server', () => {
     expect(line({ destination: google(), run: failed('full') })).toEqual({ tone: 'problem', text: 'Storage is full.', action: { kind: 'space', url: 'https://one.google.com/storage' } })
     expect(line({ destination: { ...google()!, provider: 's3', detail: 'b' }, run: failed('full') })).toMatchObject({ text: 'Storage is full. Free up space where it is kept.', action: null })
     expect(line({ destination: { ...google()!, provider: 's3', detail: 'b' }, run: failed('notFound') })).toMatchObject({ text: 'The bucket was not found. Check its name and the address.', action: { kind: 'signIn' } })
-    // A damaged copy is started again: the person deletes it where it is kept, and Relio sends a fresh one.
-    expect(line({ destination: google(), run: failed('damaged') })).toEqual({ tone: 'problem', text: 'The copy in Google Drive did not pass its check. Delete the folder "Relio backup" there, then press Try now.', action: { kind: 'retry' } })
-    expect(line({ destination: { ...google()!, provider: 'dropbox' }, run: failed('damaged') })).toMatchObject({ text: 'The copy in Dropbox did not pass its check. Delete the folder "backup" in Relio\'s app folder there, then press Try now.', action: { kind: 'retry' } })
-    expect(line({ destination: { ...google()!, provider: 's3', detail: 'b' }, run: failed('damaged') })).toMatchObject({ text: 'The copy in b did not pass its check. Delete the folder "relio" in that bucket, then press Try now.', action: { kind: 'retry' } })
+    for (const provider of ['google', 'dropbox', 's3'] as const) {
+      const warning = line({ destination: { ...google()!, provider }, run: failed('damaged') })
+      expect(warning?.text).toContain('Keep it')
+      expect(warning?.text).not.toContain('Delete')
+    }
     expect(line({ destination: google(), run: failed(null), last: { at: '2026-12-27T02:10:00Z', bytes: 5, copies: null } }))
       .toEqual({ tone: 'problem', text: 'The copy to Google Drive failed. Relio tries again every hour. Last copy: 2026-12-27T02:10.', action: { kind: 'retry' } })
     expect(line({ inEnv: true, run: failed('signIn') })).toMatchObject({ text: 'The storage set in .env did not accept its sign-in. Check it there.', action: null })
@@ -366,7 +367,7 @@ describe('the line about the copy away from this server', () => {
 
   it('names the Google Drive API when it is switched off, with the guide and a way to test again', () => {
     const said = 'Error 403: Google Drive API has not been used in project *** before or it is disabled. (accessNotConfigured)'
-    const off = { tone: 'problem', text: 'Google Drive is switched off for your Google project. Turn on the Google Drive API, then press Try now.', action: { kind: 'retry' }, guide: { label: 'How to turn it on', url: `${OFFSITE_GUIDE}#when-relio-says-google-drive-is-switched-off` } }
+    const off = { tone: 'problem', text: 'Google Drive is switched off for your Google project. Turn on the Google Drive API, then press Check connection.', action: { kind: 'retry' }, guide: { label: 'How to turn it on', url: `${OFFSITE_GUIDE}#when-relio-says-google-drive-is-switched-off` } }
     // Straight after connecting: the test file is what finds it.
     expect(line({ destination: google({ state: 'failed', problem: 'apiOff', reason: said }) })).toEqual(off)
     expect(line({ destination: google(), run: failed('apiOff', said) })).toEqual(off)

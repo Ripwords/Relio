@@ -59,7 +59,7 @@ The page in Relio moves on by itself. The copy goes to a folder called **Relio b
 - Relio made no copy for six months.
 - Someone removed Relio's access in the Google account.
 
-Relio then says "Google sign-in expired" with **Sign in again**.
+Relio then says "Google sign-in expired" with **Reconnect**.
 
 ### When Relio says Google Drive is switched off
 
@@ -67,7 +67,7 @@ Relio says "Google Drive is switched off for your Google project" when the Googl
 
 1. Open the [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com) page in the Google Cloud console. Check that the project named at the top is the one the client belongs to.
 2. Press **Enable**.
-3. Wait a minute or two, then press **Try now** in Relio.
+3. Wait a minute or two, then press **Check connection** in Relio.
 
 Relio does not mend this by trying again: the copy stays off until the API is on. The backup log names it in one line that starts `backup: off-site: apiOff`.
 
@@ -148,28 +148,75 @@ Relio works the region out from the address. Fill it in only if your storage ref
 
 ## What happens after you connect
 
-- Relio sends a small test file at once, deletes it again, and says how that went. Then it sends the first copy.
-- After every daily backup the new part goes to the place you chose. **Settings** shows where the copy is, when the last one arrived and how large it is.
-- The copy is encrypted with `BACKUP_PASSWORD` before it leaves the server. The provider sees files with random names, their sizes and when they arrived.
-- Relio keeps the same copies there as on the server (the last 10, one an hour for the two days before the newest, then 14 daily, 8 weekly and 12 monthly) and deletes older ones for good, so the copy does not grow for ever. On Google Drive they skip the trash, where they would count against your storage for 30 more days. Dropbox keeps deleted files for a while by itself, without counting them against your space. Under the line about the last copy, **Settings** says how large the copy is and how many are kept, for example "Google Drive · 212 MB · 34 copies kept". The price: anyone who took over the server could delete the copy too. If that matters more to you than the size, use [a target that refuses deletion](#a-target-that-refuses-deletion) instead.
-- Once a week Relio reads part of the copy back and checks it, and all of it within about three months.
-- If a copy fails, Relio says why in **Settings**, warns on Home, and tries again every hour. **Try now** does not wait for the hour. For a failure Relio has no name for, **Technical details** under the line shows what the provider said, and the backup log has the same line.
-- If the weekly check finds the copy damaged, **Settings** names the folder to delete where the copy is kept. Delete it and press **Try now**: Relio sends a complete fresh copy.
-- **Disconnect** makes Relio forget the sign-in. The copies already there stay until you delete the folder or bucket yourself.
+Relio sends and removes a test file, then copies the backup. **Check connection** repeats the file check. **Back up now** makes a local snapshot and sends changes off-site. **Test restore** reads the whole latest off-site snapshot through restic without extracting it. Download charges may apply. This does not test a database import or the document key.
+
+**Protected** requires both copies within 48 hours, a passing restore test within 30 days, no current failure and the recovery reminder marked saved. **Recent runs** keeps up to 120 entries on this server starting with the update. Local runs and the current connection appear here. The summary size covers the remote repository. Run sizes are snapshot data sizes when available. Missing measurements are omitted. Account labels and free space appear when the provider supplies them.
+
+Relio keeps the latest 10, hourly copies for 48 hours, 14 daily, 8 weekly and 12 monthly and removes older snapshots locally and at app-connected destinations. On Google Drive these skip the trash. Dropbox manages its own deleted files. The weekly partial check reads a different thirteenth of the remote data each week. To protect against someone taking over the server and deleting backups, use [a target that refuses deletion](#a-target-that-refuses-deletion).
+
+Use **Reconnect** for expired access or new keys. **Switch** replaces the destination. **Disconnect** forgets its sign-in. Existing copies stay there. If storage fills, free space or raise the quota. A failed daily backup retries hourly. If the copy is damaged, preserve it and make a fresh copy in another location before considering removal.
 
 ## Keep these two off the server
 
-A restore on another server needs the copy and two values from `.env`:
+The installer sets two different values in the server’s .env file. Relio does not generate or rotate them.
 
-- `ENCRYPTION_KEY`
-- `BACKUP_PASSWORD`
+- **BACKUP_PASSWORD** unlocks both restic repositories. Without it the off-site copy cannot be restored. In **Settings → Safety → Backup → Backup password**, press **Show**, confirm with the Relio sign-in password and press **Show backup password**. Press **Copy**, paste into a password manager, then clear the clipboard. **Hide** closes it. It also hides after one minute or when you leave the tab. If the backup service is down, use .env.
+- **ENCRYPTION_KEY** opens the documents and saved provider credentials. Save this separately from .env too. The restore command cannot check it for you.
 
-Keep both in a password manager or on paper. Never keep them only on the server, and never in the same cloud account as the copy. Without them nobody can open the copy, including you.
+Keep both in a password manager or on paper, away from this server and the cloud account holding the backup. Press **I have saved it** once you have both. **Remind me again** reverses this. Keep the provider registration and account access for a new server.
 
-To restore, see [Restore](../README.md#restore).
+## Lost password
+
+If the server runs, use **Show** or recover the original from .env. Save it before restarting or changing anything. Changing BACKUP_PASSWORD alone leaves the existing repositories locked. There is no in-app rotation.
+
+If the original is irretrievable but the running app can still open your records, make a separate new backup. Preserve the old repositories and ENCRYPTION_KEY. Disconnect the current destination, stop the backup service, and remove any off-site override from .env. Set BACKUP_DIR to a new empty directory and BACKUP_PASSWORD to a fresh random password in .env. Keep a safe copy. Run these in the Relio folder.
+
+```sh
+docker compose stop backup
+# After editing .env
+docker compose run --rm --no-deps backup backup.sh --new
+docker compose up -d
+```
+
+Connect a new empty destination, save both recovery values and run **Test restore**. Do not reuse a repository locked with the old password.
+
+## Restore commands
+
+Run commands from the Relio Compose folder. Keep these instructions open outside the app. No restore command runs from the browser.
+
+### This server
+
+1. Keep an independent backup first. Stop the app and list copies.
+
+   ```sh
+   docker compose stop web backup
+   docker compose run --rm restore --list
+   ```
+
+2. Check the date. To read from off-site, add `--offsite` to both restore commands. The next command replaces the current database with the latest copy and restores documents. Add `--snapshot ID` to choose an older one. Known later deletions still apply. To go back, restore your saved copy.
+
+   ```sh
+   docker compose run --rm restore --force
+   ```
+
+3. After success, run `docker compose up -d` and open a document.
+
+### New server
+
+1. Install Relio without starting it. Set the original BACKUP_PASSWORD and ENCRYPTION_KEY in .env. For a local restore, bring over BACKUP_DIR and run `docker compose run --rm restore`. For an off-site restore, use one row below.
+
+   | Source | Settings in .env | Command |
+   |---|---|---|
+   | Google Drive | Original GOOGLE_BACKUP_CLIENT_ID and GOOGLE_BACKUP_CLIENT_SECRET | `docker compose run --rm restore --from google` |
+   | Dropbox | Original DROPBOX_APP_KEY and DROPBOX_APP_SECRET | `docker compose run --rm restore --from dropbox` |
+   | S3 | BACKUP_OFFSITE_REPOSITORY=`s3:https://ADDRESS/BUCKET/relio`, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY and AWS_DEFAULT_REGION if needed | `docker compose run --rm restore --offsite` |
+   | Server-managed | Original BACKUP_OFFSITE_REPOSITORY and its credentials | `docker compose run --rm restore --offsite` |
+
+2. Add `--list` first to check the dates. Run again without it for the latest, or add `--snapshot ID`. Use the same provider account each time. Enter the Google code at the address shown, or paste the Dropbox approval code into the terminal. An occupied database stops the restore.
+3. Remove temporary S3 settings if you normally choose storage in the app. Start with `docker compose up -d` and open a document.
 
 ## A target that refuses deletion
 
-Instead of choosing a place in the app, you can name any restic repository in `.env` as `BACKUP_OFFSITE_REPOSITORY`, with the sign-in it uses. It wins over the choice in the app, which then shows "the storage set in .env".
+Instead of choosing a place in the app, you can name any restic repository in `.env` as `BACKUP_OFFSITE_REPOSITORY`, with the sign-in it uses. It wins over the choice in the app, which then shows **Server-managed storage**.
 
 Relio only ever adds to such a target and never deletes from it. That lets you use storage that refuses deletion, for example a restic rest-server started with `--append-only`, so that someone who takes over the server cannot destroy the copy. You then remove old backups there yourself.

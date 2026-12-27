@@ -27,7 +27,9 @@ while :; do
   sleep 5
 done &
 watcher=$!
-trap 'kill "$watcher" 2> /dev/null; exit 0' INT TERM
+control.mjs &
+control=$!
+trap 'kill "$watcher" "$control" 2> /dev/null; exit 0' INT TERM
 echo "backup: daily at $at"
 while :; do
   pause=15
