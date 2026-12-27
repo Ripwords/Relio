@@ -97,7 +97,7 @@ const household = computed(() => {
       <ul class="mt-2 space-y-2 text-sm"><li v-for="line in household.lines" :key="line">{{ line }}</li></ul>
     </section>
 
-    <SuggestedClaims :view="view" />
+    <SuggestedClaims :view="view" flat />
 
     <section v-if="confirmedClaims.length">
       <h2 class="font-medium text-highlighted">Claims</h2>

@@ -267,13 +267,13 @@ const untouched = computed(() => !typed.value && !binned.value && !documents.val
       <h2 class="text-sm font-medium text-muted">{{ group.label }}</h2>
       <ul class="divide-y divide-default">
         <li v-for="entry in group.entries" :key="entry.key">
-          <button type="button" class="flex min-h-14 w-full items-center gap-3 py-2 text-left" :class="entry.follows ? 'pl-8' : ''" @click="entry.go()">
+          <button type="button" class="grid min-h-14 w-full grid-cols-[1.25rem_minmax(0,1fr)_auto] items-center gap-3 py-2 text-left" :class="entry.follows ? 'pl-8' : ''" @click="entry.go()">
             <UIcon :name="entry.icon" class="size-5 shrink-0 text-muted" />
             <span class="min-w-0 grow sm:flex sm:items-center sm:gap-3">
               <span class="block min-w-0 grow"><span class="block truncate text-highlighted">{{ entry.title }}</span><span class="block text-sm text-muted [overflow-wrap:anywhere]">{{ day(entry.date) }}<template v-if="entry.detail">, {{ entry.detail }}</template></span></span>
-              <span v-if="entry.badge" class="mt-1 inline-block shrink-0 rounded-md px-2 py-0.5 text-sm font-medium sm:mt-0" :class="entry.badge === 'File damaged' ? 'bg-error/10 text-error' : 'bg-warning/10 text-warning'">{{ entry.badge }}</span>
+              <span v-if="entry.badge" class="mt-1 inline-block max-w-full shrink-0 rounded-md px-2 py-0.5 text-sm font-medium sm:mt-0" :class="entry.badge === 'File damaged' ? 'bg-error/10 text-error' : 'bg-warning/10 text-warning'">{{ entry.badge }}</span>
             </span>
-            <span v-if="entry.amountSen !== null" class="shrink-0 text-right tabular-nums">{{ rm(entry.amountSen) }}<span v-if="entry.amountOf" class="block text-sm text-muted">{{ entry.amountOf }}</span></span>
+            <span v-if="entry.amountSen !== null" class="money">{{ rm(entry.amountSen) }}<span v-if="entry.amountOf" class="block text-sm text-muted">{{ entry.amountOf }}</span></span>
           </button>
         </li>
       </ul>

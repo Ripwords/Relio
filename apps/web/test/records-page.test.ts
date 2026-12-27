@@ -337,7 +337,7 @@ describe('spending on receipts by month', () => {
 describe('what the open document proves', () => {
   const first: JudgedClaim = {
     ...claim(lifestyle.code), name: lifestyle.name, amountSen: 25_00, claimant: 'self', childId: null, note: null,
-    documentIds: ['receipt'], vendors: [], expects: [], unmet: null, keptTwice: null,
+    documentIds: ['receipt'], documentDate: null, vendors: [], expects: [], unmet: null, keptTwice: null,
   }
   const second = { ...first, ...claim(medical.code), name: medical.name, amountSen: 42_50 }
   const waiting = { ...first, ...suggested }

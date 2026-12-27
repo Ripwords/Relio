@@ -40,6 +40,8 @@ export interface ClaimInYear {
   note: string | null
   status: 'suggested' | 'confirmed'
   documentIds: string[]
+  /** Date on the first linked receipt. */
+  documentDate: string | null
   /** Who its documents are from. */
   vendors: string[]
   expects: DocumentKind[]
@@ -281,7 +283,7 @@ export async function prepare(db: Db, personId: string, year: number, refused: R
     // A suggested repeat bill is taken to be for whoever the issuer's confirmed bills were for. It is saved when the claim is confirmed.
     // Both go by the household of this year as it stands: an answer from before a spouse or a child was possible is asked again.
     ...resolveClaimant(whoIn(r.code), household, standing(whoIn(r.code), household, r), r.status === 'suggested' ? usualWho(usual, r.vendors, r.code, answerKeys(whoIn(r.code), household)) : null),
-    status: r.status, documentIds: r.documentIds, vendors: r.vendors,
+    status: r.status, documentIds: r.documentIds, documentDate: r.documentDate, vendors: r.vendors,
     name: findRelief(rules, r.code)?.name ?? otherClaimNames[r.code] ?? r.code,
     expects: findRelief(rules, r.code)?.documents ?? ['officialReceipt'],
   }))

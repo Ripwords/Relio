@@ -28,6 +28,16 @@ const cannotAdd = computed(() => passkeyHint({ address: address.value, problem: 
 /** With nothing else set up there is no list to show, only where to start. */
 const onlyPassword = computed(() => !status.value || passwordOnly({ google: status.value.google.state, address: address.value, problem: status.value.passkeys.problem, passkeys: passkeys.value?.length ?? 0 }))
 
+const summary = computed(() => {
+  if (onlyPassword.value) return 'Password only'
+  const methods = ['Password']
+  if (google.value?.state === 'on') methods.push('Google')
+  if (passkeys.value?.length) methods.push(plural(passkeys.value.length, 'passkey'))
+  if (google.value?.state === 'problem') methods.push('Check Google')
+  if (status.value?.passkeys.problem) methods.push('Check passkeys')
+  return methods.join(' · ')
+})
+
 const naming = ref<string | null>(null)
 async function add(): Promise<void> {
   const name = naming.value
@@ -68,10 +78,9 @@ async function remove(passkey: { id: string, name: string, current: boolean }): 
 </script>
 
 <template>
-  <section id="sign-in" class="scroll-mt-6">
-    <h2 class="font-medium text-highlighted">Sign-in</h2>
+  <SettingsRow id="sign-in" title="Sign-in" :summary="summary" :warning="google?.state === 'problem' || !!status?.passkeys.problem">
     <p v-if="onlyPassword" class="mt-1 text-sm text-muted">
-      Password only. Google sign-in and passkeys need an https address.
+      Google and passkeys need HTTPS.
       <ULink :to="GUIDES.google" target="_blank" class="text-primary underline">Set up Google sign-in</ULink> or
       <ULink :to="GUIDES.passkeys" target="_blank" class="text-primary underline">passkeys</ULink>
     </p>
@@ -85,7 +94,10 @@ async function remove(passkey: { id: string, name: string, current: boolean }): 
           <div class="flex items-center justify-between gap-4">
             <span class="min-w-0">Google</span><span class="shrink-0 text-sm" :class="google.state === 'problem' ? 'text-error' : 'text-muted'">{{ GOOGLE_STATE[google.state] }}</span>
           </div>
-          <p v-if="google.problem" class="mt-1 text-sm text-muted wrap-anywhere">{{ google.problem }}</p>
+          <details v-if="google.problem" class="mt-1 text-sm text-muted">
+            <summary class="cursor-pointer">Technical details</summary>
+            {{ google.problem }}
+          </details>
           <template v-if="google.allowed.length">
             <p class="mt-2 text-sm text-muted">Allowed addresses</p>
             <ul><li v-for="email in google.allowed" :key="email" class="wrap-anywhere">{{ email }}</li></ul>
@@ -104,9 +116,14 @@ async function remove(passkey: { id: string, name: string, current: boolean }): 
           <UButton label="Remove" color="neutral" variant="ghost" class="shrink-0" :aria-label="`Remove ${p.name}`" @click="remove(p)" />
         </li>
       </ul>
-      <p v-if="cannotAdd" class="mt-2 text-sm text-muted wrap-anywhere">
-        {{ cannotAdd }} <ULink :to="GUIDES.passkeys" target="_blank" class="text-primary underline">What passkeys need</ULink>
-      </p>
+      <div v-if="cannotAdd" class="mt-2 text-sm text-muted wrap-anywhere">
+        <details v-if="status?.passkeys.problem || !address">
+          <summary class="cursor-pointer">Technical details</summary>
+          {{ cannotAdd }}
+        </details>
+        <span v-else>{{ cannotAdd }} </span>
+        <ULink :to="GUIDES.passkeys" target="_blank" class="text-primary underline">What passkeys need</ULink>
+      </div>
       <UButton v-else-if="canAdd" label="Add a passkey" icon="i-lucide-key-round" color="neutral" variant="outline" class="mt-3" @click="naming = ''" />
     </template>
 
@@ -118,5 +135,5 @@ async function remove(passkey: { id: string, name: string, current: boolean }): 
         </form>
       </template>
     </UModal>
-  </section>
+  </SettingsRow>
 </template>

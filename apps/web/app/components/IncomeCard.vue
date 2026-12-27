@@ -17,14 +17,14 @@ const all = ref(false)
 
 const kind = computed(() => source.kind === 'job' ? 'Job' : source.kind === 'other' ? 'Other income'
   : source.isRegular === null ? 'Side work' : source.isRegular ? 'Regular side work' : 'One-off work')
-interface Line { id: string, action: IncomeAction, text: string, detail: string | null, amount: string }
+interface Line { id: string, action: IncomeAction, text: string, detail: string | null, amount: string, monthly?: boolean }
 /** Whole single months, such as payslip months recorded as paid, fold into one row that opens. */
 const months = computed(() => source.kind === 'job' ? monthsPaid(year, payIn(year, source)) : null)
 const monthsOpen = ref(false)
 const lines = computed((): Line[] => [
   ...payIn(year, source).map(({ line, from, to }): Line => months.value?.ids.includes(line.id)
     ? { id: line.id, action: 'pay', text: monthName(Number(from.slice(5, 7))), detail: null, amount: rm(line.monthlySen) }
-    : { id: line.id, action: 'pay', text: periodText(from, to, year).replace(/^f/, 'F'), detail: null, amount: `${rm(line.monthlySen)} a month` }),
+    : { id: line.id, action: 'pay', text: periodText(from, to, year).replace(/^f/, 'F'), detail: null, amount: rm(line.monthlySen), monthly: true }),
   ...source.events.filter(e => e.kind !== 'rate').map((e): Line => ({
     id: e.id, action: e.kind === 'bonus' ? 'bonus' : e.kind === 'cost' ? 'cost' : 'payment',
     text: e.label ?? incomeEvent[e.kind].label, detail: e.label && e.kind === 'cost' ? `${shortDay(e.date)}, cost` : shortDay(e.date),
@@ -144,13 +144,13 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
 
 <template>
   <article :id="`income-${source.id}`" class="scroll-mt-6 space-y-3 rounded-xl border border-default p-4">
-    <div class="flex items-start justify-between gap-4">
+    <div class="flex items-start justify-between gap-3 pr-7">
       <div class="min-w-0">
         <h2 class="font-medium break-words text-highlighted">{{ source.name }}</h2>
         <p class="text-sm text-muted">{{ kind }}<template v-if="source.endDate">, ended {{ day(source.endDate) }}</template></p>
       </div>
       <div v-if="source.basis !== 'unknown'" class="max-w-1/2 shrink-0 text-right">
-        <p class="font-medium whitespace-nowrap text-highlighted tabular-nums">{{ rm(source.sen) }}</p>
+        <p class="money font-medium text-highlighted">{{ rm(source.sen) }}</p>
         <p class="text-sm text-muted">{{ incomeBasis[source.basis] }}</p>
       </div>
       <p v-else class="shrink-0 text-sm text-muted">{{ incomeBasis.unknown }}</p>
@@ -160,9 +160,9 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
     <section v-if="changes" class="flex flex-col items-start gap-2 rounded-lg bg-elevated p-3" :aria-label="`Pay from the payslips of ${source.name}`">
       <h3 class="text-sm font-medium text-highlighted">From your payslips</h3>
       <ul class="w-full space-y-1.5 text-sm">
-        <li v-for="line in changes.lines" :key="line.key" class="flex items-start gap-2">
-          <UCheckbox v-if="choosing && line.differs" :model-value="!left.includes(line.key)" :aria-label="`Use: ${payLineText(line)}`" class="mt-0.5 shrink-0" @update:model-value="(on: boolean | 'indeterminate') => tick(line.key, on === true)" />
-          <UIcon v-else :name="line.differs ? 'i-lucide-plus' : 'i-lucide-check'" class="mt-0.5 size-4 shrink-0" :class="line.differs ? 'text-primary' : 'text-dimmed'" />
+        <li v-for="line in changes.lines" :key="line.key" class="grid grid-cols-[1rem_minmax(0,1fr)] items-center gap-2">
+          <UCheckbox v-if="choosing && line.differs" :model-value="!left.includes(line.key)" :aria-label="`Use: ${payLineText(line)}`" @update:model-value="(on: boolean | 'indeterminate') => tick(line.key, on === true)" />
+          <UIcon v-else :name="line.differs ? 'i-lucide-plus' : 'i-lucide-check'" class="size-4" :class="line.differs ? 'text-primary' : 'text-dimmed'" />
           <span class="min-w-0 break-words" :class="line.differs ? 'text-default' : 'text-muted'">
             <span class="tabular-nums" :class="line.differs ? 'font-medium text-highlighted' : ''">{{ payLineText(line) }}</span>
             {{ ' ' }}<span class="inline-block text-muted">· {{ payLineNote(line) }}</span>
@@ -187,16 +187,16 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
       <ul class="divide-y divide-default border-y border-default">
         <template v-for="line in lines.slice(hidden)" :key="line.id">
           <li v-if="months && line.id === months.ids[0]">
-            <button type="button" class="flex min-h-11 w-full items-center gap-3 py-2 text-left" :aria-expanded="monthsOpen" @click="monthsOpen = !monthsOpen">
+            <button type="button" class="value-row with-action min-h-11 w-full py-2 text-left" :aria-expanded="monthsOpen" @click="monthsOpen = !monthsOpen">
               <span class="min-w-0 grow"><span class="block break-words">{{ monthsPaidText(months) }}</span><span class="block text-sm text-muted">Month by month</span></span>
-              <span class="shrink-0 whitespace-nowrap tabular-nums">{{ rm(months.totalSen) }}</span>
+              <span class="money">{{ rm(months.totalSen) }}</span>
               <UIcon :name="monthsOpen ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" class="size-4 shrink-0 text-dimmed" />
             </button>
           </li>
           <li v-if="!months?.ids.includes(line.id) || monthsOpen">
-            <button type="button" class="flex min-h-11 w-full items-center gap-3 py-2 text-left" :class="months?.ids.includes(line.id) ? 'pl-4' : ''" @click="emit('open', line.action, line.id)">
+            <button type="button" class="value-row with-action min-h-11 w-full py-2 text-left" :class="months?.ids.includes(line.id) ? 'pl-4' : ''" @click="emit('open', line.action, line.id)">
               <span class="min-w-0 grow"><span class="block break-words">{{ line.text }}</span><span v-if="line.detail" class="block text-sm text-muted">{{ line.detail }}</span></span>
-              <span class="shrink-0 whitespace-nowrap tabular-nums">{{ line.amount }}</span>
+              <span class="money">{{ line.amount }}<span v-if="line.monthly" class="block text-sm text-muted">a month</span></span>
               <UIcon name="i-lucide-pencil" class="size-4 shrink-0 text-dimmed" />
               <span class="sr-only">Change</span>
             </button>

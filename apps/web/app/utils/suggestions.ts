@@ -1,3 +1,5 @@
+import { day } from './format'
+
 /** What one press confirmed, and how many it left for the person. With some left, the list under it names them. */
 export function confirmedLine(confirmed: number, left: number): string {
   const done = confirmed ? `Confirmed ${confirmed}` : 'Nothing confirmed'
@@ -22,3 +24,7 @@ export const stickyConfirm = (rows: number, compact: boolean): boolean => !compa
 export function couldBeLine(count: number, who: readonly ('spouse' | 'child')[]): string {
   return `${count} ${count === 1 ? 'claim' : 'claims'} could be for your ${who.join(' or ')}`
 }
+
+/** A missing date is never replaced by an upload date. The position disambiguates same-day receipts. */
+export const billLabel = (date: string | null | undefined, index: number): string =>
+  date ? day(date) : `No date, bill ${index + 1}`
