@@ -4,6 +4,7 @@ import type { Owed } from '~~/server/services/settling'
 import { payIn } from '../../shared/pay'
 import { bySeverity, type CheckKind, type CheckRow, type ShownFinding } from '../../shared/checks'
 import type { Idea } from '../../shared/savings'
+import { formWords } from '../../shared/side-work'
 import { limitsInside, overLimitSen } from '../../shared/limits-inside'
 import { claimTarget, estimateRange } from '../../shared/year-summary'
 import { day, monthName, plural, rm, rmAbout, shortDay } from './format'
@@ -66,16 +67,18 @@ export function stepWhen({ key, days, date }: CycleStep): string {
 }
 
 /** What a step is, and a second line where the date alone would mislead. */
-export function stepText(step: CycleStep, view: Pick<YearView, 'year' | 'form' | 'due' | 'dueOnline'>): { label: string, note: string | null } {
-  const form = `Form ${view.form}`
+export function stepText(step: CycleStep, view: Pick<YearView, 'year' | 'form' | 'due' | 'dueOnline'> & Partial<Pick<YearView, 'formOpen' | 'dueForB'>>): { label: string, note: string | null } {
+  const form = formWords({ form: view.form, formOpen: view.formOpen })
+  /** While an entry leaves the form open, the date shown is the earlier one. */
+  const open = (note: string | null): string | null => view.formOpen ? [`This is the date for Form BE. Form B is due ${view.dueForB ? `on ${shortDay(view.dueForB)}` : 'later'}.`, note].filter(Boolean).join(' ') : note
   switch (step.key) {
     case 'spend': return { label: `Last day to spend for ${view.year} reliefs`, note: null }
     case 'ea': return { label: 'EA form from your employer', note: null }
     case 'opens': return { label: 'e-Filing opens', note: null }
     case 'late': return { label: `${form} was due by ${day(step.date)}`, note: 'If you have filed it, mark it as filed. If not, file it soon, because LHDN can charge a penalty.' }
     case 'due': {
-      if (step.date !== view.due) return { label: `${form} due through e-Filing`, note: `The paper form was due on ${shortDay(view.due)}.` }
-      return { label: `${form} due`, note: view.dueOnline && view.dueOnline !== view.due ? `e-Filing is accepted until ${shortDay(view.dueOnline)}.` : null }
+      if (step.date !== view.due) return { label: `${form} due through e-Filing`, note: open(`The paper form was due on ${shortDay(view.due)}.`) }
+      return { label: `${form} due`, note: open(view.dueOnline && view.dueOnline !== view.due ? `e-Filing is accepted until ${shortDay(view.dueOnline)}.` : null) }
     }
   }
 }

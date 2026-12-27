@@ -53,8 +53,8 @@ describe('a job entered in one go', () => {
   it('adds up a promotion, a second job, gigs and freelance work', async () => {
     await add({ kind: 'job', name: 'Acme', startDate: '2026-01-01', pay: [{ from: '2026-01-01', monthlySen: RM(5500) }, { from: '2026-07-01', monthlySen: RM(6500) }] })
     await add({ kind: 'job', name: 'Weekends', startDate: '2026-11-01', monthlySen: RM(500) })
-    await add({ kind: 'side', name: 'Freelance design', isRegular: true, entries: [paid('2026-03-12', 2000, 'Logo'), cost('2026-03-20', 150, 'Fonts')] })
-    await add({ kind: 'side', name: 'Tuition', isRegular: true, total: { year: 2026, totalSen: RM(900) } })
+    await add({ kind: 'side', name: 'Freelance design', isRegular: true, isBusiness: true, entries: [paid('2026-03-12', 2000, 'Logo'), cost('2026-03-20', 150, 'Fonts')] })
+    await add({ kind: 'side', name: 'Tuition', isRegular: true, isBusiness: true, total: { year: 2026, totalSen: RM(900) } })
     const view = await yearView(db, personId, 2026, TODAY)
     expect(view.confirmed.incomeSen).toBe(RM(72_000 + 1000 + 1850 + 900))
     expect(view.form).toBe('B')
@@ -86,20 +86,20 @@ describe('a job entered in one go', () => {
 
 describe('payments and costs', () => {
   it('takes costs off payments, and starts at the first entry', async () => {
-    await add({ kind: 'side', name: 'Design', isRegular: true, entries: [paid('2026-05-02', 2000, ' Logo '), cost('2026-03-20', 150)] })
+    await add({ kind: 'side', name: 'Design', isRegular: true, isBusiness: true, entries: [paid('2026-05-02', 2000, ' Logo '), cost('2026-03-20', 150)] })
     const side = await only()
     expect(side).toMatchObject({ sen: RM(1850), entriesSen: RM(1850), basis: 'entries', startDate: '2026-03-20' })
     expect(side.events.map(e => [e.kind, e.label])).toEqual([['cost', null], ['paid', 'Logo']])
   })
 
   it('counts costs above income as zero and says so', async () => {
-    await add({ kind: 'side', name: 'Design', isRegular: true, entries: [paid('2026-05-02', 100), cost('2026-05-03', 400)] })
+    await add({ kind: 'side', name: 'Design', isRegular: true, isBusiness: true, entries: [paid('2026-05-02', 100), cost('2026-05-03', 400)] })
     expect(await only()).toMatchObject({ sen: 0, entriesSen: RM(-300), basis: 'entries' })
     expect((await yearView(db, personId, 2026, TODAY)).confirmed.incomeSen).toBe(0)
   })
 
   it('lets a typed total win until it is cleared', async () => {
-    const { id } = await add({ kind: 'side', name: 'Design', isRegular: true, entries: [paid('2026-05-02', 100)], total: { year: 2026, totalSen: RM(700) } })
+    const { id } = await add({ kind: 'side', name: 'Design', isRegular: true, isBusiness: true, entries: [paid('2026-05-02', 100)], total: { year: 2026, totalSen: RM(700) } })
     expect(await only()).toMatchObject({ sen: RM(700), entriesSen: RM(100), basis: 'entered' })
     await setSourceYear(db, id, 2026, { totalSen: null })
     expect(await only()).toMatchObject({ sen: RM(100), basis: 'entries' })
@@ -111,7 +111,7 @@ describe('payments and costs', () => {
   })
 
   it('puts each entry in the year of its own date', async () => {
-    await add({ kind: 'side', name: 'Design', isRegular: true, endDate: '2026-12-31', entries: [paid('2025-12-31', 100), paid('2026-01-01', 200), paid('2027-01-05', 400)] })
+    await add({ kind: 'side', name: 'Design', isRegular: true, isBusiness: true, endDate: '2026-12-31', entries: [paid('2025-12-31', 100), paid('2026-01-01', 200), paid('2027-01-05', 400)] })
     expect(await Promise.all([2025, 2026, 2027].map(async y => (await only(y)).sen))).toEqual([RM(100), RM(200), RM(400)])
     expect(await yearsFor(db, personId, TODAY)).toEqual([2027, 2026, 2025, 2024, 2023])
   })
@@ -132,7 +132,7 @@ describe('payments and costs', () => {
   })
 
   it('moves the start for an earlier entry, and back when its date is put right', async () => {
-    const { id } = await add({ kind: 'side', name: 'Design', isRegular: true, entries: [paid('2026-05-02', 100)] })
+    const { id } = await add({ kind: 'side', name: 'Design', isRegular: true, isBusiness: true, entries: [paid('2026-05-02', 100)] })
     await addEvent(db, id, paid('2023-04-01', 50))
     expect((await only()).startDate).toBe('2023-04-01')
     const [typo] = (await only(2023)).events
@@ -144,27 +144,27 @@ describe('payments and costs', () => {
   })
 
   it('keeps the start on or before the last day when a late payment is all that is left', async () => {
-    const { id } = await add({ kind: 'side', name: 'Design', isRegular: true, endDate: '2026-03-31', entries: [paid('2026-03-01', 100), paid('2026-05-01', 200)] })
+    const { id } = await add({ kind: 'side', name: 'Design', isRegular: true, isBusiness: true, endDate: '2026-03-31', entries: [paid('2026-03-01', 100), paid('2026-05-01', 200)] })
     const [first] = (await only()).events
     await removeEvent(db, first?.id ?? '')
     expect(await only()).toMatchObject({ id, startDate: '2026-03-31', sen: RM(200) })
   })
 
   it('starts on 1 January when only a total, or nothing yet, is known', async () => {
-    await add({ kind: 'side', name: 'Tuition', isRegular: true, total: { year: 2026, totalSen: RM(900) } })
+    await add({ kind: 'side', name: 'Tuition', isRegular: true, isBusiness: true, total: { year: 2026, totalSen: RM(900) } })
     expect((await only()).startDate).toBe('2026-01-01')
-    await add({ kind: 'side', name: 'Gig', isRegular: true, year: 2025 })
+    await add({ kind: 'side', name: 'Gig', isRegular: true, isBusiness: true, year: 2025 })
     expect((await only(2025)).startDate).toBe('2025-01-01')
   })
 
   it('refuses a date in a year without rules', async () => {
-    const { id } = await add({ kind: 'side', name: 'Design', isRegular: true, entries: [paid('2026-05-02', 100)] })
+    const { id } = await add({ kind: 'side', name: 'Design', isRegular: true, isBusiness: true, entries: [paid('2026-05-02', 100)] })
     await expect(addEvent(db, id, paid('2006-05-02', 100))).rejects.toThrow('2006')
     expect((await only()).startDate).toBe('2026-05-02')
   })
 
   it('refuses a start after the first payment', async () => {
-    const { id } = await add({ kind: 'side', name: 'Design', isRegular: true, entries: [paid('2026-05-02', 100)] })
+    const { id } = await add({ kind: 'side', name: 'Design', isRegular: true, isBusiness: true, entries: [paid('2026-05-02', 100)] })
     await expect(updateSource(db, id, { startDate: '2026-06-01' })).rejects.toThrow('payment')
     await updateSource(db, id, { startDate: '2026-02-01' })
     expect((await only()).startDate).toBe('2026-02-01')
@@ -218,7 +218,7 @@ describe('changing one line', () => {
 
 describe('after filing', () => {
   it('keeps the filed figures and says when an entry changed them', async () => {
-    const { id } = await add({ kind: 'side', name: 'Design', isRegular: true, entries: [paid('2026-05-02', 50_000)] })
+    const { id } = await add({ kind: 'side', name: 'Design', isRegular: true, isBusiness: true, entries: [paid('2026-05-02', 50_000)] })
     await fileYear(db, { personId, year: 2026, filedOn: '2027-03-01', type: 'separate' }, '2027-03-02')
     const before = await db.select().from(filings)
     expect(before[0]?.snapshot.sources).toEqual([{ name: 'Design', kind: 'side', sen: RM(50_000), basis: 'entries' }])
@@ -229,7 +229,7 @@ describe('after filing', () => {
 
   it('lists pay, payments and costs in the download', async () => {
     await add({ kind: 'job', name: 'Acme', startDate: '2025-01-01', pay: [{ from: '2025-01-01', monthlySen: RM(5500) }, { from: '2026-07-01', monthlySen: RM(6500) }] })
-    await add({ kind: 'side', name: 'Design', isRegular: true, entries: [paid('2026-05-02', 2000, '=Logo'), cost('2026-05-03', 150), paid('2025-05-03', 99)] })
+    await add({ kind: 'side', name: 'Design', isRegular: true, isBusiness: true, entries: [paid('2026-05-02', 2000, '=Logo'), cost('2026-05-03', 150), paid('2025-05-03', 99)] })
     const dir = await mkdtemp(join(tmpdir(), 'relio-test-'))
     const chunks: Uint8Array[] = []
     for await (const chunk of exportYear(db, { dir, key: 'k'.repeat(32), backupRunningFile: join(dir, 'running') }, personId, 2026, TODAY)) chunks.push(chunk)

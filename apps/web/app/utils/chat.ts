@@ -134,7 +134,7 @@ export function incomeWords({ change, sourceName }: IncomeState): IncomeWords {
         ...about(
           sourceKinds[change.source],
           ...(change.pay.some(p => p.from === change.startDate) ? [] : [`Started ${day(change.startDate)}`]),
-          ...(change.isRegular === null ? [] : [change.isRegular ? 'Regular work' : 'One-off work']),
+          ...(change.isRegular === null ? [] : [change.isRegular === false ? 'One-off work' : change.isBusiness == null ? 'Ongoing work' : change.isBusiness ? 'A business' : 'Ongoing work, not a business']),
           ...change.pay.map(p => `${rm(p.monthlySen)} a month from ${day(p.from)}`),
           ...change.bonuses.map(b => `Bonus ${rm(b.amountSen)} on ${day(b.date)}`),
           ...(folded ? [] : entries),

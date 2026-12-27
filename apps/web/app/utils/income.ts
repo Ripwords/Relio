@@ -59,7 +59,7 @@ export const incomeEvent = {
   cost: { label: 'Cost', icon: 'i-lucide-arrow-up-right' },
 } as const
 
-/** Regular work is a business, taxed when the money is earned. Anything else is taxed when it is received. */
+/** A business is taxed when the money is earned. Anything else is taxed when it is received. */
 export const paidDateHelp = (business: boolean): string => business
   ? 'Use the day you finished or billed the work, or the day you were paid if that came first.'
   : 'Use the day you were paid.'
@@ -67,7 +67,7 @@ export const costDateHelp = 'Use the day you were charged. Count only what you s
 /** Only a business loss comes off other income. */
 export const lossText = (business: boolean): string => business
   ? 'This loss comes off your other income this year. Do not count equipment such as a laptop as a cost.'
-  : 'This counts as RM 0. Only a loss from regular work comes off other income.'
+  : 'This counts as RM 0. Only a loss from a business comes off other income.'
 /** A typed total is never a loss, because costs are needed to show one. */
 export const totalHelp = (business: boolean): string =>
   `Take off what you spent to earn it. If you made a loss, ${business ? 'enter each payment and cost instead' : 'enter 0'}.`

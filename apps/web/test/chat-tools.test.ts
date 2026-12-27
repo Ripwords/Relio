@@ -330,6 +330,20 @@ describe('chat tools', () => {
       ])
     })
 
+    it('never marks side work as a business unless the person said so', async () => {
+      const added = async (name: string, said: { isRegular?: boolean, isBusiness?: boolean }) => {
+        const { suggestionId } = ok(await income({ kind: 'source', source: 'side', name, ...said, payments: [{ kind: 'paid', date: '2026-03-12', amount: '500' }] }))
+        await add(suggestionId)
+        const [row] = await db.select().from(incomeSources).where(eq(incomeSources.name, name))
+        return [row?.isRegular, row?.isBusiness]
+      }
+      expect(await added('Riding', { isRegular: true })).toEqual([true, null])
+      expect(await added('Tutoring', { isRegular: true, isBusiness: false })).toEqual([true, false])
+      expect(await added('Bakery', { isRegular: true, isBusiness: true })).toEqual([true, true])
+      expect(await added('Wedding', { isRegular: false, isBusiness: true })).toEqual([false, null])
+      expect(await added('Unsaid', { isBusiness: true })).toEqual([null, null])
+    })
+
     it('adds a side gig with its payments and costs', async () => {
       const { suggestionId } = ok(await income({
         kind: 'source', source: 'side', name: 'Freelance design', isRegular: true,

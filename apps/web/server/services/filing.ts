@@ -6,7 +6,7 @@ import { refuse, type Tx } from './common'
 import { deductedFrom } from './income'
 import { getTaxpayer, saveChildYear, savePersonYear } from './people'
 import { changedRuleNames, rulesOrRefuse } from './rules'
-import { formFor, prepare, type Prepared } from './year'
+import { formFor, formWhy, prepare, type Prepared } from './year'
 
 /** `jointWithSpouse`: this person's income is on their spouse's return. */
 export type FilingType = 'separate' | 'joint' | 'jointWithSpouse'
@@ -48,6 +48,9 @@ export async function fileYear(db: Db, { personId, year, filedOn, type, detailsS
     return fileYear(db, { personId: person.spouseId, year, filedOn, type: 'joint', detailsSame }, today, askedId)
   }
   const own = await prepare(db, personId, year)
+  // The return is on Form BE or Form B, and only the person can say which.
+  const open = formWhy(own.sources).formOpen
+  if (open) throw refuse(`Say first how you are paid for ${open.name}, on the Income page. It decides whether this is Form BE or Form B.`)
   /** Filing freezes the year's details. Ones carried from an earlier year and never checked are not frozen without being asked about. */
   const checked = async (id: string, name: string, from: number | null): Promise<void> => {
     if (from === null || (id === askedId && detailsSame)) return

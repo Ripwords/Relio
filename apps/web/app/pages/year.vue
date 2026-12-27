@@ -54,7 +54,7 @@ const household = computed(() => {
       <FoldSection id="details" :title="`Your details for ${view.year}`" hint="What the estimate assumes about you">
         <DetailsList :view="view" :people="scope.people.value" />
       </FoldSection>
-      <FoldSection v-if="view.sources.length" id="file" title="Figures to file" :hint="view.filed ? `Filed on ${day(view.filed.filedOn)}` : `Form ${view.form}, due ${day(view.due)}`">
+      <FoldSection v-if="view.sources.length" id="file" title="Figures to file" :hint="view.filed ? `Filed on ${day(view.filed.filedOn)}` : view.formOpen ? 'Form BE or Form B, not decided yet' : `Form ${view.form}, due ${day(view.due)}`">
         <FilingSection :key="view.year" :view="view" :today="scope.today.value" @filing="stay" />
       </FoldSection>
       <FoldSection title="Technical details">

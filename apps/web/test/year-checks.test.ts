@@ -258,7 +258,7 @@ describe('a messy year', () => {
       severity: 'fix', title: 'Income with no amount', detail: 'Grab driving has no amount for 2026, so it adds nothing to your income.',
       action: { to: `/income?change=payment&source=${ids.grab}` },
     })
-    expect(one('sideWorkUnsorted')).toMatchObject({ severity: 'fix', detail: 'Grab driving: say whether you do it regularly, which decides the form you file.' })
+    expect(one('sideWorkUnsorted')).toMatchObject({ severity: 'fix', detail: 'Grab driving: say how you are paid for it. That decides whether it is a job, a business on Form B, or other income on Form BE.' })
   })
 
   it('finds money received that nobody has sorted, and counts none of it', () => {
@@ -297,7 +297,7 @@ describe('a messy year', () => {
 
   it('finds a year not filed after its deadline, and the year before', () => {
     expect(found.filter(f => f.kind === 'notFiled')).toMatchObject([
-      { severity: 'fix', title: 'Return not marked as filed', detail: 'Form BE for 2026 was due by 30 Apr 2027 and is not marked as filed.', action: { to: '/year#file' } },
+      { severity: 'fix', title: 'Return not marked as filed', detail: 'Form BE or Form B for 2026 was due by 30 Apr 2027 and is not marked as filed.', action: { to: '/year#file' } },
       { severity: 'fix', detail: '2025 has confirmed claims and is not marked as filed.', action: { to: '/year#file', year: 2025 } },
     ])
   })

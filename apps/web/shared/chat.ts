@@ -26,6 +26,8 @@ export interface NewIncome {
   endDate: string | null
   /** Side work only. Null when the person has not said. */
   isRegular: boolean | null
+  /** Ongoing side work only: whether the person said it is a business. Null or absent when they have not, and it is then asked. */
+  isBusiness?: boolean | null
   /** Jobs: monthly pay from each date, so a promotion is a second line. */
   pay: { from: string, monthlySen: number }[]
   bonuses: { date: string, amountSen: number }[]

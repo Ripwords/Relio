@@ -80,7 +80,7 @@ Home is one page about the tax year you are in and the return you file for it ne
 | **Income** | Monthly pay, bonuses and other income. Future months are lighter. Press a name to check the job or project, or **Manage income** for the overview |
 | **To do** | Press a line to go to the task that needs you |
 
-The filing dates come from the tax rules of the year. Relio asks one question at a time in a box between these parts, and you answer it there. For side work, **Regular** or **One-off** is saved as soon as you press it, and the notice that follows has **Undo**.
+The filing dates come from the tax rules of the year. Relio asks one question at a time in a box between these parts, and you answer it there. For side work it asks how you are paid: choose an answer and press **Save**, and the notice that follows has **Undo**. See [Side gigs and freelance work](#side-gigs-and-freelance-work).
 
 A brand-new Relio shows **Start your tax year** in place of the estimate, with three ways to begin, and the dates.
 
@@ -603,7 +603,25 @@ If the two jobs overlap, both count for those days. The old job stays in your re
 
 ### Side gigs and freelance work
 
-Choose **Freelance or side gigs**. Say what you do and whether it is regular or a one-off. If you leave that out, Home asks, and you answer there with **Regular** or **One-off**. One entry can hold payments from any number of clients. Add a second entry if you do a different kind of work.
+Choose **Freelance or side gigs**. Say what you do and how you are paid for it. One entry can hold payments from any number of clients. Add a second entry if you do a different kind of work.
+
+**How are you paid for it?** Relio asks this once for each entry, and your answer decides the tax form. It asks how the money reaches you, not how often:
+
+| Answer | What it means in Relio |
+|---|---|
+| **On a payroll**: the payer gives you payslips or an EA form | It is a job: employment income, Form BE. Relio turns the entry into a job |
+| **As a freelancer, gig worker, seller or agent**: you invoice, or are paid per job or commission | A business: business income, Form B. A loss comes off your other income |
+| **A one-off or occasional payment**: not work you carry on | Other income, Form BE |
+| **Ongoing work that I do not treat as a business** | Other income, Form BE |
+
+LHDN's guidance puts freelance, gig and commission work on Form B, and payroll work with an EA form on Form BE. Relio follows your answer and never changes it. Ask LHDN or a tax agent if you are unsure.
+
+- **Until you answer, the form is not decided.** Home, the Year page and the check of your year say "Form BE or Form B", name the entry it depends on, and link to it with **Answer**. The date shown is the one for Form BE, the earlier of the two. The year cannot be marked as filed until you answer.
+- **Side work recorded as "regular" before this question existed is asked once.** Until you answer it, its figures stay as they were, including a loss that came off your other income, and no form is taken from it.
+- **Where Form B is shown, Relio says why**: "Form B because Deliveries is marked as a business", with **Change**, which opens that entry. The due date beside it is the one for Form B.
+- **Change the answer** under **Edit** on the entry's card at any time. Nothing is deleted when you do, and choosing the earlier answer again brings back the same figures.
+- **On a payroll** turns the entry into a job when you save. Its payments are kept as pay received on their dates, and a total typed for a year is kept as that year's pay. Costs are kept but no longer count, because a job has none. The notice has **Undo**, which makes it side work again exactly as it was. If some of its payments were accepted from bank transfers, Relio says so and does not convert it: take those transfers back first, or add the job as a new income. When you are adding new side work and choose this answer, Relio sends you to **Add a job** instead.
+- **A chat never decides this.** Side work added from a chat is marked as a business only if you said so there. Otherwise Home asks you.
 
 Then choose how to enter the money:
 
@@ -614,12 +632,12 @@ If you enter both, the total is used and the card says so. Press **Use payments 
 
 What to know:
 
-- **Regular** work counts as a business. You file Form B, due 30 June. Date a payment on the day you finished or billed the work, or the day you were paid if that came first.
-- **One-off** work is added to your other income. It does not move you to Form B. Use the day you were paid. Relio also asks why it was a one-off. The reason is optional and is kept with your records in case LHDN asks.
+- **A business** is filed on Form B, which is due later than Form BE: Relio shows the date from the year's rules. Date a payment on the day you finished or billed the work, or the day you were paid if that came first.
+- **One-off work, and ongoing work you do not treat as a business,** are added to your other income. They do not move you to Form B. Use the day you were paid. For a one-off, Relio also asks why it was a one-off. The reason is optional and is kept with your records in case LHDN asks.
 - **Costs** are only what you spent to earn that income. Use the day you were charged.
 - **The date decides the year.** A payment dated in another year counts in that year.
-- **If costs are more than payments**, you made a loss. A loss from regular work comes off your salary and other income of the same year. A loss from one-off work or other income counts as zero.
-- To record a loss from regular work, enter each payment and cost. A yearly total cannot be below zero.
+- **If costs are more than payments**, you made a loss. A loss from a business comes off your salary and other income of the same year. A loss from anything else counts as zero: costs then only bring that income down to nothing. If you change a business with a loss to another answer, the form says that the loss stops counting. The costs stay on the entry and count again if you mark it as a business.
+- To record a loss from a business, enter each payment and cost. A yearly total cannot be below zero.
 - **Equipment is not a cost.** A laptop, camera or other thing you keep using is claimed another way (capital allowance), which Relio does not work out. Entering it as a cost makes the loss too big.
 - **What is left of a loss** after it uses up the year's income can be set against business income in later years. Relio does not do this for you, so keep the figure.
 - If you have no amounts yet, save it without any. Relio will ask later.
@@ -627,11 +645,11 @@ What to know:
 **A one-off job paid in phases.** Keep it as one entry and add each phase as a payment on the day you were paid: press **Add a payment** on its card. The name is filled in as "Phase 1", "Phase 2" and so on, and you can change or clear it. Costs go in the same way, on the day you were charged. A transfer from the client that you [marked as income from this work](#side-work-paid-by-bank-transfer) is a row in the same list and opens its document, so it is not typed again.
 
 - **Each year counts only what was paid in it.** A job paid in November 2025 and March 2026 is listed in both years, each with its own sum, and nothing is shared out between them. When it has amounts in more than one year, the card adds a line such as "RM 3,000 in 2025 · RM 5,000 in 2026 · RM 8,000 in all".
-- **It stays a one-off in every year.** You answer **One-off** and give the reason once, for the entry. Payments falling in two years do not ask again or change that. Whether LHDN sees it the same way is for you to judge, which is what the reason is for.
+- **It stays a one-off in every year.** You answer **A one-off or occasional payment** and give the reason once, for the entry. Payments falling in two years do not ask again or change that. Whether LHDN sees it the same way is for you to judge, which is what the reason is for.
 - **A phase agreed but not yet paid is not income yet.** Add it when the money arrives.
 - **Total for the year** is still there under **Edit**, for when you would rather not list payments. It is for that one year, and wins over that year's payments only.
 
-**From and To.** Under **Edit**, regular work and other income have **From** and **To**: they are listed in every year from the first to the last, and **To** is left empty while they continue. For one-off work both are optional, because its payments already put it in the right years. If you fill them in, it is also listed in each year the dates cover, and a year with nothing recorded says so, for example "Runs Nov 2025 to Mar 2026 · no amount for 2025 yet", with **Add**, and is counted as [Income with no amount](#check-your-year). **To** cannot be before **From**. Changing the dates never removes anything: a year that has an amount and is now outside them stays listed, marked **Outside its dates**, and still counts. Clear **From** on one-off work to go back to its payments alone.
+**From and To.** Under **Edit**, ongoing work and other income have **From** and **To**: they are listed in every year from the first to the last, and **To** is left empty while they continue. For one-off work both are optional, because its payments already put it in the right years. If you fill them in, it is also listed in each year the dates cover, and a year with nothing recorded says so, for example "Runs Nov 2025 to Mar 2026 · no amount for 2025 yet", with **Add**, and is counted as [Income with no amount](#check-your-year). **To** cannot be before **From**. Changing the dates never removes anything: a year that has an amount and is now outside them stays listed, marked **Outside its dates**, and still counts. Clear **From** on one-off work to go back to its payments alone.
 
 ### Side work paid by bank transfer
 
@@ -645,7 +663,7 @@ A notice you add shows on **Income** under **Money received**, and Home says how
 
 Transfers are grouped by payer, and you are asked **once for each payer**: "What is the money from Contoso Digital Sdn Bhd?"
 
-- **Income from side work.** Freelance or part-time work. Choose the side work it belongs to, or **New side work**, which is named after the payer (you can change the name) and asks whether you do it regularly, as for any [side work](#side-gigs-and-freelance-work). Each transfer becomes a payment dated the day it was credited.
+- **Income from side work.** Freelance or part-time work. Choose the side work it belongs to, or **New side work**, which is named after the payer (you can change the name) and asks how you are paid for it, as for any [side work](#side-gigs-and-freelance-work). Each transfer becomes a payment dated the day it was credited.
 - **Pay from a job.** Your salary reaching the bank. The notice is kept with the job as proof and **adds nothing**: that pay is already counted from your monthly pay, payslips or EA form, so the same money is never counted twice.
 - **Not income.** A refund, a gift, a loan, or your own money moved between accounts. It stays in Records and is not counted.
 
@@ -1037,7 +1055,7 @@ In the year a child turns 18, you still get the under-18 relief, or the relief f
 
 ## File your tax
 
-**What's next** on Home names your form and the day it is due, all year, even if there is still something to add first. Once the year ends, **See the figures to file** is under it. If the date passes and you have not marked the year as filed, Home says it is overdue, and keeps a line under **To do** after it moves on to the new year. Relio does not send reminders, so press **Add to calendar** there once everything is in, or at any time under **Figures to file** on the Year page, to put the date in your own calendar with a reminder two weeks before.
+**What's next** on Home names your form and the day it is due, all year, even if there is still something to add first. While side work has no answer on [how it is paid](#side-gigs-and-freelance-work), it says "Form BE or Form B", shows the date for Form BE with the later date for Form B beside it, and links to the entry. On Form B it says which entry is the reason. Once the year ends, **See the figures to file** is under it. If the date passes and you have not marked the year as filed, Home says it is overdue, and keeps a line under **To do** after it moves on to the new year. Relio does not send reminders, so press **Add to calendar** there once everything is in, or at any time under **Figures to file** on the Year page, to put the date in your own calendar with a reminder two weeks before.
 
 1. Open the Year page and expand **Figures to file** just below the summary. The amounts you type come first, in the order MyTax asks for them.
 2. Check them against your EA forms and documents.
@@ -1045,7 +1063,7 @@ In the year a child turns 18, you still get the under-18 relief, or the relief f
 4. Compare the summary in MyTax with **MyTax should then show**. If they differ, check what you typed before you submit. If filing together saves tax, Relio shows the tax for both of you instead, because each person’s own totals are not what MyTax will show.
 5. Press **Mark as filed** and enter the date. If you have a spouse in Relio, say whether you filed separately or together, and whose return you used.
 
-Each regular side business has its own group. If you recorded its payments and costs, they are added up as **Sales** and **Costs**. MyTax also asks for costs by type and for what the business owns and owes, which Relio does not track.
+Each side work marked as a business has its own group, and so does side work recorded as regular that has not been asked yet. Above the figures, Relio says which form they are for and why: "Form B because Deliveries is marked as a business", with **Change**, or "Form BE or Form B: it depends on whether Deliveries is a business", with **Answer**. If you recorded its payments and costs, they are added up as **Sales** and **Costs**. MyTax also asks for costs by type and for what the business owns and owes, which Relio does not track.
 
 **Mark as filed** appears after the year has ended. It saves the figures as you sent them.
 
@@ -1179,7 +1197,7 @@ The reply shows one list. Each row says what was found in one line, with the num
 | Money received not sorted | Notices of money received are waiting for you to say whether they are income. See [Side work paid by bank transfer](#side-work-paid-by-bank-transfer) |
 | Income with no amount | A job or side income has no amount for the year |
 | Payslips that belong to no job | Payslips have been read for an employer you have no job for, so none of their pay counts. See [Add your income](#add-your-income) |
-| Side work not marked regular or one-off | This decides whether you file Form B or BE |
+| Side work: how it is paid not answered | This decides whether it is a job, a business on Form B, or other income on Form BE |
 | EA form not entered | The year is over and a job still uses an estimate |
 | No income after a job ended | A job ended more than a month ago and nothing is recorded after it |
 | Side income with nothing to show | Side or other income is one typed total, with no payments or documents |
@@ -1361,4 +1379,4 @@ The estimate does not cover:
 
 If you have any of these, your real tax may be higher than the estimate. Keep the papers in Records and ask a licensed tax agent.
 
-Losses carried from one year to the next are not counted. A loss from regular work counts only against income of the same year.
+Losses carried from one year to the next are not counted. A loss from a business counts only against income of the same year.

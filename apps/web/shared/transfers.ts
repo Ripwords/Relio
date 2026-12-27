@@ -17,7 +17,7 @@ export interface TransferItem {
 }
 
 /** What the person said money from one payer is. `sourceId` is null for `none`, and for side work that is added when the first transfer is accepted. */
-export interface PayerAnswer { what: TransferWhat, sourceId: string | null, sourceName: string | null, isRegular: boolean | null }
+export interface PayerAnswer { what: TransferWhat, sourceId: string | null, sourceName: string | null, isRegular: boolean | null, isBusiness: boolean | null }
 
 /** The transfers of one payer in one year, with what the person said about that payer. */
 export interface TransferGroup {

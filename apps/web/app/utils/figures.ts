@@ -1,5 +1,6 @@
 import type { Assessment } from '@relio/tax-engine'
 import type { YearView } from '~~/server/services/year'
+import { countsAsBusiness } from '../../shared/side-work'
 
 export interface FigureRow {
   label: string
@@ -21,7 +22,7 @@ const total = (list: { sen: number }[]): number => list.reduce((n, s) => n + s.s
  * One person's totals are left out when both spouses are on one return, because MyTax shows other ones.
  */
 export function figuresToFile({ sources, confirmed: a, pcbSen, instalmentsSen, balance }: Pick<YearView, 'sources' | 'pcbSen' | 'instalmentsSen' | 'balance'> & { confirmed: Assessment }, { together = false } = {}): FigureGroup[] {
-  const businesses = sources.filter(s => s.kind === 'side' && s.isRegular === true)
+  const businesses = sources.filter(countsAsBusiness)
   const jobs = sources.filter(s => s.kind === 'job')
   const others = sources.filter(s => !businesses.includes(s) && !jobs.includes(s))
   const leftSen = balance?.highSen ?? null

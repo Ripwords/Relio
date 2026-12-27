@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { sideFlags, type PaidHow } from '~~/shared/side-work'
+
 /** Side work or other income, as separate payments and costs or as one total. */
 const { kind, personId, year } = defineProps<{ kind: 'side' | 'other', personId: string, year: number }>()
 const emit = defineEmits<{ done: [] }>()
@@ -13,7 +15,7 @@ let key = 0
 const row = (kind: 'paid' | 'cost') => ({ key: key++, kind, date: '', sen: null as number | null, label: '' })
 const type = ref<string>()
 const name = ref('')
-const regular = ref<'yes' | 'no'>()
+const work = ref<PaidHow>()
 const reason = ref('')
 const by = ref<'entries' | 'total'>('entries')
 const rows = ref([row('paid')])
@@ -30,7 +32,7 @@ const netSen = computed(() => filled.value.reduce((n, r) => n + (r.kind === 'cos
 const years = computed(() => [...new Set(filled.value.filter(r => isDay(r.date)).map(r => Number(r.date.slice(0, 4))))].sort())
 /** A one-off job paid in parts: a payment left unnamed is saved as the next phase, and the box shows that name. */
 const phaseOf = (r: ReturnType<typeof row>): string | undefined =>
-  regular.value === 'no' && r.kind === 'paid' ? `Phase ${rows.value.filter(x => x.kind === 'paid').indexOf(r) + 1}` : undefined
+  work.value === 'oneOff' && r.kind === 'paid' ? `Phase ${rows.value.filter(x => x.kind === 'paid').indexOf(r) + 1}` : undefined
 const elsewhere = computed(() => years.value.filter(y => y !== year))
 
 async function save(): Promise<void> {
@@ -39,7 +41,7 @@ async function save(): Promise<void> {
   const [other] = elsewhere.value
   const ok = await act(() => send('/api/income', 'POST', {
     personId, kind, name: name.value, year, entries, totalSen: separate ? null : total.value,
-    ...(kind === 'side' ? { isRegular: regular.value === 'yes', oneOffReason: regular.value === 'no' ? reason.value.trim() || null : null } : {}),
+    ...(kind === 'side' && work.value && work.value !== 'job' ? { ...sideFlags(work.value), oneOffReason: work.value === 'oneOff' ? reason.value.trim() || null : null } : {}),
   }), separate && other && !years.value.includes(year) ? `Added to ${other}` : 'Income added')
   if (ok) emit('done')
 }
@@ -54,12 +56,15 @@ async function save(): Promise<void> {
         <UInput v-model="name" class="w-full" required maxlength="120" :autofocus="kind === 'side'" />
       </UFormField>
       <template v-if="kind === 'side'">
-        <UFormField label="Do you do this regularly?" help="Regular paid work counts as a business for tax, even before you register one.">
-          <URadioGroup v-model="regular" required :items="[{ label: 'Yes, regularly', value: 'yes' }, { label: 'No, it was a one-off', value: 'no' }]" />
-        </UFormField>
-        <UFormField v-if="regular === 'no'" label="Why was it a one-off?" hint="Optional" help="LHDN may see it differently, so a short reason helps if they ask."><UInput v-model="reason" class="w-full" maxlength="500" placeholder="A single job for a friend" /></UFormField>
+        <SideWorkChoice v-model="work" required />
+        <div v-if="work === 'job'" class="flex flex-col items-start gap-2 notice">
+          <p class="text-sm text-default">Work on a payroll is a job, with monthly pay and an EA form. Add it as a job instead.</p>
+          <UButton to="/income?change=newJob" label="Add a job" color="neutral" variant="outline" />
+        </div>
+        <UFormField v-if="work === 'oneOff'" label="Why was it a one-off?" hint="Optional" help="LHDN may see it differently, so a short reason helps if they ask."><UInput v-model="reason" class="w-full" maxlength="500" placeholder="A single job for a friend" /></UFormField>
       </template>
 
+      <template v-if="work !== 'job'">
       <UFormField label="What do you want to enter?">
         <URadioGroup v-model="by" :items="[{ label: 'Each payment and cost', value: 'entries' }, { label: `I only know the total for ${year}`, value: 'total' }]" />
       </UFormField>
@@ -76,7 +81,7 @@ async function save(): Promise<void> {
           </div>
           <UFormField label="What was it for?" hint="Optional"><UInput v-model="r.label" class="w-full" maxlength="120" :placeholder="phaseOf(r)" /></UFormField>
         </fieldset>
-        <p class="text-sm text-muted">{{ paidDateHelp(regular === 'yes') }}</p>
+        <p class="text-sm text-muted">{{ paidDateHelp(work === 'business') }}</p>
         <p v-if="rows.some(r => r.kind === 'cost')" class="text-sm text-muted">For a cost, {{ costDateHelp.replace(/^U/, 'u') }}</p>
         <div class="flex flex-wrap gap-2">
           <UButton label="Add a payment" icon="i-lucide-plus" color="neutral" variant="outline" @click="rows.push(row('paid'))" />
@@ -85,13 +90,14 @@ async function save(): Promise<void> {
         <div v-if="filled.length" class="space-y-1 text-sm" aria-live="polite">
           <p v-if="filled.length > 1 && !elsewhere.length" class="flex justify-between gap-4 font-medium text-highlighted"><span class="min-w-0">After costs</span><span class="whitespace-nowrap tabular-nums">{{ rm(netSen) }}</span></p>
           <p v-if="elsewhere.length" class="text-muted">Each entry counts in the year of its date, so some of this counts in {{ elsewhere.join(' and ') }}.</p>
-          <p v-else-if="netSen < 0" class="text-muted">{{ lossText(regular === 'yes') }}</p>
+          <p v-else-if="netSen < 0" class="text-muted">{{ lossText(work === 'business') }}</p>
         </div>
         <p v-else class="text-sm text-muted">Nothing paid yet? Leave this empty and add payments later.</p>
       </template>
-      <UFormField v-else :label="`Total for ${year}, after costs`" :help="totalHelp(regular === 'yes')"><MoneyInput v-model="total" required /></UFormField>
+      <UFormField v-else :label="`Total for ${year}, after costs`" :help="totalHelp(work === 'business')"><MoneyInput v-model="total" required /></UFormField>
 
-      <UButton type="submit" size="lg" block label="Add income" :loading="busy" :disabled="kind === 'side' ? !regular : !type" />
+      <UButton type="submit" size="lg" block label="Add income" :loading="busy" :disabled="kind === 'side' ? !work : !type" />
+      </template>
     </template>
   </form>
 </template>

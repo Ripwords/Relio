@@ -12,6 +12,7 @@ import { CHECK_KINDS, ITEMS_TOLD, checksSummary, nothingFound, type ChecksResult
 import { noIdeas, savingsTotal, type Savings } from '../../shared/savings'
 import type { ClaimsResult, ClaimSuggestion, DocumentResult, Done, IncomeChange, IncomeResult, NewIncome, NotCounted, ToolProblem } from '../../shared/chat'
 import { claimantsFor, claimHousehold } from '../../shared/claimants'
+import { sideWorkOf } from '../../shared/side-work'
 import { ReadingFailed } from '../lib/ai-service'
 import type { AskModel } from '../lib/ask-model'
 import { senFrom } from '../lib/receipt-text'
@@ -164,7 +165,8 @@ const IncomeInput = z.object({
   name: z.string().nullish().describe('For source: the employer, or what the income is.'),
   startDate: z.string().nullish().describe('For source: when it started, YYYY-MM-DD. Leave out if the person has not said, and the first payment is used.'),
   endDate: z.string().nullish().describe('For source: the last day, YYYY-MM-DD, if it has ended.'),
-  isRegular: z.boolean().nullish().describe('For source, side work only: whether it is done regularly. Leave out if the person has not said.'),
+  isRegular: z.boolean().nullish().describe('For source, side work only: true when the work goes on, false when it was a one-off. Leave out if the person has not said.'),
+  isBusiness: z.boolean().nullish().describe('For source, side work that goes on only. true only when the person themselves said it is a business, or that they freelance, do gig or delivery work, sell, or earn commission. false only when they said they do not treat it as a business. Leave out in every other case, and the person is asked: never work it out from the amounts or a registration. Work on a payroll, with payslips or an EA form, is not side work: add it as a job.'),
   pay: z.array(z.object({ from: zDay, amount: zAmount })).max(24).nullish().describe('For source, a job: monthly pay before deductions, one line from each date it changed. A promotion is a second line.'),
   bonuses: z.array(z.object({ date: zDay, amount: zAmount })).max(24).nullish().describe('For source, a job: bonuses.'),
   payments: z.array(z.object({ kind: z.enum(['paid', 'cost']), date: zDay, amount: zAmount, label: z.string().nullish() })).max(100).nullish()
@@ -204,7 +206,7 @@ function newIncome(input: z.output<typeof IncomeInput>): NewIncome {
   return {
     kind: 'source', source: need(input.source, 'The sort of income'), name: need(input.name, 'The name').trim(),
     startDate: need(input.startDate || first || (total && `${total.year}-01-01`), 'The start date'), endDate: input.endDate || null,
-    isRegular: input.isRegular ?? null, pay, bonuses, entries, total,
+    isRegular: input.isRegular ?? null, isBusiness: input.isRegular === true ? input.isBusiness ?? null : null, pay, bonuses, entries, total,
   }
 }
 
@@ -244,6 +246,7 @@ async function yearTold({ db, personId, today }: ToolContext, year: number) {
   return {
     year,
     rules: view.rules.status,
+    form: view.formOpen ? `BE or B: it depends on whether the person says ${view.formOpen.name} is a business` : view.formBecause ? `B, because the person marked ${view.formBecause.name} as a business` : view.form,
     maritalStatus: view.person.maritalStatus,
     maritalStatusIs: view.person.maritalStatus === null ? 'not answered for this year'
       : view.person.maritalFrom === 'marriage' ? `not answered for this year: it follows from marrying in ${view.person.marriedSince}`
@@ -252,6 +255,7 @@ async function yearTold({ db, personId, today }: ToolContext, year: number) {
     income: view.sources.map(s => ({
       sourceId: s.id, kind: s.kind, name: s.name, startDate: s.startDate, endDate: s.endDate, monthlyPay: ringgit(s.monthlySen),
       totalForYear: ringgit(s.sen), totalIs: s.basis,
+      ...(s.kind === 'side' ? { workIs: { oneOff: 'a one-off', ongoing: 'ongoing work, not a business', business: 'a business', none: 'not answered yet: only the person can say how they are paid for it, on the Income page' }[sideWorkOf(s) ?? 'none'] } : {}),
       entered: { total: ringgit(s.figures.totalSen), pcb: ringgit(s.figures.pcbSen), epf: ringgit(s.figures.epfSen), socso: ringgit(s.figures.socsoSen) },
       payments: s.events.map(e => ({ kind: e.kind, label: e.label, date: e.date, amount: ringgit(e.amountSen), ...(e.documentId ? { from: 'a bank transfer the person accepted', documentId: e.documentId } : {}) })),
       ...(s.basis === 'entered' && s.entriesSen !== null && s.entriesSen !== s.sen ? { paymentsAddUpTo: ringgit(s.entriesSen), note: 'the total the person typed is used, not the payments' } : {}),

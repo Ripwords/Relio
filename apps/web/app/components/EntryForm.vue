@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { SourceInYear } from '~~/server/services/income'
 import { payPeriods } from '~~/shared/pay'
+import { countsAsBusiness } from '~~/shared/side-work'
 
 /** One line of an income: monthly pay, a bonus, a payment or a cost. */
 const { source, kind, entry, year } = defineProps<{
@@ -24,7 +25,7 @@ const phases = source.kind === 'side' && source.isRegular === false && kind === 
 let phase = source.paidCount + 1
 const label = ref(entry ? entry.label ?? '' : phases ? `Phase ${phase}` : '')
 const isEntry = kind === 'paid' || kind === 'cost'
-const business = source.kind === 'side' && source.isRegular === true
+const business = countsAsBusiness(source)
 
 const dateLabel = { rate: 'New pay from', bonus: 'Paid on', paid: 'Date', cost: 'Date' }[kind]
 const amountLabel = { rate: 'Monthly pay before deductions', bonus: 'Amount before deductions', paid: 'Amount', cost: 'Amount' }[kind]
