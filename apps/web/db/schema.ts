@@ -8,6 +8,7 @@ import {
 import type { AiServiceKind } from '../shared/ai-services'
 import type { MailProblem } from '../shared/mail'
 import type { OffsiteProblem, OffsiteProvider } from '../shared/offsite'
+import type { LinkFileStatus } from '../shared/phone-link'
 import type { RecordKind } from '../shared/records'
 import type { FiledSnapshot } from '../server/services/filing'
 
@@ -301,6 +302,27 @@ export const passkeys = pgTable('passkeys', {
   /** Set while a removal can still be undone. It no longer signs anyone in. */
   removedAt: at('removed_at'),
 }, t => [uniqueIndex('passkeys_credential_id').on(t.credentialId)])
+
+/** Lets a phone add documents for one person for a few minutes, after it scans a code. The link itself is never stored. */
+export const phoneLinks = pgTable('phone_links', {
+  id: id(),
+  personId: uuid('person_id').notNull().references(() => people.id, { onDelete: 'cascade' }),
+  year: integer('year').notNull(),
+  sha256: text('sha256').notNull(),
+  createdAt: createdAt(),
+  expiresAt: at('expires_at').notNull(),
+  stoppedAt: at('stopped_at'),
+}, t => [uniqueIndex('phone_links_sha256').on(t.sha256)])
+
+/** What a link was sent, so the computer that opened it can show each file as it arrives. */
+export const phoneLinkFiles = pgTable('phone_link_files', {
+  id: id(),
+  linkId: uuid('link_id').notNull().references(() => phoneLinks.id, { onDelete: 'cascade' }),
+  fileName: text('file_name').notNull(),
+  status: text('status').$type<Exclude<LinkFileStatus, 'lost'>>().notNull().default('arriving'),
+  documentId: uuid('document_id').references(() => documents.id, { onDelete: 'set null' }),
+  createdAt: createdAt(),
+}, t => [index('phone_link_files_link').on(t.linkId)])
 
 export const ruleNotices = pgTable('rule_notices', {
   id: id(),

@@ -124,7 +124,7 @@ For a reverse proxy such as nginx, use these settings.
 - Wait 5 minutes for a response (`proxy_read_timeout 300s`). Reading an official PDF can take time.
 - Pass through `Host` and `X-Forwarded-Proto`.
 
-Then [set up sharing from Android or iPhone](docs/manual.md#add-from-your-phone).
+Then [add from your phone](docs/manual.md#add-from-your-phone), by scanning a code or by setting up sharing from Android or iPhone.
 
 ### More ways to sign in
 

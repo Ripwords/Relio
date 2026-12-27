@@ -41,6 +41,8 @@ export default defineNuxtConfig({
       },
     },
     '/api/**': { headers: { 'Cache-Control': 'no-store' } },
+    // Opened from a code on the screen, with a link after the #. It must not be kept, or passed on to another site.
+    '/phone': { headers: { 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' } },
   },
   hooks: {
     'nitro:config'(config) {

@@ -13,7 +13,7 @@ export async function testDb(): Promise<Db> {
 export async function emptyTables(db: Db): Promise<void> {
   await db.execute(`truncate people, person_years, instalments, prior_claims, child_years, income_sources, income_events, source_years,
     claims, documents, document_links, document_pay, document_distinct, holds, filings, settings, deletion_log, retention_reviews, rule_notices, rule_edits, rule_proposals, ai_services,
-    chats, chat_messages, income_suggestions, phone_keys, passkeys, mailboxes, mail_folders, mail_finds, mail_skips, file_passwords, backup_destination cascade`)
+    chats, chat_messages, income_suggestions, phone_keys, phone_links, phone_link_files, passkeys, mailboxes, mail_folders, mail_finds, mail_skips, file_passwords, backup_destination cascade`)
 }
 
 export const RM = (n: number): number => Math.round(n * 100)

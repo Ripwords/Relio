@@ -44,7 +44,10 @@ async function picked(event: Event): Promise<void> {
   const files = [...input.files ?? []]
   input.value = ''
   if (!scope.person.value || !files.length) return
-  const sent = await upload(files, scope.person.value.id, scope.year.value)
+  await added(await upload(files, scope.person.value.id, scope.year.value))
+}
+/** Where to go once documents are in, however they came. */
+async function added(sent: { id: string, personId: string, year: number }[]): Promise<void> {
   const claim = attachTo.value
   if (claim && sent.length && await attachAll(claim, sent.map(d => d.id))) return void await navigateTo('/year')
   const [only] = sent
@@ -55,6 +58,16 @@ async function picked(event: Event): Promise<void> {
     await navigateTo({ path: '/records', query: { document: only.id } })
   }
   else if (sent.length) await navigateTo('/records')
+}
+
+const phoneLink = usePhoneLink()
+async function fromPhone(): Promise<void> {
+  const person = scope.person.value
+  if (!person) return
+  const sent = await phoneLink(person.id, scope.year.value, scope.people.value.length > 1 ? person.name : undefined)
+  if (!sent.length) return
+  await refreshNuxtData()
+  await added(sent)
 }
 </script>
 
@@ -78,6 +91,8 @@ async function picked(event: Event): Promise<void> {
       <section class="space-y-3">
         <UButton label="Take a photo" icon="i-lucide-camera" size="xl" block :loading="!!uploading" @click="camera?.click()" />
         <UButton label="Choose files" icon="i-lucide-upload" size="xl" block color="neutral" variant="outline" :disabled="!!uploading" @click="picker?.click()" />
+        <!-- A phone has its own camera. This is for a computer, with the phone beside it. -->
+        <UButton label="Add from your phone" icon="i-lucide-qr-code" size="xl" block color="neutral" variant="ghost" class="pointer-coarse:hidden" :disabled="!!uploading" @click="fromPhone" />
         <p class="text-sm text-muted" aria-live="polite">{{ uploading ? `Adding ${uploading}` : 'Photos and PDFs. Keep the paper originals too.' }}</p>
         <input ref="camera" type="file" accept="image/*" capture="environment" class="hidden" aria-label="Take a photo" @change="picked">
         <input ref="picker" type="file" accept="image/jpeg,image/png,image/heic,image/heif,application/pdf,.heic,.heif" multiple class="hidden" aria-label="Choose files" @change="picked">
