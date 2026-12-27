@@ -7,7 +7,7 @@ const open = defineModel<number>({ required: true })
 </script>
 
 <template>
-  <section class="space-y-2" aria-labelledby="year-bars">
+  <section class="panel space-y-2" aria-labelledby="year-bars">
     <h2 id="year-bars" class="font-medium text-highlighted">Your tax by year</h2>
     <!-- The whole row is the button, so a year with a short bar, or none, is as easy to press as any other. -->
     <ul class="space-y-1">
@@ -21,8 +21,8 @@ const open = defineModel<number>({ required: true })
             <span class="shrink-0 tabular-nums" :class="bar.year === open ? 'font-semibold text-highlighted' : 'font-medium text-default'">{{ bar.year }}</span>
             <span class="min-w-0" :class="bar.year === open ? 'text-default' : 'text-muted'">{{ yearBarLine(bar) }}</span>
           </span>
-          <span aria-hidden="true" class="mt-1.5 block h-3 overflow-hidden rounded-sm bg-accented">
-            <span class="block h-full rounded-sm bg-inverted transition-[width,opacity]" :class="bar.year === open ? '' : 'opacity-50'" :style="{ width: `${bar.width}%` }" />
+          <span aria-hidden="true" class="mt-1.5 block h-2 overflow-hidden rounded-sm bg-accented">
+            <span class="block h-full rounded-sm bg-primary transition-[width,opacity]" :class="bar.year === open ? '' : 'opacity-50'" :style="{ width: `${bar.width}%` }" />
           </span>
         </button>
       </li>

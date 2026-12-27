@@ -53,7 +53,7 @@ async function remove(id: string): Promise<void> {
 </script>
 
 <template>
-  <section class="rounded-xl border border-default p-4">
+  <section class="panel">
     <div v-if="open.length" class="mb-2 flex flex-wrap items-center justify-between gap-3">
       <div class="min-w-0">
         <h3 class="text-sm font-medium text-highlighted">{{ open.length > 1 ? 'Suggested claims' : 'Suggested claim' }}</h3>

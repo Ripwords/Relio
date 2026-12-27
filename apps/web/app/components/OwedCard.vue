@@ -11,7 +11,7 @@ const settle = () => act(() => send('/api/filings/settled', 'PUT', { personId, y
 </script>
 
 <template>
-  <section class="space-y-4 rounded-xl border border-default p-5" :aria-labelledby="`owed-${owed.year}`">
+  <section class="space-y-4 panel" :aria-labelledby="`owed-${owed.year}`">
     <div>
       <h2 :id="`owed-${owed.year}`" class="font-medium text-highlighted">{{ missing ? `See what is left to pay for ${owed.year}` : refund ? `Expect a ${rm(-sen)} refund for ${owed.year}` : `Pay ${rm(sen)} for ${owed.year}` }}</h2>
       <p v-if="missing" class="mt-1 text-sm text-muted">Add the tax (PCB) {{ missing.name }} took from pay in {{ owed.year }}. It is on the EA form. Any tax left is due by {{ day(owed.due) }}.</p>

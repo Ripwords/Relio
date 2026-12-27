@@ -19,10 +19,10 @@ const tick = (finds: EmailItem[], on: boolean): void => { unticked.value = tickA
 </script>
 
 <template>
-  <section class="rounded-xl border border-default py-2" :aria-label="name">
-    <header class="flex items-center gap-1 pr-2 pb-1 pl-1">
+  <section class="panel py-1 pl-1" :aria-label="name">
+    <header class="flex items-center gap-1 border-b border-default pb-1">
       <label class="flex size-11 shrink-0 cursor-pointer items-center justify-center"><UCheckbox size="xl" :model-value="headBox" :disabled="busy" :aria-label="`Tick all in ${name}`" @update:model-value="on => tick(group.finds, on === true)" /></label>
-      <div class="value-row with-action grow px-2 py-2">
+      <div class="value-row with-action grow py-2">
         <div class="min-w-0 wrap-anywhere">
           <component :is="namedYear ? 'h3' : 'h2'" class="font-semibold text-highlighted">{{ group.title }}&nbsp;<span class="font-normal text-muted">{{ group.counted ?? group.finds.length }}</span></component>
           <p class="text-sm text-muted">{{ group.hint }}</p>
@@ -31,7 +31,7 @@ const tick = (finds: EmailItem[], on: boolean): void => { unticked.value = tickA
       </div>
     </header>
     <ul>
-      <li v-for="find in shown" :key="find.id" class="flex items-center gap-1 pr-2 pl-1">
+      <li v-for="find in shown" :key="find.id" class="flex items-center gap-1 border-b border-default last:border-0">
         <label class="flex size-11 shrink-0 cursor-pointer items-center justify-center"><UCheckbox size="xl" :model-value="!unticked.has(find.id)" :disabled="busy" :aria-label="`Keep ${emailLines(find, thisYear).lead}, ${find.subject || 'no subject'}`" @update:model-value="on => tick([find], on === true)" /></label>
         <EmailRow :find="find" :this-year="thisYear" :faded="unticked.has(find.id)" @open="emit('open', find)" />
       </li>

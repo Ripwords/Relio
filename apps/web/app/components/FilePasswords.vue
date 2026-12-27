@@ -51,15 +51,15 @@ function start(): void {
       <h3 v-if="people.length > 1" class="mt-4 text-sm font-medium text-muted wrap-anywhere">{{ g.name }}</h3>
       <ul class="divide-y divide-default">
         <li v-for="p in g.rows" :key="p.id" class="py-3">
-          <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <div class="value-row with-action">
             <div class="min-w-0 grow basis-36">
               <p class="wrap-anywhere">{{ opensLine(p) }}</p>
               <p v-if="usedLine(p)" class="text-sm text-muted">{{ usedLine(p) }}</p>
             </div>
-            <div class="ml-auto flex shrink-0 gap-1">
-              <UButton v-if="p.id in shown" label="Hide" aria-label="Hide this password" icon="i-lucide-eye-off" :ui="{ label: 'hidden sm:inline' }" color="neutral" variant="ghost" @click="hide(p.id)" />
-              <UButton v-else label="Show" aria-label="Show this password" icon="i-lucide-eye" :ui="{ label: 'hidden sm:inline' }" color="neutral" variant="ghost" @click="show(p)" />
-              <UButton label="Remove" aria-label="Remove this password" color="neutral" variant="ghost" @click="remove(p)" />
+            <div class="col-span-2 -mr-2 flex">
+              <UButton v-if="p.id in shown" aria-label="Hide this password" icon="i-lucide-eye-off" title="Hide" color="neutral" variant="ghost" @click="hide(p.id)" />
+              <UButton v-else aria-label="Show this password" icon="i-lucide-eye" title="Show" color="neutral" variant="ghost" @click="show(p)" />
+              <UButton icon="i-lucide-trash-2" title="Remove" aria-label="Remove this password" color="neutral" variant="ghost" @click="remove(p)" />
             </div>
           </div>
           <p v-if="p.id in shown" class="mt-2 rounded-lg bg-elevated px-3 py-2 font-mono whitespace-pre-wrap wrap-anywhere select-all">{{ shown[p.id] }}</p>

@@ -8,7 +8,7 @@ const emit = defineEmits<{ close: [boolean] }>()
     <template #footer>
       <div class="flex w-full justify-end gap-2">
         <UButton label="Cancel" color="neutral" variant="ghost" @click="emit('close', false)" />
-        <UButton :label="action" color="error" @click="emit('close', true)" />
+        <UButton :label="action" color="error" variant="outline" @click="emit('close', true)" />
       </div>
     </template>
   </UModal>

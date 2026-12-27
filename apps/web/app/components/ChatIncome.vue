@@ -10,7 +10,7 @@ const dismiss = (id: string) => act(() => send(`/api/income-suggestions/${id}/di
 </script>
 
 <template>
-  <section class="rounded-xl border border-default p-4">
+  <section class="panel">
     <div v-if="open.length" class="mb-2 flex flex-wrap items-center justify-between gap-3">
       <div class="min-w-0">
         <h3 class="text-sm font-medium text-highlighted">Suggested income</h3>
@@ -19,20 +19,22 @@ const dismiss = (id: string) => act(() => send(`/api/income-suggestions/${id}/di
       <UButton v-if="open.length > 1" :label="`Add all ${open.length}`" :loading="busy" @click="add(open)" />
     </div>
     <ul class="divide-y divide-default">
-      <li v-for="{ id, status, words } in rows" :key="id" class="py-3 first:pt-0 last:pb-0">
-        <p class="wrap-anywhere" :class="status === 'dismissed' ? 'text-muted' : 'text-highlighted'">{{ words.title }}</p>
-        <template v-if="status !== 'dismissed'">
-          <p v-for="(line, i) in words.lines" :key="i" class="text-sm wrap-anywhere">{{ line }}</p>
-          <details v-if="words.entries" class="text-sm">
-            <summary class="cursor-pointer py-1">{{ words.entries.summary }}</summary>
-            <ul class="space-y-1 ps-4 text-muted">
-              <li v-for="(line, i) in words.entries.lines" :key="i" class="wrap-anywhere">{{ line }}</li>
-            </ul>
-          </details>
-        </template>
-        <div v-if="status === 'open'" class="mt-2 flex flex-wrap items-center gap-2">
-          <UButton label="Add" variant="soft" :aria-label="`Add ${words.title}`" :disabled="busy" @click="add([id])" />
-          <UButton label="Dismiss" color="neutral" variant="ghost" :aria-label="`Dismiss ${words.title}`" :disabled="busy" @click="dismiss(id)" />
+      <li v-for="{ id, status, words } in rows" :key="id" class="value-row with-action py-3 first:pt-0 last:pb-0">
+        <div class="min-w-0">
+          <p class="wrap-anywhere" :class="status === 'dismissed' ? 'text-muted' : 'text-highlighted'">{{ words.title }}</p>
+          <template v-if="status !== 'dismissed'">
+            <p v-for="(line, i) in words.lines" :key="i" class="text-sm wrap-anywhere">{{ line }}</p>
+            <details v-if="words.entries" class="text-sm">
+              <summary class="cursor-pointer py-1">{{ words.entries.summary }}</summary>
+              <ul class="space-y-1 ps-4 text-muted">
+                <li v-for="(line, i) in words.entries.lines" :key="i" class="wrap-anywhere">{{ line }}</li>
+              </ul>
+            </details>
+          </template>
+        </div>
+        <div v-if="status === 'open'" class="col-span-2 -mr-2 flex">
+          <UButton icon="i-lucide-plus" title="Add" variant="outline" :aria-label="`Add ${words.title}`" :disabled="busy" @click="add([id])" />
+          <UButton icon="i-lucide-x" title="Dismiss" color="neutral" variant="ghost" :aria-label="`Dismiss ${words.title}`" :disabled="busy" @click="dismiss(id)" />
         </div>
         <p v-else class="mt-1 text-sm text-muted">{{ status === 'added' ? 'Added' : 'Dismissed' }}</p>
       </li>

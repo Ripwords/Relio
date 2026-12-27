@@ -36,7 +36,7 @@ const payDocuments = computed(() => view.unreadPayslips)
 </script>
 
 <template>
-  <section class="rounded-xl border border-default p-5" aria-labelledby="stand">
+  <section class="panel bg-(--tint)" aria-labelledby="stand">
     <template v-if="filed">
       <template v-if="owed && !missing">
         <h2 id="stand" class="text-sm text-muted">{{ refund ? `Refund to expect for ${view.year}` : `Left to pay for ${view.year}` }}</h2>
@@ -61,7 +61,7 @@ const payDocuments = computed(() => view.unreadPayslips)
 
     <template v-else-if="estimate && figure">
       <h2 id="stand" class="text-sm text-muted">{{ figure.label }}</h2>
-      <p class="mt-1 font-semibold tabular-nums text-highlighted" :class="figure.amount.includes(' to ') ? 'text-2xl' : 'text-2xl sm:text-3xl'">{{ figure.amount }}</p>
+      <p class="mt-1 font-semibold tabular-nums text-highlighted" :class="figure.amount.includes(' to ') ? 'text-xl tracking-tight' : 'text-2xl sm:text-3xl'">{{ figure.amount }}</p>
       <dl v-if="settled && estimate.paidSen !== null" class="mt-3 space-y-1 text-sm">
         <div class="flex items-baseline justify-between gap-3"><dt class="min-w-0 text-muted">Estimated tax</dt><dd class="money text-default">{{ tax }}</dd></div>
         <div class="flex items-baseline justify-between gap-3"><dt class="min-w-0 text-muted">{{ view.instalmentsSen ? 'Paid through PCB and instalments' : 'Paid through PCB' }}</dt><dd class="money text-default">{{ rmAbout(estimate.paidSen) }}</dd></div>

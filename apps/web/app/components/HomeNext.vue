@@ -9,8 +9,8 @@ const over = computed(() => today > lastSpendingDay(view.year))
 </script>
 
 <template>
-  <section class="rounded-xl border border-default p-5" aria-labelledby="whats-next">
-    <h2 id="whats-next" class="text-sm text-muted">What’s next</h2>
+  <section class="panel" aria-labelledby="whats-next">
+    <h2 id="whats-next" class="font-semibold">What’s next</h2>
     <template v-if="view.filed">
       <p class="mt-1 text-highlighted">{{ view.year }} is filed. Nothing else is due for it.</p>
       <UButton v-if="later" :label="`Open ${later}`" color="neutral" variant="link" class="mt-1 px-0" @click="$emit('open', later)" />

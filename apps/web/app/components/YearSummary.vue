@@ -15,7 +15,7 @@ const colour: Record<SummaryPart, string> = { before: 'bg-accented', reliefs: 'b
 </script>
 
 <template>
-  <section class="space-y-4" aria-labelledby="year-summary">
+  <section class="panel space-y-3" aria-labelledby="year-summary">
     <h2 id="year-summary" class="font-medium text-highlighted">Where your income goes</h2>
     <template v-if="split">
       <p class="text-pretty text-highlighted">{{ summaryHeadline(split) }}</p>
@@ -30,18 +30,18 @@ const colour: Record<SummaryPart, string> = { before: 'bg-accented', reliefs: 'b
           <span class="shrink-0 whitespace-nowrap text-highlighted tabular-nums">{{ line.amount }}</span>
         </li>
       </ul>
-      <p v-if="ranged" class="text-sm text-muted">This is the lower figure. {{ estimateWhy(view) }}</p>
+      <p v-if="ranged" class="text-sm text-muted">{{ estimateWhy(view) }}</p>
       <p v-if="partial" class="text-sm text-muted">Some income has no amount yet, so this will go up.</p>
       <p v-if="together" class="text-sm text-muted">{{ together }}</p>
 
       <div v-if="split.room.length">
         <h3 class="text-sm font-medium text-highlighted">{{ ended ? 'Not fully used' : 'Still to use' }}</h3>
-        <p class="text-sm text-muted">The reliefs that could save you the most. Press one to add a claim.</p>
+        <p class="text-sm text-muted">Choose a relief to add a claim.</p>
         <ul class="mt-1 divide-y divide-default">
           <li v-for="relief in split.room" :key="relief.code">
-            <NuxtLink :to="{ path: '/add', query: { change: 'claim', relief: relief.code } }" class="flex min-h-14 items-center gap-3 py-2">
-              <span class="min-w-0 grow"><span class="block text-highlighted">{{ relief.name }}</span><span class="block text-sm text-muted">{{ roomLine(relief, ended) }}</span></span>
-              <UIcon name="i-lucide-chevron-right" class="size-5 shrink-0 text-dimmed" />
+            <NuxtLink :to="{ path: '/add', query: { change: 'claim', relief: relief.code } }" class="value-row with-action min-h-14 py-2">
+              <span class="col-span-2 min-w-0"><span class="block text-highlighted">{{ relief.name }}</span><span class="block text-sm text-muted">{{ roomLine(relief, ended) }}</span></span>
+              <UIcon name="i-lucide-chevron-right" class="row-end" />
               <span class="sr-only">Add a claim</span>
             </NuxtLink>
           </li>

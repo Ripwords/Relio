@@ -84,7 +84,7 @@ async function remove(id: string): Promise<void> {
 </script>
 
 <template>
-  <section v-if="rows.length" aria-label="Suggested claims" :class="{ 'rounded-xl border border-default p-5': !compact && !flat }">
+  <section v-if="rows.length" aria-label="Suggested claims" :class="{ panel: !compact && !flat }">
     <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <component :is="compact ? 'h4' : 'h2'" class="min-w-0 font-medium text-highlighted">{{ suggestionsHeading(rows.length) }}</component>
       <UButton v-if="!far && (only ? !only.sorted.hold : tickable.length)" v-bind="button" :variant="quiet ? 'soft' : 'solid'" @click="press" />
