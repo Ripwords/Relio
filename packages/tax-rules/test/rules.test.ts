@@ -75,6 +75,21 @@ describe('rule files', () => {
   })
 })
 
+describe('SSPN education savings', () => {
+  // LHDN Public Ruling 5/2026, paragraph 6.9.3(b), for the years of assessment 2025 to 2027 only.
+  it.each([2025, 2026, 2027])('says in %i that money taken out for higher studies is not subtracted', (year) => {
+    const sspn = findRelief(get(year), 'SSPN')!
+    expect(sspn.covers).toBe('Money put in during the year, minus money taken out. Money taken out to pay for a child’s studies at diploma level or above is not subtracted.')
+    expect(sspn.notes).toContain('minus what you took out for anything other than a child’s diploma or degree studies')
+    expect(sspn.cap).toEqual({ kind: 'fixed', sen: 800_000 })
+    expect(get(year).sources[sspn.source]?.title).toBe('LHDN Public Ruling 5/2026')
+    expect(changesSince(get(year), get(year).revision - 1)).toEqual(['SSPN education savings now says that money taken out for a child’s diploma or degree studies is not subtracted.'])
+  })
+  it.each([2023, 2024])('still subtracts every withdrawal in %i', (year) => {
+    expect(findRelief(get(year), 'SSPN')!.covers).toBe('Money put in during the year, minus money taken out.')
+  })
+})
+
 describe('what changed since a revision', () => {
   it('is listed oldest first', () => {
     const later = { ...get(2026), revision: 3, changes: ['c'], earlier: [{ revision: 1, changes: ['a'] }, { revision: 2, changes: ['b'] }] }
