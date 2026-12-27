@@ -16,11 +16,16 @@ esac
 
 ok=false
 offsite=off
+problem=
+said=
 [ -z "${BACKUP_OFFSITE_REPOSITORY:-}" ] || offsite=failed
+keep='--keep-daily 14 --keep-weekly 8 --keep-monthly 12'
+# shellcheck source=apps/backup/offsite-lib.sh
+. offsite-lib.sh
 
 finish() {
-  rm -rf "$state/running" "$work"
-  printf '{"finishedAt":"%s","ok":%s,"offsite":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$ok" "$offsite" > "$state/status.tmp"
+  rm -rf "$state/running" "$work" "$offsite_dir/backup.conf" ${said:+"$said"}
+  printf '{"finishedAt":"%s","ok":%s,"offsite":"%s"%s}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$ok" "$offsite" "${problem:+,\"offsiteProblem\":\"$problem\"}" > "$state/status.tmp"
   chmod 644 "$state/status.tmp"
   mv "$state/status.tmp" "$state/status.json"
 }
@@ -35,6 +40,8 @@ export RESTIC_PASSWORD="$BACKUP_PASSWORD" RESTIC_REPOSITORY=/backups
 
 trap finish EXIT
 trap 'exit 1' INT TERM
+# Left by a test file that asked for a copy at once. This run is that copy.
+rm -f "$state/run-now"
 
 people=$(psql -qAtX -c 'select exists (select from people)')
 if [ "$people" = f ]; then
@@ -68,22 +75,77 @@ psql -qX -v ON_ERROR_STOP=1 -c "\copy (select sha256, deleted_at from deletion_l
 restic backup --quiet --host relio --exclude '*.partial' "$work" /documents
 rm -f "$state/running"
 
-restic forget --quiet --host relio --group-by host --keep-daily 14 --keep-weekly 8 --keep-monthly 12 --prune
+# shellcheck disable=SC2086
+restic forget --quiet --host relio --group-by host $keep --prune
 # Reads a different part each day, and all of it within four weeks.
 part=$(( $(date +%-d) % 28 + 1 ))
 restic check --quiet --read-data-subset "$part/28"
 ok=true
 echo 'backup: local copy done'
 
-[ "$offsite" != off ] || exit 0
-export RESTIC_REPOSITORY="$BACKUP_OFFSITE_REPOSITORY" RESTIC_FROM_REPOSITORY=/backups RESTIC_FROM_PASSWORD="$BACKUP_PASSWORD"
-code=0
-# restic alone keeps trying an unreachable target for 15 minutes.
-timeout 120 restic cat config --quiet > /dev/null || code=$?
-# 10 means there is no repository yet. Anything else is a real problem.
-if [ "$code" = 10 ]; then restic init --quiet --copy-chunker-params
-elif [ "$code" != 0 ]; then echo 'backup: the off-site target cannot be opened' >&2; exit 1
+# The copy away from this server. What .env names wins over what was chosen in the app.
+chosen=false
+if [ "$offsite" = off ]; then
+  code=0
+  offsite_settings "$offsite_dir/backup.conf" || code=$?
+  [ "$code" != 1 ] || exit 0
+  offsite=failed
+  if [ "$code" != 0 ]; then problem=other; echo 'backup: the place chosen in the app cannot be read. Check that ENCRYPTION_KEY is the one the app uses.' >&2; exit 1; fi
+  chosen=true
+  export RCLONE_CONFIG="$offsite_dir/backup.conf"
+  BACKUP_OFFSITE_REPOSITORY=$offsite_repository
 fi
-restic copy --quiet --host relio
+export RESTIC_REPOSITORY="$BACKUP_OFFSITE_REPOSITORY" RESTIC_FROM_REPOSITORY=/backups RESTIC_FROM_PASSWORD="$BACKUP_PASSWORD"
+said=$(mktemp)
+
+copy() {
+  if [ "$chosen" = true ]; then
+    # Asked first and briefly, because restic keeps trying a sign-in that was turned away, and hides why.
+    code=0
+    timeout 60 rclone --retries 1 --low-level-retries 2 --contimeout 15s --timeout 30s lsf --max-depth 1 relio: > /dev/null 2> "$said" || code=$?
+    # 3 means the folder is not there yet.
+    [ "$code" = 0 ] || [ "$code" = 3 ] || return 1
+  fi
+  code=0
+  # restic alone keeps trying an unreachable target for 15 minutes.
+  timeout 120 restic cat config --quiet > /dev/null 2> "$said" || code=$?
+  # 10 means there is no repository yet. Anything else is a real problem.
+  if [ "$code" = 10 ]; then restic init --quiet --copy-chunker-params 2> "$said" || return 1
+  elif [ "$code" != 0 ]; then echo 'backup: the off-site target cannot be opened' >&2; return 1
+  fi
+  restic copy --quiet --host relio 2> "$said"
+}
+# A place that cannot be reached is tried three times. A sign-in or a full disk will not mend itself.
+try=1
+until copy; do
+  problem=$(offsite_problem "$said")
+  offsite_said "$said"
+  case $problem in unreachable | other) [ "$try" -lt 3 ] || exit 1 ;; *) exit 1 ;; esac
+  try=$((try + 1))
+  sleep 20
+done
+problem=
+
+if [ "$chosen" = true ]; then
+  # A target in .env is left alone, so that it can refuse deletion. This one is kept to the same rule as the local copy.
+  # shellcheck disable=SC2086
+  restic forget --quiet --host relio --group-by host $keep --prune 2> "$said" || { problem=$(offsite_problem "$said"); offsite_said "$said"; exit 1; }
+  # Once a week a different thirteenth is read back, so all of it within a quarter.
+  week=$(date +%G-%V)
+  if [ "$(cat "$state/offsite-checked" 2> /dev/null)" != "$week" ]; then
+    if ! restic check --quiet --read-data-subset "$(( $(date +%-V) % 13 + 1 ))/13" 2> "$said"; then
+      problem=$(offsite_problem "$said")
+      [ "$problem" != other ] || problem=damaged
+      offsite_said "$said"
+      exit 1
+    fi
+    echo "$week" > "$state/offsite-checked"
+  fi
+fi
+
+bytes=$(restic stats --quiet --no-lock --mode raw-data --json 2> /dev/null | sed -n 's/.*"total_size":\([0-9]*\).*/\1/p') || bytes=
+printf '{"at":"%s","bytes":%s}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${bytes:-null}" > "$state/offsite.tmp"
+chmod 644 "$state/offsite.tmp"
+mv "$state/offsite.tmp" "$state/offsite.json"
 offsite=ok
 echo 'backup: off-site copy done'

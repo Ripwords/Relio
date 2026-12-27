@@ -9,7 +9,9 @@ usage() {
 Usage: docker compose run --rm restore [options]
   --list          Show the backups and stop
   --snapshot ID   Restore this backup instead of the latest
-  --offsite       Read from BACKUP_OFFSITE_REPOSITORY instead of BACKUP_DIR
+  --offsite       Read from the copy away from this server instead of BACKUP_DIR:
+                  BACKUP_OFFSITE_REPOSITORY, or else the place chosen in the app
+  --from NAME     On a server with no data yet, sign in to google or dropbox and read from there
   --force         Replace a database that already holds data
 TEXT
 }
@@ -18,11 +20,14 @@ snapshot=latest
 repository=/backups
 force=false
 list=false
+offsite=false
+from=
 while [ $# -gt 0 ]; do
   case $1 in
     --list) list=true ;;
     --snapshot) snapshot=${2:?--snapshot needs an ID}; shift ;;
-    --offsite) repository=${BACKUP_OFFSITE_REPOSITORY:?is not set in .env} ;;
+    --offsite) offsite=true ;;
+    --from) from=${2:?--from needs google or dropbox}; shift ;;
     --force) force=true ;;
     --help) usage; exit 0 ;;
     *) usage >&2; exit 64 ;;
@@ -30,6 +35,22 @@ while [ $# -gt 0 ]; do
   shift
 done
 stop() { echo "restore: $1" >&2; exit 1; }
+# shellcheck source=apps/backup/offsite-lib.sh
+. offsite-lib.sh
+
+if [ -n "$from" ]; then
+  case $from in google | dropbox) ;; *) usage >&2; exit 64 ;; esac
+  mkdir -p "$offsite_dir"
+  export RCLONE_CONFIG="$offsite_dir/restore.conf"
+  offsite.mjs sign-in "$from" > "$RCLONE_CONFIG" || stop 'the sign-in did not finish'
+  repository=$offsite_repository
+elif [ "$offsite" = true ] && [ -n "${BACKUP_OFFSITE_REPOSITORY:-}" ]; then repository=$BACKUP_OFFSITE_REPOSITORY
+elif [ "$offsite" = true ]; then
+  export RCLONE_CONFIG="$offsite_dir/restore.conf"
+  offsite_settings "$RCLONE_CONFIG" 2> /dev/null ||
+    stop 'no copy away from this server is set up here. Set BACKUP_OFFSITE_REPOSITORY in .env, or use --from google or --from dropbox.'
+  repository=$offsite_repository
+fi
 
 export RESTIC_REPOSITORY="$repository" RESTIC_PASSWORD="${BACKUP_PASSWORD:?is not set in .env}"
 restic cat config --quiet > /dev/null || stop 'the backup cannot be opened. Check BACKUP_DIR or the off-site settings, and BACKUP_PASSWORD.'
@@ -45,7 +66,7 @@ query() { psql -qAtX -v ON_ERROR_STOP=1 "$@"; }
 
 exec 9> /state/lock
 flock -n 9 || stop 'a backup is running. Try again when it has finished.'
-trap 'rm -rf "$work"' EXIT
+trap 'rm -rf "$work" "$offsite_dir/restore.conf"' EXIT
 trap 'exit 1' INT TERM
 mkdir -p "$work"
 

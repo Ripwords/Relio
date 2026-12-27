@@ -35,8 +35,7 @@ const backup = computed(() => {
   const b = settings.value?.backup
   if (!b || b.state === 'none') return 'No backup has run yet.'
   const when = day(b.finishedAt)
-  const away = b.offsite === 'off' ? ' There is no copy away from this server.' : b.offsite === 'failed' ? ' The copy away from this server failed.' : ' A copy is kept away from this server.'
-  return `${b.state === 'failed' ? `The backup on ${when} failed.` : `Last backup ${when}.`}${away}`
+  return b.state === 'failed' && b.offsite !== 'failed' ? `The backup on ${when} failed.` : `Last backup ${when}.`
 })
 async function signOut(): Promise<void> {
   await send('/api/logout', 'POST')
@@ -110,6 +109,7 @@ async function signOut(): Promise<void> {
     <section id="backup" class="scroll-mt-6">
       <h2 class="font-medium text-highlighted">Backup</h2>
       <p class="mt-1 text-sm text-muted">{{ backup }}</p>
+      <OffsiteBackup />
     </section>
 
     <UButton label="Sign out" icon="i-lucide-log-out" color="neutral" variant="outline" @click="signOut" />

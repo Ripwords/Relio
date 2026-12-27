@@ -881,8 +881,40 @@ If the Act is listed but something is missing or different, the year stays as it
 - **Add from your phone.** Sets up sharing from an Android phone or iPhone, and lists the keys iPhones use. See [Add from your phone](#add-from-your-phone).
 - **AI reading.** See [Let AI read a receipt](#let-ai-read-a-receipt).
 - **Tax rules.** Opens the rules behind your estimate. See [See and change the tax rules](#see-and-change-the-tax-rules).
-- **Backup.** Shows when the last backup ran, whether it worked, and whether a copy is kept away from the server. Home also warns you if a backup fails or backups stop. To run or restore one, see [Back up](../README.md#back-up) and [Restore](../README.md#restore).
+- **Backup.** Shows when the last backup ran and whether it worked, and keeps a copy away from the server. See [Keep a copy of the backup away from the server](#keep-a-copy-of-the-backup-away-from-the-server). Home also warns you if a backup fails or backups stop. To run or restore one, see [Back up](../README.md#back-up) and [Restore](../README.md#restore).
 - **Sign out.** Do this on a shared computer or phone. Changing the password on the server signs out every device, but does not stop an iPhone key.
+
+### Keep a copy of the backup away from the server
+
+The daily backup stays on the server. Under **Backup** you can send a copy of it somewhere else, so that losing the server does not lose the backup. The copy is encrypted before it leaves. One place at a time.
+
+1. Under **Keep a copy away from this server**, choose where.
+   - **Google Drive.** Relio shows an address and a short code. Open the address on any device, type the code and press Allow. The page moves on by itself.
+   - **Dropbox.** Press **Open Dropbox**, press Allow there, then paste the code Dropbox shows and press **Connect**.
+   - **Other storage.** For Backblaze B2, Cloudflare R2 or any S3 storage. Type the address, the bucket, the key ID and the secret key, and press **Connect**. The secret key is hidden as you type; the eye button shows it. A field that is not right says what it should look like.
+2. Relio sends a test file at once and says how it went. Then it sends the first copy.
+
+Google Drive and Dropbox are offered once whoever runs the server has registered Relio with them. Until then one line under the choices says which is not set up on this server, and **How to set it up** opens the [guide](offsite-backups.md). The guide also says where to find the keys for other storage.
+
+Afterwards one line says where the copy is, when the last one arrived and how large it is, for example "Copy in Google Drive: 27 Dec, 02:41, 1.2 GB." Relio keeps the same copies there as on the server and deletes older ones.
+
+| The line says | What to do |
+|---|---|
+| **Google sign-in expired** or **Dropbox sign-in expired** | Press **Sign in again**. If Google expires every week, whoever runs the server has to publish the Google project: see the [guide](offsite-backups.md#when-google-asks-you-to-sign-in-again) |
+| **The storage did not accept the keys** | Press **Enter the keys again** |
+| **The bucket was not found** | Press **Enter the keys again** and check the bucket's name and the address |
+| **Storage is full** | Press **Free up space**, or make room where the copy is kept |
+| **Could not reach** the place, or **The copy failed** | Relio tries again every hour. **Try now** does not wait |
+| **The copy did not pass its check** | The copy there is damaged. Delete the folder the line names, where the copy is kept, then press **Try now**. Relio sends a complete fresh copy |
+| **The backup service has not answered** | Whoever runs the server checks that the backup container is running, then press **Try now** |
+
+**Send a test file** checks the connection at any time, and says when the file arrived. **Disconnect** makes Relio forget the sign-in; the copies already there stay until you delete them yourself.
+
+The first time you connect, Relio reminds you that a restore on another server also needs `ENCRYPTION_KEY` and `BACKUP_PASSWORD` from the server's `.env` file. Keep both in a password manager or on paper, then press **I have both**.
+
+If the line reads "the storage set in .env", whoever runs the server chose the place there, and it is changed there.
+
+iCloud Drive is not supported, because Apple has no sign-in a server can keep without your main Apple ID password. Use one of the places above.
 
 ## What the estimate leaves out
 
