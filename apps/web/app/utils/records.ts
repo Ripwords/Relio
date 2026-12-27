@@ -1,6 +1,6 @@
 import type { DocumentItem } from '~~/server/services/documents'
 import { askOf, whatOf, type CopyMark, type MonthSpend, type RecordAsk, type RecordRole } from '../../shared/records'
-import type { RepeatOffer } from '../../shared/repeat-bills'
+import { reliefFull, type RepeatOffer } from '../../shared/repeat-bills'
 import type { NamedHabit, RepeatResult } from '~~/server/services/repeat-bills'
 import type { JudgedClaim, YearView } from '~~/server/services/year'
 import { day, monthName, plural, rm, shortDay } from './format'
@@ -191,7 +191,7 @@ export function spendLine(months: readonly MonthSpend[], year: number, relief: s
 /** The edited kind decides what can be added. What the document already proves stays visible. */
 export function documentProof(
   item: Pick<DocumentItem, 'claims' | 'reliefs' | 'sources'>, kind: DocumentItem['kind'] | undefined,
-  view: { claims: JudgedClaim[], confirmed: Pick<YearView['confirmed'], 'claims'>, sources: DocumentItem['sources'] },
+  view: { year: number, off: readonly string[], claims: JudgedClaim[], confirmed: { claims: YearView['confirmed']['claims'], reliefs: Parameters<typeof reliefFull>[0] }, sources: DocumentItem['sources'] },
 ) {
   const used = new Set(item.claims.map(c => c.id))
   // A claim filed under another year has a name but no assessment or editor in this view.
@@ -202,19 +202,30 @@ export function documentProof(
   })
   const waiting = lines.filter(c => c.status === 'suggested')
   const confirmed = lines.filter(c => c.status === 'confirmed').map(({ id, claim, name }) => {
-    const status = view.confirmed.claims.find(c => c.id === id)?.status
-    const prefix = !status ? 'Proof for' : status === 'counted' ? 'Counts under' : 'Not counted ·'
-    const amount = claim ? ` · ${rm(claim.amountSen)}` : ''
-    return { id, claim, label: `${prefix} ${name}${amount}` }
+    const off = !!claim && view.off.includes(claim.code)
+    const status = off ? 'off' : view.confirmed.claims.find(c => c.id === id)?.status
+    const counts = status ? status === 'counted' : null
+    // One short reason, so "Not counted" is never a dead end: pressing the line opens the claim.
+    const why = status === 'off' ? 'You switched this relief off'
+      : status === 'notInThisYear' ? `No such relief in ${view.year}`
+        : status === 'needsInfo' ? 'Needs an answer before it counts'
+          : status === 'ineligible' ? claim?.unmet ? `Counts only if ${claim.unmet}` : null
+            : counts && claim && reliefFull(view.confirmed.reliefs, claim.code) ? 'This relief is at its limit' : null
+    const label = `${counts === null ? 'Proof for' : counts ? 'Counts under' : 'Not counted ·'} ${name}`
+    return { id, claim, label, amount: claim ? rm(claim.amountSen) : null, counts, why }
   })
-  const choices = kind === 'income' || kind === 'tax' ? [] : view.claims.filter(c => !used.has(c.id))
+  // A claim with no document yet is the likeliest one this is the proof for, so those lead the list.
+  const open = kind === 'income' || kind === 'tax' ? [] : view.claims.filter(c => !used.has(c.id))
+  const choices = [...open.filter(c => !c.documentIds.length), ...open.filter(c => c.documentIds.length)]
   const first = kind === 'receipt' && !used.size
   const another = kind === 'receipt' && used.size > 0
   const more = another || choices.length > 0
-  const incomes = kind === 'income' ? view.sources : []
+  const incomes = kind === 'income' ? view.sources.filter(s => !item.sources.some(mine => mine.id === s.id)) : []
+  /** The one thing to do next, when there is one: confirm what waits, or start the first claim. */
+  const lead = waiting.length ? 'confirm' as const : first ? 'claim' as const : null
   return {
-    relief: first || more || lines.length ? { first, another, more, confirmed, waiting, choices } : null,
-    income: item.sources.length || incomes.length ? { sources: item.sources, choices: incomes } : null,
+    relief: first || more || lines.length ? { first, another, more, lead, confirmed, waiting, choices } : null,
+    income: kind === 'income' || item.sources.length ? { sources: item.sources, choices: incomes } : null,
   }
 }
 

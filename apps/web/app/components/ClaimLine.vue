@@ -2,10 +2,15 @@
 import type { DocumentItem } from '~~/server/services/documents'
 import type { JudgedClaim, YearView } from '~~/server/services/year'
 
-const { claim, view, openDocument, summary } = defineProps<{
+const { claim, view, openDocument, summary, counts = null, why = null, solid = false } = defineProps<{
   claim: JudgedClaim, view: YearView
-  /** A confirmed claim on its receipt, including the amount and whether it counts. */
+  /** A confirmed claim on its receipt: whether it counts and under what. The amount follows it. */
   summary?: string
+  /** With a summary: whether it counts, and the one reason to know when it does not, or does in name only. */
+  counts?: boolean | null
+  why?: string | null
+  /** Confirm is the one thing to do where this line is shown. */
+  solid?: boolean
   /** The document this line is shown in, when it is. The notice that it may be kept twice is then right above, so nothing leads to it. */
   openDocument?: string
 }>()
@@ -49,8 +54,12 @@ async function remove(): Promise<void> {
 
 <template>
   <div class="flex items-center gap-3" :class="{ 'py-2': !summary }">
-    <button v-if="summary" type="button" class="flex min-h-11 min-w-0 grow items-center justify-between gap-2 text-left font-medium text-highlighted hover:text-primary" @click="editing = true">
-      <span class="min-w-0 [overflow-wrap:anywhere]">{{ summary }}</span>
+    <button v-if="summary" type="button" class="group -mx-2 flex min-h-11 min-w-0 grow items-center gap-2 rounded-md px-2 py-2 text-left hover:bg-elevated focus-visible:outline-2 focus-visible:outline-primary" @click="editing = true">
+      <UIcon v-if="counts !== null" :name="counts ? 'i-lucide-circle-check' : 'i-lucide-circle-alert'" class="size-5 shrink-0 self-start mt-0.5" :class="counts ? 'text-success' : 'text-warning'" />
+      <span class="min-w-0 grow">
+        <span class="block font-medium text-highlighted [overflow-wrap:anywhere] group-hover:text-primary">{{ summary }} <span class="whitespace-nowrap">· {{ rm(claim.amountSen) }}</span></span>
+        <span v-if="why" class="block text-sm text-muted [overflow-wrap:anywhere]">{{ why }}</span>
+      </span>
       <UIcon name="i-lucide-chevron-right" class="size-5 shrink-0 text-muted" />
     </button>
     <button v-else type="button" class="min-h-11 min-w-0 grow text-left [overflow-wrap:anywhere]" @click="editing = true">
@@ -66,7 +75,7 @@ async function remove(): Promise<void> {
     <span v-if="!summary" class="shrink-0 tabular-nums">{{ rm(claim.amountSen) }}</span>
     <!-- Confirming both copies of one bill would count it twice, so this leads to the document, where the notice says which copy to keep. -->
     <UButton v-if="twice && !noticeHere" label="Check it" color="warning" variant="soft" :to="twice" />
-    <UButton v-else-if="!twice && claim.status === 'suggested'" label="Confirm" variant="soft" :loading="busy" @click="accept" />
+    <UButton v-else-if="!twice && claim.status === 'suggested'" label="Confirm" :variant="solid ? 'solid' : 'soft'" :loading="busy" @click="accept" />
     <UModal v-model:open="editing" :title="claim.status === 'suggested' ? 'Confirm this claim' : 'Change this claim'" :description="claim.name">
       <template #body>
         <section v-if="needs" class="mb-5 space-y-3 rounded-lg bg-elevated p-3" aria-label="What this claim still needs">

@@ -62,13 +62,13 @@ After a year ends, Home keeps opening on that year until you mark it as filed or
 2. Press **Take a photo** or **Choose files**. You can choose several files at once.
 3. Open the document in **Records**. Under **What is it?**, choose **Receipt**, **Income**, **Tax payment** or **Other**. **Tax payment** is for proof of tax you paid to LHDN, such as a PCB or CP500 payment receipt.
 4. Check **From**, **Date on it**, **Total** and **Tax year**, then press **Save details**. This saves the document details only.
-5. For a receipt, check **Tax relief**. A confirmed claim shows, for example, **Counts under Lifestyle · RM 25** or **Not counted · Lifestyle · RM 25**. Press the claim to open it.
+5. For a receipt, check **Tax relief**. A confirmed claim shows, for example, **Counts under Lifestyle · RM 25** or **Not counted · Lifestyle · RM 25**. A line under it gives the reason when there is one, such as "Needs an answer before it counts", "Counts only if it is for your child" or "This relief is at its limit". Press the claim to open it.
    - To start a new claim, press **Claim a relief with this** under **Not used for a relief yet**.
    - If you see **Suggested claim** or **Suggested claims**, check each one and press **Confirm**.
    - If one receipt covers two reliefs, such as life and medical insurance, open **More**. Under **Covers another relief?**, press **Add a claim**.
-   - If you already entered the claim, open **More**, choose it under **Proof for a claim you already entered** and press **Use as proof**.
+   - If you already entered the claim, open **More**, choose it under **Proof for a claim you already entered** and press **Use as proof**. Claims with no document yet are listed first.
 
-For a payslip or EA form, choose the job under **Proof for income you already entered** and press **Use as proof**. A tax payment or anything under **Other** needs nothing more. A tax payment is kept as proof and adds nothing to your tax paid. Enter the amount under [Income](#monthly-tax-deductions-pcb) or [instalments](#instalments-paid-to-lhdn-cp500).
+For a payslip or EA form, choose the job under **Proof for income you already entered** and press **Use as proof**. If it says **No income entered yet**, press **Add income** first. A tax payment or anything under **Other** needs nothing more. A tax payment is kept as proof and adds nothing to your tax paid. Enter the amount under [Income](#monthly-tax-deductions-pcb) or [instalments](#instalments-paid-to-lhdn-cp500).
 
 Relio accepts JPEG, PNG and HEIC photos and PDFs, up to 25 MB each. If a PDF contains text, your own server looks for the date and total and fills them in. Check them, because they can be wrong. If the document has a MyInvois QR code, **Check the e-invoice with LHDN** opens the official copy. For a photo or a scanned PDF, type the details yourself or [let AI read it](#let-ai-read-a-receipt).
 
@@ -205,7 +205,7 @@ If the relief has already reached its limit, the offer says so, such as "Lifesty
 
 One issuer is offered at a time, the one with the most receipts waiting. When you have dealt with it, the next one shows.
 
-When you open a single receipt from such an issuer, **Tax relief** shows, for example, "Other Telco Mobile bills · Lifestyle". Press **Claim a relief with this** to start with that relief and the person it was for already chosen. You can change both before you press **Add claim**.
+When you open a single receipt from such an issuer, **Tax relief** shows, for example, "Other Telco Mobile bills are under Lifestyle". Press **Claim a relief with this** to start with that relief and the person it was for already chosen. You can change both before you press **Add claim**.
 
 ### Possible duplicates
 
