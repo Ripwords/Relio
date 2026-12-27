@@ -1,8 +1,8 @@
-import { getDb } from '../../db/client'
-import { todayInMalaysia } from '../services/common'
-import { checkYear } from '../services/year-checks'
+import { getDb } from '../../../db/client'
+import { todayInMalaysia } from '../../services/common'
+import { checkYear } from '../../services/year-checks'
 
-/** What is worth fixing or looking at in one year, worked out from the records alone. */
+/** What is worth fixing or looking at in one year, worked out from the records alone. No AI service is used and nothing is changed. */
 export default defineEventHandler(async (event) => {
   const { person, year } = queryOf(event, zPersonYearQuery)
   const db = getDb()

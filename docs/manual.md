@@ -929,8 +929,6 @@ The reply shows one list. Each row says what was found in one line, with the num
 | Email cannot be read, Email not checked lately | Relio cannot sign in to a mailbox, or has not checked it for 3 days |
 | The last backup failed, Backups have stopped | See [the server backup](../README.md#back-up) |
 
-**On Home.** When a check finds something that nothing else on Home already shows, Home has one line, such as "3 more things to check". Press it to open the same list. It needs no AI service.
-
 ### Pay less tax
 
 Ask "How can I pay less tax?", "What should I buy before year end?" or "Joint or separate?", or press **Pay less tax** in a new chat.

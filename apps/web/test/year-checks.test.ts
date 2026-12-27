@@ -6,7 +6,7 @@ import { fileYear } from '../server/services/filing'
 import { addSource, setSourceYear } from '../server/services/income'
 import { addTaxpayer, savePersonYear } from '../server/services/people'
 import { checkYear, type CheckWith } from '../server/services/year-checks'
-import { beyondHome, CHECK_KINDS, checkGroups, checksSummary, type CheckKind, type Finding } from '../shared/checks'
+import { CHECK_KINDS, checkGroups, checksSummary, type CheckKind, type Finding } from '../shared/checks'
 import { RM, emptyTables, testDb } from './db'
 
 const TODAY = '2027-05-20'
@@ -408,16 +408,5 @@ describe('how findings are shown', () => {
     expect(checkGroups(list).map(g => [g.heading, g.findings.length])).toEqual([['Fix first', 1], ['Worth a look', 2], ['Good to know', 1]])
     expect(checkGroups([f('overlappingJobs', 'fyi')]).map(g => g.heading)).toEqual(['Good to know'])
     expect(checksSummary(list)).toBe('1 to fix · 2 to look at · 1 to know')
-  })
-
-  it('leaves out of Home what Home already shows', () => {
-    const list = [
-      f('suggestionsWaiting', 'fix'), f('duplicateDocuments', 'fix'), f('unclaimedReceipts', 'look'), f('documentsNotRead', 'look'), f('backupLate', 'look'), f('notFiled', 'fix'),
-      f('mailboxProblem', 'fix'), f('mailboxProblem', 'look'), f('missingPayslips', 'look'), f('eaMissing', 'look'), f('detailsCarried', 'look'),
-    ]
-    expect(beyondHome(list, 'confirmClaims').map(x => `${x.kind} ${x.severity}`)).toEqual(['mailboxProblem look', 'missingPayslips look', 'eaMissing look', 'detailsCarried look'])
-    // What the next step asks for is on the page already.
-    expect(beyondHome(list, 'eaMissing').map(x => x.kind)).toEqual(['mailboxProblem', 'missingPayslips', 'detailsCarried'])
-    expect(beyondHome(list, 'checkDetails').map(x => x.kind)).toEqual(['mailboxProblem', 'missingPayslips', 'eaMissing'])
   })
 })

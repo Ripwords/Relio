@@ -69,25 +69,6 @@ export function checksSummary(findings: readonly { severity: Severity }[]): stri
 
 export const nothingFound = (year: number): string => `Nothing to fix for ${year}.`
 
-/** What Home has a list, a line or a notice of its own for, whatever else is on it. */
-const ON_HOME: readonly CheckKind[] = ['suggestionsWaiting', 'whoUnanswered', 'duplicateDocuments', 'unclaimedReceipts', 'roomLeft', 'documentsNotRead', 'notFiled', 'backupLate']
-/** The check that says the same as each next step Home asks for. */
-const NEXT_STEP: Record<string, CheckKind | undefined> = {
-  payMissing: 'incomeAmountMissing', sideIncomeMissing: 'incomeAmountMissing', regularMissing: 'sideWorkUnsorted', eaMissing: 'eaMissing',
-  checkDetails: 'detailsCarried', question: 'questionsUnanswered', file: 'notFiled', filedChanged: 'filedChanged',
-}
-
-/**
- * The findings Home does not already show, so no problem is on the page twice: what has a list or a notice there is left out,
- * and so is the one thing its next step asks for. A mailbox that cannot be signed in to has a notice; one that is only late has none.
- */
-export function beyondHome<T extends Pick<Finding, 'kind' | 'severity'>>(findings: readonly T[], next: string): T[] {
-  const shown = new Set<CheckKind>(ON_HOME)
-  const asked = NEXT_STEP[next]
-  if (asked) shown.add(asked)
-  return findings.filter(f => !shown.has(f.kind) && !(f.kind === 'mailboxProblem' && f.severity === 'fix'))
-}
-
 const whole = new Intl.NumberFormat('en-MY', { maximumFractionDigits: 0 })
 const exact = new Intl.NumberFormat('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 /** An amount as the pages write it: cents only when there are some. */

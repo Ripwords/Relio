@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { beyondHome, checkRows, checksSummary } from '~~/shared/checks'
 useHead({ title: 'Relio' })
 const scope = await useScope()
 const { view, error } = await useYear(scope)
@@ -16,11 +15,6 @@ const { data: retention } = await useFetch('/api/retention', { key: 'retention' 
 
 const { data: mailboxes } = await useFetch('/api/mailboxes', { key: 'mailboxes' })
 const { data: emails } = await useEmails(scope.person)
-/** Worked out after the page is up: it goes through the whole year again. */
-const { data: checks } = useLazyAsyncData('checks', async () => scope.person.value ? $fetch('/api/checks', { query: { person: scope.person.value.id, year: scope.year.value } }) : null, { server: false, watch: [() => scope.person.value?.id, scope.year] })
-/** Only what nothing else on this page says. */
-const more = computed(() => checks.value && view.value && checks.value.year === view.value.year ? beyondHome(checks.value.findings, view.value.next.kind) : [])
-const showMore = ref(false)
 
 /** Named as Records names it: who it is from, or else what it is and its amount. */
 const unsortedTitle = (item: { vendor: string | null, totalSen: number | null }): string =>
@@ -100,14 +94,6 @@ const notices = computed(() => {
       <span class="min-w-0 grow"><span class="block text-highlighted">{{ inRecords }}</span><span class="block text-sm text-muted">Open them in Records to claim a relief or say which copy to keep.</span></span>
       <UIcon name="i-lucide-chevron-right" class="size-5 shrink-0 text-dimmed" />
     </NuxtLink>
-    <section v-if="more.length" aria-label="More to check">
-      <button type="button" class="flex min-h-14 w-full items-center gap-3 border-y border-default py-2 text-left" :aria-expanded="showMore" @click="showMore = !showMore">
-        <UIcon name="i-lucide-list-checks" class="size-5 shrink-0 text-muted" />
-        <span class="min-w-0 grow"><span class="block text-highlighted">{{ more.length }} more {{ more.length === 1 ? 'thing' : 'things' }} to check</span><span class="block text-sm text-muted">{{ checksSummary(more) }}</span></span>
-        <UIcon name="i-lucide-chevron-down" class="size-5 shrink-0 text-dimmed" :class="{ 'rotate-180': showMore }" />
-      </button>
-      <CheckList v-if="showMore" :groups="checkRows(more)" />
-    </section>
     <section v-if="view.unfiledYear" class="space-y-4 rounded-xl border border-default p-5">
       <div><h2 class="font-medium text-highlighted">{{ view.unfiledYear }} is not marked as filed</h2><p class="mt-1 text-sm text-muted">If you have filed it, mark it so Relio can work out what is left to pay or refund. If not, file it soon, because LHDN can charge a penalty.</p></div>
       <UButton :label="`Open ${view.unfiledYear}`" color="neutral" variant="outline" @click="scope.year.value = view.unfiledYear" />
