@@ -10,5 +10,5 @@ export const oftenPaid: { code: string, label: string }[] = [
 export const savings: { code: string, label: string, catch: string }[] = [
   { code: 'PRS_ANNUITY', label: 'Private retirement scheme', catch: 'Mostly locked until you are 55.' },
   { code: 'EPF_VOLUNTARY', label: 'Extra EPF', catch: 'Mostly locked until you are 55.' },
-  { code: 'SSPN', label: 'SSPN education savings', catch: 'Money you take out in the same year does not count.' },
+  { code: 'SSPN', label: 'SSPN education savings', catch: 'Money you take out in the same year is subtracted, unless it pays for a child’s diploma or degree.' },
 ]

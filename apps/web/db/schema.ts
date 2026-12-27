@@ -459,6 +459,8 @@ export const ruleNotices = pgTable('rule_notices', {
   title: text('title').notNull(),
   foundAt: at('found_at').notNull().defaultNow(),
   dismissedAt: at('dismissed_at'),
+  /** For a change in LHDN's table of reliefs: the year and the rows as they were before and after, kept as read that day. */
+  changes: jsonb('changes').$type<unknown>(),
 })
 
 /** The owner's changes to a year's rules. Undone ones are kept, so nothing is lost. */
@@ -486,6 +488,8 @@ export const ruleProposals = pgTable('rule_proposals', {
   proposals: jsonb('proposals').$type<unknown>().notNull(),
   /** Of the text and the year. */
   sha256: text('sha256').notNull(),
+  /** The notice this was drafted from, when it was. */
+  noticeId: uuid('notice_id').references(() => ruleNotices.id, { onDelete: 'set null' }),
   createdAt: createdAt(),
 }, t => [uniqueIndex('rule_proposals_sha256').on(t.sha256)])
 

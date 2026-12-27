@@ -48,7 +48,7 @@ describe('fixed output', () => {
     expect({ engine: ENGINE_VERSION, hash }).toMatchInlineSnapshot(`
       {
         "engine": 3,
-        "hash": "79e019b5a857e5fe",
+        "hash": "41ce074a0c6dab8c",
       }
     `)
   })

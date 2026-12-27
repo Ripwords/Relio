@@ -1260,6 +1260,12 @@ Ideas worth less than RM 10 are left out. At most eight are shown, and ideas tha
 
 A filed year gets no ideas. If something was left out, amend the return on MyTax.
 
+### SSPN education savings
+
+The relief is for the net amount: what you put in during the year, minus what you took out in the same year. For 2025 to 2027, money you took out to pay for a child's studies at diploma level or above is not subtracted (LHDN Public Ruling 5/2026, paragraph 6.9.3). LHDN's own example: RM 8,500 put in, RM 3,000 taken out for university registration and RM 2,000 taken out for something else gives RM 6,500, not RM 3,500.
+
+Relio takes one amount and does not work the net out for you. Enter the net amount yourself, leaving out withdrawals that paid for those studies. The claim form says the same when you choose **SSPN education savings**. For 2023 and 2024 every withdrawal is subtracted.
+
 ### How insurance is split
 
 One policy can hold premiums for different reliefs. Relio files each premium on its own, whether you type it in Chat or it reads the statement.
@@ -1346,7 +1352,11 @@ AI can read an announcement and suggest the changes. [AI reading](#let-ai-read-a
 3. Check each change against the words quoted from the text. Untick any you do not want. The page shows what the ticked ones do to your estimate.
 4. Press **Use these changes**.
 
-Changes that could not be confirmed in the text are listed under **Not used**, with the reason. AI can miss things, so read anything important yourself.
+Two kinds of change are never ticked for you: one that switches a relief off, and one to a relief everyone gets without claiming, such as the relief for yourself. Each says so under it. Tick it yourself if you want it.
+
+Relio saves exactly what you looked at. If a rule of that year changed after the page worked out the effect, for example in another tab, nothing is saved and the page says "These rules changed since you looked." Press **Review again** to see the changes and their effect as they are now, then press **Use these changes**.
+
+Changes that could not be confirmed in the text are listed under **Not used**, with the reason. A new limit is used only when the quoted row or sentence is about that relief: it must name the relief and give the amount it has now, or hold its whole name and no other relief's. A figure the words give as the amount *before* a change, a bare year, and words about another relief are refused. AI can miss things, so read anything important yourself.
 
 ### Keep up with rule changes
 
@@ -1354,7 +1364,7 @@ Relio watches for news, but it never changes a rule by itself. The one thing it 
 
 **Ministry of Finance.** Every Monday, Relio looks at the Ministry's site for new pages about income tax. Press **Dismiss** once you have read one. The first check only notes what is already there.
 
-**LHDN.** Every Monday, Relio also reads LHDN's table of reliefs and compares it with the week before. A new year, a changed amount, new wording, or an added or removed relief appears in the same list. With AI reading on, **Draft the change** turns one into changes for you to check. The first check only notes what is there. If Relio cannot read the table for a month, Home asks you to look yourself. Open **LHDN's table of reliefs**, then press **I've checked**.
+**LHDN.** Every Monday, Relio also reads LHDN's table of reliefs and compares it with the week before. A new year, a changed amount, new wording, or an added or removed relief appears in the same list. With AI reading on, **Draft the change** turns one into changes for you to check. It reads only the rows that notice is about, as they were before and after on the day Relio saw them change. If LHDN changes the table again, the older notice loses **Draft the change**, and a draft already made from it opens as "These changes are out of date" and can no longer be used: press **Go to News** and draft from the newest notice. A notice from before Relio kept these rows cannot be drafted from: open the page and paste its text under **Update from text**. The first check only notes what is there. If Relio cannot read the table for a month, Home asks you to look yourself. Open **LHDN's table of reliefs**, then press **I've checked**.
 
 **When a year's rules become law.** While a year's rules are passed but not yet law, Relio also reads LHDN's Budget page every Monday and looks for the Finance Act behind them. It treats the year as law only when the Act's own file is there and Relio can read in it the Act's name and number, the date of Royal Assent, a Gazette date that has come, and each amount the rules took from the Bill. From then on the estimate no longer says the rules are not law, **Mark as filed** appears once the year has ended, and News shows one line, such as "2027 rules became law on 31 Dec 2026 (Finance Act 2026, Act 890)", that opens the Act. No figure changes.
 

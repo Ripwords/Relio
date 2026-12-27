@@ -1,12 +1,18 @@
 {
   "year": 2025,
-  "revision": 2,
+  "revision": 3,
   "status": "law",
   "checkedOn": "2026-12-26",
   "changes": [
-    "Education and medical insurance and life insurance now say which premiums count."
+    "SSPN education savings now says that money taken out for a child’s diploma or degree studies is not subtracted."
   ],
   "earlier": [
+    {
+      "revision": 2,
+      "changes": [
+        "Education and medical insurance and life insurance now say which premiums count."
+      ]
+    },
     {
       "revision": 1,
       "changes": []
@@ -492,7 +498,7 @@
     {
       "code": "SSPN",
       "name": "SSPN education savings",
-      "covers": "Money put in during the year, minus money taken out.",
+      "covers": "Money put in during the year, minus money taken out. Money taken out to pay for a child’s studies at diploma level or above is not subtracted.",
       "cap": {
         "kind": "fixed",
         "sen": 800000
@@ -501,7 +507,7 @@
         "bankStatement"
       ],
       "oneSpouseOnly": true,
-      "notes": "Enter the net amount. The spouse who saves is the one who claims.",
+      "notes": "Enter the net amount: what you put in, minus what you took out for anything other than a child’s diploma or degree studies. The spouse who saves is the one who claims.",
       "source": "pr5"
     },
     {
