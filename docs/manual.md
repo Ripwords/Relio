@@ -325,11 +325,23 @@ An email marked **Locked** has a file that needs a password. Each sender chooses
 
 ![A locked file in an email, with its own password box](images/email-locked.png)
 
-If the same password opens other files, Relio opens those too and says how many. It also tries it on new emails. Passwords are stored encrypted.
+If the same password opens other files, Relio opens those too and says how many. It also tries it on new emails and on locked files you add later. Passwords are stored encrypted, and you can [see, add and remove them](#saved-file-passwords) in Settings.
 
 You can keep a locked file without its password, but Relio cannot read it. The file in Records stays locked, so you still need the password to open a download elsewhere.
 
 For a locked file already in Records, open it and press **Read the details for me**. Relio asks for the password there. **Read N payslips** and **Read N documents for me** skip a locked file and tell you at the end, so that each password is asked for at its own file.
+
+### Saved file passwords
+
+**Settings** lists the passwords Relio has saved under **File passwords**, for each person who has any.
+
+- **What each one is for.** A row says what the password opens, such as "Opens 11 payslips from Contoso Sdn Bhd" or "Opens 3 files", and when it was last used. "No kept file needs it" means it has only opened files in emails, or files that are deleted now. One saved before Relio began counting shows the day it was saved until it opens a file again, and then "Opens at least 3 files".
+- **A long list** shows each person's first five. Press **Show N more** under them for the rest.
+- **Show** reveals that one password. **Hide** covers it again.
+- **Remove** stops Relio trying it. Your files are kept locked, exactly as they arrived, so nothing becomes unreadable: what Relio already read from them stays, and it asks for the password again the next time it reads a file that needs it. The message names what was removed, and **Undo** in it puts it back. After that it is deleted for good within a day.
+- **Add a password** saves one before its files arrive, for example before you connect a mailbox full of locked payslips. With a spouse, choose whose files it opens. Relio says "Already saved" if it has it.
+
+To change a password, remove it and add the new one.
 
 **With or without AI.** Relio first picks likely emails by their sender, subject and file names, on your own server. With AI reading on, only those are sent to the service to sort, with their text and the text of their attachments. It drops receipts that fit no relief. Without it, every likely email is listed, so expect more that do not matter.
 
@@ -823,6 +835,7 @@ If the Act is listed but something is missing or different, the year stays as it
 - **People.** Press a name to correct it or the date of birth. You can remove anyone except yourself, but not someone who still has records.
 - **Keeping documents.** See [Keep documents for 7 years](#keep-documents-for-7-years).
 - **Email.** Connects a mailbox, checks it now, or disconnects it, lists the senders you skip, and looks through another year of email in every mailbox. See [Find documents in your email](#find-documents-in-your-email).
+- **File passwords.** Lists the passwords saved for locked files, with what each one opens. See [Saved file passwords](#saved-file-passwords).
 - **Add from your phone.** Sets up sharing from an Android phone or iPhone, and lists the keys iPhones use. See [Add from your phone](#add-from-your-phone).
 - **AI reading.** See [Let AI read a receipt](#let-ai-read-a-receipt).
 - **Tax rules.** Opens the rules behind your estimate. See [See and change the tax rules](#see-and-change-the-tax-rules).

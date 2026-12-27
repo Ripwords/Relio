@@ -12,7 +12,7 @@ import { invoiceUrlIn, realDate, receiptDetails, senFrom } from '../lib/receipt-
 import { addClaim } from './claims'
 import { found, refuse, yearOf, type Tx } from './common'
 import { lockDocument, openDocument, saveDocument, updateDocument, type NewDocument, type SavedDocument, type Vault } from './documents'
-import { passwordsFor, rememberPassword } from './file-passwords'
+import { passwordOpened, passwordsFor, rememberPassword } from './file-passwords'
 import { offReason, rulesIn } from './rules'
 import { claimChoices } from './year'
 
@@ -24,6 +24,7 @@ async function openForReading(db: Db, vault: Vault, id: string) {
   const { bytes, mime } = await openDocument(db, vault, id)
   const { personId, year } = await rowOf(db, id)
   const lock = mime === 'application/pdf' ? await pdfLock(bytes, await passwordsFor(db, vault.key, personId)) : 'open'
+  if (typeof lock === 'object') await passwordOpened(db, vault.key, personId, lock.password, id)
   return { bytes, mime, year, locked: lock === 'locked', ...(typeof lock === 'object' ? { password: lock.password } : {}) }
 }
 

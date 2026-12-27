@@ -113,6 +113,13 @@
       "when": 1798335958903,
       "tag": "0015_payslip_basic_and_employer",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798338361124,
+      "tag": "0016_file_password_uses",
+      "breakpoints": true
     }
   ]
 }

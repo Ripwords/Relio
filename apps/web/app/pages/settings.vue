@@ -93,6 +93,8 @@ async function signOut(): Promise<void> {
 
     <EmailAdding />
 
+    <FilePasswords />
+
     <PhoneAdding />
 
     <AiReading />
