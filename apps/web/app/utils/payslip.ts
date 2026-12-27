@@ -3,6 +3,7 @@ import type { JobPayslips, PayslipMonth } from '~~/server/services/payslips'
 import type { YearView } from '~~/server/services/year'
 import type { PayGap, PayLine } from '../../shared/pay-levels'
 import { PAY_FIGURES, disagreeWhat, type PayFigure, type TotalsOffer } from '../../shared/payslip-totals'
+import type { JobOffer } from '../../shared/payslip-jobs'
 import { monthName, plural, rm, shortDay } from './format'
 
 type Pay = NonNullable<DocumentItem['pay']>
@@ -193,4 +194,16 @@ export function pcbPrompt({ missingPcb, payslips, unreadPayslips }: Pick<YearVie
     return { lead: `${read} ${gap}`, link: { label: `Go to ${plural(unreadPayslips, 'unread payslip')}`, to: { path: '/records', query: { show: 'payslips' } } }, after, typeIt: edit }
   }
   return { lead: read, link: { label: few ? `Add ${listed(missing, 'and')}` : `Add the other ${plural(slips.expected - slips.found, 'payslip')}`, to: { path: '/add' } }, after, typeIt: edit }
+}
+
+const shortMonth = (period: string): string => monthName(Number(period.slice(5, 7))).slice(0, 3)
+
+/** What a job offered from payslips is made of: "9 payslips, Jan to Sep 2026 · RM 54,000 so far", with the pay of its latest year. */
+export function jobOfferLine({ documentIds, first, last, years }: Pick<JobOffer, 'documentIds' | 'first' | 'last' | 'years'>, today: string): string {
+  const [from, to] = [first.slice(0, 4), last.slice(0, 4)]
+  const span = first === last ? `${shortMonth(first)} ${from}` : from === to ? `${shortMonth(first)} to ${shortMonth(last)} ${to}` : `${shortMonth(first)} ${from} to ${shortMonth(last)} ${to}`
+  const latest = years.at(-1)
+  const several = years.length > 1
+  const pay = latest && latest.grossSen > 0 ? ` · ${rm(latest.grossSen)}${several ? ` in ${latest.year}` : ''}${String(latest.year) === today.slice(0, 4) ? ' so far' : ''}` : ''
+  return `${plural(documentIds.length, 'payslip')}, ${span}${pay}`
 }
