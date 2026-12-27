@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { SourceInYear } from '~~/server/services/income'
-import type { AcceptedTotals, DocumentPair, JobPayslips, TakenPay } from '~~/server/services/payslips'
+import type { AcceptedTotals, DocumentPair, JobPayslips } from '~~/server/services/payslips'
 import { payChanges, payGap, payLevels, type PayGap, type PayLine } from '~~/shared/pay-levels'
 import { disagreeLine, totalsOffer } from '~~/shared/payslip-totals'
 import { payIn } from '~~/shared/pay'
@@ -81,17 +81,8 @@ const left = ref<string[]>([])
 const taking = computed(() => fresh.value.filter(l => !choosing.value || !left.value.includes(l.key)))
 const tick = (key: string, on: boolean): void => { left.value = on ? left.value.filter(k => k !== key) : [...left.value, key] }
 const toast = useToast()
-/** Records what the person is looking at, in one step. Undo puts the job's pay lines and bonuses back exactly as they were. */
-async function takePay(seen: { lines: PayLine[] } | { gap: PayGap }, what: string): Promise<boolean> {
-  let taken: TakenPay | undefined
-  if (!await act(async () => { taken = await send<TakenPay>(`/api/income/${source.id}/pay`, 'POST', { year, ...seen }) })) return false
-  const [id, back] = [`payslip-pay-${source.id}-${Date.now()}`, taken]
-  toast.add({ id, title: 'Pay updated from your payslips', description: endSentence(`${what}, for ${source.name}`), color: 'success', icon: 'i-lucide-check', duration: 10_000, actions: [{
-    label: 'Undo', size: 'md' as const, color: 'neutral' as const, variant: 'outline' as const,
-    onClick: () => { toast.remove(id); if (back) void act(() => send(`/api/income/${source.id}/pay`, 'PUT', { ...back }), 'Put back as it was') },
-  }] })
-  return true
-}
+const takePayOf = usePayslipPay(act)
+const takePay = (seen: { lines: PayLine[] } | { gap: PayGap }, what: string): Promise<boolean> => takePayOf(source, year, seen, what)
 async function usePay(): Promise<void> {
   const lines = taking.value
   if (!lines.length || !await takePay({ lines }, takenLine(lines))) return

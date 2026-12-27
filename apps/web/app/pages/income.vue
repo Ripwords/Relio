@@ -78,9 +78,14 @@ const partial = computed(() => sources.value.some(s => s.basis === 'unknown'))
       </div>
     </div>
 
+    <section v-if="view.jobOffers.length" class="rounded-xl border border-default p-5" aria-labelledby="job-offers">
+      <h2 id="job-offers" class="font-medium text-highlighted">From your payslips</h2>
+      <p class="mt-1 text-sm text-muted">Your payslips show {{ view.jobOffers.length === 1 ? 'a job that is' : 'jobs that are' }} not recorded here. Add one and its pay, rises, bonuses and tax come from them. Nothing counts until you press, and you can undo it.</p>
+      <JobOffers class="mt-3" :offers="view.jobOffers" :person-id="scope.person.value.id" :today="scope.today.value" :solid="!sources.length" />
+    </section>
     <div v-if="!sources.length" class="flex flex-col items-start gap-4">
-      <p class="text-muted">Add each job, side gig and freelance project, and Relio adds them together.</p>
-      <UButton label="Add income" size="lg" @click="openAdd('add')" />
+      <p class="text-muted">{{ view.jobOffers.length ? 'Or add each job, side gig and freelance project yourself.' : 'Add each job, side gig and freelance project, and Relio adds them together.' }}</p>
+      <UButton :label="view.jobOffers.length ? 'Add income another way' : 'Add income'" size="lg" :color="view.jobOffers.length ? 'neutral' : 'primary'" :variant="view.jobOffers.length ? 'outline' : 'solid'" @click="openAdd('add')" />
     </div>
     <template v-else>
       <IncomeCard v-for="s in sources" :key="`${s.id}:${view.year}`" :source="s" :year="view.year" :today="scope.today.value" :payslips="view.payslips.find(p => p.sourceId === s.id)" @open="(action: IncomeAction, entry?: string) => openCard(s.id, action, entry)" />

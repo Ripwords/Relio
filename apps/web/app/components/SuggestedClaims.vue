@@ -133,7 +133,7 @@ async function remove(id: string): Promise<void> {
     <!-- With a long list the button stays in reach, above the bar at the bottom of a phone. -->
     <div v-if="far && tickable.length" class="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 mt-2 flex items-center gap-4 border-t border-default bg-default py-3 sm:bottom-0">
       <p class="hidden min-w-0 grow text-sm text-muted sm:block">Only ticked claims are confirmed.</p>
-      <UButton v-bind="button" size="lg" class="w-full shrink-0 justify-center sm:w-auto" @click="press" />
+      <UButton v-bind="button" size="lg" :variant="quiet ? 'soft' : 'solid'" class="w-full shrink-0 justify-center sm:w-auto" @click="press" />
     </div>
     <UModal :open="!!opened" title="Confirm this claim" :description="opened?.name" @update:open="(open: boolean) => { if (!open) editing = null }">
       <template #body>

@@ -410,7 +410,9 @@ describe('the payslips kept for a job, month by month', () => {
     expect(before.payslips).toEqual([])
     expect(after.payslips).toEqual(await months())
     expect(after.payslips[0]).toMatchObject({ found: 3, pcbSen: RM(952.5) })
-    expect({ ...after, payslips: null }).toEqual({ ...bare, payslips: null })
+    // The three payslips are three more documents kept, which is a count and no figure.
+    expect(after.documentCount).toBe(bare.documentCount + 3)
+    expect({ ...after, payslips: null, documentCount: 0 }).toEqual({ ...bare, payslips: null, documentCount: 0 })
     expect(after.pcbSen).toBeNull()
     expect(after.sources[0]?.figures).toEqual({ totalSen: null, pcbSen: null, epfSen: null, socsoSen: null })
     expect(await db.select().from(sourceYears)).toEqual([])

@@ -1,7 +1,7 @@
 /** Every check a year is put through, in the order of what it looks at. Each is worked out from the records alone. */
 export const CHECK_KINDS = [
   'duplicateDocuments', 'duplicateClaims',
-  'payslipsDisagree', 'missingPayslips', 'noPayslips', 'payslipFiguresMissing', 'payslipTotalsDiffer',
+  'payslipsDisagree', 'missingPayslips', 'noPayslips', 'payslipFiguresMissing', 'payslipTotalsDiffer', 'payslipsNoJob',
   'suggestionsWaiting', 'whoUnanswered', 'claimsNotCounted', 'overLimit', 'roomLeft', 'unclaimedReceipts', 'claimsWithoutDocument', 'couldBeFor', 'betterClaimedBySpouse',
   'repeatBillGap',
   'incomeAmountMissing', 'sideWorkUnsorted', 'eaMissing', 'jobEndedNoIncome', 'sideIncomeNoRecords', 'overlappingJobs',

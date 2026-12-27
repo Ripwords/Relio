@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import type { ChecksResult } from '~~/shared/checks'
+import type { Savings } from '~~/shared/savings'
+
 useHead({ title: 'Relio' })
 const scope = await useScope()
 const { view, error } = await useYear(scope)
-const { found: lastChance, hide } = useYearEnd(view, scope.today)
 const starting = ref(false)
 /** The job may be a spouse's, and is in the year that was filed. */
 async function addPcb(year: number, job: { id: string, personId: string }): Promise<void> {
@@ -10,31 +12,56 @@ async function addPcb(year: number, job: { id: string, personId: string }): Prom
   scope.year.value = year
   await navigateTo({ path: '/income', query: { change: 'edit', source: job.id } })
 }
-const { data: settings } = await useFetch('/api/settings', { key: 'settings' })
 const { data: retention } = await useFetch('/api/retention', { key: 'retention' })
-
 const { data: mailboxes } = await useFetch('/api/mailboxes', { key: 'mailboxes' })
 const { data: emails } = await useEmails(scope.person)
+const { data: ruleNews } = await useFetch('/api/rules/changes', { key: 'rule-changes', query: { year: computed(() => view.value?.year ?? scope.year.value) } })
 
-/** Named as Records names it: who it is from, or else what it is and its amount. */
-const unsortedTitle = (item: { vendor: string | null, totalSen: number | null }): string =>
-  recordTitle({ issuer: item.vendor ? { name: item.vendor } : null, kind: null, pay: null, totalSen: item.totalSen })
-/** Reading is what sorts a document, so one press can sort them all. Nothing is sent until it is pressed. */
-const { waiting: toSort, progress: sortingAt, stopping: sortingStops, readAll: sortAll, stop: stopSorting } = useReadMany(
-  'documents',
-  skip => documentsToSort((view.value?.unsorted ?? []).map(u => ({ id: u.id, role: u.damaged ? 'damaged' as const : 'unsorted' as const, binnedAt: null })), skip),
-  () => view.value?.year,
-)
-/** What else waits in Records, in one line. The documents to sort have a list of their own below. */
-const inRecords = computed(() => view.value ? waitingLine(view.value.recordsWaiting) : null)
-const notices = computed(() => {
-  const list: { title: string, description: string, to: string, action: string }[] = []
-  const backup = settings.value ? backupNotice(settings.value.backup) : null
-  if (backup) list.push(backup)
-  const locked = mailboxes.value?.find(m => m.problem === 'signIn')
-  if (locked) list.push({ title: 'Relio can no longer read your email', description: `Enter the password for ${locked.address} again.`, to: '/settings#email', action: 'See email' })
-  if (retention.value?.review) list.push({ title: 'Some documents have been kept long enough', description: 'Decide whether to keep them longer.', to: '/settings#keeping', action: 'Review' })
-  return list
+const today = computed(() => scope.today.value)
+/** Nothing is recorded and nothing is connected: the page says how to begin. */
+const fresh = computed(() => !!view.value && !view.value.filed && !view.value.sources.length && !view.value.claims.length && !view.value.jobOffers.length && !view.value.documentCount && !mailboxes.value?.length && !emails.value?.waiting.length)
+const steps = computed(() => view.value ? cycleSteps(view.value, today.value) : [])
+const eaStep = computed(() => steps.value.find(s => s.key === 'ea'))
+/** The question Home asks in a card of its own, answered where it is asked. An EA form the timeline already leads to is not asked for twice. */
+const asked = computed(() => {
+  const next = view.value?.next
+  if (!next || !['question', 'checkDetails', 'payMissing', 'sideIncomeMissing', 'regularMissing', 'eaMissing'].includes(next.kind)) return null
+  return next.kind === 'eaMissing' && eaStep.value?.sourceId === next.sourceId ? null : next.kind
+})
+/** A later year with something in it, to move on to once this one is filed. */
+const later = computed(() => view.value?.filed ? scope.person.value?.years.filter(y => y > (view.value?.year ?? 0)).at(-1) : undefined)
+const ruleReminder = computed(() => {
+  if (view.value?.filed) return null
+  if (ruleNews.value?.reminder === 'pages') return { title: 'Income tax news', description: 'The Ministry of Finance or LHDN has published something that may change the rules.' }
+  if (ruleNews.value?.reminder === 'lhdn') return { title: 'Time to look at LHDN’s site', description: 'Relio has not been able to check the tax reliefs there for a month.' }
+  if (ruleNews.value?.reminder === 'law') return { title: 'A weekly check has stopped working', description: 'For a month, Relio has not been able to check whether the provisional tax rules have become law.' }
+  return null
+})
+const request = useRequestFetch()
+const scopeKey = computed(() => view.value ? `person=${view.value.person.id}&year=${view.value.year}` : null)
+/** The year's check and the ways to pay less, worked out from the records alone. Both follow the year in view. */
+const { data: checks } = await useAsyncData('home-checks', async () => scopeKey.value ? request<ChecksResult>(`/api/year/checks?${scopeKey.value}`) : null, { watch: [scopeKey] })
+const { data: savings } = await useAsyncData('home-savings', async () => scopeKey.value ? request<Savings>(`/api/year/savings?${scopeKey.value}`) : null, { watch: [scopeKey] })
+const { data: settings } = await useFetch('/api/settings', { key: 'settings' })
+/** The check says when backups failed or stopped. Only it not saying so leaves the off-site copy to be named here. */
+const backup = computed(() => settings.value && !checks.value?.findings.some(f => f.kind === 'backupLate') ? backupNotice(settings.value.backup) : null)
+const todos = computed(() => todoRows(checks.value?.year === view.value?.year ? checks.value?.findings ?? [] : [], {
+  asked: asked.value, eaInTimeline: steps.value.some(s => s.key === 'ea' && s.sourceId), dueInTimeline: steps.value.some(s => s.key === 'due' || s.key === 'late'),
+  emails: emails.value?.waiting.length ?? 0,
+  notices: [
+    ...(backup.value ? [backup.value] : []),
+    ...(retention.value?.review ? [{ title: 'Some documents have been kept long enough', description: 'Decide whether to keep them longer.', to: '/settings#keeping' }] : []),
+    ...(ruleReminder.value ? [{ ...ruleReminder.value, to: '/rules#news' }] : []),
+  ],
+}))
+/** One way to pay less, while the year can still be spent in. */
+const idea = computed(() => view.value && !view.value.filed && today.value <= lastSpendingDay(view.value.year) && savings.value?.year === view.value.year ? topIdea(savings.value.ideas) : null)
+/** Said when the list is empty. The suggestions and a missing income are asked for in their own places, so it does not claim there is nothing at all. */
+const calm = computed(() => {
+  if (!view.value) return ''
+  if (asked.value || view.value.suggestions.length || !view.value.sources.length) return 'Nothing else is waiting.'
+  if (view.value.filed) return 'Nothing is waiting.'
+  return today.value > lastSpendingDay(view.value.year) ? `Nothing is waiting. Receipts and payslips dated ${view.value.year} can still be added.` : 'Nothing is waiting. Add receipts as you get them.'
 })
 </script>
 
@@ -55,51 +82,20 @@ const notices = computed(() => {
       <h1 class="text-xl font-semibold text-highlighted">Tax year {{ view.year }}</h1>
       <ScopeBar :scope="scope" />
     </div>
-    <EstimateCard v-if="view.sources.length" :view="view" />
-    <OwedCard v-for="owed in view.owed" :key="`${view.person.id}:${owed.year}:${owed.version}`" :owed="owed" :person-id="view.person.id" :today="scope.today.value" @add-pcb="job => addPcb(owed.year, job)" />
-    <NuxtLink v-if="emails?.waiting.length" to="/emails" class="flex min-h-14 items-center gap-3 border-y border-default py-2">
-      <UIcon name="i-lucide-mail" class="size-5 shrink-0 text-muted" />
-      <span class="min-w-0 grow"><span class="block text-highlighted">{{ plural(emails.waiting.length, 'email') }} to look at</span><span class="block text-sm text-muted">Found in your mailbox. Choose which to keep.</span></span>
-      <UIcon name="i-lucide-chevron-right" class="size-5 shrink-0 text-dimmed" />
-    </NuxtLink>
-    <NextCard v-if="!lastChance || view.next.kind !== 'nothing'" :view="view" :today="scope.today.value" />
-    <YearEndCard v-if="lastChance" :found="lastChance" :year="view.year" @hide="hide" />
-    <NuxtLink v-if="view.sources.length" to="/income" class="flex min-h-14 items-center gap-3 border-y border-default py-2">
-      <UIcon name="i-lucide-wallet" class="size-5 shrink-0 text-muted" />
-      <span class="min-w-0 grow"><span class="block text-highlighted">Income</span><span class="block text-sm text-muted">Jobs, side work, pay changes and bonuses</span></span>
-      <UIcon name="i-lucide-chevron-right" class="size-5 shrink-0 text-dimmed" />
-    </NuxtLink>
-    <SuggestedClaims :view="view" />
-    <section v-if="view.unsorted.length">
-      <h2 class="font-medium text-highlighted">Say what {{ view.unsorted.length === 1 ? 'this document is' : `these ${view.unsorted.length} documents are` }} for</h2>
-      <!-- The main thing to do here only when nothing else on the page is. -->
-      <ReadManyBox
-        v-if="settings?.reader && (sortingAt || toSort.length >= SORT_AT_LEAST)" class="mt-3" :label="`Read ${toSort.length} documents for me`" :solid="view.next.kind === 'sortDocuments'"
-        :note="`This sends them, one at a time, to ${settings.reader.name} to say what each is. A relief it finds waits as a suggested claim until you confirm it. Or open each one below.`"
-        :progress="sortingAt" :stopping="sortingStops" @read="sortAll" @stop="stopSorting"
-      />
-      <ul class="divide-y divide-default">
-        <li v-for="item in view.unsorted.slice(0, 5)" :key="item.id">
-          <NuxtLink :to="{ path: '/records', query: { document: item.id } }" class="flex min-h-12 items-center gap-3 py-1">
-            <UIcon name="i-lucide-file-question-mark" class="size-5 shrink-0 text-muted" />
-            <span class="min-w-0 grow"><span class="block truncate text-highlighted">{{ unsortedTitle(item) }}</span><span v-if="!item.vendor" class="block truncate text-sm text-muted">{{ item.fileName }}</span></span>
-            <UIcon name="i-lucide-chevron-right" class="size-5 shrink-0 text-dimmed" />
-          </NuxtLink>
-        </li>
-      </ul>
-      <UButton v-if="view.unsorted.length > 5" to="/records" label="See all in Records" color="neutral" variant="link" class="px-0" />
-    </section>
-    <NuxtLink v-if="inRecords" :to="{ path: '/records', query: { show: 'needs' } }" class="flex min-h-14 items-center gap-3 border-y border-default py-2">
-      <UIcon name="i-lucide-receipt" class="size-5 shrink-0 text-muted" />
-      <span class="min-w-0 grow"><span class="block text-highlighted">{{ inRecords }}</span><span class="block text-sm text-muted">Open them in Records to claim a relief or say which copy to keep.</span></span>
-      <UIcon name="i-lucide-chevron-right" class="size-5 shrink-0 text-dimmed" />
-    </NuxtLink>
-    <section v-if="view.unfiledYear" class="space-y-4 rounded-xl border border-default p-5">
-      <div><h2 class="font-medium text-highlighted">{{ view.unfiledYear }} is not marked as filed</h2><p class="mt-1 text-sm text-muted">If you have filed it, mark it so Relio can work out what is left to pay or refund. If not, file it soon, because LHDN can charge a penalty.</p></div>
-      <UButton :label="`Open ${view.unfiledYear}`" color="neutral" variant="outline" @click="scope.year.value = view.unfiledYear" />
-    </section>
-    <RuleChangeNotice :view="view" />
-    <UAlert v-for="notice in notices" :key="notice.title" color="warning" variant="subtle" :title="notice.title" :description="notice.description" :ui="{ description: 'wrap-anywhere' }" :actions="[{ label: notice.action, size: 'md', to: notice.to, color: 'neutral', variant: 'outline' }]" />
+    <div class="grid gap-4 sm:grid-cols-2">
+      <HomeStart v-if="fresh" :year="view.year" />
+      <HomeStand v-else :view="view" :today="today" @add-pcb="job => addPcb(view!.year, job)" />
+      <HomeNext :view="view" :today="today" :later="later" @open="year => scope.year.value = year" />
+    </div>
+    <OwedCard v-for="owed in view.owed.filter(o => o.year !== view!.year || !view!.filed)" :key="`${view.person.id}:${owed.year}:${owed.version}`" :owed="owed" :person-id="view.person.id" :today="today" @add-pcb="job => addPcb(owed.year, job)" />
+    <NextCard v-if="asked" :view="view" />
+    <template v-if="!fresh">
+      <HomeReliefs :view="view" :today="today" :idea="idea" />
+      <HomeIncome v-if="view.sources.length" :view="view" :today="today" />
+      <HomeTodo :lead="todos.lead" :rest="todos.rest" :calm="calm" @open="year => { if (year) scope.year.value = year }" />
+      <SuggestedClaims :view="view" :quiet="!!asked || !view.sources.length" />
+    </template>
+    <RuleChangeNotice v-if="ruleNews?.changes.length && !view.filed" :year="view.year" :changes="ruleNews.changes" :revision="ruleNews.revision" />
   </div>
   <p v-else-if="error" class="text-muted">{{ problemOf(error) }}</p>
 </template>

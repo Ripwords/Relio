@@ -34,17 +34,19 @@ export interface RoomLeft {
   couldSaveSen: number
 }
 
+/** The relief a new claim goes under: this one, or the one inside it with the most room. Null when no claim can be added under it. */
+export function claimTarget(relief: ReliefResult, claimable: readonly string[]): string | null {
+  if (claimable.includes(relief.code)) return relief.code
+  const inside = relief.children.filter(c => c.leftSen > 0 && c.status !== 'notEligible').sort((a, b) => b.leftSen - a.leftSen)
+  return inside.map(c => claimTarget(c, claimable)).find(code => code !== null) ?? null
+}
+
 /** The reliefs with the most tax still to save, most first. One that no claim can be added under is left out. */
 export function stillToUse(reliefs: readonly ReliefResult[], claimable: readonly string[], limit = 3): RoomLeft[] {
-  const target = (relief: ReliefResult): string | null => {
-    if (claimable.includes(relief.code)) return relief.code
-    const inside = relief.children.filter(c => c.leftSen > 0 && c.status !== 'notEligible').sort((a, b) => b.leftSen - a.leftSen)
-    return inside.map(target).find(code => code !== null) ?? null
-  }
   return reliefs
     .filter(r => !r.automatic && r.status !== 'notEligible' && r.leftSen > 0 && r.couldSaveSen > 0)
     .flatMap((r): RoomLeft[] => {
-      const code = target(r)
+      const code = claimTarget(r, claimable)
       return code ? [{ code, name: r.name, leftSen: r.leftSen, couldSaveSen: r.couldSaveSen }] : []
     })
     .sort((a, b) => b.couldSaveSen - a.couldSaveSen || b.leftSen - a.leftSen)

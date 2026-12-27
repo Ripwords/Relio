@@ -5,7 +5,7 @@ import {
 import {
   assess, compareHousehold, dependsOnHistory, historyStops, taxByBand, unmetConditions, type Assessment, type BandTax, type Claim, type Facts, type Missing, type ReliefResult, type YearInput,
 } from '@relio/tax-engine'
-import { and, desc, eq, lt, max } from 'drizzle-orm'
+import { and, desc, eq, isNull, lt, max } from 'drizzle-orm'
 import type { Db } from '../../db/client'
 import { claims, documents, filings, instalments, people, priorClaims } from '../../db/schema'
 import { claimantsIn, claimsIn, usualAmounts } from './claims'
@@ -17,6 +17,8 @@ import { canonical, yearOf, type Tx } from './common'
 import { documentsIn, keptTwice, unsortedDocuments } from './documents'
 import type { FilingType } from './filing'
 import { deductedFrom, sourcesIn, sourcesOf, type SourceInYear } from './income'
+import type { JobOffer } from '../../shared/payslip-jobs'
+import { payslipJobOffers } from './payslip-jobs'
 import { payslipMonths, unreadPayslips, type JobPayslips } from './payslips'
 import { childrenIn, getTaxpayer, personYear, type ChildInYear, type PersonYear } from './people'
 import { otherClaimNames, rulesIn, rulesOrRefuse } from './rules'
@@ -90,6 +92,8 @@ export interface YearView {
   sources: SourceInYear[]
   /** The payslips kept for each job, month by month. No figure here comes from them until the person accepts their totals. */
   payslips: JobPayslips[]
+  /** Jobs the person's payslips show that are not in the records, from any year. Nothing of them counts until one is accepted. */
+  jobOffers: JobOffer[]
   /** Income documents filed under this year whose pay figures were never read. */
   unreadPayslips: number
   claims: JudgedClaim[]
@@ -127,6 +131,8 @@ export interface YearView {
   unsorted: { id: string, fileName: string, vendor: string | null, totalSen: number | null, damaged: boolean }[]
   /** What else waits in Records, counted as Records lists it: receipts no relief uses, and documents that may be kept twice. */
   recordsWaiting: { noRelief: number, duplicates: number }
+  /** How many documents are kept under this year. */
+  documentCount: number
   children: ChildInYear[]
   /**
    * Confirmed claims answered “Me” before this year had a spouse or a first child, who they could be for instead. They stay as they are.
@@ -466,7 +472,7 @@ export async function yearView(db: Db, personId: string, year: number, today: st
     person: { id: person.id, name: person.name, birthDate: person.birthDate, gender: person.gender, spouseId: person.spouseId, marriedSince: person.marriedSince, ...answers, facts: input.facts, fromSpouse },
     carriedFrom: answers.carriedFrom,
     rules: { status: rules.status, revision: rules.revision, checkedOn: rules.checkedOn, changes: rules.changes },
-    sources, payslips: await payslipMonths(db, personId, year, today), unreadPayslips: await unreadPayslips(db, personId, year), claims: judged,
+    sources, payslips: await payslipMonths(db, personId, year, today), jobOffers: await payslipJobOffers(db, personId), unreadPayslips: await unreadPayslips(db, personId, year), claims: judged,
     suggestions: waits ? sortWaiting({ rules, claims: judged, household: claimsFor, confirmed, possible, usual }) : [],
     suggested, confirmed, possible,
     taxBands: { confirmed: taxByBand(rules.bands, confirmed.chargeableSen), possible: taxByBand(rules.bands, possible.chargeableSen) },
@@ -481,6 +487,7 @@ export async function yearView(db: Db, personId: string, year: number, today: st
     missingEa: today > `${year}-12-31` ? jobs.filter(s => s.basis !== 'ea' || awaited.some(key => s.figures[key] === null)).map(({ id, name }) => ({ id, name })) : [],
     unsorted: await unsortedDocuments(db, personId, year),
     recordsWaiting: waitingCounts(listed),
+    documentCount: listed.length,
     children,
     // Nothing to check once the return is in.
     couldBeFor: filing ? null : couldBeFor,
@@ -572,12 +579,24 @@ async function neverFiled(db: Db, personId: string, year: number, today: string)
   return !done
 }
 
-/** Last year stays open first until it is filed or its last filing date passes. */
+/** Whether anything at all is recorded for a year: income, a claim or a document. */
+async function hasRecords(db: Db, personId: string, year: number): Promise<boolean> {
+  if ((await sourcesIn(db, personId, year)).length) return true
+  const [claimed] = await db.select({ id: claims.id }).from(claims).where(and(eq(claims.personId, personId), eq(claims.year, year))).limit(1)
+  if (claimed) return true
+  const [kept] = await db.select({ id: documents.id }).from(documents).where(and(eq(documents.personId, personId), eq(documents.year, year), isNull(documents.binnedAt))).limit(1)
+  return !!kept
+}
+
+/**
+ * Last year stays open first until it is filed or its last filing date passes, because that is the return being prepared.
+ * Receipts alone are enough for that: its income is often the last thing added. This year's records pile up meanwhile.
+ */
 export async function defaultYear(db: Db, personId: string, today: string): Promise<number> {
   const now = yearOf(today)
   const latest = ruleYears().filter(y => y <= now).at(-1) ?? now
   if (!rulesFor(now - 1) || today > lastFilingDay(now - 1)) return latest
-  if (!(await sourcesIn(db, personId, now - 1)).length) return latest
+  if (!await hasRecords(db, personId, now - 1)) return latest
   const filed = await db.select({ year: filings.year }).from(filings).where(and(eq(filings.personId, personId), eq(filings.year, now - 1))).limit(1)
   return filed.length ? latest : now - 1
 }
