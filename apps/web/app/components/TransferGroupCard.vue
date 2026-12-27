@@ -77,7 +77,7 @@ async function accept(): Promise<void> {
     </component>
 
     <template v-if="group.waiting.length && !folded">
-      <div v-if="!asking && group.answer" class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-elevated p-3">
+      <div v-if="!asking && group.answer" class="flex flex-wrap items-center gap-x-3 gap-y-1 notice">
         <p class="min-w-0 text-sm text-default"><span class="font-medium text-highlighted">Suggested · same payer as before.</span> {{ answerWords(group.answer, sources) }}. Nothing is added until you press.</p>
         <UButton label="Change" color="neutral" variant="link" class="px-0" @click="changing = true" />
       </div>

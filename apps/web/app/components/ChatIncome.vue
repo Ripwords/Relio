@@ -16,7 +16,7 @@ const dismiss = (id: string) => act(() => send(`/api/income-suggestions/${id}/di
         <h3 class="text-sm font-medium text-highlighted">Suggested income</h3>
         <p class="text-sm text-muted">{{ open.length > 1 ? 'They do not count' : 'It does not count' }} until you add {{ open.length > 1 ? 'them' : 'it' }}. If something is wrong, say what in a message.</p>
       </div>
-      <UButton v-if="open.length > 1" :label="`Add all ${open.length}`" :loading="busy" @click="add(open)" />
+      <UButton v-if="open.length > 1" :label="`Add all ${open.length}`" variant="outline" :loading="busy" @click="add(open)" />
     </div>
     <ul class="divide-y divide-default">
       <li v-for="{ id, status, words } in rows" :key="id" class="value-row with-action py-3 first:pt-0 last:pb-0">

@@ -180,21 +180,21 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
 </script>
 
 <template>
-  <article :id="`income-${source.id}`" class="scroll-mt-6 space-y-3 panel">
-    <div class="value-row with-action items-start">
+  <article :id="`income-${source.id}`" class="panel scroll-mt-6 space-y-3">
+    <div class="value-row with-action items-start income-head">
       <div class="min-w-0">
         <h2 class="font-semibold text-highlighted">{{ source.name }}</h2>
         <p class="text-sm text-muted">{{ kind }}<template v-if="noAmountYet" /><template v-else-if="oneOff && runs">, {{ runs }}</template><template v-else-if="source.endDate">, ended {{ day(source.endDate) }}</template></p>
       </div>
       <div v-if="source.basis !== 'unknown'" class="min-w-0 text-right">
-        <p class="money font-medium text-highlighted">{{ rm(source.sen) }}</p>
+        <p class="money font-semibold text-highlighted">{{ rm(source.sen) }}</p>
         <p class="text-sm text-muted">{{ incomeBasis[source.basis] }}</p>
       </div>
       <p v-else class="shrink-0 text-sm text-muted">{{ incomeBasis.unknown }}</p>
     </div>
 
     <!-- What the payslips show against what is recorded: every level and bonus, so the list reads as the year, with only the lines the records lack marked. -->
-    <section v-if="changes" class="flex flex-col items-start gap-2 rounded-lg bg-elevated p-3" :aria-label="`Pay from the payslips of ${source.name}`">
+    <section v-if="changes" class="flex flex-col items-start gap-2 notice" :aria-label="`Pay from the payslips of ${source.name}`">
       <h3 class="text-sm font-medium text-highlighted">From your payslips</h3>
       <ul class="w-full space-y-1.5 text-sm">
         <li v-for="line in changes.lines" :key="line.key" class="grid grid-cols-[1rem_minmax(0,1fr)] items-center gap-2">
@@ -213,7 +213,7 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
       <p class="text-sm text-muted"><template v-if="withAllowances">Monthly pay includes allowances. </template>{{ choosing ? 'Only the ticked lines are recorded' : 'Nothing changes until you press' }}, and you can undo it.</p>
     </section>
     <!-- Irregular pay has no levels to list: one line with the two totals, and one press to record the payslip months as paid. -->
-    <section v-else-if="gap" class="flex flex-col items-start gap-2 rounded-lg bg-elevated p-3" :aria-label="`Pay from the payslips of ${source.name}`">
+    <section v-else-if="gap" class="flex flex-col items-start gap-2 notice" :aria-label="`Pay from the payslips of ${source.name}`">
       <h3 class="text-sm font-medium text-highlighted">From your payslips</h3>
       <p class="min-w-0 text-sm break-words text-default">{{ payGapLine(gap, payslips?.over ?? false) }}</p>
       <UButton label="Use payslip amounts" variant="soft" :loading="busy" @click="useMonths" />
@@ -287,7 +287,7 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
       </div>
       <UButton v-if="apart.length > apartShown.length" :label="`and ${apart.length - apartShown.length} more`" color="neutral" variant="link" class="px-0" @click="apartAll = true" />
       <!-- Two payslips for one month that may be one read twice. Neither is counted until the person says which it is. -->
-      <div v-if="disagree" class="flex flex-col items-start gap-2 rounded-lg border border-warning/25 bg-warning/10 p-3">
+      <div v-if="disagree" class="flex flex-col items-start gap-2 notice">
         <p class="text-sm text-default">{{ disagree.line }}</p>
         <div class="flex flex-wrap gap-2">
           <UButton v-for="(id, i) in disagree.documentIds" :key="id" :to="{ path: '/records', query: { document: id } }" :label="`Open payslip ${i + 1}`" color="neutral" variant="outline" />
@@ -296,7 +296,7 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
         <UButton :label="separateLabel(disagree.slips)" color="neutral" variant="ghost" :loading="busy" @click="countApart" />
       </div>
       <p v-if="lacking && !accepting && !(payslips.complete && waitingFor)" class="text-sm text-muted">{{ lacking }} {{ lackingFix }}</p>
-      <div v-if="accepting" class="flex flex-col items-start gap-2 rounded-lg bg-elevated p-3">
+      <div v-if="accepting" class="flex flex-col items-start gap-2 notice">
         <p class="text-sm text-default">
           <template v-if="accepting.state === 'use'">Every month is read. Use these as the {{ year }} figures for {{ source.name }}:</template>
           <template v-else>Your payslips add up differently from the figures in use:</template>

@@ -23,12 +23,11 @@ const columns = computed(() => chart.value.months.map((m) => {
 }))
 const ahead = computed(() => chart.value.months.some(m => m.ahead && m.paySen + m.bonusSen + m.sideSen > 0))
 const partial = computed(() => view.sources.some(s => s.basis === 'unknown'))
-
 </script>
 
 <template>
   <div>
-    <div class="flex items-baseline justify-between gap-4">
+    <div class="value-row with-action">
       <h2 id="home-income" class="font-semibold text-highlighted">Income</h2>
       <p class="money font-semibold text-highlighted">{{ rm(chart.totalSen) }}<span v-if="partial" class="text-sm text-muted"> so far</span></p>
     </div>

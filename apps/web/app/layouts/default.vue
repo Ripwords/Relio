@@ -18,8 +18,8 @@ const { person } = await useScope()
 <template>
   <div class="app-shell">
     <header v-if="person" class="border-b border-default bg-default">
-      <div class="page-width flex h-15 items-center gap-1">
-        <NuxtLink to="/" class="mr-auto flex items-center gap-2 text-lg font-semibold tracking-tight text-highlighted">
+      <div class="page-width flex items-center gap-1">
+        <NuxtLink to="/" class="mr-auto flex min-h-11 shrink-0 items-center gap-2 text-lg font-semibold tracking-tight text-highlighted">
           <img src="/favicon.svg" width="28" height="28" alt="">Relio
         </NuxtLink>
         <nav class="flex items-center gap-1" aria-label="Pages">
@@ -27,7 +27,7 @@ const { person } = await useScope()
             v-for="place in [...places, ...shortcuts]" :key="place.to" :to="place.to"
             class="nav-link" :class="places.includes(place) ? 'hidden sm:flex' : 'flex'"
           >
-            <UIcon :name="place.icon" class="hidden size-4 md:block" />{{ place.label }}
+            <UIcon :name="place.icon" class="hidden size-4 min-[54rem]:block" />{{ place.label }}
           </NuxtLink>
           <NuxtLink to="/add" class="nav-link hidden text-primary sm:flex">
             <UIcon :name="add.icon" class="size-5" />Add
@@ -38,7 +38,7 @@ const { person } = await useScope()
         </NuxtLink>
       </div>
     </header>
-    <main class="page-width py-5 sm:py-8">
+    <main class="page-width">
       <slot />
     </main>
     <nav v-if="person" class="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-default bg-default pb-[env(safe-area-inset-bottom)] sm:hidden" aria-label="Main">

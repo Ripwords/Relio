@@ -76,8 +76,8 @@ const partial = computed(() => sources.value.some(s => s.basis === 'unknown'))
 </script>
 
 <template>
-  <div v-if="view && scope.person.value" class="space-y-6">
-    <div class="flex flex-wrap items-center justify-between gap-3">
+  <div v-if="view && scope.person.value" class="page-stack">
+    <div class="page-head">
       <h1 class="text-xl font-semibold text-highlighted">{{ sources.length ? `Income in ${view.year}` : `Add your income for ${view.year}` }}</h1>
       <div class="flex max-w-full flex-wrap items-center gap-2">
         <ScopeBar :scope="scope" />
@@ -85,7 +85,19 @@ const partial = computed(() => sources.value.some(s => s.basis === 'unknown'))
       </div>
     </div>
 
-    <section v-if="view.jobOffers.length" class="rounded-xl border border-default p-5" aria-labelledby="job-offers">
+    <section v-if="sources.length" class="panel" aria-labelledby="home-income">
+      <IncomeMonths :view="view" :today="scope.today.value" />
+      <div v-if="sources.length > 1" class="mt-3 divide-y divide-default border-t border-default">
+        <NuxtLink v-for="source in sources" :key="source.id" :to="{ hash: '#income-' + source.id }" class="value-row with-action min-h-11 py-2">
+          <span class="row-title">{{ source.name }}</span>
+          <span v-if="source.basis !== 'unknown'" class="money">{{ rm(source.sen) }}</span>
+          <span v-else class="text-sm text-muted">{{ incomeBasis.unknown }}</span>
+          <UIcon name="i-lucide-arrow-down" class="row-end" />
+        </NuxtLink>
+      </div>
+    </section>
+
+    <section v-if="view.jobOffers.length" class="panel" aria-labelledby="job-offers">
       <h2 id="job-offers" class="font-medium text-highlighted">From your payslips</h2>
       <p class="mt-1 text-sm text-muted">Your payslips show {{ view.jobOffers.length === 1 ? 'a job that is' : 'jobs that are' }} not recorded here. Add one and its pay, rises, bonuses and tax come from them. Nothing counts until you press, and you can undo it.</p>
       <JobOffers class="mt-3" :offers="view.jobOffers" :person-id="scope.person.value.id" :today="scope.today.value" :solid="!sources.length" />
@@ -93,8 +105,8 @@ const partial = computed(() => sources.value.some(s => s.basis === 'unknown'))
     <!-- Money received leads while any of it waits: saying what it is can add an income, so it comes before the list of them. -->
     <TransferGroups :person-id="scope.person.value.id" :year="view.year" :sources="sources" />
 
-    <div v-if="!sources.length" class="flex flex-col items-start gap-4">
-      <p class="text-muted">{{ view.jobOffers.length ? 'Or add each job, side gig and freelance project yourself.' : 'Add each job, side gig and freelance project, and Relio adds them together.' }}</p>
+    <div v-if="!sources.length" class="empty-state">
+      <p class="text-muted">{{ view.jobOffers.length ? 'Or enter your income yourself.' : 'Add a job, side work or other income to see your total.' }}</p>
       <UButton :label="view.jobOffers.length ? 'Add income another way' : 'Add income'" size="lg" :color="view.jobOffers.length ? 'neutral' : 'primary'" :variant="view.jobOffers.length ? 'outline' : 'solid'" @click="openAdd('add')" />
     </div>
     <template v-else>
@@ -103,7 +115,7 @@ const partial = computed(() => sources.value.some(s => s.basis === 'unknown'))
         <span class="min-w-0">{{ partial ? 'Total so far' : 'Total' }}</span><span class="money">{{ rm(total) }}</span>
       </p>
       <!-- With pay still missing, the rate this income is taxed at is not known. -->
-      <div v-if="!partial && !view.filed && keepSen > 0 && rmAbout(keepSen) !== rmAbout(0)" class="rounded-lg bg-elevated p-4">
+      <div v-if="!partial && !view.filed && keepSen > 0 && rmAbout(keepSen) !== rmAbout(0)" class="notice">
         <p class="font-medium text-highlighted">Keep about {{ rmAbout(keepSen) }} aside for tax</p>
         <p class="mt-1 text-sm text-muted">{{ jobs ? 'Your employer takes tax only from your pay, not from your other income here.' : 'No tax is taken from this income as you earn it.' }} <template v-if="view.instalmentsSen">This is after your instalments. </template>It is due when you file, by {{ day(view.due) }}.</p>
       </div>

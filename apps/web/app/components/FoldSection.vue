@@ -12,7 +12,7 @@ watch(() => route.hash, openIfLinked)
   <UCollapsible :id="id" v-model:open="open" as="section" class="scroll-mt-6">
     <button type="button" class="value-row with-action group min-h-12 w-full py-2 text-left">
       <span class="col-span-2 min-w-0"><span class="block font-medium text-highlighted">{{ title }}</span><span v-if="hint" class="block text-sm text-muted">{{ hint }}</span></span>
-      <UIcon name="i-lucide-chevron-down" class="size-5 shrink-0 text-dimmed group-data-[state=open]:rotate-180" />
+      <UIcon name="i-lucide-chevron-down" class="row-end group-data-[state=open]:rotate-180" />
     </button>
     <template #content><div class="pb-4"><slot /></div></template>
   </UCollapsible>

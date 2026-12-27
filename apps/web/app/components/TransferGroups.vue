@@ -21,7 +21,7 @@ const sortedCount = computed(() => sorted.value.reduce((n, g) => n + g.transfers
     <template v-if="waiting.length">
       <div>
         <h2 class="text-lg font-semibold text-highlighted">Money received · {{ countOf(count) }} to sort</h2>
-        <p class="text-sm text-muted">{{ rm(sen) }} reached your bank account{{ waiting.length > 1 ? ` from ${waiting.length} payers` : '' }}. None of it is income until you say so, once for each payer.</p>
+        <p class="text-sm text-muted">{{ rm(sen) }} received{{ waiting.length > 1 ? ` from ${waiting.length} payers` : '' }}. Choose what counts as income.</p>
       </div>
       <TransferGroupCard v-for="(g, i) in waiting" :key="`${personId}-${year}-${g.key}`" :group="g" :person-id="personId" :sources="sources" :lead="i === 0" />
     </template>

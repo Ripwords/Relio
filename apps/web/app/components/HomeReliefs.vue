@@ -20,7 +20,7 @@ const link = (code: string | null) => code && !view.filed ? { path: '/add', quer
 </script>
 
 <template>
-  <section class="panel" v-if="found.bars.length" aria-labelledby="home-reliefs">
+  <section v-if="found.bars.length" class="panel" aria-labelledby="home-reliefs">
     <div class="flex flex-wrap items-baseline justify-between gap-x-4">
       <h2 id="home-reliefs" class="font-medium text-highlighted">Reliefs</h2>
       <p class="text-sm text-muted">{{ open ? `Still open until ${shortDay(lastSpendingDay(view.year))}` : `What you used in ${view.year}` }}</p>
@@ -62,6 +62,6 @@ const link = (code: string | null) => code && !view.filed ? { path: '/add', quer
       </li>
     </ul>
     <UButton v-if="!all && found.bars.length > shown.length" :label="`Show all ${found.bars.length}`" color="neutral" variant="link" class="px-0" @click="all = true" />
-    <p v-if="found.automaticSen > 0" class="mt-1 text-sm text-muted">{{ rm(found.automaticSen) }} more is counted for you automatically. <NuxtLink to="/year" class="text-default underline decoration-muted underline-offset-4">See every relief</NuxtLink></p>
+    <p v-if="found.automaticSen > 0" class="mt-1 text-sm text-muted">{{ rm(found.automaticSen) }} more is counted for you automatically. <NuxtLink to="/year" class="inline-flex min-h-11 items-center text-primary underline underline-offset-4">See every relief</NuxtLink></p>
   </section>
 </template>

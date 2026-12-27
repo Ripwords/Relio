@@ -82,7 +82,7 @@ async function keepAsIs(): Promise<void> {
       <h2 id="year-claims" class="font-medium text-highlighted">Claims</h2>
       <p class="text-sm text-muted" role="status">{{ claimsLine(found.summary) }}</p>
     </div>
-    <div v-if="couldBe" class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-elevated p-3" role="status">
+    <div v-if="couldBe" class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 notice" role="status">
       <p class="min-w-0 grow basis-40 text-sm text-default">{{ couldBeLine(couldBe.claimIds.length, couldBe.who) }}</p>
       <!-- The two stay side by side: on a phone they go under the sentence together. -->
       <div class="flex gap-2">

@@ -31,21 +31,21 @@ async function start(): Promise<void> {
 </script>
 
 <template>
-  <div class="mx-auto max-w-xl space-y-6">
+  <div class="page-stack">
     <div>
       <BackToRules :year="year" />
       <h1 class="text-xl font-semibold text-highlighted">Update from text</h1>
     </div>
 
-    <div v-if="settings && !settings.reader" class="space-y-3 rounded-xl bg-elevated p-4">
+    <div v-if="settings && !settings.reader" class="space-y-3 notice">
       <p>AI can read an announcement or an official PDF and find what it changes. Turn on AI reading to use this.</p>
       <UButton label="Turn on AI reading" to="/settings#ai-reading" />
     </div>
     <RuleReading v-else-if="reading !== null" />
-    <form v-else-if="settings?.reader && rules" class="space-y-6" @submit.prevent="start">
-      <p class="text-muted">Paste an announcement, or choose an official PDF. The text and the rules for the year are sent to {{ settings.reader.name }} to find what changes. Nothing changes until you have checked it.</p>
+    <form v-else-if="settings?.reader && rules" class="panel space-y-5" @submit.prevent="start">
+      <p class="text-muted">{{ settings.reader.name }} receives the text and this year’s rules. You review changes before applying them.</p>
       <UFormField label="Tax year"><USelect v-model="year" :items="rules.years.toReversed()" class="w-24" /></UFormField>
-      <URadioGroup v-model="by" :items="[{ label: 'Paste text', value: 'text' }, { label: 'Choose a PDF', value: 'pdf' }]" aria-label="Where the text is" />
+      <URadioGroup v-model="by" orientation="horizontal" :items="[{ label: 'Paste text', value: 'text' }, { label: 'Choose a PDF', value: 'pdf' }]" aria-label="Where the text is" />
       <template v-if="by === 'text'">
         <UFormField label="Text"><UTextarea v-model="text" class="w-full" :rows="8" autoresize :maxrows="16" required /></UFormField>
         <UFormField label="Where it is from" hint="Optional" help="Such as Budget 2027 speech."><UInput v-model="title" class="w-full" maxlength="120" /></UFormField>

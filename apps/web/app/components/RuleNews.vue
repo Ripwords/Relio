@@ -32,7 +32,7 @@ async function draft(id: string, title: string): Promise<void> {
     <p class="mt-1 text-sm text-muted">
       Every week, Relio looks for new income tax pages from the Ministry of Finance.
       <template v-if="rules?.watch?.state === 'ok'">Last checked {{ day(rules.watch.checkedAt) }}.</template>
-      <template v-else-if="rules?.watch">The last check did not work, so <a :href="MOF" target="_blank" rel="noopener noreferrer" class="underline">look yourself</a>.</template>
+      <template v-else-if="rules?.watch">The last check did not work, so <a :href="MOF" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-11 items-center underline underline-offset-4">look yourself</a>.</template>
     </p>
 
     <template v-if="rules">
@@ -47,19 +47,19 @@ async function draft(id: string, title: string): Promise<void> {
         </li>
       </ul>
 
-      <div class="mt-4 space-y-3" :class="{ 'rounded-xl bg-elevated p-4': rules.lhdn.due }">
+      <div class="mt-4 space-y-3" :class="{ notice: rules.lhdn.due }">
         <p class="text-sm" :class="{ 'text-muted': !rules.lhdn.due }">
-          It also compares <a :href="LHDN" target="_blank" rel="noopener noreferrer" class="underline">LHDN’s table of reliefs</a> with the week before. {{ lhdnStatus }}
+          It also compares <a :href="LHDN" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-11 items-center underline underline-offset-4">LHDN’s table of reliefs</a> with the week before. {{ lhdnStatus }}
         </p>
         <UButton v-if="rules.lhdn.due" label="I’ve checked" color="neutral" variant="outline" @click="act(() => send('/api/rules/lhdn-checked', 'POST'), 'Noted')" />
       </div>
 
       <template v-for="y in rules.law.years" :key="y.year">
         <p v-if="y.law" class="mt-4 text-sm text-muted">
-          {{ y.year }} rules became law on {{ day(y.law.gazettedOn) }} (<a :href="y.law.url" target="_blank" rel="noopener noreferrer" class="underline">{{ y.act }}, Act {{ y.law.number }}</a>).
+          {{ y.year }} rules became law on {{ day(y.law.gazettedOn) }} (<a :href="y.law.url" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-11 items-center underline underline-offset-4">{{ y.act }}, Act {{ y.law.number }}</a>).
         </p>
-        <p v-else class="mt-4 text-sm" :class="rules.law.watch?.blind ? 'rounded-xl bg-elevated p-4' : 'text-muted'">
-          {{ lawWaiting(y.year, y.act, rules.law.watch).before }}<a :href="BUDGET" target="_blank" rel="noopener noreferrer" class="underline">LHDN’s Budget page</a>{{ lawWaiting(y.year, y.act, rules.law.watch).after }}
+        <p v-else class="mt-4 text-sm" :class="rules.law.watch?.blind ? 'notice' : 'text-muted'">
+          {{ lawWaiting(y.year, y.act, rules.law.watch).before }}<a :href="BUDGET" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-11 items-center underline underline-offset-4">LHDN’s Budget page</a>{{ lawWaiting(y.year, y.act, rules.law.watch).after }}
         </p>
       </template>
     </template>

@@ -35,6 +35,8 @@
   --target: 2.75rem;
   --rail: 1.5rem;
   --row-gap: 0.5rem;
+  --header-height: 3.75rem;
+  --page-top: 1.25rem;
   --nav-height: calc(3.5625rem + env(safe-area-inset-bottom));
 }
 .dark {
@@ -75,10 +77,12 @@
 }
 
 @layer components {
+  .app-shell > header > div { height: var(--header-height); }
+  .app-shell > main { padding-block: var(--page-top); }
   .page-width { @apply mx-auto w-full max-w-4xl px-4 sm:px-6; }
   .app-shell { min-height: 100dvh; padding-bottom: var(--nav-height); }
   .nav-link {
-    @apply min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2 text-sm font-medium text-muted hover:bg-elevated md:px-3;
+    @apply min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2 text-sm font-medium text-muted hover:bg-elevated min-[54rem]:px-3;
   }
   .nav-link[aria-current="page"], .nav-current {
     @apply font-semibold text-primary;
@@ -96,11 +100,11 @@
   .row-end { @apply size-5 justify-self-center text-muted; }
   .row-title { @apply min-w-0 font-medium text-highlighted wrap-anywhere; }
   .notice {
-    @apply flex flex-wrap items-center gap-3 border-y border-default bg-transparent py-3;
+    @apply border-y border-default bg-transparent py-3;
   }
 }
 @media (min-width: 40rem) {
-  :root { --nav-height: 0px; }
+  :root { --nav-height: 0px; --page-top: 2rem; }
   .app-shell { padding-bottom: 2rem; }
   main h1 { font-size: var(--text-3xl); }
 }
@@ -147,7 +151,7 @@
 .suggestion-tick [data-slot="base"]::before {
   content: "";
   position: absolute;
-  inset: -10px -6px;
+  inset: -12px -8px -12px -16px;
 }
 .suggestion-text {
   @apply col-start-2 col-end-4 grid min-w-0 grid-cols-subgrid content-start items-start rounded-md text-left wrap-anywhere focus-visible:outline-2 focus-visible:outline-primary;
@@ -204,5 +208,29 @@ button.suggestion-text { min-height: var(--target); }
   .upload-options > :is(button, a) { @apply min-h-12; }
   .decision { @apply sticky z-10 flex items-center gap-4 rounded-2xl border border-default bg-default p-2; bottom: calc(var(--nav-height) + 0.5rem); }
   .page-stack { @apply space-y-5 sm:space-y-6; }
-  .form-panel { @apply space-y-5; }
 }
+
+/* Keep the prompt above the bottom navigation, including the phone safe area. */
+.chat-page {
+  min-height: calc(100dvh - var(--header-height) - 1px - var(--nav-height) - var(--page-top));
+  margin-bottom: calc(-1 * var(--page-top));
+}
+@media (min-width: 40rem) {
+  .chat-page { margin-bottom: calc(-1 * var(--page-top) - 2rem); }
+}
+
+/* Keep the visible mark compact while the associated label covers the choice. */
+[data-slot="item"]:has([role="radio"]),
+[data-slot="root"]:has(> [data-slot="container"] > [role="checkbox"]):has(label) {
+  position: relative;
+  min-width: var(--target);
+  min-height: var(--target);
+  align-items: center;
+}
+:is([data-slot="item"], [data-slot="root"]):has(> [data-slot="container"] > :is([role="radio"], [role="checkbox"])) > [data-slot="wrapper"] > label::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+}
+.value-row.income-head { grid-template-columns: minmax(0, 1fr) fit-content(48%) var(--rail); }

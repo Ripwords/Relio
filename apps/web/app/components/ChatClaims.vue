@@ -59,7 +59,7 @@ async function remove(id: string): Promise<void> {
         <h3 class="text-sm font-medium text-highlighted">{{ open.length > 1 ? 'Suggested claims' : 'Suggested claim' }}</h3>
         <p v-if="ready.length" class="text-sm text-muted">{{ saving ?? `${open.length > 1 ? 'They do not count' : 'It does not count'} until you confirm.` }}</p>
       </div>
-      <UButton v-if="ready.length" :label="only ? 'Confirm' : `Confirm ${ticked.length}`" :disabled="!only && !ticked.length" :loading="confirming" @click="confirm(only ? [only.id] : undefined)" />
+      <UButton v-if="ready.length" variant="outline" :label="only ? 'Confirm' : `Confirm ${ticked.length}`" :disabled="!only && !ticked.length" :loading="confirming" @click="confirm(only ? [only.id] : undefined)" />
     </div>
     <p v-if="left.length" class="mb-3 text-sm font-medium text-warning" role="status">{{ confirmedLine(outcome?.confirmed ?? 0, left.length) }} {{ new Intl.ListFormat('en-GB').format(left.map(s => s.name)) }}</p>
     <p v-for="{ check, text } in shared" :key="check" class="mb-3 text-sm wrap-anywhere">{{ text }}</p>
@@ -93,8 +93,8 @@ async function remove(id: string): Promise<void> {
             <WhoAnswer v-if="!set.repeat && state.sorted?.hold === 'who' && state.sorted.answers.length" class="suggestion-extra" :claim-ids="[claimId]" :answers="state.sorted.answers" :name="label" @answered="tick([claimId], true)" />
             <div class="suggestion-extra flex flex-wrap items-center gap-2">
               <UButton v-if="state.sorted?.hold === 'duplicate' && state.sorted.document" label="Check it" color="warning" variant="soft" :aria-label="`Check the document of ${label}`" :to="{ path: '/records', query: { document: state.sorted.document } }" />
-              <UButton label="Edit" color="neutral" variant="ghost" :class="{ '-ml-2.5': !(state.sorted?.hold === 'duplicate' && state.sorted.document) }" :aria-label="`Edit ${label}`" :disabled="busy" @click="edit(state)" />
-              <UButton label="Remove" color="neutral" variant="ghost" :aria-label="`Remove ${label}`" :disabled="busy" @click="remove(claimId)" />
+              <UButton icon="i-lucide-pencil" title="Edit" color="neutral" variant="ghost" :class="{ '-ml-2.5': !(state.sorted?.hold === 'duplicate' && state.sorted.document) }" :aria-label="`Edit ${label}`" :disabled="busy" @click="edit(state)" />
+              <UButton icon="i-lucide-trash-2" title="Remove" color="neutral" variant="ghost" :aria-label="`Remove ${label}`" :disabled="busy" @click="remove(claimId)" />
             </div>
           </template>
         </div>

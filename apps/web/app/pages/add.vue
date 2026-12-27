@@ -77,23 +77,23 @@ async function fromPhone(): Promise<void> {
 </script>
 
 <template>
-  <div v-if="view && scope.person.value" class="mx-auto max-w-md">
+  <div v-if="view && scope.person.value" class="page-stack">
     <div v-if="claiming" class="space-y-5">
       <UButton to="/add" label="Back" icon="i-lucide-arrow-left" color="neutral" variant="ghost" class="-ml-2" />
       <h1 class="text-xl font-semibold text-highlighted">Add a claim for {{ scope.year.value }}</h1>
-      <ClaimForm :view="view" :code="relief" @done="navigateTo('/year')" />
+      <ClaimForm class="panel" :view="view" :code="relief" @done="navigateTo('/year')" />
     </div>
-    <div v-else class="space-y-8">
+    <div v-else class="page-stack">
       <div v-if="attachTo" class="space-y-3">
         <UButton to="/year" label="Back" icon="i-lucide-arrow-left" color="neutral" variant="ghost" class="-ml-2" />
         <h1 class="text-xl font-semibold text-highlighted">Add the {{ proof }} for {{ attachTo.name }}</h1>
         <p class="text-sm text-muted">Your claim of {{ rm(attachTo.amountSen) }} for {{ scope.year.value }}. What you add here is attached to it.</p>
       </div>
-      <div v-else class="flex flex-wrap items-center justify-between gap-3">
+      <div v-else class="page-head">
         <h1 class="text-xl font-semibold text-highlighted">Add</h1>
         <ScopeBar :scope="scope" />
       </div>
-      <section class="space-y-3">
+      <section class="panel upload-options">
         <UButton label="Take a photo" icon="i-lucide-camera" size="xl" block :loading="!!uploading" @click="camera?.click()" />
         <UButton label="Choose files" icon="i-lucide-upload" size="xl" block color="neutral" variant="outline" :disabled="!!uploading" @click="picker?.click()" />
         <!-- A phone has its own camera. This is for a computer, with the phone beside it. -->
@@ -103,14 +103,14 @@ async function fromPhone(): Promise<void> {
         <input ref="camera" type="file" accept="image/*" capture="environment" class="hidden" aria-label="Take a photo" @change="picked">
         <input ref="picker" type="file" accept="image/jpeg,image/png,image/heic,image/heif,application/pdf,.heic,.heif" multiple class="hidden" aria-label="Choose files" @change="picked">
       </section>
-      <section v-if="!attachTo">
-        <h2 class="text-sm font-medium text-muted">Without a document</h2>
+      <section v-if="!attachTo" class="panel">
+        <h2 class="font-semibold text-highlighted">Without a document</h2>
         <ul class="mt-2 divide-y divide-default">
           <li v-for="item in others" :key="item.to">
-            <NuxtLink :to="item.to" class="flex min-h-14 items-center gap-3 py-2">
+            <NuxtLink :to="item.to" class="line">
               <UIcon :name="item.icon" class="size-5 shrink-0 text-muted" />
-              <span class="min-w-0 grow"><span class="block text-highlighted">{{ item.label }}</span><span v-if="item.detail" class="block text-sm text-muted">{{ item.detail }}</span></span>
-              <UIcon name="i-lucide-chevron-right" class="size-5 shrink-0 text-dimmed" />
+              <span class="col-span-2 min-w-0"><span class="block text-highlighted">{{ item.label }}</span><span v-if="item.detail" class="block text-sm text-muted">{{ item.detail }}</span></span>
+              <UIcon name="i-lucide-chevron-right" class="row-end" />
             </NuxtLink>
           </li>
         </ul>

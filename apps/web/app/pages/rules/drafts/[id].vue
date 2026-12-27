@@ -44,7 +44,7 @@ async function remove(): Promise<void> {
 </script>
 
 <template>
-  <div class="mx-auto max-w-xl space-y-8">
+  <div class="page-stack">
     <template v-if="draft">
       <div>
         <BackToRules :year="draft.year" />
@@ -54,9 +54,9 @@ async function remove(): Promise<void> {
         </p>
       </div>
 
-      <p v-if="!draft.proposals.length">{{ draft.refused.length ? 'None of the changes could be confirmed.' : `Nothing in it changes the rules for ${draft.year}.` }} If you expected something, read it yourself and change the rule by hand.</p>
-      <ul v-else class="space-y-6">
-        <li v-for="p in draft.proposals" :key="p.target" class="flex gap-3">
+      <p v-if="!draft.proposals.length" class="notice">{{ draft.refused.length ? 'None of the changes could be confirmed.' : `Nothing in it changes the rules for ${draft.year}.` }}</p>
+      <ul v-else class="panel divide-y divide-default">
+        <li v-for="p in draft.proposals" :key="p.target" class="flex gap-3 py-3">
           <UCheckbox v-if="draft.proposals.length > 1" :model-value="!leftOut.includes(p.target)" :aria-label="`Use the change to ${p.name}`" class="mt-0.5" @update:model-value="on => include(p.target, on)" />
           <div class="min-w-0 space-y-1 wrap-anywhere">
             <p class="font-medium text-highlighted">{{ p.name }}</p>
@@ -73,14 +73,14 @@ async function remove(): Promise<void> {
         </ul>
       </section>
 
-      <section v-if="draft.proposals.length" class="rounded-xl bg-elevated p-4" aria-live="polite" :aria-busy="status === 'pending'">
+      <section v-if="draft.proposals.length" class="notice" aria-live="polite" :aria-busy="status === 'pending'">
         <p v-if="!chosen.length" class="text-muted">Tick at least one change to use.</p>
         <p v-else-if="effect?.problem" class="text-error">{{ effect.problem }}</p>
         <RuleEffect v-else-if="effect?.preview" :preview="effect.preview" :year="draft.year" />
       </section>
 
       <div class="flex flex-wrap justify-between gap-2">
-        <UButton label="Remove" color="error" variant="ghost" @click="remove" />
+        <UButton label="Remove" icon="i-lucide-trash-2" color="neutral" variant="ghost" @click="remove" />
         <UButton v-if="draft.proposals.length" label="Use these changes" :loading="busy" :disabled="!effect?.preview || status === 'pending'" @click="use" />
       </div>
     </template>

@@ -221,7 +221,7 @@ async function different(others: DocumentItem[]): Promise<void> {
       </div>
       <UButton label="Undo" color="neutral" variant="outline" :loading="busy" @click="undoLast" />
     </section>
-    <section v-if="choice && !item.binnedAt && !claiming" class="space-y-3 rounded-lg border border-warning/25 bg-warning/10 p-4 text-sm" aria-label="Possible duplicate">
+    <section v-if="choice && !item.binnedAt && !claiming" class="space-y-3 notice text-sm" aria-label="Possible duplicate">
       <h3 class="flex items-center gap-2 text-base font-medium text-highlighted"><UIcon name="i-lucide-copy" class="size-5 shrink-0 text-warning" />{{ several ? `This may be kept ${copies.length + 1} times` : 'This may be kept twice' }}</h3>
       <div class="min-w-0">
         <p class="text-muted">It looks like the same {{ what }} as:</p>

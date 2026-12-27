@@ -83,7 +83,7 @@ async function remove(): Promise<void> {
     </template>
     <UModal v-model:open="editing" title="Change this claim" :description="claim.name">
       <template #body>
-        <section v-if="needs" class="mb-5 space-y-3 rounded-lg bg-elevated p-3" aria-label="What this claim still needs">
+        <section v-if="needs" class="mb-5 space-y-3 notice" aria-label="What this claim still needs">
           <p class="text-sm text-default">Still needs: {{ needs }}.</p>
           <UButton :to="{ path: '/add', query: { claim: claim.id } }" :label="addLabel" icon="i-lucide-camera" block />
           <div v-if="receipts.length" class="flex items-end gap-2">
