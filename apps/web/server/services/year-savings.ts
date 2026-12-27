@@ -12,7 +12,7 @@ import { getTaxpayer } from './people'
 import { repeatHabits } from './repeat-bills'
 import { rulesOrRefuse } from './rules'
 import { prepare, yearView } from './year'
-import { overLimits } from './year-checks'
+import { nameInside, overLimits, places } from './year-checks'
 
 const flat = (list: readonly ReliefResult[]): ReliefResult[] => list.flatMap(r => [r, ...flat(r.children)])
 const sum = (amounts: readonly (number | null)[]): number => amounts.reduce<number>((n, a) => n + (a ?? 0), 0)
@@ -44,6 +44,15 @@ export async function savingsFor(db: Db, personId: string, year: number, today: 
     const relief = reliefs.get(code)
     return relief && !off.has(code) && relief.status !== 'notEligible' && relief.leftSen > 0 ? relief : null
   }
+
+  const placed = places(before.reliefs)
+  /** A relief as the room in it is named: a part with the relief it is inside, and a relief with parts as the whole of it. */
+  const named = (relief: ReliefResult): string => {
+    const place = placed.get(relief.code)
+    return place?.limitsInside && !place.inside ? `${relief.name} overall, with limits inside` : nameInside(relief, place)
+  }
+  /** A sentence that goes on after the name: one that has a comma in it is closed with another. */
+  const under = (relief: ReliefResult): string => named(relief).includes(',') ? `${named(relief)},` : named(relief)
 
   let made = 0
   /** A claim nobody has made, for whoever the relief allows in this household. Null when it allows nobody. */
@@ -87,7 +96,8 @@ export async function savingsFor(db: Db, personId: string, year: number, today: 
     const amountSen = sum(bills.map(d => d.totalSen))
     claimIdea(whatIf(habit.code, amountSen, habit.claimant ? habit : undefined), {
       kind: 'unclaimedBills', title: 'Claim bills already in Records',
-      detail: `${bills.length} ${first.issuer?.name ?? ''} ${bills.length === 1 ? 'bill' : 'bills'}, ${ringgit(amountSen)}${bills.length > 1 ? ' in all' : ''}, ${bills.length === 1 ? 'fits' : 'fit'} ${relief.name}.`,
+      // Bills that come to more than the room are not all worth claiming.
+      detail: `${bills.length} ${first.issuer?.name ?? ''} ${bills.length === 1 ? 'bill' : 'bills'}, ${ringgit(amountSen)}${bills.length > 1 ? ' in all' : ''}, ${bills.length === 1 ? 'fits' : 'fit'} ${named(relief)}${amountSen > relief.leftSen ? `, which has ${ringgit(relief.leftSen)} left` : ''}.`,
       needs: NOTHING, needsSen: 0, by: due, action: { label: 'Claim them in Records', to: '/records?show=needs' },
     })
   }
@@ -98,13 +108,13 @@ export async function savingsFor(db: Db, personId: string, year: number, today: 
     const action = { label: 'Add it as a claim', to: `/add?change=claim&relief=${code}` }
     if (over) {
       claimIdea(whatIf(code, relief.leftSen), {
-        kind: 'mayHave', title: label, detail: `If you paid for this in ${year} and kept the receipt, up to ${ringgit(relief.leftSen)} counts under ${relief.name}.`,
+        kind: 'mayHave', title: label, detail: `If you paid for this in ${year} and kept the receipt, up to ${ringgit(relief.leftSen)} counts under ${named(relief)}.`,
         needs: `A receipt dated ${year} that is not in Records yet`, needsSen: null, by: due, action,
       })
     }
     else {
       claimIdea(whatIf(code, relief.leftSen), {
-        kind: 'roomLeft', title: label, detail: `${ringgit(relief.leftSen)} more counts under ${relief.name} if you pay it by ${dayWords(yearEnd)}.`,
+        kind: 'roomLeft', title: label, detail: `${ringgit(relief.leftSen)} more counts under ${under(relief)} if you pay it by ${dayWords(yearEnd)}.`,
         needs: `Spend up to ${ringgit(relief.leftSen)} and keep the receipt`, needsSen: relief.leftSen, by: yearEnd, action,
       })
     }

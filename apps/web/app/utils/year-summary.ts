@@ -22,9 +22,9 @@ export function filedTogether({ filed, household }: Pick<YearView, 'filed' | 'ho
 }
 
 /** What is left of a relief and what using it would save. Once the year is over, only receipts already paid for can still go in. */
-export const roomLine = ({ leftSen, couldSaveSen }: { leftSen: number, couldSaveSen: number }, ended?: number): string => ended
-  ? `${rm(leftSen)} not used. Any ${ended} receipts you missed could save up to ${rmAbout(couldSaveSen)}.`
-  : `${rm(leftSen)} left, worth up to ${rmAbout(couldSaveSen)} in tax`
+export const roomLine = ({ leftSen, couldSaveSen, inside = false }: { leftSen: number, couldSaveSen: number, /** Parts of it have lower limits of their own, so the room is not open to any one of them. */ inside?: boolean }, ended?: number): string => ended
+  ? `${rm(leftSen)} not used${inside ? ' overall, with limits inside' : ''}. Any ${ended} receipts you missed could save up to ${rmAbout(couldSaveSen)}.`
+  : `${rm(leftSen)} left${inside ? ' overall' : ''}, worth up to ${rmAbout(couldSaveSen)} in tax${inside ? ' · limits inside' : ''}`
 
 /** Filed figures are exact. An estimate with cents would claim too much. */
 const money = (s: Pick<YearSplit, 'filed'>) => s.filed ? rm : rmAbout

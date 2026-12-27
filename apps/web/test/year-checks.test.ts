@@ -412,6 +412,81 @@ describe('other years', () => {
   })
 })
 
+describe('limits inside a relief', () => {
+  beforeEach(async () => {
+    await person()
+    await savePersonYear(db, aina, 2026, { maritalStatus: 'single', facts })
+    await addSource(db, { personId: aina, kind: 'job', name: 'Acme', startDate: '2024-01-01', monthlySen: RM(7000) })
+  })
+  const details = async (kind: CheckKind): Promise<string[]> => (await check({ only: [kind] })).map(f => f.detail)
+  /** Three bills of one clinic claimed one way, and two more that nobody claimed. */
+  async function clinic(code: string, each: number): Promise<void> {
+    for (const month of ['01', '02', '03']) await claim(code, each, { claimant: 'self', documentIds: [await doc({ vendor: 'Klinik Gigi Contoh', date: `2026-${month}-07`, total: each })] })
+    for (const month of ['04', '05']) await doc({ vendor: 'KLINIK GIGI CONTOH', date: `2026-${month}-07`, total: each })
+  }
+
+  it('names the part that is over, and the relief it is inside, though the relief itself has room', async () => {
+    await claim('MEDICAL_DENTAL', 1350, { claimant: 'self' })
+    const [over, ...more] = (await check({ only: ['overLimit'] }))
+    expect(more).toEqual([])
+    expect(over).toMatchObject({
+      severity: 'fyi', title: 'Claims over a relief’s limit',
+      detail: `Dental check-up and treatment: RM${sp}1,350 claimed against a limit of RM${sp}1,000 inside Medical expenses, so RM${sp}350 does not count.`,
+    })
+    expect(over?.items).toHaveLength(1)
+  })
+
+  it('says each part that is over, and the relief only for what the parts did not already lose', async () => {
+    await claim('MEDICAL_SERIOUS', 9500, { claimant: 'self' })
+    await claim('MEDICAL_DENTAL', 1350, { claimant: 'self' })
+    await claim('MEDICAL_CHECKUP', 1200, { claimant: 'self' })
+    await claim('LIFESTYLE', 3000, { claimant: 'self' })
+    expect(await details('overLimit')).toEqual([
+      `Dental check-up and treatment: RM${sp}1,350 claimed against a limit of RM${sp}1,000 inside Medical expenses, so RM${sp}350 does not count.`,
+      `Check-ups, tests and mental health: RM${sp}1,200 claimed against a limit of RM${sp}1,000 inside Medical expenses, so RM${sp}200 does not count.`,
+      `Medical expenses: RM${sp}12,050 claimed against a limit of RM${sp}10,000, so RM${sp}1,500 more does not count.`,
+      `Lifestyle: RM${sp}3,000 claimed against a limit of RM${sp}2,500, so RM${sp}500 does not count.`,
+    ])
+  })
+
+  it('says a relief is over when only the parts inside it were claimed', async () => {
+    // A composter counts in 2025 without asking about earlier years.
+    await savePersonYear(db, aina, 2025, { maritalStatus: 'single', facts })
+    for (const [code, amount] of [['EV_CHARGER', 2000], ['FOOD_COMPOSTER', 1500]] as const) await addClaim(db, { personId: aina, year: 2025, code, amountSen: RM(amount), claimant: null, status: 'confirmed' })
+    const [over, ...more] = (await check({ only: ['overLimit'] }, 2025))
+    expect(more).toEqual([])
+    expect(over?.detail).toBe(`EV charging and home equipment: RM${sp}3,500 claimed against a limit of RM${sp}2,500, so RM${sp}1,000 does not count.`)
+    expect(over?.items.map(i => i.label)).toEqual([`EV charger, RM${sp}2,000`, `Food waste composter, RM${sp}1,500`])
+  })
+
+  it('gives the room of the part a bill belongs to, never the room of the whole relief', async () => {
+    await clinic('MEDICAL_DENTAL', 120)
+    expect(await details('roomLeft')).toEqual([
+      `2 Klinik Gigi Contoh bills, RM${sp}240 in all, are not claimed and Dental check-up and treatment has RM${sp}640 left inside Medical expenses.`,
+    ])
+  })
+
+  it('gives a part no more room than the relief it is inside has', async () => {
+    await clinic('MEDICAL_DENTAL', 120)
+    await claim('MEDICAL_SERIOUS', 9500, { claimant: 'self' })
+    expect(await details('roomLeft')).toEqual([
+      `2 Klinik Gigi Contoh bills, RM${sp}240 in all, are not claimed and Dental check-up and treatment has RM${sp}140 left inside Medical expenses.`,
+    ])
+  })
+
+  it('says nothing about room when the part is full, however much the relief has left', async () => {
+    await clinic('MEDICAL_DENTAL', 400)
+    expect(await details('roomLeft')).toEqual([])
+  })
+
+  it('says a relief’s room is overall when parts inside it have their own limits', async () => {
+    await clinic('MEDICAL_SERIOUS', 120)
+    expect(await details('roomLeft')).toEqual([
+      `2 Klinik Gigi Contoh bills, RM${sp}240 in all, are not claimed and Medical expenses has RM${sp}9,640 left overall, with limits inside.`,
+    ])
+  })
+})
+
 describe('how findings are shown', () => {
   const f = (kind: CheckKind, severity: Finding['severity']) => ({ kind, severity })
 

@@ -37,6 +37,8 @@ export interface RuleRow {
   limit: string | null
   /** Nested reliefs follow the heading they are under. */
   depth: number
+  /** Its limit is lower than that of the relief it is inside, so it is a restriction within that relief and not room of its own. */
+  restricted: boolean
   off: boolean
   /** Changed or switched off by the person. */
   changed: boolean

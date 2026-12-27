@@ -49,6 +49,15 @@ const own = (over: Partial<ReliefFields> = {}): RuleChange =>
   ({ action: 'add', parent: null, fields: { kind: 'relief', name: 'Bicycle', limit: { kind: 'fixed', sen: RM(1000) }, covers: null, notes: null, claimants: null, conditions: [], ...over } })
 
 describe('looking at the rules', () => {
+  it('marks a relief whose limit is lower than the one it is inside as a restriction, from the rules of the year alone', async () => {
+    const rows = (await rulesList(db, YEAR)).reliefs
+    const rules = rulesFor(YEAR)!
+    const lower = flattenReliefs(rules.reliefs).flatMap(r => (r.children ?? []).filter(c => r.cap.kind === 'fixed' && c.cap.kind === 'fixed' && c.cap.sen < r.cap.sen).map(c => c.code))
+    expect(lower).toEqual(expect.arrayContaining(['MEDICAL_DENTAL', 'EPF_CONTRIBUTION', 'LIFE_INSURANCE']))
+    expect(rows.filter(r => r.restricted).map(r => r.target).sort()).toEqual([...lower].sort())
+    expect(rows.find(r => r.target === 'MEDICAL_DENTAL')).toMatchObject({ depth: 1, limit: 'RM 1,000', restricted: true })
+    expect(rows.find(r => r.target === 'MEDICAL_SERIOUS')).toMatchObject({ depth: 0, restricted: false })
+  })
   it('opens every rule of every year, and saving it unchanged is refused', async () => {
     for (const year of ruleYears()) {
       const list = await rulesList(db, year)

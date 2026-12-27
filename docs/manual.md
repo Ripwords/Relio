@@ -71,7 +71,7 @@ Home is one page about the tax year you are in and the return you file for it ne
 |---|---|
 | **Where you stand** | The estimated tax, the tax already taken from your pay, and the likely refund or amount left to pay. When something is missing it says what, and still shows the rest. See [Read the estimate](#read-the-estimate) |
 | **What's next** | The next dates, nearest first, with the days left: the last day to spend for this year's reliefs (31 December), the EA form from your employer (by the end of February), the day e-Filing opens (1 March) and the day your form is due. A date that has passed is dropped. Only steps that apply to you are listed: no EA form step once every job has its figures |
-| **Reliefs** | A bar for each relief you have used, against its limit. Until 31 December it says how much room is left and what using it would save, largest saving first. **Show all** opens the rest. Reliefs that need no receipt are added up in one line |
+| **Reliefs** | A bar for each relief you have used, against its limit. Until 31 December it says how much room is left and what using it would save, largest saving first. **Show all** opens the rest. Reliefs that need no receipt are added up in one line. A relief with [limits inside](#limits-inside-a-relief) says “left overall · limits inside” and lists each part you used under it with its own bar |
 | **Income** | Each month of the year: pay, bonuses, and side and other income. Months still to come are lighter |
 | **To do** | What is still open, each line leading to where you settle it. Nothing to press on the row itself |
 
@@ -813,8 +813,8 @@ The Year page holds everything for one tax year. Some parts are closed until you
 
 - **See where your income goes**, at the top. See [below](#where-your-income-goes).
 - **Compare your tax with other years**, once two years have income. See [Your tax by year](#your-tax-by-year).
-- **See your reliefs.** Each one shows how much you have used and its limit. You can also see reliefs you have not used and those that are not for you this year.
-- **Check your claims**, and change or remove them. “Still needs” names the document to find. Press the claim to [add it or attach one from Records](#add-the-receipt-later). After you marry or add a child, one line says how many [could be for them](#when-you-marry-or-have-a-child).
+- **See your reliefs.** Each one shows how much you have used and its limit, with any [limits inside](#limits-inside-a-relief) it. You can also see reliefs you have not used and those that are not for you this year.
+- **Check your claims**, find one, and change or remove it. See [Claims](#claims) below.
 - **Check your income.** Press one to open it on the Income page.
 - **Change your details for the year**, such as marital status. A change applies to that year only.
 - **Get the figures to file.** See [File your tax](#file-your-tax).
@@ -867,6 +867,50 @@ Once you have income recorded in two or more tax years, **Your tax by year** sit
 | **Filed on your spouse's return** | You filed together on your spouse's return, where the tax is |
 
 Press a row to open that year. It does the same as choosing the year at the top of the page.
+
+### Claims
+
+![Claims under their reliefs, with the limits inside Medical expenses](images/claims.png)
+
+**Claims** lists what you have confirmed for the year, under the relief each claim is for. The line beside the heading adds them up, such as "47 claims · RM 17,020.38 claimed · RM 15,716.48 counts". What counts is what your estimate uses after every limit.
+
+**One heading for each relief.** It shows the name, the number of claims, and what you claimed against the limit, such as **Lifestyle · 12** and "RM 2,853.90 / RM 2,500", with a bar. Under the bar it says what is left out: "RM 353.90 over the limit does not count", or "RM 600 not counted" when a claim does not count at all. The relief that counts for the most comes first. With four or more reliefs, only the first is open. Press a heading to open or close it, or **Expand all**.
+
+**Inside a relief**, each line names the issuer, with the date on the receipt under it and who it was for when that is not you. The amount is on the right, then the way to its document.
+
+| You see | Meaning |
+|---|---|
+| "20 × RM 14.84" under an issuer | Equal bills from one issuer, folded into one line with their total. Press it to see each bill with its date |
+| "3 bills" under an issuer | Three or more bills from one issuer at different prices, with their total. Press it to see each one |
+| The page icon | Opens the receipt in Records |
+| The camera icon and "Still needs: official receipt." | The claim has no document. Press the camera to [add one](#add-the-receipt-later) |
+| "No date" | The receipt has no date on it |
+| "Not counted." and a reason | The claim adds nothing to your reliefs. Press it to correct it |
+| "Possible duplicate. Open its document to check." | Its receipt looks like another one you keep. Press the page icon and [say which to keep](#possible-duplicates) |
+
+Press a claim to change its amount, relief or who it was for, to attach a document, or to remove it. Removing a claim keeps its documents.
+
+**Find a claim.** With eight or more claims, a search box is above the list. Type an issuer, a relief or an amount: "25" finds every RM 25 bill. Beside it you can choose the order: **Largest first**, **Newest first** or **Issuer A to Z**. When your claims are for more than one person, **For everyone** narrows the list to one of them.
+
+**See what is wrong.** Under the search box, **Needs a look** lists claims that are not counted or may be duplicates, **Not counted** only the first kind, and **No document** claims with no receipt. Each shows how many there are, and one with none is not shown. **All** brings the whole list back.
+
+While you search or filter, every relief with a match is open, its heading counts the matches, such as "2 of 12", and the line at the top says how many claims are listed and what they add up to. The limit and the amounts in a heading are always those of the whole relief. If nothing matches, press **Clear filters**. Your search and filters stay in the page address, so going back from a document returns you to the same list.
+
+After you marry or add a child, one line above the list says how many claims [could be for them](#when-you-marry-or-have-a-child).
+
+A year with no claims says so, with **Add a claim**.
+
+### Limits inside a relief
+
+Some reliefs have parts with a lower limit of their own. Medical expenses has one limit for everything, and inside it dental treatment, check-ups and vaccination each have a smaller one. EPF and life insurance share one limit, and each has its own inside it. Relio takes these limits from the [tax rules](#see-and-change-the-tax-rules) of the year, and counts a part only up to the lowest limit that applies to it.
+
+Wherever a relief is shown, such a part has its own line:
+
+- **Under Claims**, the relief's heading keeps the overall figures. Each part you claimed has its own line under it with its limit, a bar, and "RM 612 left", "Used in full" or "RM 350 over the limit does not count". Claims under the relief itself are under **Everything else**. The last line names the parts you have not used, such as "1 more limit inside: Vaccination, up to RM 1,000".
+- **Under Reliefs** on Home and on this page, the relief says "RM 8,612 left overall · limits inside". That room is not open to one part alone: each part shows what is left of its own limit. On Home, parts you have not used are behind **2 more limits inside**.
+- **On the Tax rules page**, a part says "Restricted to RM 1,000".
+
+What is left for a part is never more than what is left in the relief around it.
 
 ## Add your spouse and children
 
@@ -999,8 +1043,8 @@ The reply shows one list. Each row says what was found in one line, with the num
 | Suggested claims not confirmed | Claims are waiting, so they do not count yet |
 | Claims that need who they were for | A claim cannot count until you say who it was for |
 | Confirmed claims that count for nothing | A confirmed claim does not meet its relief's conditions, or its relief is switched off |
-| Claims over a relief's limit | More is claimed than the limit lets count. Nothing needs doing |
-| Unclaimed bills with room left | Bills from an issuer you always claim one way are waiting, and that relief has room |
+| Claims over a relief's limit | More is claimed than the limit lets count. When the limit is one [inside a relief](#limits-inside-a-relief), it names the part, such as "Dental check-up and treatment: RM 1,350 claimed against a limit of RM 1,000 inside Medical expenses". Nothing needs doing |
+| Unclaimed bills with room left | Bills from an issuer you always claim one way are waiting, and that relief has room. For a part with its own limit, the room is that part's |
 | Receipts with no claim | Receipts kept with no claim |
 | Claims with no document | A confirmed claim has no receipt attached. LHDN can ask for it |
 | Claims from before your family changed | Claims answered "Me" before you had a spouse or a child. See [When you marry or have a child](#when-you-marry-or-have-a-child) |
@@ -1035,7 +1079,7 @@ Relio works out every saving itself: it works your year out again with one thing
 |---|---|
 | Confirm your suggested claims | What the claims still waiting would take off |
 | Claim bills already in Records | Waiting bills from an issuer you always claim one way, where the relief has room |
-| Everyday spending, such as **Gym or sports** or **Dentist** | A relief with room left. Shown only while the year is still running, with 31 December as the last day |
+| Everyday spending, such as **Gym or sports** or **Dentist** | A relief with room left. Shown only while the year is still running, with 31 December as the last day. For a part with [its own limit](#limits-inside-a-relief), such as dental inside medical expenses, it never asks for more than that part has left |
 | The same, for a year that is over | Only as a document you may already have. Relio never suggests spending more for a year that has ended |
 | **Private retirement scheme**, **Extra EPF**, **SSPN education savings** | Money you can still put away this year, and what locks it |
 | File one joint return | Both ways are worked out. Shown when one return is lower than two |
@@ -1072,7 +1116,7 @@ Your messages, the files you attach and the records it looks up go to the servic
 
 ![The Tax rules page](images/rules.png)
 
-Press the gear, then **Tax rules**. The page lists every relief with its limit, then the tax rates, rebates and donations. Pick a year at the top. Each year has its own rules, so a change counts for that year only.
+Press the gear, then **Tax rules**. The page lists every relief with its limit, then the tax rates, rebates and donations. A relief listed under another shares that one's limit. When its own limit is lower, it says so, such as "Restricted to RM 1,000": see [Limits inside a relief](#limits-inside-a-relief). Pick a year at the top. Each year has its own rules, so a change counts for that year only.
 
 Relio comes with rules for each year. You can change them when something is new, or wrong for you. Your changes are kept apart from Relio's rules, so you can always go back.
 

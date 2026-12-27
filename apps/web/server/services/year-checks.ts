@@ -5,6 +5,7 @@ import { documentDistinct, documents } from '../../db/schema'
 import { bySeverity, counted, dayWords, listed as inWords, ringgit, type CheckKind, type Finding, type FindingItem, type Severity } from '../../shared/checks'
 import { copyGroups, pairOf } from '../../shared/duplicates'
 import { issuerKey } from '../../shared/issuer'
+import { limitsInside } from '../../shared/limits-inside'
 import { monthName } from '../../shared/months'
 import { near, payChanges, payGap } from '../../shared/pay-levels'
 import { PAY_FIGURES, disagreeWhat, type PayFigure } from '../../shared/payslip-totals'
@@ -57,15 +58,40 @@ const incomeItem = (s: Pick<SourceInYear, 'id' | 'name'>): FindingItem => ({ typ
 const inAll = (count: number, sen: number): string => `${ringgit(sen)}${count > 1 ? ' in all' : ''}`
 const RECORDS = '/records?show=needs'
 
+/** Where a relief sits among the limits: the relief it is inside when its own limit is the lower one, and whether it has such parts itself. */
+export interface Place { inside: ReliefResult | null, limitsInside: boolean }
+
+/** Whether a part has a lower limit of its own than this relief above it, by the one rule the pages use. */
+const restricted = (part: ReliefResult, above: ReliefResult): boolean => limitsInside({ capSen: above.capSen, children: [part] }).length > 0
+
+/** The place of every relief, by its code. A part with the same limit as the relief above it is placed in the nearest one with a higher limit. */
+export function places(reliefs: readonly ReliefResult[]): Map<string, Place> {
+  const found = new Map<string, Place>()
+  const walk = (list: readonly ReliefResult[], above: readonly ReliefResult[]): void => {
+    for (const relief of list) {
+      found.set(relief.code, { inside: above.find(a => restricted(relief, a)) ?? null, limitsInside: limitsInside(relief).length > 0 })
+      walk(relief.children, [relief, ...above])
+    }
+  }
+  walk(reliefs, [])
+  return found
+}
+
+/** A relief's name with the relief it is inside: "Dental check-up and treatment, inside Medical expenses". */
+export const nameInside = (relief: ReliefResult, place: Place | undefined): string =>
+  place?.inside ? `${relief.name}, inside ${place.inside.name}` : relief.name
+
 /**
  * The reliefs with more claimed than their limit lets count, and by how much. A group is over only by what its parts did not already lose.
  * EPF and SOCSO taken from pay go over their limits for most people, and nobody claimed them, so they are left out.
+ * `inside`: the relief a part is in, when the part's own lower limit is the one it went over.
  */
-export function overLimits(assessment: Pick<Assessment, 'reliefs'>): { relief: ReliefResult, excessSen: number }[] {
+export function overLimits(assessment: Pick<Assessment, 'reliefs'>): { relief: ReliefResult, excessSen: number, inside: ReliefResult | null }[] {
   const over = (r: ReliefResult): number => r.capSen !== null && !r.automatic && r.status === 'eligible' ? Math.max(0, r.claimedSen - r.allowedSen) : 0
-  const walk = (reliefs: readonly ReliefResult[]): { relief: ReliefResult, excessSen: number }[] => reliefs.flatMap((relief) => {
+  const placed = places(assessment.reliefs)
+  const walk = (reliefs: readonly ReliefResult[]): { relief: ReliefResult, excessSen: number, inside: ReliefResult | null }[] => reliefs.flatMap((relief) => {
     const excessSen = over(relief) - sum(relief.children.map(over))
-    return [...walk(relief.children), ...(excessSen > 0 && !FROM_PAY.includes(relief.code) ? [{ relief, excessSen }] : [])]
+    return [...walk(relief.children), ...(excessSen > 0 && !FROM_PAY.includes(relief.code) ? [{ relief, excessSen, inside: placed.get(relief.code)?.inside ?? null }] : [])]
   })
   return walk(assessment.reliefs)
 }
@@ -232,18 +258,23 @@ function claims({ view, documents: all }: Looked, habits: Awaited<ReturnType<typ
     })
   }
   // What is confirmed is what is over. A suggestion that would go over says so on its own card.
-  for (const { relief, excessSen } of overLimits(view.confirmed)) {
-    const own = confirmed.filter(c => c.code === relief.code)
+  for (const { relief, excessSen, inside } of overLimits(view.confirmed)) {
+    // A relief can go over on its parts alone, so the claims under it are the ones to show.
+    const under = new Set(flat([relief]).map(r => r.code))
+    const own = confirmed.filter(c => under.has(c.code))
     if (!own.length) continue
+    // What the parts already lost is said under each of them.
+    const more = excessSen < relief.claimedSen - relief.allowedSen ? ' more' : ''
     found.push({
       kind: 'overLimit', severity: 'fyi', title: 'Claims over a relief’s limit',
-      detail: `${relief.name}: ${ringgit(relief.claimedSen)} claimed against a limit of ${ringgit(relief.allowedSen)}, so ${ringgit(excessSen)} does not count.`,
+      detail: `${relief.name}: ${ringgit(relief.claimedSen)} claimed against a limit of ${ringgit(relief.allowedSen)}${inside ? ` inside ${inside.name}` : ''}, so ${ringgit(excessSen)}${more} does not count.`,
       items: own.map(claimItem), action: { label: 'See it on Year', to: '/year' },
     })
   }
 
   // Bills of an issuer whose other bills are all claimed one way, where that relief still has room.
   const room = new Map(flat(view.possible.reliefs).map(r => [r.code, r]))
+  const placed = places(view.possible.reliefs)
   const offered = new Set<string>()
   for (const habit of habits) {
     const relief = room.get(habit.code)
@@ -251,9 +282,12 @@ function claims({ view, documents: all }: Looked, habits: Awaited<ReturnType<typ
     const [first] = bills
     if (!first || !relief || relief.status === 'notEligible' || relief.leftSen <= 0) continue
     for (const bill of bills) offered.add(bill.id)
+    // The room of a part is not the room of the relief it is inside, and a relief's room is not all open to one part.
+    const place = placed.get(relief.code)
+    const where = place?.inside ? ` inside ${place.inside.name}` : place?.limitsInside ? ' overall, with limits inside' : ''
     found.push({
       kind: 'roomLeft', severity: 'look', title: 'Unclaimed bills with room left',
-      detail: `${bills.length} ${first.issuer?.name ?? ''} ${bills.length === 1 ? 'bill' : 'bills'}, ${inAll(bills.length, sum(bills.map(d => d.totalSen)))}, ${bills.length === 1 ? 'is' : 'are'} not claimed and ${relief.name} has ${ringgit(relief.leftSen)} left.`,
+      detail: `${bills.length} ${first.issuer?.name ?? ''} ${bills.length === 1 ? 'bill' : 'bills'}, ${inAll(bills.length, sum(bills.map(d => d.totalSen)))}, ${bills.length === 1 ? 'is' : 'are'} not claimed and ${relief.name} has ${ringgit(relief.leftSen)} left${where}.`,
       items: bills.map(documentItem), action: { label: 'Claim them in Records', to: RECORDS },
     })
   }

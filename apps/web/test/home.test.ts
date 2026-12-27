@@ -1,6 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Db } from '../db/client'
-import { cycleSteps, daysUntil, eaFormDay, incomeMonths, reliefBars, standFigure, standOf, stepText, stepWhen, todoRows, topIdea, type TodoWith } from '../app/utils/home'
+import { cycleSteps, daysUntil, eaFormDay, incomeMonths, reliefBars, reliefRoom, standFigure, standOf, stepText, stepWhen, todoRows, topIdea, type TodoWith } from '../app/utils/home'
 import { addClaim } from '../server/services/claims'
 import { fileYear } from '../server/services/filing'
 import { addEvent, addSource, setSourceYear } from '../server/services/income'
@@ -160,6 +160,34 @@ describe('the reliefs chart', () => {
     // With nothing claimed, the three worth the most stand in.
     const bare = await yearView(db, id, 2026, '2026-12-27')
     expect(reliefBars({ ...bare, possible: bare.confirmed, confirmed: { ...bare.confirmed, reliefs: bare.confirmed.reliefs.map(r => ({ ...r, allowedSen: 0 })) }, filed: bare.filed ?? ({} as never) }, true).lead).toBe(3)
+  })
+})
+
+describe('limits inside a relief on the chart', () => {
+  it('gives a part with a lower limit its own bar and room, and never says the room of the whole relief is open to it', async () => {
+    const id = await person()
+    await job(id)
+    await addClaim(db, { personId: id, year: 2026, code: 'MEDICAL_DENTAL', amountSen: RM(1350), claimant: 'self', status: 'confirmed' })
+    await addClaim(db, { personId: id, year: 2026, code: 'MEDICAL_CHECKUP', amountSen: RM(388), claimant: 'self', status: 'confirmed' })
+    const view = await yearView(db, id, 2026, '2026-12-27')
+    const rules = view.confirmed.reliefs.find(r => r.code === 'MEDICAL_SERIOUS')!
+    const medical = reliefBars(view, true).bars.find(b => b.name === rules.name)!
+    expect(medical).toMatchObject({ usedSen: RM(1388), capSen: RM(10000), leftSen: RM(8612) })
+    expect(reliefRoom(medical, true)).toMatch(/^RM 8,612 left overall, worth up to RM [\d,]+ in tax · limits inside$/)
+    expect(reliefRoom(medical, false)).toMatch(/^RM 8,612 not used overall, worth up to RM [\d,]+ · limits inside$/)
+    // Only the parts whose limit is below the relief's are bars of their own: what is used first, then the unused.
+    const limited = rules.children.filter(c => c.capSen !== null && c.capSen < RM(10000) && c.status !== 'notEligible')
+    expect(medical.parts.map(p => p.name).sort()).toEqual(limited.map(c => c.name).sort())
+    const [dental, checkup, ...unused] = medical.parts
+    expect(dental).toMatchObject({ usedSen: RM(1000), capSen: RM(1000), leftSen: 0, overSen: RM(350), share: 100 })
+    expect(reliefRoom(dental!, true)).toBe('Used in full · RM 350 over the limit does not count')
+    expect(checkup).toMatchObject({ usedSen: RM(388), capSen: RM(1000), leftSen: RM(612) })
+    expect(reliefRoom(checkup!, true)).toMatch(/^RM 612 left/)
+    expect(unused.every(p => p.usedSen === 0 && p.leftSen <= (p.capSen ?? 0))).toBe(true)
+    // A relief with no such part is worded as before.
+    const lifestyle = reliefBars(view, true).bars.find(b => b.name === view.confirmed.reliefs.find(r => r.code === 'LIFESTYLE_SPORTS')?.name)!
+    expect(lifestyle.parts).toEqual([])
+    expect(reliefRoom(lifestyle, true)).toMatch(/^RM 1,000 left, worth up to RM [\d,]+ in tax$/)
   })
 })
 

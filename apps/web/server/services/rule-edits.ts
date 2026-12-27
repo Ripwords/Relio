@@ -275,14 +275,17 @@ function rowsIn(use: RulesInUse): Map<string, RuleRow> {
   // Adding a relief is not a change to it.
   const edited = new Set(use.applied.filter(e => e.action !== 'add').map(e => e.target))
   const conflicts = new Set(use.conflicts.map(c => c.edit.target))
-  const row = (target: string, depth: number): [string, RuleRow] => {
+  const fixedSen = (relief: ReliefRule | undefined): number | null => relief?.cap.kind === 'fixed' ? relief.cap.sen : null
+  const row = (target: string, depth: number, above?: ReliefRule): [string, RuleRow] => {
     const value = valueIn(use.rules, target)
+    const [ownSen, aboveSen] = [fixedSen(findRelief(use.rules, target) ?? undefined), fixedSen(above)]
     return [target, {
       target, name: targetName(use.rules, target), limit: value && describeLimit(value), depth, off: off.has(target),
+      restricted: ownSen !== null && aboveSen !== null && ownSen < aboveSen,
       changed: changed.has(target) && edited.has(target), own: isOwn(target), conflict: conflicts.has(target),
     }]
   }
-  const nested = (list: ReliefRule[], depth: number): [string, RuleRow][] => list.flatMap(r => [row(r.code, depth), ...nested(r.children ?? [], depth + 1)])
+  const nested = (list: ReliefRule[], depth: number, above?: ReliefRule): [string, RuleRow][] => list.flatMap(r => [row(r.code, depth, above), ...nested(r.children ?? [], depth + 1, r)])
   return new Map([...nested(use.rules.reliefs, 0), ...[TAX_RATES, REBATES, DONATIONS].map(target => row(target, 0))])
 }
 

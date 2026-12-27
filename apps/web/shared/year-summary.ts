@@ -1,5 +1,6 @@
 import type { Assessment, BandTax, ReliefResult } from '@relio/tax-engine'
 import type { YearTax, YearView } from '../server/services/year'
+import { limitsInside } from './limits-inside'
 
 /** Both ends of the estimate. The lower one also counts what is expected and not confirmed yet, and is never above the higher. */
 export function estimateRange({ confirmed, possible }: { confirmed: Pick<Assessment, 'taxSen'>, possible: Pick<Assessment, 'taxSen'> }): { lowSen: number, highSen: number } {
@@ -32,6 +33,8 @@ export interface RoomLeft {
   name: string
   leftSen: number
   couldSaveSen: number
+  /** Parts of it have lower limits of their own. */
+  inside: boolean
 }
 
 /** The relief a new claim goes under: this one, or the one inside it with the most room. Null when no claim can be added under it. */
@@ -47,7 +50,7 @@ export function stillToUse(reliefs: readonly ReliefResult[], claimable: readonly
     .filter(r => !r.automatic && r.status !== 'notEligible' && r.leftSen > 0 && r.couldSaveSen > 0)
     .flatMap((r): RoomLeft[] => {
       const code = claimTarget(r, claimable)
-      return code ? [{ code, name: r.name, leftSen: r.leftSen, couldSaveSen: r.couldSaveSen }] : []
+      return code ? [{ code, name: r.name, leftSen: r.leftSen, couldSaveSen: r.couldSaveSen, inside: limitsInside(r).length > 0 }] : []
     })
     .sort((a, b) => b.couldSaveSen - a.couldSaveSen || b.leftSen - a.leftSen)
     .slice(0, limit)
