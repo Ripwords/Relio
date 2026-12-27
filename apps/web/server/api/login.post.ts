@@ -1,10 +1,9 @@
 import { z } from 'zod'
-import { SESSION_TTL_S, cookieSecure, signSession } from '../utils/session'
-import { signInGuard } from '../utils/sign-in'
+import { attempts, signInGuard } from '../utils/sign-in'
 
 const Body = z.object({ password: z.string().max(1000) })
 const MAX_BODY = 8 * 1024
-const guess = signInGuard()
+const guess = signInGuard(attempts)
 
 export default defineEventHandler(async (event) => {
   // Anyone can call this, so its size is checked before it is held in memory.
@@ -17,13 +16,6 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 429, statusMessage: 'Too many attempts. Try again in 15 minutes.' })
   }
   if (result.state === 'wrong') throw createError({ statusCode: 401, statusMessage: 'That password is not right.' })
-  const config = useRuntimeConfig(event)
-  setCookie(event, 'session', signSession({ user: 'owner' }, sessionKey()), {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: cookieSecure(String(config.sessionCookieSecure), getRequestProtocol(event, { xForwardedProto: true })),
-    path: '/',
-    maxAge: SESSION_TTL_S,
-  })
+  startSession(event)
   return { ok: true }
 })
