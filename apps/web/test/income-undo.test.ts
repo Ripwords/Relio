@@ -120,9 +120,28 @@ describe('an income that was removed', () => {
     expect(await incomeCsv(2026)).toEqual(full)
   })
 
+  it('lists two incomes added in the same instant by name, never by their random IDs', async () => {
+    const createdAt = new Date('2026-03-01T00:00:00.000Z')
+    const [later, earlier] = ['ffffffff-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002']
+    // The ID that sorts first belongs to the name that sorts last: an order by ID would list Rent first.
+    await db.insert(incomeSources).values([
+      { id: earlier, personId, kind: 'other', name: 'Rent', startDate: '2026-01-01', createdAt },
+      { id: later, personId, kind: 'job', name: 'Acme', startDate: '2026-01-01', createdAt },
+    ])
+    await db.insert(sourceYears).values({ sourceId: earlier, year: 2026, totalSen: RM(12_000) })
+    await db.insert(incomeEvents).values({ sourceId: later, kind: 'rate', date: '2026-01-01', amountSen: RM(5000) })
+    expect((await yearView(db, personId, 2026, TODAY)).sources.map(s => s.name)).toEqual(['Acme', 'Rent'])
+    expect(await incomeCsv(2026)).toEqual(['Income,Type,Date,For,Amount (RM)', 'Acme,Monthly pay from,2026-01-01,,5000.00', 'Acme,Total for 2026,,,60000.00', 'Rent,Total for 2026,,,12000.00'])
+    // One added earlier still comes first, whatever it is called.
+    await db.insert(incomeSources).values({ personId, kind: 'job', name: 'Zenith', startDate: '2026-01-01', createdAt: new Date('2026-02-01T00:00:00.000Z') })
+    expect((await payslipMonths(db, personId, 2026, TODAY)).map(j => j.sourceId).length).toBe(2)
+    expect((await yearView(db, personId, 2026, TODAY)).sources.map(s => s.name)).toEqual(['Zenith', 'Acme', 'Rent'])
+  })
+
   it('keeps the payslips attached to it: they count for no other job and are not offered as a new one, until it is deleted for good', async () => {
-    const copy = (await addSource(db, { personId, kind: 'job', name: 'Acme again', startDate: '2026-01-01', monthlySen: RM(7000) })).id
-    const kept = (await addSource(db, { personId, kind: 'job', name: 'Acme', startDate: '2026-01-01', monthlySen: RM(7000) })).id
+    // Named in the order they are added, so the two are listed the same way even when both are added in one instant.
+    const copy = (await addSource(db, { personId, kind: 'job', name: 'Acme', startDate: '2026-01-01', monthlySen: RM(7000) })).id
+    const kept = (await addSource(db, { personId, kind: 'job', name: 'Acme again', startDate: '2026-01-01', monthlySen: RM(7000) })).id
     await slip('01', copy)
     const found = async () => (await payslipMonths(db, personId, 2026, TODAY)).map(j => [j.sourceId, j.found])
     expect(await found()).toEqual([[copy, 1], [kept, 0]])

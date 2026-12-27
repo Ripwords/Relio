@@ -5,7 +5,7 @@ import { paidApart, paidOutDiffers, pairOf } from '../../shared/duplicates'
 import { gapWrites, payChanges, payGap, payWrites, type PayGap, type PayLine, type PayWrites } from '../../shared/pay-levels'
 import { PAY_FIGURES, disagreeLine, totalsOffer, type PayFigure, type PayFigures } from '../../shared/payslip-totals'
 import { canonical, found, refuse, type Tx } from './common'
-import { lockSource, setSourceYear, sourcesIn, type SourceInYear } from './income'
+import { lockSource, setSourceYear, sourceOrder, sourcesIn, type SourceInYear } from './income'
 import { unreadReasons } from './read-outcome'
 
 /** Every amount added up. Null when there is none, or when any of them is not known. */
@@ -100,7 +100,7 @@ function settle(own: readonly Slip[], saidDifferent: (a: Slip, b: Slip) => boole
 export async function payslipMonths(db: Tx, personId: string, year: number, today: string): Promise<JobPayslips[]> {
   const periods = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`)
   const everyJob = await db.select().from(incomeSources).where(and(eq(incomeSources.personId, personId), eq(incomeSources.kind, 'job'), isNull(incomeSources.removedAt)))
-    .orderBy(incomeSources.startDate, incomeSources.createdAt, incomeSources.id)
+    .orderBy(...sourceOrder)
   const jobs = everyJob.filter(j => j.startDate.slice(0, 4) <= String(year) && (j.endDate === null || j.endDate.slice(0, 4) >= String(year)))
   if (!jobs.length) return []
   const heldIn = (job: typeof jobs[number], period: string): boolean => job.startDate.slice(0, 7) <= period && (job.endDate === null || job.endDate.slice(0, 7) >= period)

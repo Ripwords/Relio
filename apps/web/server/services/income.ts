@@ -270,12 +270,19 @@ export interface SourceInYear {
   figures: { totalSen: number | null, pcbSen: number | null, epfSen: number | null, socsoSen: number | null }
 }
 
+/**
+ * The one order income is listed in, on the Income page and in the export: by start, then by when it was added, then by name.
+ * Two added in the same instant have the same time, and an ID is random, so the name decides before the ID does:
+ * the order never changes from one look to the next. Two entries that still tie read the same on screen.
+ */
+export const sourceOrder = [asc(incomeSources.startDate), asc(incomeSources.createdAt), asc(incomeSources.name), asc(incomeSources.kind), asc(incomeSources.id)] as const
+
 export async function sourcesOf(db: Tx, personId: string) {
   const sources = await db.select().from(incomeSources).where(and(eq(incomeSources.personId, personId), live))
-    .orderBy(asc(incomeSources.startDate), asc(incomeSources.createdAt), asc(incomeSources.id))
+    .orderBy(...sourceOrder)
   const ids = sources.map(s => s.id)
   const events = ids.length
-    ? await db.select().from(incomeEvents).where(inArray(incomeEvents.sourceId, ids)).orderBy(asc(incomeEvents.date), asc(incomeEvents.id))
+    ? await db.select().from(incomeEvents).where(inArray(incomeEvents.sourceId, ids)).orderBy(asc(incomeEvents.date), asc(incomeEvents.kind), asc(incomeEvents.label), asc(incomeEvents.amountSen), asc(incomeEvents.id))
     : []
   const totals = ids.length ? await db.select().from(sourceYears).where(inArray(sourceYears.sourceId, ids)) : []
   return { sources, events, totals }
