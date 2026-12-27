@@ -73,7 +73,7 @@ describe('EPF and SOCSO', () => {
 
 it('a spouse added as married is married on both records, so neither is asked', async () => {
   const id = await single()
-  const add = (name: string, marriedIn?: number) => addTaxpayer(db, { name, birthDate: '1989-01-01', gender: 'female', spouseOf: id, marriedIn })
+  const add = (name: string, marriedSince?: number) => addTaxpayer(db, { name, birthDate: '1989-01-01', gender: 'female', spouseOf: id, marriedSince })
   const spouse = await add('Bella', 2026)
   expect((await yearView(db, id, 2026, AFTER)).person.maritalStatus).toBe('married')
   expect((await yearView(db, spouse.id, 2026, AFTER)).person.maritalStatus).toBe('married')
@@ -140,12 +140,13 @@ describe('what counts as changed after filing', () => {
     expect((await yearView(db, id, 2026, AFTER)).filed?.changed).toBe(true)
   })
   it('keeps the answers it was filed with when another year is edited', async () => {
-    const id = await single([2026])
+    const id = await single([2024])
     await job(id, 5000, '2025-01-01')
     const child = await addChild(db, { name: 'Kid', birthDate: '2015-01-01', claimedBy: id })
     await saveChildYear(db, child.id, 2026, { shares: { [id]: 100 } })
     await fileIt(id, 2025)
-    await savePersonYear(db, id, 2026, { maritalStatus: 'divorced' })
+    await savePersonYear(db, id, 2024, { maritalStatus: 'divorced' })
+    await savePersonYear(db, id, 2026, { maritalStatus: 'married' })
     await saveChildYear(db, child.id, 2026, { shares: { [id]: 50 } })
     await saveChildYear(db, child.id, 2024, { shares: { [id]: 0 } })
     const view = await yearView(db, id, 2025, AFTER)
@@ -273,12 +274,13 @@ describe('unknown stays unknown', () => {
     const rows = await db.select().from(childYears)
     expect(rows.find(r => r.year === 2024)).toMatchObject({ education: null, isMarried: null, incomeExceedsRelief: null })
   })
-  it('says when answers come from a later year', async () => {
+  it('takes no answers from a later year, and asks', async () => {
     const id = await single([2026])
     await job(id, 5000, '2023-01-01')
     const view = await yearView(db, id, 2023, AFTER)
-    expect(view.carriedFrom).toBe(2026)
-    expect(view.next).toEqual({ kind: 'checkDetails', from: 2026 })
+    expect(view.carriedFrom).toBeNull()
+    expect(view.person.maritalStatus).toBeNull()
+    expect(view.next).toEqual({ kind: 'question', question: { key: 'maritalStatus' } })
   })
 })
 

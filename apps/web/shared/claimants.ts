@@ -1,13 +1,17 @@
 import type { Claimant, MaritalStatus } from '@relio/tax-rules'
 import type { ChildInYear } from '../server/services/people'
 
-/** The share is for automatic child relief. Either parent can have paid a bill, even if neither takes that relief. */
+/**
+ * The share is for automatic child relief. Either parent can have paid a bill, even if neither takes that relief.
+ * The link to a spouse has no year, so a child the spouse claims is in the household only in a year the person was, or may have been, married in.
+ */
 export function claimHousehold(person: { id: string, spouseId: string | null, maritalStatus: MaritalStatus | null }, children: ChildInYear[]) {
+  const spouseId = person.maritalStatus === null || person.maritalStatus === 'married' ? person.spouseId : null
   return {
     maritalStatus: person.maritalStatus,
     children: children.filter(({ shares }) => {
       const claimedBy = Object.keys(shares).filter(id => (shares[id] ?? 0) > 0)
-      return !claimedBy.length || claimedBy.some(id => id === person.id || id === person.spouseId)
+      return !claimedBy.length || claimedBy.some(id => id === person.id || id === spouseId)
     }),
   }
 }

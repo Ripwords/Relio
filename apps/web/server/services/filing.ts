@@ -49,8 +49,8 @@ export async function fileYear(db: Db, { personId, year, filedOn, type }: FileIn
     sources: from.sources.map(({ name, kind: k, sen, basis }) => ({ name, kind: k, sen, basis })),
   })
   const add = async (tx: Tx, id: string, from: Prepared, value: FiledSnapshot): Promise<void> => {
-    // Answers carried from another year become this year's own, so editing that year cannot change a filed one.
-    await savePersonYear(tx, id, year, {})
+    // Answers carried from another year, or following from the year of the marriage, become this year's own, so nothing changed later can change a filed one.
+    await savePersonYear(tx, id, year, {}, true)
     for (const child of from.children) await saveChildYear(tx, child.id, year, {})
     const [row] = await tx.select({ version: max(filings.version) }).from(filings).where(and(eq(filings.personId, id), eq(filings.year, year)))
     await tx.insert(filings).values({ personId: id, year, version: (row?.version ?? 0) + 1, filedOn, snapshot: value })
