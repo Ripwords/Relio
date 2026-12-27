@@ -11,6 +11,9 @@ export const LINK_LOST_MS = 3 * 60_000
 /** The same words for a link that was stopped, ran out or never was. */
 export const LINK_ENDED = 'This link has ended. Open a new one on your computer.'
 export const LINK_FULL = 'This link has taken all the files it can. Open a new one on your computer.'
+/** Another file from the same link is still arriving. The phone waits and sends it again. */
+export const LINK_BUSY = 'Wait for the last file to finish.'
+export const LINK_BUSY_STATUS = 409
 
 /** The headers the phone's page sends. The link is never part of an address a server sees. */
 export const LINK_HEADER = 'relio-link'
@@ -58,3 +61,21 @@ export const statusWords = {
   lost: 'Did not arrive',
 } as const
 export type LinkFileStatus = keyof typeof statusWords
+
+/** The line above the phone's list. `left` is what is waiting or on its way. */
+export function sentWords({ sent, notSent, left }: { sent: number, notSent: number, left: number }): string {
+  if (left) return `Sending ${sent + notSent + 1} of ${sent + notSent + left}`
+  return [sent || !notSent ? `${sent} sent` : null, notSent ? `${notSent} not sent` : null].filter(Boolean).join(', ')
+}
+
+/** The line under the computer's list. */
+export function arrivedWords(statuses: LinkFileStatus[]): string {
+  const count = (status: LinkFileStatus): number => statuses.filter(s => s === status).length
+  const [added, had, arriving] = [count('added'), count('duplicate'), count('arriving')]
+  return [added || !(had || arriving) ? `${added} added` : null, had ? `${had} already in Relio` : null, arriving ? `${arriving} arriving` : null].filter(Boolean).join(', ')
+}
+
+/** Why a file is not worth sending, from its size alone, or null. */
+export function notSendable(bytes: number, limit: number): string | null {
+  return bytes === 0 ? 'This file is empty' : bytes > limit ? statusWords.large : null
+}

@@ -99,8 +99,8 @@ When you are at a computer and the receipt or PDF is on your phone, there is not
 
 1. On the computer, open **Add** and press **Add from your phone**. A code appears. The same code is in **Settings**, under **Add from your phone**, behind **Show the code**.
 2. Point your phone's camera at the code and tap the link it shows. A page opens on the phone. It does not ask you to sign in.
-3. On the phone, tap **Take a photo** or **Choose files**. You can choose several at once, and add more after. Each file shows how much of it has been sent, then **Sent**.
-4. On the computer, each file appears under the code as it arrives: **Arriving**, then **Added**, or **Already in Relio** for a copy of a file you have. A file that could not be kept says why.
+3. On the phone, tap **Take a photo** or **Choose files**. You can choose several at once, and add more after. Each file shows how much of it has been sent, then **Sent**. The line above the list counts them, such as "12 sent, 3 not sent", and a file that was not sent says why under its name. If the connection dropped, tap **Try again** beside that line: it sends every file that did not get through.
+4. On the computer, each file appears under the code as it arrives: **Arriving**, then **Added**, or **Already in Relio** for a copy of a file you have. A file that could not be kept says why. The line under the list counts them, such as "11 added, 1 already in Relio, 1 arriving".
 5. Press **Done**. Relio opens the document, or Records when there are several. Opened from a claim, they are attached to that claim.
 
 Each file is kept like any other document: for the person and year the computer was showing, then moved to the year of the date on it when Relio can read one. When more than one person keeps records here, the code says whose it is for.
@@ -109,9 +109,10 @@ What to know about the code:
 
 - **The phone must be able to open Relio.** Use the same Wi-Fi as the computer, or the same private network such as Tailscale. If the computer has Relio open at `localhost`, a phone cannot reach that, so Relio shows no code and asks you to open it by its network address first.
 - **It works for a short time.** Under the code it says how long, such as "Open for 58 more minutes". It lasts while the code stays on the screen, an hour at most. If the computer goes to sleep or the page is closed some other way, it ends within 10 minutes.
-- **Closing it ends it.** Press **Stop** or **Done**, or close the box, and the link stops working at once. The phone then says "This link has ended. Open a new one on your computer." Press **Add from your phone** again for a new code.
+- **Closing it ends it.** Press **Stop** or **Done**, or close the box, and the link stops working at once. The phone then says "This link has ended. Open a new one on your computer." Press **Add from your phone** again for a new code. Wait for a file that says **Arriving** before you press: it is still kept if it finishes, but Relio does not open it or attach it to the claim.
+- **If it runs out while the box is open**, the box says "This link has ended." with the button **Open a new one**. What the first code took in stays in the list.
 - **It can only add.** Someone with the link can send files to Relio while it is open. They cannot see who the records belong to, or open, list or change anything, not even what they sent.
-- One link takes up to 30 files, 25 MB each, one at a time. Photos (JPEG, PNG or HEIC) and PDFs, as on the Add page.
+- One link takes up to 30 files, 25 MB each, one at a time. Photos (JPEG, PNG or HEIC) and PDFs, as on the Add page. Two phones can use the same code: each waits for the other's file to finish.
 
 #### Share from any app, without a code
 

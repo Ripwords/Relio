@@ -20,7 +20,7 @@ import { checkPhoneLink, openPhoneLink, startFile, stopPhoneLink, watchPhoneLink
 import * as input from '../server/utils/input'
 import { publicOrigin } from '../server/utils/public-origin'
 import { signSession } from '../server/utils/session'
-import { LINK_CAP_MS, LINK_ENDED, LINK_IDLE_MS, LINK_MAX_FILES, LINK_MAX_TRIES, openFor, phoneAddress, phoneUrl, statusWords, tokenIn } from '../shared/phone-link'
+import { arrivedWords, LINK_BUSY, LINK_CAP_MS, LINK_ENDED, LINK_FULL, LINK_IDLE_MS, LINK_MAX_FILES, LINK_MAX_TRIES, notSendable, openFor, phoneAddress, phoneUrl, sentWords, statusWords, tokenIn } from '../shared/phone-link'
 import { emptyTables, testDb } from './db'
 
 const SECRET = 's'.repeat(32)
@@ -268,8 +268,8 @@ describe('sending from the phone', () => {
     const { id, token } = await openPhoneLink(db, { personId: me, year: 2026 }, t0)
     await startFile(db, token, 'slow.png', t0)
     expect((await watchPhoneLink(db, id, t0)).files).toMatchObject([{ name: 'slow.png', status: 'arriving', document: null }])
-    // One at a time, so a link cannot fill the server's memory.
-    await expect(startFile(db, token, 'next.png', t0)).rejects.toMatchObject({ statusCode: 429 })
+    // One at a time, so a link cannot fill the server's memory. Its own answer, so the phone knows to wait and send it again.
+    await expect(startFile(db, token, 'next.png', t0)).rejects.toMatchObject({ statusCode: 409, statusMessage: LINK_BUSY })
     const later = new Date(t0.getTime() + 3 * 60_000)
     expect((await watchPhoneLink(db, id, later)).files).toMatchObject([{ name: 'slow.png', status: 'lost' }])
     await startFile(db, token, 'next.png', later)
@@ -280,7 +280,9 @@ describe('sending from the phone', () => {
     await db.insert(phoneLinkFiles).values(Array.from({ length: LINK_MAX_FILES - 1 }, (_, i) => ({ linkId: id, fileName: `${i}.png`, status: 'added' as const })))
     expect(await check(token)).toMatchObject({ body: JSON.stringify({ left: 1 }) })
     expect(await sendFile(token, 'last.png', png('last'))).toMatchObject({ status: 200 })
-    expect(await sendFile(token, 'more.png', png('more'))).toMatchObject({ status: 429 })
+    const full = await sendFile(token, 'more.png', png('more'))
+    expect(full).toMatchObject({ status: 429 })
+    expect(full.body).toContain(LINK_FULL)
     expect(await check(token)).toMatchObject({ status: 200, body: JSON.stringify({ left: 0 }) })
     expect((await stored()).map(d => d.fileName)).toEqual(['last.png'])
 
@@ -308,6 +310,35 @@ describe('sending from the phone', () => {
     const { token } = await make()
     expect(await sendFile(token, 'a.png', png('a'), { 'sec-fetch-site': 'cross-site' })).toMatchObject({ status: 403 })
     expect(await stored()).toEqual([])
+  })
+})
+
+describe('the words on both screens', () => {
+  it('says on the phone how many were sent, and how many were not', () => {
+    expect(sentWords({ sent: 0, notSent: 0, left: 1 })).toBe('Sending 1 of 1')
+    expect(sentWords({ sent: 6, notSent: 0, left: 9 })).toBe('Sending 7 of 15')
+    expect(sentWords({ sent: 3, notSent: 2, left: 4 })).toBe('Sending 6 of 9')
+    expect(sentWords({ sent: 1, notSent: 0, left: 0 })).toBe('1 sent')
+    expect(sentWords({ sent: 12, notSent: 3, left: 0 })).toBe('12 sent, 3 not sent')
+    expect(sentWords({ sent: 0, notSent: 2, left: 0 })).toBe('2 not sent')
+  })
+
+  it('says on the computer what was added, what it already had and what is still arriving', () => {
+    expect(arrivedWords([])).toBe('0 added')
+    expect(arrivedWords(['added'])).toBe('1 added')
+    expect(arrivedWords(['added', 'added', 'duplicate', 'wrong', 'large', 'failed', 'lost'])).toBe('2 added, 1 already in Relio')
+    expect(arrivedWords(['duplicate'])).toBe('1 already in Relio')
+    expect(arrivedWords(['arriving'])).toBe('1 arriving')
+    expect(arrivedWords(['added', 'arriving'])).toBe('1 added, 1 arriving')
+    expect(arrivedWords(['wrong'])).toBe('0 added')
+  })
+
+  it('does not send a file the phone can tell is no use', () => {
+    const limit = 25 * 1024 * 1024
+    expect(notSendable(0, limit)).toBe('This file is empty')
+    expect(notSendable(limit + 1, limit)).toBe('Larger than 25 MB')
+    expect(notSendable(limit, limit)).toBeNull()
+    expect(notSendable(1, limit)).toBeNull()
   })
 })
 

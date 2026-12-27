@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { and, asc, eq, gt, isNull, lt, or } from 'drizzle-orm'
 import type { Db } from '../../db/client'
 import { documents, phoneLinkFiles, phoneLinks } from '../../db/schema'
-import { isLinkToken, LINK_CAP_MS, LINK_ENDED, LINK_FULL, LINK_IDLE_MS, LINK_LOST_MS, LINK_MAX_FILES, LINK_MAX_TRIES, type LinkFileStatus } from '../../shared/phone-link'
+import { isLinkToken, LINK_BUSY, LINK_BUSY_STATUS, LINK_CAP_MS, LINK_ENDED, LINK_FULL, LINK_IDLE_MS, LINK_LOST_MS, LINK_MAX_FILES, LINK_MAX_TRIES, type LinkFileStatus } from '../../shared/phone-link'
 import { found, refuse, type Tx } from './common'
 import { getTaxpayer } from './people'
 
@@ -87,7 +87,7 @@ export async function startFile(db: Db, token: string, name: string, now = new D
     const room = await roomIn(tx, link.id, now)
     if (!room.left) throw refuse(LINK_FULL, 429)
     // A file is held in memory while it arrives, so a link sends one at a time.
-    if (room.busy) throw refuse('Wait for the last file to finish.', 429)
+    if (room.busy) throw refuse(LINK_BUSY, LINK_BUSY_STATUS)
     const [file] = await tx.insert(phoneLinkFiles).values({ linkId: link.id, fileName: name.slice(0, 200) || 'File', createdAt: now }).returning({ id: phoneLinkFiles.id })
     return { id: found(file, 'file').id, personId: link.personId, year: link.year }
   })

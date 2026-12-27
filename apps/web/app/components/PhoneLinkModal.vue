@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { FetchError } from 'ofetch'
 import type { PhoneLinkView } from '~~/server/services/phone-links'
-import { openFor, statusWords, type LinkFileStatus } from '~~/shared/phone-link'
+import { arrivedWords, openFor, statusWords, type LinkFileStatus } from '~~/shared/phone-link'
 
 type Arrived = NonNullable<PhoneLinkView['files'][number]['document']>
 
@@ -19,11 +19,9 @@ const earlier = ref<Arrived[]>([])
 const files = computed(() => view.value?.files ?? [])
 const arrived = computed(() => [...earlier.value, ...files.value.flatMap(f => f.document ?? [])])
 const ended = computed(() => !problem.value && view.value?.open === false)
-const count = computed(() => {
-  const added = files.value.filter(f => f.status === 'added').length
-  const had = files.value.filter(f => f.status === 'duplicate').length
-  return [added || !had ? `${added} added` : null, had ? `${had} already in Relio` : null].filter(Boolean).join(', ')
-})
+const count = computed(() => arrivedWords(files.value.map(f => f.status)))
+/** There is a link to end only while a code is showing. */
+const showing = computed(() => !!link.value && !problem.value && !ended.value)
 const look: Record<LinkFileStatus, { icon: string, tone: string }> = {
   arriving: { icon: 'i-lucide-loader-circle', tone: 'text-muted' },
   added: { icon: 'i-lucide-check', tone: 'text-success' },
@@ -41,7 +39,7 @@ function stop(): void {
   if (id) void $fetch(`/api/phone-links/${id}`, { method: 'DELETE', keepalive: true }).catch(() => {})
 }
 
-async function watch(): Promise<void> {
+async function poll(): Promise<void> {
   const id = link.value?.id
   if (!id || view.value?.open === false) return
   try {
@@ -59,7 +57,7 @@ async function start(): Promise<void> {
   problem.value = null
   try {
     link.value = await $fetch('/api/phone-links', { method: 'POST', body: { personId, year, origin: window.location.origin } })
-    await watch()
+    await poll()
   }
   catch (error) { problem.value = problemOf(error) }
 }
@@ -73,7 +71,7 @@ function finish(): void {
 let timer: ReturnType<typeof setInterval> | undefined
 onMounted(() => {
   void start()
-  timer = setInterval(() => { void watch() }, POLL_MS)
+  timer = setInterval(() => { void poll() }, POLL_MS)
   window.addEventListener('pagehide', stop)
 })
 onBeforeUnmount(() => {
@@ -84,13 +82,13 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <UModal title="Add from your phone" description="Scan with your phone camera, then take a photo or choose files." @update:open="(open: boolean) => { if (!open) finish() }">
+  <UModal title="Add from your phone" :description="showing ? 'Scan with your phone camera, then take a photo or choose files.' : undefined" @update:open="(open: boolean) => { if (!open) finish() }">
     <template #body>
       <div class="flex flex-col items-center gap-3 text-center">
         <UAlert v-if="problem" color="neutral" variant="subtle" icon="i-lucide-circle-alert" :title="problem" class="text-left" />
         <template v-else-if="ended">
           <p class="font-medium text-highlighted">This link has ended.</p>
-          <UButton label="Open a new one" icon="i-lucide-qr-code" @click="start" />
+          <UButton label="Open a new one" icon="i-lucide-qr-code" :color="arrived.length ? 'neutral' : 'primary'" :variant="arrived.length ? 'outline' : 'solid'" @click="start" />
         </template>
         <template v-else-if="link && view">
           <QrCode :text="link.url" />
@@ -99,9 +97,9 @@ onBeforeUnmount(() => {
         <USkeleton v-else class="size-60 rounded-xl" />
       </div>
       <ul v-if="files.length" class="mt-4 divide-y divide-default" aria-live="polite">
-        <li v-for="file in files" :key="file.id" class="flex items-center justify-between gap-3 py-2">
-          <span class="min-w-0 truncate">{{ file.name }}</span>
-          <span class="flex shrink-0 items-center gap-1.5 text-sm" :class="look[file.status].tone">
+        <li v-for="file in files" :key="file.id" class="flex items-start justify-between gap-3 py-2">
+          <span class="min-w-0 wrap-anywhere">{{ file.name }}</span>
+          <span class="flex min-h-6 shrink-0 items-center gap-1.5 text-sm" :class="look[file.status].tone">
             <UIcon :name="look[file.status].icon" class="size-4" :class="{ 'animate-spin': file.status === 'arriving' }" />{{ statusWords[file.status] }}
           </span>
         </li>
@@ -109,8 +107,8 @@ onBeforeUnmount(() => {
     </template>
     <template #footer>
       <div class="flex w-full items-center justify-between gap-3">
-        <p class="min-w-0 text-sm text-muted">{{ files.length ? count : 'Closing this ends the link.' }}</p>
-        <UButton :label="arrived.length ? 'Done' : 'Stop'" :color="arrived.length ? 'primary' : 'neutral'" :variant="arrived.length ? 'solid' : 'outline'" class="shrink-0" @click="finish" />
+        <p class="min-w-0 text-sm text-muted">{{ files.length ? count : showing ? 'Closing this ends the link.' : '' }}</p>
+        <UButton :label="arrived.length ? 'Done' : showing ? 'Stop' : 'Close'" :color="arrived.length ? 'primary' : 'neutral'" :variant="arrived.length ? 'solid' : 'outline'" class="shrink-0" @click="finish" />
       </div>
     </template>
   </UModal>

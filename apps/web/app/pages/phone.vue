@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { FetchError } from 'ofetch'
-import { FILE_NAME_HEADER, LINK_HEADER, tokenIn } from '~~/shared/phone-link'
+import { FILE_NAME_HEADER, LINK_BUSY_STATUS, LINK_HEADER, notSendable, sentWords, tokenIn } from '~~/shared/phone-link'
 
 // Opened by scanning a code, by someone who is not signed in. It can only send files.
 definePageMeta({ layout: 'bare' })
@@ -12,16 +12,20 @@ interface Item { key: number, file: File, name: string, state: 'waiting' | 'send
 const MAX_BYTES = 25 * 1024 * 1024
 const KEPT = 'relio-link'
 const CHECK_MS = 15_000
+/** How long it waits, and how often, for another file on the same link to finish arriving. */
+const BUSY_WAIT_MS = 2000
+const BUSY_TRIES = 15
 
 const token = ref<string | null>(null)
 const state = ref<'opening' | 'open' | 'ended' | 'unreachable'>('opening')
 const items = ref<Item[]>([])
 const sending = ref(false)
-const sentCount = computed(() => items.value.filter(i => i.state === 'sent').length)
 const summary = computed(() => {
-  const waiting = items.value.filter(i => i.state === 'waiting' || i.state === 'sending').length
-  return waiting ? `Sending ${items.value.length - waiting + 1} of ${items.value.length}` : `${sentCount.value} sent`
+  const count = (...states: Item['state'][]): number => items.value.filter(i => states.includes(i.state)).length
+  return sentWords({ sent: count('sent'), notSent: count('failed'), left: count('waiting', 'sending') })
 })
+/** Ones that did not get through, and may if sent again. */
+const retryable = computed(() => items.value.filter(i => i.state === 'failed' && i.again))
 
 function end(): void {
   state.value = 'ended'
@@ -72,13 +76,23 @@ async function sendAll(): Promise<void> {
   if (sending.value) return
   sending.value = true
   for (let item = items.value.find(i => i.state === 'waiting'); item && token.value; item = items.value.find(i => i.state === 'waiting')) {
-    if (item.file.size > MAX_BYTES) {
-      Object.assign(item, { state: 'failed', problem: 'Larger than 25 MB' })
+    const useless = notSendable(item.file.size, MAX_BYTES)
+    if (useless) {
+      Object.assign(item, { state: 'failed', problem: useless })
       continue
     }
     Object.assign(item, { state: 'sending', progress: 0, problem: null })
-    const { status, message } = await post(item, token.value)
+    let { status, message } = await post(item, token.value)
+    // Another phone on the same link, or a file of this one's that was cut off: it clears by itself.
+    for (let tries = 1; status === LINK_BUSY_STATUS && tries < BUSY_TRIES && token.value; tries++) {
+      item.state = 'waiting'
+      await new Promise(resolve => setTimeout(resolve, BUSY_WAIT_MS))
+      if (!token.value) break
+      Object.assign(item, { state: 'sending', progress: 0 })
+      ;({ status, message } = await post(item, token.value))
+    }
     if (status === 200) item.state = 'sent'
+    else if (status === LINK_BUSY_STATUS) Object.assign(item, { state: 'failed', problem: 'Not sent', again: true })
     else if (status === 410) end()
     else Object.assign(item, { state: 'failed', problem: status && status < 500 ? message ?? 'Not sent' : 'Not sent', again: !status || status >= 500 })
   }
@@ -93,8 +107,8 @@ function picked(event: Event): void {
   input.value = ''
   void sendAll()
 }
-function again(item: Item): void {
-  Object.assign(item, { state: 'waiting', again: false })
+function again(): void {
+  for (const item of retryable.value) Object.assign(item, { state: 'waiting', again: false })
   void sendAll()
 }
 
@@ -126,8 +140,8 @@ onBeforeUnmount(() => {
     <h1 class="text-2xl font-semibold text-highlighted">Add to Relio</h1>
 
     <section v-if="state === 'open'" class="space-y-3">
-      <UButton :label="items.length ? 'Take another photo' : 'Take a photo'" icon="i-lucide-camera" size="xl" block @click="camera?.click()" />
-      <UButton :label="items.length ? 'Choose more files' : 'Choose files'" icon="i-lucide-upload" size="xl" block color="neutral" variant="outline" @click="picker?.click()" />
+      <UButton :label="items.length ? 'Take another photo' : 'Take a photo'" icon="i-lucide-camera" size="xl" block class="min-h-12" @click="camera?.click()" />
+      <UButton :label="items.length ? 'Choose more files' : 'Choose files'" icon="i-lucide-upload" size="xl" block color="neutral" variant="outline" class="min-h-12" @click="picker?.click()" />
       <p class="text-sm text-muted">Photos and PDFs, up to 25 MB each.</p>
       <input ref="camera" type="file" accept="image/*" capture="environment" class="hidden" aria-label="Take a photo" @change="picked">
       <input ref="picker" type="file" accept="image/jpeg,image/png,image/heic,image/heif,application/pdf,.heic,.heif" multiple class="hidden" aria-label="Choose files" @change="picked">
@@ -140,21 +154,24 @@ onBeforeUnmount(() => {
       </div>
     </section>
     <section v-else-if="state === 'unreachable'" class="space-y-3">
-      <p class="text-muted">Relio could not be reached. Use the same network as your computer.</p>
-      <UButton label="Try again" size="xl" block color="neutral" variant="outline" @click="check" />
+      <p class="text-muted">Relio could not be reached. Check your connection.</p>
+      <UButton label="Try again" size="xl" block color="neutral" variant="outline" class="min-h-12" @click="check" />
     </section>
     <p v-else class="text-muted">Opening</p>
 
     <section v-if="items.length">
-      <h2 class="text-sm font-medium text-muted" aria-live="polite">{{ summary }}</h2>
-      <ul class="mt-1 divide-y divide-default">
+      <div class="flex min-h-11 items-center justify-between gap-3">
+        <h2 class="min-w-0 text-sm font-medium text-muted" aria-live="polite">{{ summary }}</h2>
+        <!-- One for all of them, not one a row. -->
+        <UButton v-if="retryable.length && !sending && state !== 'ended'" label="Try again" icon="i-lucide-rotate-cw" color="neutral" variant="outline" class="min-h-11 shrink-0" @click="again" />
+      </div>
+      <ul class="divide-y divide-default">
         <li v-for="item in items" :key="item.key" class="py-3">
-          <div class="flex items-center justify-between gap-3">
-            <span class="min-w-0 truncate">{{ item.name }}</span>
-            <span v-if="item.state === 'sent'" class="flex shrink-0 items-center gap-1.5 text-sm text-success"><UIcon name="i-lucide-check" class="size-5" />Sent</span>
-            <span v-else-if="item.state === 'sending'" class="shrink-0 text-sm text-muted tabular-nums">{{ item.progress }}%</span>
-            <span v-else-if="item.state === 'waiting'" class="shrink-0 text-sm text-muted">Waiting</span>
-            <UButton v-else-if="item.again" label="Try again" color="neutral" variant="outline" class="shrink-0" @click="again(item)" />
+          <div class="flex items-start justify-between gap-3">
+            <span class="min-w-0 wrap-anywhere">{{ item.name }}</span>
+            <span v-if="item.state === 'sent'" class="flex min-h-6 shrink-0 items-center gap-1.5 text-sm text-success"><UIcon name="i-lucide-check" class="size-5" />Sent</span>
+            <span v-else-if="item.state === 'sending'" class="flex min-h-6 shrink-0 items-center text-sm text-muted tabular-nums">{{ item.progress }}%</span>
+            <span v-else-if="item.state === 'waiting'" class="flex min-h-6 shrink-0 items-center text-sm text-muted">Waiting</span>
           </div>
           <UProgress v-if="item.state === 'sending'" :model-value="item.progress" :max="100" class="mt-2" :aria-label="`Sending ${item.name}`" />
           <p v-if="item.state === 'failed'" class="mt-1 flex items-start gap-1.5 text-sm text-error"><UIcon name="i-lucide-circle-alert" class="mt-0.5 size-4 shrink-0" />{{ item.problem }}</p>
