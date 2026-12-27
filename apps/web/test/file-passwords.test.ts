@@ -239,7 +239,7 @@ describe('a password saved before Relio noted what each one opens', () => {
     await cp('./db/migrations', folder, { recursive: true })
     const path = join(folder, 'meta/_journal.json')
     const journal = z.object({ entries: z.array(z.object({ tag: z.string() }).passthrough()) }).passthrough().parse(JSON.parse(await readFile(path, 'utf8')))
-    expect(journal.entries.at(-1)?.tag).toBe('0016_file_password_uses')
+    expect(journal.entries.map(e => e.tag)).toContain('0016_file_password_uses')
     await writeFile(path, JSON.stringify({ ...journal, entries: journal.entries.filter(e => e.tag < '0016') }))
     const client = new PGlite()
     const old = drizzle(client, { schema })
