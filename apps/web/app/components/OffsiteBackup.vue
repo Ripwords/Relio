@@ -188,7 +188,8 @@ const tones = { ok: { icon: 'i-lucide-cloud-check', class: 'text-success' }, wai
     </div>
 
     <template v-else-if="line">
-      <details v-if="offsite.inEnv" class="text-sm text-muted">
+      <!-- A problem is said openly: folded away, the warning on the row led nowhere. -->
+      <details v-if="offsite.inEnv && line.tone !== 'problem'" class="text-sm text-muted">
         <summary class="cursor-pointer">Technical details</summary>
         {{ line.text }}
       </details>

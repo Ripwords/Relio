@@ -79,14 +79,16 @@ onUnmounted(() => clearInterval(timer))
     :warning="mailboxes?.some(m => !m.checking && !!m.problem)" @start="start"
   >
     <ul v-if="mailboxes?.length" class="divide-y divide-default">
-      <li v-for="m in mailboxes" :key="m.id">
-        <button type="button" class="flex min-h-12 w-full items-center justify-between gap-4 py-2 text-left" @click="openId = m.id">
+      <li v-for="m in mailboxes" :key="m.id" class="flex flex-wrap items-center gap-x-3">
+        <button type="button" class="flex min-h-12 min-w-0 grow basis-48 items-center justify-between gap-4 py-2 text-left" :aria-label="`${m.address}, ${stateOf(m)}`" @click="openId = m.id">
           <span class="min-w-0">
             <span class="block wrap-anywhere">{{ m.address }}</span>
-            <span class="block text-sm" :class="m.problem && !m.checking ? 'text-warning' : 'text-muted'">{{ stateOf(m) }}</span>
+            <span class="block text-sm" :class="m.problem && !m.checking ? 'text-warning' : 'text-muted'">{{ m.problem === 'signIn' && !m.checking ? 'Relio can no longer sign in' : stateOf(m) }}</span>
           </span>
-          <UIcon name="i-lucide-chevron-right" class="size-5 shrink-0 text-dimmed" />
+          <UIcon v-if="m.problem !== 'signIn'" name="i-lucide-chevron-right" class="size-5 shrink-0 text-dimmed" />
         </button>
+        <!-- What is wrong comes with what solves it, one press from the list. -->
+        <UButton v-if="m.problem === 'signIn'" label="Enter the password" color="neutral" variant="outline" class="mb-2 shrink-0 sm:mb-0" @click="signInAgain(m.id)" />
       </li>
     </ul>
     <UButton label="Connect another mailbox" color="neutral" variant="outline" class="mt-3" @click="start" />

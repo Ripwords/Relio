@@ -52,13 +52,13 @@ function start(): void {
       <ul class="divide-y divide-default">
         <li v-for="p in g.rows" :key="p.id" class="py-3">
           <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-            <div class="min-w-0 grow basis-48">
+            <div class="min-w-0 grow basis-36">
               <p class="wrap-anywhere">{{ opensLine(p) }}</p>
               <p v-if="usedLine(p)" class="text-sm text-muted">{{ usedLine(p) }}</p>
             </div>
             <div class="ml-auto flex shrink-0 gap-1">
-              <UButton v-if="p.id in shown" label="Hide" aria-label="Hide this password" icon="i-lucide-eye-off" color="neutral" variant="ghost" @click="hide(p.id)" />
-              <UButton v-else label="Show" aria-label="Show this password" icon="i-lucide-eye" color="neutral" variant="ghost" @click="show(p)" />
+              <UButton v-if="p.id in shown" label="Hide" aria-label="Hide this password" icon="i-lucide-eye-off" :ui="{ label: 'hidden sm:inline' }" color="neutral" variant="ghost" @click="hide(p.id)" />
+              <UButton v-else label="Show" aria-label="Show this password" icon="i-lucide-eye" :ui="{ label: 'hidden sm:inline' }" color="neutral" variant="ghost" @click="show(p)" />
               <UButton label="Remove" aria-label="Remove this password" color="neutral" variant="ghost" @click="remove(p)" />
             </div>
           </div>

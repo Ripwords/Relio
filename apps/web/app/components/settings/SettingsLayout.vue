@@ -17,7 +17,8 @@ async function signOut(): Promise<void> {
       <UButton label="Sign out" icon="i-lucide-log-out" color="neutral" variant="ghost" @click="signOut" />
     </div>
     <div class="grid gap-6 md:grid-cols-[8.5rem_minmax(0,1fr)] md:gap-8">
-      <nav aria-label="Settings" class="flex justify-between rounded-xl bg-elevated p-1 md:sticky md:top-6 md:flex-col md:self-start">
+      <!-- A phone shows the three groups in under two screens, so the list is for wide screens only. -->
+      <nav aria-label="Settings" class="hidden rounded-xl bg-elevated p-1 md:sticky md:top-6 md:flex md:flex-col md:self-start">
         <a v-for="g in groups" :key="g.id" :href="'#' + g.id" class="flex min-h-11 items-center rounded-lg px-3 text-sm font-medium hover:bg-accented focus-visible:outline-2 focus-visible:outline-primary">{{ g.title }}</a>
       </nav>
       <div class="min-w-0 space-y-6">

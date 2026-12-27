@@ -100,7 +100,7 @@ const notices = computed(() => {
       <UButton :label="`Open ${view.unfiledYear}`" color="neutral" variant="outline" @click="scope.year.value = view.unfiledYear" />
     </section>
     <RuleChangeNotice :view="view" />
-    <UAlert v-for="notice in notices" :key="notice.title" color="warning" variant="subtle" :title="notice.title" :description="notice.description" :actions="[{ label: notice.action, size: 'md', to: notice.to, color: 'neutral', variant: 'outline' }]" />
+    <UAlert v-for="notice in notices" :key="notice.title" color="warning" variant="subtle" :title="notice.title" :description="notice.description" :ui="{ description: 'wrap-anywhere' }" :actions="[{ label: notice.action, size: 'md', to: notice.to, color: 'neutral', variant: 'outline' }]" />
   </div>
   <p v-else-if="error" class="text-muted">{{ problemOf(error) }}</p>
 </template>
