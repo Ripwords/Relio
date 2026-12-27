@@ -572,7 +572,7 @@ A claim suggested by [AI reading](#let-ai-read-a-receipt) or [Chat](#chat) count
 
 1. Look at the two groups. Each claim says why it is in its group.
 2. Tick or untick any claim. The box beside a group's name ticks or unticks the whole group.
-3. Press **Confirm N**. N is the number ticked. Only the ticked claims are confirmed.
+3. Press **Confirm N**. N is the number ticked. Only the ticked claims are confirmed. With more than five suggestions the button stays at the bottom of the screen.
 
 With one suggestion there are no tick boxes, only **Confirm**.
 
@@ -583,6 +583,8 @@ With one suggestion there are no tick boxes, only **Confirm**.
 
 Relio sorts by your own records only: your confirmed claims of that year and of earlier years. No AI is asked. A suggested claim is not a pattern until you confirm it, and a receipt in the bin does not count.
 
+**Who it was for.** When every claim you confirmed from that issuer under that relief was for the same person, a new one is taken to be for that person too, so you are not asked again. The row names them, unless it is you. This is saved only when you confirm. To change it, press the claim's text and choose someone else.
+
 | Reason | What it means | What to do |
 |---|---|---|
 | **New issuer** | You have confirmed nothing from this issuer | Check the claim, then tick it |
@@ -590,7 +592,7 @@ Relio sorts by your own records only: your confirmed claims of that year and of 
 | **Amount differs from usual** | The amount is lower or higher than every amount you confirmed for this issuer and relief | Check the amount, then tick it |
 | **Issuer unknown** | Its document does not say who it is from | Open the document and fill in **From**, or tick it |
 | **No document** | No receipt is attached | Press the camera button to add one, or tick it and [add the receipt later](#add-the-receipt-later) |
-| **Needs who it was for** | The relief asks who it was for and more than one answer is possible | Choose an answer under **Who was it for?** in the row. The claim is then ticked. It cannot be ticked before |
+| **Who was it for?** | The relief asks who it was for, more than one answer is possible, and your earlier claims from that issuer do not settle it | Choose an answer in the row. The claim is then ticked. It cannot be ticked before |
 | **Nobody it could be for** | The relief is for a spouse or child you do not have that year | Follow the link in the row. It cannot be ticked |
 | **Possible duplicate** | Its document [may be kept twice](#possible-duplicates) | Press **Check it** and say which copy to keep. It cannot be ticked |
 | **Relief switched off** | You [switched this relief off](#change-a-rule) | Confirming it changes no tax |

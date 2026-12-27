@@ -38,11 +38,21 @@ export function claimantsFor(rule: readonly Claimant[] | null, { maritalStatus, 
   return { options, reason }
 }
 
-/** Fill blanks only. A previous answer remains visible until the person explicitly corrects it. */
-export function resolveClaimant(rule: readonly Claimant[] | null, household: ClaimHousehold, saved: { claimant: Claimant | null, childId?: string | null }) {
+/**
+ * Fill blanks only. A previous answer remains visible until the person explicitly corrects it.
+ * `usual`: who this person's earlier claims from the same issuer under this relief were for. It fills a blank that has several
+ * possible answers, while it is still one of them.
+ */
+export function resolveClaimant(
+  rule: readonly Claimant[] | null, household: ClaimHousehold, saved: { claimant: Claimant | null, childId?: string | null },
+  usual?: { claimant: Claimant, childId: string | null } | null,
+) {
   const { options, reason } = claimantsFor(rule, household)
-  const claimant = saved.claimant ?? (options.length === 1 ? options[0] ?? null : null)
-  const childId = saved.childId ?? (claimant === 'child' && household.children.length === 1 ? household.children[0]?.id ?? null : null)
+  const only = options.length === 1 ? options[0] ?? null : null
+  const fits = usual && options.includes(usual.claimant) && (usual.claimant !== 'child' || household.children.some(c => c.id === usual.childId))
+  const taken = saved.claimant === null && !only && fits ? usual : null
+  const claimant = saved.claimant ?? only ?? taken?.claimant ?? null
+  const childId = saved.childId ?? (claimant !== 'child' ? null : household.children.length === 1 ? household.children[0]?.id ?? null : taken?.childId ?? null)
   const missingChild = claimant === 'child' && childId && !household.children.some(c => c.id === childId)
   let claimantProblem: string | null = reason
   if (!reason && claimant && (missingChild || !options.includes(claimant))) {

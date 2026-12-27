@@ -13,8 +13,12 @@ async function answer(value: string | undefined): Promise<void> {
   const picked = answers.find(a => key(a) === value)
   if (!picked) return
   chosen.value = value
-  if (await act(() => send(`/api/claims/${claimId}`, 'PATCH', { claimant: picked.claimant, childId: picked.childId }))) emit('answered')
-  else chosen.value = undefined
+  // Said as soon as it is saved: the reload that follows takes this question off the page, and nothing can be said from it after that.
+  const saved = await act(async () => {
+    await send(`/api/claims/${claimId}`, 'PATCH', { claimant: picked.claimant, childId: picked.childId })
+    emit('answered')
+  })
+  if (!saved) chosen.value = undefined
 }
 </script>
 

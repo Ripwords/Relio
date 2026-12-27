@@ -47,3 +47,17 @@ it('previews the answer saving would put in place of one that no longer fits', (
   // They chose something else themselves.
   expect(replacement(['self', 'spouse', 'child'], [other], 'self', { claimant: 'child', childId: 'c' })).toBeNull()
 })
+
+it('takes who earlier claims from the same issuer were for, only where the person has not answered and several answers are possible', () => {
+  const other = { ...child, id: 'd', name: 'Mei' }
+  const married: ClaimHousehold = { maritalStatus: 'married', children: [child, other] }
+  expect(resolveClaimant(family, married, { claimant: null }, { claimant: 'spouse', childId: null })).toEqual({ claimant: 'spouse', childId: null, claimantProblem: null })
+  expect(resolveClaimant(family, married, { claimant: null }, { claimant: 'child', childId: 'd' })).toEqual({ claimant: 'child', childId: 'd', claimantProblem: null })
+  // What the person said stays.
+  expect(resolveClaimant(family, married, { claimant: 'self' }, { claimant: 'spouse', childId: null })).toMatchObject({ claimant: 'self' })
+  // An answer that is no longer possible is not taken: the person is asked.
+  expect(resolveClaimant(family, single, { claimant: null }, { claimant: 'spouse', childId: null })).toMatchObject({ claimant: 'self' })
+  expect(resolveClaimant(family, { maritalStatus: 'divorced', children: [child] }, { claimant: null }, { claimant: 'spouse', childId: null })).toMatchObject({ claimant: null })
+  expect(resolveClaimant(family, married, { claimant: null }, { claimant: 'child', childId: 'gone' })).toMatchObject({ claimant: null, childId: null })
+  expect(resolveClaimant(family, married, { claimant: null }, null)).toMatchObject({ claimant: null })
+})

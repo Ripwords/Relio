@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { confirmedLine, undoneLine } from '../app/utils/suggestions'
+import { confirmedLine, reasonsShown, stickyConfirm, undoneLine } from '../app/utils/suggestions'
 import type { Db } from '../db/client'
 import { claims, documentLinks } from '../db/schema'
 import { addClaim, confirmClaim, confirmMany, removeClaim, undoConfirmed, updateClaim } from '../server/services/claims'
@@ -12,7 +12,7 @@ import { addChild, addTaxpayer, savePersonYear } from '../server/services/people
 import { saveChange } from '../server/services/rule-edits'
 import { yearView } from '../server/services/year'
 import { addChildReason } from '../shared/claimants'
-import { sortSuggestions, suggestionsHeading, type Suggestion, type UsualAmount } from '../shared/suggestions'
+import { sortSuggestions, suggestionsHeading, usualWho, type Suggestion, type UsualAmount } from '../shared/suggestions'
 import { RM, emptyTables, testDb } from './db'
 
 let n = 0
@@ -20,7 +20,7 @@ const waiting = (over: Partial<Suggestion> = {}): Suggestion => ({
   id: `c${n++}`, code: 'LIFESTYLE', amountSen: RM(25), claimant: 'self', childId: null, claimantProblem: null,
   keptTwice: null, documentIds: ['d'], vendors: ['Telco Mobile Sdn Bhd'], refused: null, ...over,
 })
-const usual = (amountSen = RM(25), over: Partial<UsualAmount> = {}): UsualAmount => ({ issuer: 'telco mobile', code: 'LIFESTYLE', amountSen, ...over })
+const usual = (amountSen = RM(25), over: Partial<UsualAmount> = {}): UsualAmount => ({ issuer: 'telco mobile', code: 'LIFESTYLE', amountSen, claimant: 'self', childId: null, ...over })
 const known = (over: Partial<Parameters<typeof sortSuggestions>[1]> = {}) => ({ usual: [usual()], off: [], full: [], ...over })
 const one = (claim: Suggestion, k = known()) => sortSuggestions([claim], k)[0]
 
@@ -113,6 +113,20 @@ describe('sorting suggested claims into what looks right and what to check', () 
     expect(sorted.find(s => s.id === 'm12')).toMatchObject({ hold: 'duplicate', ticked: false })
   })
 
+  it('knows who an issuer’s bills under a relief were for, when every confirmed one agrees', () => {
+    const telco = ['TELCO MOBILE SDN. BHD.']
+    expect(usualWho([usual(), usual(RM(40))], telco, 'LIFESTYLE')).toEqual({ claimant: 'self', childId: null })
+    expect(usualWho([usual(RM(25), { claimant: 'child', childId: 'k' })], telco, 'LIFESTYLE')).toEqual({ claimant: 'child', childId: 'k' })
+    // Two answers are no pattern, and neither are two children.
+    expect(usualWho([usual(), usual(RM(25), { claimant: 'spouse' })], telco, 'LIFESTYLE')).toBeNull()
+    expect(usualWho([usual(RM(25), { claimant: 'child', childId: 'k' }), usual(RM(25), { claimant: 'child', childId: 'm' })], telco, 'LIFESTYLE')).toBeNull()
+    // Another relief or another issuer says nothing about this one.
+    expect(usualWho([usual()], telco, 'MEDICAL_DENTAL')).toBeNull()
+    expect(usualWho([usual()], ['Gym'], 'LIFESTYLE')).toBeNull()
+    expect(usualWho([], telco, 'LIFESTYLE')).toBeNull()
+    expect(usualWho([usual(RM(25), { claimant: null })], telco, 'LIFESTYLE')).toBeNull()
+  })
+
   it('sorts one, and none', () => {
     expect(sortSuggestions([waiting({ id: 'only' })], known())).toEqual([{ id: 'only', group: 'right', reasons: ['Same issuer, same amount'], hold: null, ticked: true, full: false }])
     expect(sortSuggestions([], known())).toEqual([])
@@ -130,6 +144,21 @@ describe('the words around the list', () => {
     expect(confirmedLine(6, 0)).toBe('Confirmed 6')
     expect(confirmedLine(1, 1)).toBe('Confirmed 1. 1 needs you:')
     expect(confirmedLine(0, 2)).toBe('Nothing confirmed. 2 need you:')
+  })
+
+  it('does not say twice that an answer is needed: the question in the row says it', () => {
+    const asked = { hold: 'who' as const, reasons: ['Needs who it was for', 'New issuer'], answers: [{ claimant: 'self' as const, childId: null, name: null }] }
+    expect(reasonsShown(asked)).toEqual(['New issuer'])
+    expect(reasonsShown({ ...asked, reasons: ['Needs who it was for'] })).toEqual([])
+    // With no answer to offer, the reason is all the row has.
+    expect(reasonsShown({ ...asked, answers: [] })).toEqual(['Needs who it was for', 'New issuer'])
+    expect(reasonsShown({ hold: null, reasons: ['Same issuer, same amount'], answers: [] })).toEqual(['Same issuer, same amount'])
+  })
+
+  it('keeps the button in reach once the list is longer than a screen', () => {
+    expect([1, 5, 6, 30].map(n => stickyConfirm(n, false))).toEqual([false, false, true, true])
+    // A document's own few claims sit in a panel that scrolls by itself.
+    expect(stickyConfirm(30, true)).toBe(false)
   })
 
   it('says what Undo put back and what it left', () => {
@@ -274,6 +303,44 @@ describe('confirming several suggested claims in one press', () => {
     const [link] = await db.select().from(documentLinks).where(eq(documentLinks.claimId, dearer.id))
     await binDocument(db, link!.documentId)
     expect((await view()).suggestions.find(s => s.id === between.id)).toMatchObject({ group: 'check', reasons: ['Amount differs from usual'] })
+  })
+
+  it('takes who the issuer’s confirmed claims were for, so that a repeat bill needs no answer, and saves it only with the press', async () => {
+    await savePersonYear(db, person, 2026, { maritalStatus: 'married', facts: { selfIsDisabled: false, isCitizen: true } })
+    await claim('confirmed', { claimant: 'spouse' })
+    const repeat = await claim('suggested', { claimant: null })
+    const fresh = await claim('suggested', { claimant: null }, { vendor: 'GYM KL' })
+    const seen = await view()
+    expect(seen.suggestions.find(s => s.id === repeat.id)).toMatchObject({ group: 'right', reasons: ['Same issuer, same amount'], hold: null, ticked: true, answers: [] })
+    expect(seen.claims.find(c => c.id === repeat.id)).toMatchObject({ claimant: 'spouse', claimantProblem: null })
+    expect(seen.suggestions.find(s => s.id === fresh.id)).toMatchObject({ group: 'check', hold: 'who' })
+    // Looking changes nothing.
+    expect((await db.select().from(claims).where(eq(claims.id, repeat.id)))[0]).toMatchObject({ status: 'suggested', claimant: null })
+
+    const pressed = await confirmMany(db, person, [repeat.id, fresh.id])
+    expect(pressed.confirmed).toEqual([expect.objectContaining({ id: repeat.id, claimant: 'spouse', was: { claimant: null, childId: null } })])
+    expect(pressed.left).toEqual([expect.objectContaining({ id: fresh.id, reason: 'who' })])
+    expect((await db.select().from(claims).where(eq(claims.id, repeat.id)))[0]).toMatchObject({ status: 'confirmed', claimant: 'spouse' })
+    expect(await undoConfirmed(db, person, pressed.confirmed)).toEqual({ undone: [repeat.id], changed: [] })
+    expect((await db.select().from(claims).where(eq(claims.id, repeat.id)))[0]).toMatchObject({ status: 'suggested', claimant: null })
+    // One by one works the same.
+    await confirmClaim(db, repeat.id)
+    expect((await db.select().from(claims).where(eq(claims.id, repeat.id)))[0]).toMatchObject({ status: 'confirmed', claimant: 'spouse' })
+  })
+
+  it('asks who it was for when the issuer’s confirmed claims were for different people, and judges every ticked claim by what was confirmed before the press', async () => {
+    await savePersonYear(db, person, 2026, { maritalStatus: 'married', facts: { selfIsDisabled: false, isCitizen: true } })
+    await claim('confirmed', { claimant: 'self' })
+    const first = await claim('suggested', { claimant: 'spouse' })
+    const second = await claim('suggested', { claimant: null })
+    expect((await view()).suggestions.find(s => s.id === second.id)).toMatchObject({ group: 'right', hold: null })
+    // Both were shown as ready, so one press takes both, in whatever order they are confirmed.
+    const pressed = await confirmMany(db, person, [first.id, second.id])
+    expect(pressed.left).toEqual([])
+    expect(pressed.confirmed.map(c => c.claimant).sort()).toEqual(['self', 'spouse'])
+    const third = await claim('suggested', { claimant: null })
+    expect((await view()).suggestions.find(s => s.id === third.id)).toMatchObject({ group: 'check', hold: 'who', reasons: ['Needs who it was for'] })
+    await expect(confirmClaim(db, third.id)).rejects.toMatchObject({ statusCode: 409 })
   })
 
   it('offers the answers a claim can have, and says a relief is switched off or at its limit', async () => {

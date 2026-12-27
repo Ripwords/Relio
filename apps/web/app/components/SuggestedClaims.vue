@@ -31,6 +31,9 @@ const { act } = useAct()
 /** With one suggestion there is nothing to choose between: the row and one button. */
 const only = computed(() => rows.value.length === 1 ? rows.value[0] : undefined)
 const tickable = computed(() => rows.value.filter(r => !r.sorted.hold))
+const far = computed(() => stickyConfirm(rows.value.length, compact))
+const button = computed(() => ({ label: only.value ? 'Confirm' : `Confirm ${ticked.value.length}`, disabled: !only.value && !ticked.value.length, loading: busy.value }))
+const press = (): Promise<void> => confirm(only.value ? [only.value.claim.id] : undefined)
 /** What the last press had to leave, while it still waits. */
 const left = computed(() => rows.value.filter(r => outcome.value?.left.includes(r.claim.id)))
 const groups = computed(() => {
@@ -39,7 +42,7 @@ const groups = computed(() => {
     const open = list.filter(r => !r.sorted.hold)
     const on = open.filter(r => isTicked(r.sorted)).length
     const all = on === open.length ? true : on ? 'indeterminate' as const : false
-    return { key, title, open: open.map(r => r.claim.id), all, rows: list.map(r => ({ ...r, note: note(r), detail: detail(r), source: source(r) })) }
+    return { key, title, open: open.map(r => r.claim.id), all, rows: list.map(r => ({ ...r, note: note(r), detail: detail(r), source: source(r), reasons: reasonsShown(r.sorted) })) }
   }
   return [
     named('left', confirmedLine(outcome.value?.confirmed ?? 0, left.value.length), left.value),
@@ -76,10 +79,7 @@ async function remove(id: string): Promise<void> {
   <section v-if="rows.length" aria-label="Suggested claims">
     <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <component :is="compact ? 'h4' : 'h2'" class="min-w-0 font-medium text-highlighted">{{ suggestionsHeading(rows.length) }}</component>
-      <UButton
-        v-if="only ? !only.sorted.hold : tickable.length" :label="only ? 'Confirm' : `Confirm ${ticked.length}`" :variant="quiet ? 'soft' : 'solid'"
-        :disabled="!only && !ticked.length" :loading="busy" @click="confirm(only ? [only.claim.id] : undefined)"
-      />
+      <UButton v-if="!far && (only ? !only.sorted.hold : tickable.length)" v-bind="button" :variant="quiet ? 'soft' : 'solid'" @click="press" />
     </div>
     <div v-for="group in groups" :key="group.key" class="mt-2">
       <p v-if="group.key === 'left'" class="py-1 text-sm font-medium text-warning" role="status">{{ group.title }}</p>
@@ -103,7 +103,7 @@ async function remove(id: string): Promise<void> {
                 <span class="shrink-0 tabular-nums">{{ rm(row.claim.amountSen) }}</span>
               </span>
               <span v-if="row.note" class="block text-sm text-muted">{{ row.note }}</span>
-              <span class="block text-sm" :class="row.sorted.hold ? 'text-warning' : 'text-muted'">{{ row.sorted.reasons.join(' · ') }}</span>
+              <span v-if="row.reasons.length" class="block text-sm" :class="row.sorted.hold ? 'text-warning' : 'text-muted'">{{ row.reasons.join(' · ') }}</span>
               <span v-if="row.detail" class="block text-sm text-muted">{{ row.detail }}</span>
             </button>
             <WhoAnswer v-if="row.sorted.hold === 'who' && row.sorted.answers.length" class="pb-1" :claim-id="row.claim.id" :answers="row.sorted.answers" :name="row.claim.name" @answered="tick([row.claim.id], true)" />
@@ -114,6 +114,11 @@ async function remove(id: string): Promise<void> {
           <UButton v-else-if="row.source" class="mt-0.5 size-10 shrink-0 justify-center" :icon="row.source.icon" :to="row.source.to" :aria-label="row.source.label" color="neutral" variant="ghost" />
         </li>
       </ul>
+    </div>
+    <!-- With a long list the button stays in reach, above the bar at the bottom of a phone. -->
+    <div v-if="far && tickable.length" class="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 mt-2 flex items-center gap-4 rounded-xl border border-accented bg-elevated p-3 shadow-lg sm:bottom-4">
+      <p class="hidden min-w-0 grow text-sm text-muted sm:block">Only ticked claims are confirmed.</p>
+      <UButton v-bind="button" size="lg" class="w-full shrink-0 justify-center sm:w-auto" @click="press" />
     </div>
     <UModal :open="!!opened" title="Confirm this claim" :description="opened?.name" @update:open="(open: boolean) => { if (!open) editing = null }">
       <template #body>

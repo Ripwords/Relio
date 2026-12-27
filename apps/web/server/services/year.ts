@@ -8,11 +8,11 @@ import {
 import { and, desc, eq, lt, max } from 'drizzle-orm'
 import type { Db } from '../../db/client'
 import { claims, documents, filings, instalments, people, priorClaims } from '../../db/schema'
-import { claimantsIn, claimsIn } from './claims'
+import { claimantsIn, claimsIn, usualAmounts } from './claims'
 import { isError } from 'h3'
 import { addChildReason, canConfirm, familyReason, spouseReason, claimHousehold, resolveClaimant, type ClaimHousehold } from '../../shared/claimants'
 import { waitingCounts } from '../../shared/records'
-import type { Suggested } from '../../shared/suggestions'
+import { usualWho, type Suggested, type UsualAmount } from '../../shared/suggestions'
 import { canonical, yearOf, type Tx } from './common'
 import { documentsIn, keptTwice, unsortedDocuments } from './documents'
 import type { FilingType } from './filing'
@@ -21,7 +21,7 @@ import { payslipMonths, unreadPayslips, type JobPayslips } from './payslips'
 import { childrenIn, getTaxpayer, personYear, type ChildInYear, type PersonYear } from './people'
 import { otherClaimNames, rulesIn, rulesOrRefuse } from './rules'
 import { owedBy, type Owed } from './settling'
-import { sortWaiting, usualAmounts } from './suggestions'
+import { sortWaiting } from './suggestions'
 
 /** Reliefs taken from pay, with the employee’s usual share, used only until the real figure is entered. */
 const payReliefs = [
@@ -160,6 +160,8 @@ export interface Prepared {
   children: ChildInYear[]
   /** Who a claim of this year can be for. */
   household: ClaimHousehold
+  /** What was confirmed before from each issuer. Empty when no claim of this year is only suggested. */
+  usual: UsualAmount[]
 }
 
 /** Regular side work is a business, which Form BE has no place for. */
@@ -258,9 +260,11 @@ export async function prepare(db: Db, personId: string, year: number, refused: R
   }
 
   const household = claimHousehold({ ...person, maritalStatus: answers.maritalStatus }, children)
+  const usual = rows.some(r => r.status === 'suggested') ? await usualAmounts(db, personId, year) : []
   const own: ClaimInYear[] = rows.map(r => ({
     id: r.id, code: r.code, amountSen: r.amountSen, note: r.note,
-    ...resolveClaimant(claimantsIn(findRelief(rules, r.code)?.eligibility), household, r),
+    // A suggested repeat bill is taken to be for whoever the issuer's confirmed bills were for. It is saved when the claim is confirmed.
+    ...resolveClaimant(claimantsIn(findRelief(rules, r.code)?.eligibility), household, r, r.status === 'suggested' ? usualWho(usual, r.vendors, r.code) : null),
     status: r.status, documentIds: r.documentIds, vendors: r.vendors,
     name: findRelief(rules, r.code)?.name ?? otherClaimNames[r.code] ?? r.code,
     expects: findRelief(rules, r.code)?.documents ?? ['officialReceipt'],
@@ -319,7 +323,7 @@ export async function prepare(db: Db, personId: string, year: number, refused: R
       ...suggested.map((s): Claim => ({ id: `suggested:${s.code}`, code: s.code, amountSen: s.amountSen, claimant: 'self', dependentId: null })),
     ],
   }
-  return { input, withSuggested, sources, claims: own, suggested, answers, fromSpouse, children, household }
+  return { input, withSuggested, sources, claims: own, suggested, answers, fromSpouse, children, household, usual }
 }
 
 export const engineClaim = (c: ClaimInYear): Claim => ({
@@ -405,7 +409,7 @@ function nextStep(view: Omit<YearView, 'next'>): NextStep {
 export async function yearView(db: Db, personId: string, year: number, today: string): Promise<YearView> {
   const rules = await rulesOrRefuse(db, year)
   const person = await getTaxpayer(db, personId)
-  const { input, withSuggested, sources, claims: own, suggested, answers, fromSpouse, children, household: claimsFor } = await prepare(db, personId, year)
+  const { input, withSuggested, sources, claims: own, suggested, answers, fromSpouse, children, household: claimsFor, usual } = await prepare(db, personId, year)
   const confirmed = assess(rules, input)
   const possible = assess(rules, withSuggested)
   const isRefused = (c: ClaimInYear): boolean =>
@@ -443,7 +447,7 @@ export async function yearView(db: Db, personId: string, year: number, today: st
     carriedFrom: answers.carriedFrom,
     rules: { status: rules.status, revision: rules.revision, checkedOn: rules.checkedOn, changes: rules.changes },
     sources, payslips: await payslipMonths(db, personId, year, today), unreadPayslips: await unreadPayslips(db, personId, year), claims: judged,
-    suggestions: waits ? sortWaiting({ rules, claims: judged, household: claimsFor, confirmed, possible, usual: await usualAmounts(db, personId, year) }) : [],
+    suggestions: waits ? sortWaiting({ rules, claims: judged, household: claimsFor, confirmed, possible, usual }) : [],
     suggested, confirmed, possible,
     taxBands: { confirmed: taxByBand(rules.bands, confirmed.chargeableSen), possible: taxByBand(rules.bands, possible.chargeableSen) },
     claimable: flattenReliefs(rules.reliefs).filter(r => !r.automatic && r.claimable !== false && !off.has(r.code)).map(r => r.code),

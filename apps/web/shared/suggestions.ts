@@ -19,8 +19,19 @@ export interface Suggestion {
   refused?: 'ineligible' | 'notInThisYear' | null
 }
 
-/** One confirmed claim of this person, this year or earlier, with the key of an issuer one of its documents is from. */
-export interface UsualAmount { issuer: string, code: string, amountSen: number }
+/** One confirmed claim of this person, this year or earlier, with the key of an issuer one of its documents is from, and who it was for. */
+export interface UsualAmount { issuer: string, code: string, amountSen: number, claimant: Claimant | null, childId: string | null }
+
+/**
+ * Who this person's confirmed claims from these issuers under this relief were for, when every one agrees. A repeat bill then needs
+ * no answer: it is taken for the same person, and saved with the press that confirms it. Null when there are none or they differ.
+ */
+export function usualWho(usual: readonly UsualAmount[], vendors: readonly string[], code: string): { claimant: Claimant, childId: string | null } | null {
+  const issuers = new Set(vendors.flatMap(v => issuerKey(v) ?? []))
+  const [first, ...rest] = usual.filter(u => u.code === code && issuers.has(u.issuer))
+  if (!first?.claimant || rest.some(u => u.claimant !== first.claimant || u.childId !== first.childId)) return null
+  return { claimant: first.claimant, childId: first.childId }
+}
 
 export interface Known {
   usual: readonly UsualAmount[]

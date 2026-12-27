@@ -69,7 +69,7 @@ async function remove(id: string): Promise<void> {
           </div>
           <p v-if="state" class="text-sm text-muted">{{ state.name }}<template v-if="state.year !== year">, {{ state.year }}</template></p>
           <template v-if="state?.status === 'suggested'">
-            <p v-if="state.sorted" class="text-sm" :class="state.sorted.hold ? 'text-warning' : 'text-muted'">{{ state.sorted.reasons.join(' · ') }}</p>
+            <p v-if="state.sorted && reasonsShown(state.sorted).length" class="text-sm" :class="state.sorted.hold ? 'text-warning' : 'text-muted'">{{ reasonsShown(state.sorted).join(' · ') }}</p>
             <ClaimantNotice v-if="state.worth?.refused && blockedClaimant(state.worth.refused)" class="mt-1" :problem="state.worth.refused" :year="state.year" />
             <p v-else-if="shortfall(state)" class="mt-1 text-sm text-warning">{{ shortfall(state) }}</p>
             <p v-if="ownCheck(check)" class="mt-1 text-sm">{{ check }}</p>

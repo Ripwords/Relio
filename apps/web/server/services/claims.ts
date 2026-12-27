@@ -1,9 +1,10 @@
 import { findRelief, otherClaimCodes, type Claimant, type Predicate } from '@relio/tax-rules'
-import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, lte } from 'drizzle-orm'
 import type { Db } from '../../db/client'
 import { claims, documentLinks, documents, people } from '../../db/schema'
 import { blockedClaimant, claimHousehold, resolveClaimant } from '../../shared/claimants'
-import type { Hold } from '../../shared/suggestions'
+import { issuerKey } from '../../shared/issuer'
+import { usualWho, type Hold, type UsualAmount } from '../../shared/suggestions'
 import { found, refuse, type Tx } from './common'
 import { keptTwice, linkToClaim } from './documents'
 import { childrenIn, getTaxpayer, personYear } from './people'
@@ -53,13 +54,29 @@ export async function householdForClaims(db: Tx, personId: string, year: number)
   return claimHousehold({ id: personId, spouseId, maritalStatus }, await childrenIn(db, year))
 }
 
-/** Recheck at confirmation too. A suggestion can predate a change to the household. */
-async function onlyClaimant(db: Tx, claim: NewClaim) {
+/** What a person has confirmed with a document from each issuer, in this year and the ones before it, and who each was for. A suggestion is no pattern, and a receipt in the bin proves nothing. */
+export async function usualAmounts(db: Tx, personId: string, year: number): Promise<UsualAmount[]> {
+  const rows = await db.select({ id: claims.id, code: claims.code, amountSen: claims.amountSen, claimant: claims.claimant, childId: claims.childId, vendor: documents.vendor })
+    .from(claims).innerJoin(documentLinks, eq(documentLinks.claimId, claims.id))
+    .innerJoin(documents, and(eq(documents.id, documentLinks.documentId), isNull(documents.binnedAt)))
+    .where(and(eq(claims.personId, personId), eq(claims.status, 'confirmed'), lte(claims.year, year)))
+  const seen = new Set<string>()
+  return rows.flatMap(({ id, vendor, ...claim }) => {
+    const issuer = issuerKey(vendor)
+    // Two documents from one issuer on one claim are still one amount.
+    if (!issuer || seen.has(`${id}|${issuer}`)) return []
+    seen.add(`${id}|${issuer}`)
+    return [{ issuer, ...claim }]
+  })
+}
+
+/** Recheck at confirmation too. A suggestion can predate a change to the household. `usual`: who to take a blank answer to be, as the list of suggestions does. */
+async function onlyClaimant(db: Tx, claim: NewClaim, usual?: { claimant: Claimant, childId: string | null } | null) {
   const { personId, year, code } = claim
   const rules = await rulesIn(db, year)
   const allowed = rules && claimantsIn(findRelief(rules, code)?.eligibility)
   const household = await householdForClaims(db, personId, year)
-  return resolveClaimant(allowed, household, claim)
+  return resolveClaimant(allowed, household, claim, usual)
 }
 
 async function checkChild(db: Tx, childId: string | null | undefined): Promise<void> {
@@ -112,12 +129,14 @@ interface Held { reason: Hold, message: string }
  * looks like another one kept twice: both copies may carry the same suggestion, and confirming both would count one bill twice.
  * A claim a person adds by hand is theirs to make, so only this step is held back.
  */
-async function settled(tx: Tx, claim: ClaimRow): Promise<{ held: Held } | { claimant: Claimant, childId: string | null }> {
-  const linked = await tx.select({ id: documentLinks.documentId }).from(documentLinks).where(eq(documentLinks.claimId, claim.id))
+async function settled(tx: Tx, claim: ClaimRow, usual: readonly UsualAmount[]): Promise<{ held: Held } | { claimant: Claimant, childId: string | null }> {
+  const linked = await tx.select({ id: documentLinks.documentId, vendor: documents.vendor, binnedAt: documents.binnedAt }).from(documentLinks)
+    .innerJoin(documents, eq(documents.id, documentLinks.documentId)).where(eq(documentLinks.claimId, claim.id))
   if ((await keptTwice(tx, claim.personId, linked.map(l => l.id))).size) {
     return { held: { reason: 'duplicate', message: 'Its document may be kept twice. Open the document in Records and say which copy to keep, then confirm.' } }
   }
-  const { claimant, childId, claimantProblem } = await onlyClaimant(tx, claim)
+  const vendors = linked.flatMap(l => l.vendor && !l.binnedAt ? [l.vendor] : [])
+  const { claimant, childId, claimantProblem } = await onlyClaimant(tx, claim, usualWho(usual, vendors, claim.code))
   if (claimantProblem) return { held: { reason: blockedClaimant(claimantProblem) ? 'nobody' : 'who', message: claimantProblem } }
   if (!claimant || (claimant === 'child' && !childId)) return { held: { reason: 'who', message: 'Say who this claim was for first.' } }
   return { claimant, childId }
@@ -129,7 +148,7 @@ export async function confirmClaim(db: Db, id: string): Promise<void> {
     const [row] = await tx.select().from(claims).where(eq(claims.id, id)).for('update')
     const claim = found(row, 'claim')
     if (claim.status === 'confirmed') return
-    const answer = await settled(tx, claim)
+    const answer = await settled(tx, claim, await usualAmounts(tx, claim.personId, claim.year))
     if ('held' in answer) throw refuse(answer.held.message, 409)
     await tx.update(claims).set({ status: 'confirmed', ...answer }).where(eq(claims.id, id))
   })
@@ -159,12 +178,15 @@ export async function confirmMany(db: Db, personId: string, claimIds: readonly s
   if (!ids.length) return result
   return db.transaction(async (tx) => {
     const rows = await tx.select().from(claims).where(and(eq(claims.personId, personId), inArray(claims.id, ids))).orderBy(claims.id).for('update')
+    // Read before anything is confirmed: every ticked claim is judged by what the list showed, not by the claims confirmed beside it.
+    const usual = new Map<number, UsualAmount[]>()
+    for (const year of new Set(rows.map(r => r.year))) usual.set(year, await usualAmounts(tx, personId, year))
     for (const id of ids) {
       const claim = rows.find(r => r.id === id)
       if (!claim) result.left.push({ id, reason: 'gone', message: 'It was removed.' })
       else if (claim.status === 'confirmed') result.already.push(id)
       else {
-        const answer = await settled(tx, claim)
+        const answer = await settled(tx, claim, usual.get(claim.year) ?? [])
         if ('held' in answer) result.left.push({ id, ...answer.held })
         else {
           await tx.update(claims).set({ status: 'confirmed', ...answer }).where(eq(claims.id, id))
