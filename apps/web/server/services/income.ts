@@ -1,10 +1,10 @@
 import { employmentIncome, type Job } from '@relio/tax-engine'
 import { rulesFor } from '@relio/tax-rules'
-import { and, asc, eq, inArray, ne } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, ne } from 'drizzle-orm'
 import type { Db } from '../../db/client'
 import { incomeEvents, incomeSources, sourceYears } from '../../db/schema'
 import type { IncomeEntry } from '../../shared/chat'
-import { found, refuse, yearOf, type Tx } from './common'
+import { found, refuse, todayInMalaysia, yearOf, type Tx } from './common'
 import { getTaxpayer } from './people'
 
 type Source = typeof incomeSources.$inferSelect
@@ -104,8 +104,7 @@ export type SourcePatch = Partial<Pick<Source, 'name' | 'startDate' | 'endDate' 
 
 export async function updateSource(db: Db, id: string, patch: SourcePatch): Promise<void> {
   await db.transaction(async (tx) => {
-    const [row] = await tx.select().from(incomeSources).where(eq(incomeSources.id, id)).for('update')
-    const next = { ...found(row, 'income'), ...patch }
+    const next = { ...await lockSource(tx, id), ...patch }
     checkDates(next.startDate, next.endDate)
     if (patch.startDate !== undefined && next.kind !== 'job') {
       const first = earliest(await entryDates(tx, id))
@@ -115,13 +114,46 @@ export async function updateSource(db: Db, id: string, patch: SourcePatch): Prom
   })
 }
 
-export async function removeSource(db: Db, id: string): Promise<void> {
-  await db.delete(incomeSources).where(eq(incomeSources.id, id))
+/** An income that is recorded and counts. One that was removed is left out of everything until it is put back. */
+const live = isNull(incomeSources.removedAt)
+
+/** How long a removed income can still be put back. */
+const KEEP_REMOVED_MS = 30 * 86_400_000
+
+/**
+ * Takes an income out of every year without deleting anything: its pay, entries, yearly figures and the documents attached to it
+ * stay as they are, so putting it back gives exactly what was there. Removing it twice does not start the 30 days again.
+ */
+export async function removeSource(db: Db, id: string, now = new Date()): Promise<void> {
+  await db.update(incomeSources).set({ removedAt: now }).where(and(eq(incomeSources.id, id), live))
+}
+
+/** Undo: the same income again. One that is not removed is left alone, so a second press changes nothing. */
+export async function restoreSource(db: Db, id: string): Promise<void> {
+  const [row] = await db.update(incomeSources).set({ removedAt: null }).where(eq(incomeSources.id, id)).returning({ id: incomeSources.id })
+  found(row, 'income')
+}
+
+export interface RemovedSource { id: string, kind: Source['kind'], name: string, removedOn: string, goesOn: string }
+
+/** What a person removed and can still put back, newest first, with the day each is deleted for good. */
+export async function removedSources(db: Db, personId: string): Promise<RemovedSource[]> {
+  const rows = await db.select().from(incomeSources).where(and(eq(incomeSources.personId, personId), isNotNull(incomeSources.removedAt)))
+    .orderBy(desc(incomeSources.removedAt), asc(incomeSources.id))
+  return rows.flatMap(({ id, kind, name, removedAt }) => removedAt
+    ? [{ id, kind, name, removedOn: todayInMalaysia(removedAt), goesOn: todayInMalaysia(new Date(removedAt.getTime() + KEEP_REMOVED_MS)) }]
+    : [])
+}
+
+/** Deletes for good, with everything it had, what was removed long enough ago that Undo is out of reach. */
+export async function purgeRemovedSources(db: Db, now: Date): Promise<number> {
+  const rows = await db.delete(incomeSources).where(lt(incomeSources.removedAt, new Date(now.getTime() - KEEP_REMOVED_MS))).returning({ id: incomeSources.id })
+  return rows.length
 }
 
 /** Holds an income until the end of the transaction, so that what is checked about it is still true when it is written. */
 export async function lockSource(tx: Tx, id: string): Promise<Source> {
-  const [row] = await tx.select().from(incomeSources).where(eq(incomeSources.id, id)).for('update')
+  const [row] = await tx.select().from(incomeSources).where(and(eq(incomeSources.id, id), live)).for('update')
   return found(row, 'income')
 }
 
@@ -223,7 +255,7 @@ export interface SourceInYear {
 }
 
 export async function sourcesOf(db: Tx, personId: string) {
-  const sources = await db.select().from(incomeSources).where(eq(incomeSources.personId, personId))
+  const sources = await db.select().from(incomeSources).where(and(eq(incomeSources.personId, personId), live))
     .orderBy(asc(incomeSources.startDate), asc(incomeSources.createdAt), asc(incomeSources.id))
   const ids = sources.map(s => s.id)
   const events = ids.length

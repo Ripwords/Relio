@@ -158,7 +158,7 @@ export async function linkToClaim(db: Tx, documentId: string, claimId: string): 
 }
 
 export async function linkToSource(db: Tx, documentId: string, sourceId: string): Promise<void> {
-  const [source] = await db.select({ personId: incomeSources.personId }).from(incomeSources).where(eq(incomeSources.id, sourceId))
+  const [source] = await db.select({ personId: incomeSources.personId }).from(incomeSources).where(and(eq(incomeSources.id, sourceId), isNull(incomeSources.removedAt)))
   await sameOwner(db, documentId, found(source, 'income'))
   await db.insert(documentLinks).values({ documentId, sourceId }).onConflictDoNothing()
   await db.update(documents).set({ kind: 'income' }).where(eq(documents.id, documentId))
@@ -238,7 +238,7 @@ async function list(db: Tx, vault: Vault | null, filter: DocumentFilter): Promis
   const links = await db.select({
     documentId: documentLinks.documentId, claimId: claims.id, code: claims.code, status: claims.status,
     sourceId: incomeSources.id, sourceName: incomeSources.name,
-  }).from(documentLinks).leftJoin(claims, eq(claims.id, documentLinks.claimId)).leftJoin(incomeSources, eq(incomeSources.id, documentLinks.sourceId))
+  }).from(documentLinks).leftJoin(claims, eq(claims.id, documentLinks.claimId)).leftJoin(incomeSources, and(eq(incomeSources.id, documentLinks.sourceId), isNull(incomeSources.removedAt)))
     .where(inArray(documentLinks.documentId, rows.map(r => r.id)))
   const payOf = new Map((await db.select().from(documentPay).where(inArray(documentPay.documentId, kept.filter(r => r.kind === 'income').map(r => r.id))))
     .map(({ documentId, readAt: _, ...figures }) => [documentId, figures]))

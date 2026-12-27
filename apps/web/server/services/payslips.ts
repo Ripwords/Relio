@@ -98,7 +98,7 @@ function settle(own: readonly Slip[], saidDifferent: (a: Slip, b: Slip) => boole
  */
 export async function payslipMonths(db: Tx, personId: string, year: number, today: string): Promise<JobPayslips[]> {
   const periods = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`)
-  const everyJob = await db.select().from(incomeSources).where(and(eq(incomeSources.personId, personId), eq(incomeSources.kind, 'job')))
+  const everyJob = await db.select().from(incomeSources).where(and(eq(incomeSources.personId, personId), eq(incomeSources.kind, 'job'), isNull(incomeSources.removedAt)))
     .orderBy(incomeSources.startDate, incomeSources.createdAt, incomeSources.id)
   const jobs = everyJob.filter(j => j.startDate.slice(0, 4) <= String(year) && (j.endDate === null || j.endDate.slice(0, 4) >= String(year)))
   if (!jobs.length) return []
@@ -114,8 +114,10 @@ export async function payslipMonths(db: Tx, personId: string, year: number, toda
   const slips = everySlip.filter(s => s.period?.startsWith(`${year}-`))
   const ids = slips.map(s => s.id)
   const links = everySlip.length
+    // A payslip attached to an income that was removed is attached to nothing, as it would be had the income been deleted.
     ? await db.select({ documentId: documentLinks.documentId, sourceId: documentLinks.sourceId }).from(documentLinks)
-        .where(and(inArray(documentLinks.documentId, everySlip.map(s => s.id)), isNotNull(documentLinks.sourceId)))
+        .innerJoin(incomeSources, and(eq(incomeSources.id, documentLinks.sourceId), isNull(incomeSources.removedAt)))
+        .where(inArray(documentLinks.documentId, everySlip.map(s => s.id)))
     : []
   // What the person said in Records about two documents that looked like one holds here too.
   const different = new Set((ids.length ? await db.select().from(documentDistinct).where(inArray(documentDistinct.a, ids)) : []).map(({ a, b }) => `${a} ${b}`))

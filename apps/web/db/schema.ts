@@ -73,6 +73,8 @@ export const incomeSources = pgTable('income_sources', {
   /** Side income only. Null until answered. */
   isRegular: boolean('is_regular'),
   oneOffReason: text('one_off_reason'),
+  /** Set while it is removed and can still be put back. It counts for nothing until then. */
+  removedAt: at('removed_at'),
   createdAt: createdAt(),
 }, t => [
   index('income_sources_person').on(t.personId),

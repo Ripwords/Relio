@@ -608,7 +608,21 @@ Relio keeps estimating EPF and SOCSO until you fill in those two boxes, and Home
 
 ### Correct or remove income
 
-On the Income page, press any pay, bonus, payment or cost to change or remove it. Press **Edit** on a card to change the name, dates and yearly figures. **Remove** there deletes the whole income with everything in it, in every year.
+On the Income page, press any pay, bonus, payment or cost to change or remove it. Press **Edit** on a card to change the name, dates and yearly figures.
+
+**Removing one line.** **Remove** asks first. The message afterwards says what was removed, with **Undo**, which puts the same line back.
+
+**Removing a whole job or income.** Press **Edit** on its card, then **Remove this job** or **Remove this income** at the bottom of the form, away from **Save**. Relio asks first. The income then stops counting in every year, with its pay, bonuses, payments, costs and yearly figures. Its payslips and other documents stay in Records and are no longer shown as proof for it. You can put it back in two ways:
+
+- **Undo** in the message shown for about 10 seconds.
+- After that, at the bottom of the Income page, in whichever year you have open: a line such as "Removed · Contoso Sdn Bhd · kept until 26 Jan 2027" with **Undo**.
+
+Putting it back restores exactly what was there: the same pay lines, bonuses, payments, costs, yearly figures and attached payslips, so every total is the same as before. Thirty days after you removed it, it is deleted for good and the line disappears. While it is removed, it cannot be changed, and a person who has only removed income counts as having no income records.
+
+**Two things the form tells you before you save.**
+
+- Adding monthly pay from a date that already has one replaces the earlier amount. The form says so first, such as "You already have RM 5,000 a month from 1 Jul 2026. Saving replaces it with this amount."
+- Emptying a year's total, or the total income from the EA form, takes that figure away. The form says what was there and what is used instead, such as "Saving removes the total of RM 900 for 2025. Your payments and costs are used instead."
 
 ## Claim a relief
 
