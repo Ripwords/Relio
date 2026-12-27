@@ -4,3 +4,66 @@
 /* White text on the default teal, and the default yellow on white, are too faint to read. */
 :root { --ui-primary: var(--ui-color-primary-700); --ui-warning: var(--ui-color-warning-700); }
 .dark { --ui-primary: var(--ui-color-primary-400); --ui-warning: var(--ui-color-warning-400); }
+
+.settings-row {
+  @apply grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_1.25rem] items-center gap-x-3 gap-y-0.5 py-3 text-left focus-visible:outline-2 focus-visible:outline-primary;
+}
+.settings-row > :last-child {
+  @apply col-start-2 row-span-2 row-start-1;
+}
+@media (min-width: 40rem) {
+  .settings-row {
+    grid-template-columns: 10.25rem minmax(0, 1fr) 1.25rem;
+    min-height: 3.75rem;
+  }
+  .settings-row > :last-child {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}
+
+/* These faces have equal-width digits without forcing wider alternates for 1. */
+.money {
+  font-family: "Helvetica Neue", Arial, sans-serif;
+  font-kerning: none;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.suggestion-list {
+  @apply grid gap-x-2 sm:gap-x-3;
+  grid-template-columns: 1.25rem minmax(0, 1fr) minmax(5rem, max-content) 2.5rem;
+}
+.suggestion-list.single {
+  grid-template-columns: 0 minmax(0, 1fr) minmax(5rem, max-content) 2.5rem;
+}
+.suggestion-row {
+  @apply col-span-full grid min-h-14 grid-cols-subgrid items-center py-2.5;
+}
+.suggestion-text {
+  @apply col-start-2 col-end-4 grid min-h-11 min-w-0 grid-cols-subgrid items-center text-left wrap-anywhere;
+}
+.suggestion-text[aria-expanded] { grid-column-end: 5; }
+.single .suggestion-text, .single .suggestion-extra {
+  grid-column-start: 1;
+}
+.single .suggestion-text > :first-child { grid-column: span 2; }
+.suggestion-extra {
+  @apply col-start-2 col-end-5 mt-2 min-w-0 justify-self-start wrap-anywhere;
+}
+.suggestion-tick {
+  @apply col-start-1 self-center;
+}
+.suggestion-tick [data-slot="base"]::before {
+  content: "";
+  position: absolute;
+  inset: -10px -6px;
+}
+
+/* Text, a right-aligned amount and (where present) the row action. */
+.value-row {
+  @apply grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3;
+}
+.value-row.with-action {
+  grid-template-columns: minmax(0, 1fr) auto 1rem;
+}

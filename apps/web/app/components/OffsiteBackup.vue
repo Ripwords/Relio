@@ -14,11 +14,23 @@ const offsite = computed(() => settings.value?.offsite)
 /** The step in view while connecting. Null shows the choices, or the line once connected. */
 const step = ref<OffsiteProvider | null>(null)
 const now = ref(new Date())
-const line = computed(() => offsite.value ? offsiteLine(offsite.value, now.value) : null)
+const line = computed(() => offsite.value ? offsiteLine(offsite.value, now.value, settingsTime) : null)
 const name = computed(() => {
   const d = offsite.value?.destination
   return d ? d.provider === 's3' ? d.detail ?? 'your storage' : OFFSITE_NAMES[d.provider] : ''
 })
+
+const local = computed(() => settings.value ? backupSummary(settings.value.backup, null) : '')
+const summary = computed(() => {
+  const site = offsite.value
+  if (!site || !settings.value) return local.value
+  const destination = site.inEnv ? 'Off-site' : site.destination ? OFFSITE_NAMES[site.destination.provider] : ''
+  const copy = line.value?.tone === 'problem' ? `${destination} · Copy needs attention`
+    : line.value?.tone === 'waiting' ? `${destination} · Copy pending`
+    : line.value && site.last ? `${destination} · ${settingsTime(new Date(site.last.at))}` : null
+  return backupSummary(settings.value.backup, copy)
+})
+const warning = computed(() => line.value?.tone === 'problem' || ['late', 'failed'].includes(settings.value?.backup.state ?? ''))
 
 // While a test file or the first copy is on its way, the line follows it.
 let watching: ReturnType<typeof setInterval> | undefined
@@ -123,8 +135,9 @@ const tones = { ok: { icon: 'i-lucide-cloud-check', class: 'text-success' }, wai
 </script>
 
 <template>
-  <div v-if="offsite" class="mt-4">
-    <div v-if="step" class="space-y-4 rounded-xl bg-elevated p-4">
+  <SettingsRow v-if="offsite" id="backup" title="Backup" :summary="summary" :warning="warning">
+    <p v-if="summary !== local" class="mb-3 text-sm text-muted">On this server · {{ local }}</p>
+    <div v-if="step" class="space-y-4">
       <div class="flex items-center justify-between gap-3">
         <h3 class="min-w-0 font-medium text-highlighted">{{ OFFSITE_NAMES[step] }}</h3>
         <UButton label="Back" color="neutral" variant="ghost" class="shrink-0" @click="back" />
@@ -175,26 +188,34 @@ const tones = { ok: { icon: 'i-lucide-cloud-check', class: 'text-success' }, wai
     </div>
 
     <template v-else-if="line">
-      <div class="flex items-start gap-3">
+      <details v-if="offsite.inEnv" class="text-sm text-muted">
+        <summary class="cursor-pointer">Technical details</summary>
+        {{ line.text }}
+      </details>
+      <div v-else class="flex items-start gap-3">
         <UIcon :name="tones[line.tone].icon" class="mt-0.5 size-5 shrink-0" :class="tones[line.tone].class" />
         <p class="min-w-0" aria-live="polite">{{ line.text }}</p>
       </div>
       <div v-if="offsite.destination && !offsite.inEnv" class="mt-3 flex flex-wrap gap-2">
-        <UButton v-if="line.action?.kind === 'signIn'" :label="offsite.destination.provider === 's3' ? 'Enter the keys again' : 'Sign in again'" :loading="busy" @click="choose(offsite.destination.provider)" />
-        <UButton v-else-if="line.action?.kind === 'retry'" label="Try now" :loading="busy" @click="sendTest()" />
-        <UButton v-else-if="line.action?.kind === 'space'" :to="line.action.url" target="_blank" external label="Free up space" trailing-icon="i-lucide-external-link" />
+        <UButton v-if="line.action?.kind === 'signIn'" variant="outline" :label="offsite.destination.provider === 's3' ? 'Enter the keys again' : 'Sign in again'" :loading="busy" @click="choose(offsite.destination.provider)" />
+        <UButton v-else-if="line.action?.kind === 'retry'" variant="outline" label="Try now" :loading="busy" @click="sendTest()" />
+        <UButton v-else-if="line.action?.kind === 'space'" variant="outline" :to="line.action.url" target="_blank" external label="Free up space" trailing-icon="i-lucide-external-link" />
         <UButton v-if="line.tone === 'ok'" label="Send a test file" color="neutral" variant="outline" :loading="busy" @click="sendTest(true)" />
         <UButton label="Disconnect" color="neutral" variant="ghost" @click="disconnect" />
       </div>
-      <div v-if="offsite.destination && !offsite.keysNoted" class="mt-4 space-y-3 rounded-xl bg-elevated p-4">
-        <p>A restore on another server also needs <b class="wrap-anywhere">ENCRYPTION_KEY</b> and <b class="wrap-anywhere">BACKUP_PASSWORD</b> from this server's .env file. Keep both in a password manager or on paper.</p>
+      <div v-if="offsite.destination && !offsite.keysNoted" class="mt-4 space-y-3 border-t border-default pt-3 text-sm">
+        <p>Save both restore keys in a password manager or on paper.</p>
+        <details>
+          <summary class="cursor-pointer">Technical details</summary>
+          Keep <b>ENCRYPTION_KEY</b> and <b>BACKUP_PASSWORD</b> from this server’s .env file.
+        </details>
         <UButton label="I have both" color="neutral" variant="outline" :loading="busy" @click="act(() => send('/api/offsite/keys-noted', 'POST'))" />
       </div>
     </template>
 
     <template v-else>
-      <h3 class="font-medium text-highlighted">Keep a copy away from this server</h3>
-      <p class="text-sm text-muted">Encrypted before it leaves. Choose where:</p>
+      <h3 class="font-medium text-highlighted">Keep an off-site copy</h3>
+      <p class="text-sm text-muted">Encrypted before it leaves this server.</p>
       <ul class="mt-1 divide-y divide-default">
         <li v-for="c in choices" :key="c.provider">
           <button type="button" class="flex min-h-12 w-full items-center justify-between gap-4 py-2 text-left" @click="choose(c.provider)">
@@ -207,5 +228,5 @@ const tones = { ok: { icon: 'i-lucide-cloud-check', class: 'text-success' }, wai
         {{ missing.text }} <ULink :to="`${OFFSITE_GUIDE}${missing.anchor}`" target="_blank" class="text-primary underline">{{ missing.link }}</ULink>
       </p>
     </template>
-  </div>
+  </SettingsRow>
 </template>

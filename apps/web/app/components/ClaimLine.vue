@@ -43,7 +43,7 @@ async function remove(): Promise<void> {
 </script>
 
 <template>
-  <div class="flex items-center gap-3" :class="{ 'py-2': !summary, 'flex-wrap': blocked }">
+  <div class="gap-y-2" :class="summary ? 'flex flex-wrap items-center' : 'value-row py-2'">
     <button v-if="summary" type="button" class="group -mx-2 flex min-h-11 min-w-0 grow items-center gap-2 rounded-md px-2 py-2 text-left hover:bg-elevated focus-visible:outline-2 focus-visible:outline-primary" @click="editing = true">
       <UIcon v-if="counts !== null" :name="counts ? 'i-lucide-circle-check' : 'i-lucide-circle-alert'" class="size-5 shrink-0 self-start mt-0.5" :class="counts ? 'text-success' : 'text-warning'" />
       <span class="min-w-0 grow">
@@ -62,8 +62,8 @@ async function remove(): Promise<void> {
       <span v-else-if="result === 'needsInfo'" class="block text-sm text-muted">Not counted until a question is answered.</span>
       <span v-if="needs" class="block text-sm text-muted">Still needs: {{ needs }}. <span class="font-medium text-primary">Add it</span></span>
     </button>
-    <span v-if="!summary" class="shrink-0 tabular-nums">{{ rm(claim.amountSen) }}</span>
-    <ClaimantNotice v-if="blocked && claim.claimantProblem" class="basis-full" :problem="claim.claimantProblem" :year="view.year" />
+    <span v-if="!summary" class="money">{{ rm(claim.amountSen) }}</span>
+    <ClaimantNotice v-if="blocked && claim.claimantProblem" class="col-span-full basis-full" :problem="claim.claimantProblem" :year="view.year" />
     <UModal v-model:open="editing" title="Change this claim" :description="claim.name">
       <template #body>
         <section v-if="needs" class="mb-5 space-y-3 rounded-lg bg-elevated p-3" aria-label="What this claim still needs">

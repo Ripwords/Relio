@@ -201,6 +201,13 @@ describe('confirming several suggested claims in one press', () => {
   const statusOf = async (id: string) => (await db.select().from(claims).where(eq(claims.id, id)))[0]?.status
   const view = () => yearView(db, person, 2026, '2026-12-25')
 
+  it('pairs a suggestion with the date and issuer of its linked receipt', async () => {
+    const c = await claim('suggested', {}, { documentDate: '2026-11-11' })
+    expect((await view()).suggestions.find(s => s.id === c.id)).toMatchObject({
+      bill: { date: '2026-11-11', issuer: 'Telco Mobile Sdn Bhd' },
+    })
+  })
+
   it('confirms those that pass and says why each of the others cannot be', async () => {
     const child = (await addChild(db, { name: 'Ben', birthDate: '2020-01-01', claimedBy: person })).id
     await addChild(db, { name: 'Cal', birthDate: '2022-01-01', claimedBy: person })

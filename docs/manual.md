@@ -39,7 +39,7 @@ The password always works. The sign-in page shows two more buttons only when the
 - **Sign in with Google.** Choose your Google account. Only the addresses listed on the server get in. Anyone else sees "This Google account is not allowed here." To add or remove an address, see [Set up Sign in with Google](sign-in-with-google.md).
 - **Sign in with a passkey.** Your device asks for your fingerprint, face or PIN. The button appears once someone has added a passkey, and only when Relio is open at its own HTTPS address. See [what passkeys need](passkeys.md).
 
-To add a passkey, sign in, open **Settings** and press **Add a passkey** under **Sign-in**. Type a name for the device, such as "Laptop", and follow your device's prompt. Add one on each device you use.
+To add a passkey, sign in, open **Settings → Safety → Sign-in** and press **Add a passkey**. Type a name for the device, such as "Laptop", and follow your device's prompt. Add one on each device you use.
 
 Everyone who signs in sees the same records, whichever way they signed in.
 
@@ -55,7 +55,7 @@ If a sign-in fails, the page says why in one line. After 10 failed attempts in 1
 | **Year** | Reliefs, claims, income and filing figures for one tax year |
 | **Add** | New documents and claims, and a way to your income |
 | **Income** (from Home, Year or Add) | Every job, side gig and other income for one year |
-| **Settings** (the gear) | People, keeping documents, your email, adding from your phone, AI reading, tax rules, backup |
+| **Settings** (the gear) | Documents, tax return, safety and sign-out |
 
 If you have added your spouse, choose whose tax you are looking at. Choose the year too: the list has every year Relio has tax rules for, from the earliest up to this year, newest first, and a later year once something is recorded in it.
 
@@ -97,7 +97,7 @@ Adding the same file twice keeps one copy. Relio opens the one you have, and say
 
 When you are at a computer and the receipt or PDF is on your phone, there is nothing to set up:
 
-1. On the computer, open **Add** and press **Add from your phone**. A code appears. The same code is in **Settings**, under **Add from your phone**, behind **Show the code**.
+1. On the computer, open **Add** and press **Add from your phone**. A code appears. You can also open **Settings → Documents → Phone** and press **Show the code**.
 2. Point your phone's camera at the code and tap the link it shows. A page opens on the phone. It does not ask you to sign in.
 3. On the phone, tap **Take a photo** or **Choose files**. You can choose several at once, and add more after. Each file shows how much of it has been sent, then **Sent**. The line above the list counts them, such as "12 sent, 3 not sent", and a file that was not sent says why under its name. If the connection dropped, tap **Try again** beside that line: it sends every file that did not get through.
 4. On the computer, each file appears under the code as it arrives: **Arriving**, then **Added**, or **Already in Relio** for a copy of a file you have. A file that could not be kept says why. The line under the list counts them, such as "11 added, 1 already in Relio, 1 arriving".
@@ -120,7 +120,7 @@ Set this up once and you can share a photo or PDF from any app straight to Relio
 
 ![The page after sharing files from an Android phone](images/share.png)
 
-The steps are also in **Settings**, under **Add from your phone**: open **Set up sharing from your phone**. It has buttons to copy what you need. Do the steps on the phone itself. Relio must have an address starting with `https://`.
+In **Settings → Documents → Phone**, open **Set up sharing from your phone** for the steps. It has buttons to copy what you need. Do the steps on the phone itself. Relio must have an address starting with `https://`.
 
 **Android phone**
 
@@ -151,7 +151,7 @@ What to know about the key:
 
 - It can only add documents for the person it was made for. It cannot open or change anything.
 - It is shown once. If you lose it, remove it and make another.
-- **Settings** lists each key with the day it was last used. If you lose the phone, press **Remove** there. Changing the password does not stop a key.
+- **Settings → Documents → Phone** lists each key with the day it was last used. If you lose the phone, press **Remove** there. Changing the password does not stop a key.
 
 ### Find a document
 
@@ -310,7 +310,7 @@ Open it and press **Move to bin**. It stays in the bin for 30 days and is then d
 
 This is optional. Relio can look through a mailbox every hour for payslips, receipts, donations, and insurance and tax statements, then ask which to keep. It works with any mailbox that allows IMAP.
 
-1. Open **Settings** and, under **Email**, press **Connect a mailbox**.
+1. In **Settings → Documents**, press **Email** to connect your first mailbox. If you already have one, open **Email** and press **Connect another mailbox**.
 2. If you have added your spouse, choose whose mailbox it is. What it finds goes to that person's records.
 3. Enter the email address. Relio suggests the mail server. Correct it if your provider uses another one.
 4. Enter the password and press **Connect**.
@@ -323,7 +323,7 @@ The first check goes back to 1 January of the year you connect the mailbox, and 
 
 ### Look through another year
 
-To bring in an earlier year, open **Settings** and, under **Email**, choose the year under **Look through another year** and press **Look through 2025** (the button names the year you chose). When only one year is left to choose, there is just the button.
+To bring in an earlier year, open **Settings → Documents → Email**, choose the year under **Look through another year** and press **Look through 2025** (the button names the year you chose). When only one year is left to choose, there is just the button.
 
 ![Looking through another year, with its progress under the button](images/email-year.png)
 
@@ -352,7 +352,7 @@ When more than one year is waiting, each year's heading has a tick box and says 
 - **Set aside** emails move to the bottom of the page for 30 days. Open one and press **Bring back** if you change your mind.
 - When files go to another year's records than this one, the message says how many went to each: "12 files to 2025, 30 to 2026".
 - **Undo**, in the message that appears, puts everything back as it was.
-- **Skip this sender**, inside an email, sets aside everything from that address, now and later. To undo it, open the mailbox in **Settings**.
+- **Skip this sender**, inside an email, sets aside everything from that address, now and later. To undo it, open **Settings → Documents → Email**, press the mailbox and choose **Show again**.
 
 ### Files that need a password
 
@@ -371,7 +371,7 @@ For a locked file already in Records, open it and press **Read the details for m
 
 ### Saved file passwords
 
-**Settings** lists the passwords Relio has saved under **File passwords**, for each person who has any.
+Open **Settings → Documents → File passwords**. With no saved passwords, this opens **Add a password**. Otherwise you see the saved passwords for each person.
 
 - **What each one is for.** A row says what the password opens, such as "Opens 11 payslips from Contoso Sdn Bhd" or "Opens 3 files", and when it was last used. "No kept file needs it" means it has only opened files in emails, or files that are deleted now. One saved before Relio began counting shows the day it was saved until it opens a file again, and then "Opens at least 3 files".
 - **A long list** shows each person's first five. Press **Show N more** under them for the rest.
@@ -387,7 +387,7 @@ To change a password, remove it and add the new one.
 
 **A work mailbox** may belong to your employer. Check that they allow this, above all with AI reading on, because an invoice to a client can look like a receipt.
 
-If the password stops working, Home tells you. Open the mailbox in **Settings** and press **Enter the password**. **Disconnect** deletes the password and the emails still waiting. What you kept stays.
+If the password stops working, Home tells you. In **Settings → Documents → Email**, open the mailbox and press **Enter the password**. **Disconnect** deletes the password and the emails still waiting. What you kept stays.
 
 ## Add your income
 
@@ -614,11 +614,15 @@ To change or remove a claim, open it on the Year page or under **Tax relief** on
 
 A claim suggested by [AI reading](#let-ai-read-a-receipt) or [Chat](#chat) counts for nothing until you confirm it. Suggested claims are listed on Home, on the Year page, on their document in Records and in the chat that suggested them, under a heading such as **4 suggestions · not counted yet**. Relio never confirms one for you.
 
-1. Look at the two groups. Each claim says why it is in its group.
+1. On Home, Year and in Records, check **Looks right** and **Check these**. Each claim says why it is there. Chat keeps claims with the reply that suggested them.
 2. Tick or untick any claim. The box beside a group's name ticks or unticks the whole group.
-3. Press **Confirm N**. N is the number ticked. Only the ticked claims are confirmed. With more than five suggestions the button stays at the bottom of the screen.
+3. Press **Confirm N**. N is the number ticked. Only the ticked claims are confirmed. On Home and Year, the button stays at the bottom of the screen when more than five claims are waiting.
 
 With one suggestion there are no tick boxes, only **Confirm**.
+
+**Repeat bills.** A line such as **7 × RM 14.84** shows the total **RM 103.88**. Tick it to select all seven, or press the line to see each bill’s date, tick box and document icon. A dash in the box means some are ticked. **Confirm N** counts individual claims, even when the line is closed.
+
+Bills group when the issuer, relief, amount, reason, year and person the claim is for match. Different amounts, missing issuers, questions and blocked claims stay separate. A bill without a date says **Undated**. Press an individual claim to edit it, or use **Edit** in Chat.
 
 | Group | Ticked to begin with | What is in it |
 |---|---|---|
@@ -774,13 +778,13 @@ Press a row to open that year. It does the same as choosing the year at the top 
 
 ### Your spouse
 
-1. Open **Settings** and press **Add your spouse**.
+1. Open **Settings → Tax return → People** and press **Add your spouse**.
 2. Enter the year you married under **Married since**, as four digits. It cannot be a year that has not come yet. You are married from that year on and single before it, for both of you, in every year that has no answer of its own. No relief for a spouse is given in an earlier year.
 3. Add their income, documents and claims in the same way as yours. Choose their name first.
 
 Once your spouse has income or answers of their own, your details show those and say **From** their name **’s records**, in the years you were married. To change one, choose their name first.
 
-To change the year you married, open **Settings**, press your spouse's name and change **Married since**. If you added your spouse before Relio asked for it, enter it there. Until then, each year without an answer asks for your marital status.
+To change the year you married, open **Settings → Tax return → People**, press your spouse's name and change **Married since**. If you added your spouse before Relio asked for it, enter it there. Until then, each year without an answer asks for your marital status.
 
 Relio keeps one spouse and one year of marriage. If you marry again, set the marital status of the years of your first marriage yourself on the Year page.
 
@@ -788,7 +792,7 @@ The Year page then compares your two returns. It always says whether to file sep
 
 ### Your children
 
-1. Open **Settings** and press **Add a child**.
+1. Open **Settings → Tax return → People** and press **Add a child**.
 2. On the Year page, open the child's details. Check whether they are studying, registered as disabled or married.
 3. Set **Claimed by you** to all, half or none. Your spouse gets the rest automatically.
 
@@ -822,7 +826,7 @@ Relio keeps documents until 31 December, 7 years after the year you file. If you
 
 This is Relio's own setting, not a statement of the law. You may need to keep some documents for longer.
 
-Nothing is deleted without asking you. When documents have been kept long enough, **Settings** lists the years, with a **Download** button for each, and two choices:
+Nothing is deleted without asking you. When documents have been kept long enough, **Settings → Safety → Keeping documents** lists the years, with a **Download** button for each, and two choices:
 
 - **Keep them another year.** Relio asks again next year.
 - **Move to bin.** They are deleted for good after 30 days.
@@ -836,7 +840,7 @@ This is optional and off until you add a service. It fills in the shop, date and
 You can use Anthropic Claude, OpenAI, Google Gemini, DeepSeek, xAI Grok, OpenRouter, or another service that offers an OpenAI-compatible API. To turn it on:
 
 1. Get an API key from the service. It charges you for what you use.
-2. Open **Settings** and, under **AI reading**, press **Choose a service**.
+2. In **Settings → Documents**, press **AI reading** to choose a service.
 3. Pick the service and enter the key. For **Another service**, also enter its web address, which must be public and start with `https://`.
 4. Choose a model from the list, or type its name, then press **Check and turn on**.
 
@@ -846,7 +850,7 @@ To use it, open a document in **Records** and press **Read the details for me**.
 
 **What leaves your server.** Only the documents you ask it to read, one at a time (**Read N payslips** and **Read N documents for me** send each of those N files, one after another, only after you press the button), [emails that look like tax documents](#find-documents-in-your-email) if you connect a mailbox, what you use in [Chat](#what-chat-sends), and any text, PDF or LHDN change you ask it to [compare with the rules](#update-rules-from-a-text-or-pdf). They go only to the service in use. The service's own terms decide how long it keeps them and whether it trains on them, so read those first. With some Claude models, if the model declines to read a document, another Anthropic model may read it instead.
 
-**More than one service.** You can save several, but only one is in use. Press a service to change its model, use it, or remove it with its key. To replace a key, remove the service and add it again. **Turn off** stops AI reading and Chat, and keeps your saved services.
+**More than one service.** You can save several, but only one is in use. Open **Settings → Documents → AI reading** and press a saved service to change its model, use it, or remove it with its key. To replace a key, remove the service and add it again. **Turn off** stops AI reading and Chat, and keeps your saved services.
 
 ## Chat
 
@@ -861,7 +865,7 @@ Say what happened in your own words, and Chat works out what to record. It needs
 
 A message can have up to 4,000 characters and 10 files. If a file cannot be added, nothing is sent and your message stays in the box.
 
-**Claims.** With one claim, press **Confirm** to count it. With two or more, tick the ones that are right and press **Confirm N**, as in [Confirm suggested claims](#confirm-suggested-claims): claims that look right are ticked to begin with, and each says why. **Edit** corrects a claim first, **Remove** removes it and **Document** opens its document. A claim whose document [may be kept twice](#possible-duplicates) cannot be ticked and has **Check it** to open that document. Relio asks [who a claim was for](#claim-a-relief) in the claim's row, only when there is a choice. A claim with no possible answer cannot be ticked and shows what to check. Read any line about something to check, because Relio cannot check it for you. One that several claims share is shown once, above them.
+**Claims.** With one claim, press **Confirm** to count it. With two or more, tick the ones that are right and press **Confirm N**, as in [Confirm suggested claims](#confirm-suggested-claims): claims that look right are ticked to begin with, and each says why. **Edit** corrects a claim first, **Remove** removes it and the document icon opens its document. A claim whose document [may be kept twice](#possible-duplicates) cannot be ticked and has **Check it** to open that document. Relio asks [who a claim was for](#claim-a-relief) in the claim's row, only when there is a choice. A claim with no possible answer cannot be ticked and shows what to check. Read any line about something to check, because Relio cannot check it for you. One that several claims share is shown once, above them.
 
 **What a claim is worth.** The card says how much tax confirming takes off, on the income recorded so far. "At least" means one of the claims still needs an answer. If a relief's limit leaves out part or all of a claim, the claim says how much would count. Relio works these figures out itself. They do not come from the AI service.
 
@@ -953,25 +957,36 @@ If the Act is listed but something is missing or different, the year stays as it
 
 ![The Settings page](images/settings.png)
 
-- **People.** Press a name to correct it or the date of birth. You can remove anyone except yourself, but not someone who still has records.
-- **Keeping documents.** See [Keep documents for 7 years](#keep-documents-for-7-years).
-- **Email.** Connects a mailbox, checks it now, or disconnects it, lists the senders you skip, and looks through another year of email in every mailbox. See [Find documents in your email](#find-documents-in-your-email).
-- **File passwords.** Lists the passwords saved for locked files, with what each one opens. See [Saved file passwords](#saved-file-passwords).
-- **Add from your phone.** **Show the code** lets a phone add photos and PDFs after scanning it. **Set up sharing from your phone** has the one-time steps for an Android phone or iPhone, and the keys iPhones use are listed below it. See [Add from your phone](#add-from-your-phone).
-- **AI reading.** See [Let AI read a receipt](#let-ai-read-a-receipt).
-- **Tax rules.** Opens the rules behind your estimate. See [See and change the tax rules](#see-and-change-the-tax-rules).
-- **Backup.** Shows when the last backup ran and whether it worked, and keeps a copy away from the server. See [Keep a copy of the backup away from the server](#keep-a-copy-of-the-backup-away-from-the-server). Home also warns you if a backup fails or backups stop. To run or restore one, see [Back up](../README.md#back-up) and [Restore](../README.md#restore).
-- **Sign-in.** With only the password set up, one line says so and links to the two guides. Otherwise it says how you signed in and which ways in are on. Google shows **On**, **Off** or **Not working** with what to fix, and the addresses allowed to sign in. Those are set on the server, so they cannot be changed here. Below it are the passkeys, each with the day it was added and last used.
+Choose **Documents**, **Tax return** or **Safety** from the side list, or the jump links at the top on a phone. Each row shows its current state. Press it to see the controls. A plus opens setup directly.
+
+**Documents**
+
+- **Email** shows the latest check or a problem. Press a mailbox to check it now, manage skipped senders or disconnect. **Look through another year** covers every mailbox. See [Find documents in your email](#find-documents-in-your-email).
+- **Phone** opens **Show the code**, iPhone keys and **Set up sharing from your phone**. See [Add from your phone](#add-from-your-phone).
+- **File passwords** shows how many are saved. See [Saved file passwords](#saved-file-passwords).
+- **AI reading** shows the service in use. See [Let AI read a receipt](#let-ai-read-a-receipt).
+
+**Tax return**
+
+- **People** lets you add a spouse or child. Press a name to correct it or the date of birth. You can remove anyone except yourself, but only if they have no records.
+- **Tax rules** opens the reliefs, limits and rates behind your estimate. See [See and change the tax rules](#see-and-change-the-tax-rules).
+
+**Safety**
+
+- **Backup** shows the latest backup or off-site copy. Open it for both, including problems and how to fix them. Home also warns you if backups fail or stop. See [Keep a copy away from the server](#keep-a-copy-of-the-backup-away-from-the-server), [Back up](../README.md#back-up) and [Restore](../README.md#restore).
+- **Sign-in** lists the ways in. With only a password set up, open it for the Google and passkey guides. Otherwise it shows how you signed in, the allowed Google addresses and when each passkey was added and last used. Google addresses are set on the server. Open **Technical details** for setup errors.
   - **Add a passkey** is shown when Relio is open at its HTTPS address. Otherwise one line says what passkeys need.
   - **Remove** stops a passkey at once and signs out every device that signed in with it. **Undo**, in the message shown for about 10 seconds, puts it back. Removing the passkey you signed in with asks first, then signs you out, with no Undo.
   - Removing a Google address from the server's list signs that person out. Neither changes the password or signs anyone else out.
-- **Sign out.** Do this on a shared computer or phone. Changing the password on the server signs out every device, however it signed in, but does not stop an iPhone key.
+- **Keeping documents** shows when each year can be reviewed. See [Keep documents for 7 years](#keep-documents-for-7-years).
+
+**Sign out** is beside the Settings title. Use it on a shared computer or phone. Changing the password on the server signs out every device, however it signed in, but does not stop an iPhone key.
 
 ### Keep a copy of the backup away from the server
 
-The daily backup stays on the server. Under **Backup** you can send a copy of it somewhere else, so that losing the server does not lose the backup. The copy is encrypted before it leaves. One place at a time.
+The daily backup stays on the server. In **Settings → Safety → Backup** you can send a copy of it somewhere else, so that losing the server does not lose the backup. The copy is encrypted before it leaves. One place at a time.
 
-1. Under **Keep a copy away from this server**, choose where.
+1. Under **Keep an off-site copy**, choose where.
    - **Google Drive.** Relio shows an address and a short code. Open the address on any device, type the code and press Allow. The page moves on by itself.
    - **Dropbox.** Press **Open Dropbox**, press Allow there, then paste the code Dropbox shows and press **Connect**.
    - **Other storage.** For Backblaze B2, Cloudflare R2 or any S3 storage. Type the address, the bucket, the key ID and the secret key, and press **Connect**. The secret key is hidden as you type; the eye button shows it. A field that is not right says what it should look like.
@@ -993,9 +1008,9 @@ Afterwards one line says where the copy is, when the last one arrived and how la
 
 **Send a test file** checks the connection at any time, and says when the file arrived. **Disconnect** makes Relio forget the sign-in; the copies already there stay until you delete them yourself.
 
-The first time you connect, Relio reminds you that a restore on another server also needs `ENCRYPTION_KEY` and `BACKUP_PASSWORD` from the server's `.env` file. Keep both in a password manager or on paper, then press **I have both**.
+The first time you connect, open **Technical details** under the reminder to see the two keys needed to restore on another server. You need `ENCRYPTION_KEY` and `BACKUP_PASSWORD` from the server's `.env` file. Keep both in a password manager or on paper, then press **I have both**.
 
-If the line reads "the storage set in .env", whoever runs the server chose the place there, and it is changed there.
+If **Backup** says **Off-site**, open **Technical details**. The storage set in .env is chosen and changed by whoever runs the server.
 
 iCloud Drive is not supported, because Apple has no sign-in a server can keep without your main Apple ID password. Use one of the places above.
 

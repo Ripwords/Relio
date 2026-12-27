@@ -66,7 +66,12 @@ export interface Sorted {
 /** An answer a claim can have to who it was for. */
 export interface WhoAnswer { claimant: Claimant, childId: string | null, name: string | null }
 /** `document`: the one to look at before confirming, which is the copy to settle when it may be kept twice. Null when it has none. */
-export type Suggested = Sorted & { answers: WhoAnswer[], document: string | null }
+export type Suggested = Sorted & {
+  answers: WhoAnswer[]
+  document: string | null
+  /** A single receipt whose issuer and date can identify a repeat, including in chat. */
+  bill: (Pick<Suggestion, 'claimant' | 'childId'> & { issuer: string, date: string | null, childName: string | null }) | null
+}
 
 const AT_LIMIT = 'Relief at its limit'
 

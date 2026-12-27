@@ -34,7 +34,11 @@ export function sortWaiting({ rules, claims: all, household, confirmed, possible
   }), { usual, off: [...offCodes(rules)], full: codes.filter(code => reliefFull(confirmed.reliefs, code)) })
   return sorted.map((s) => {
     const claim = waiting.find(c => c.id === s.id)
-    return { ...s, answers: s.hold === 'who' && claim ? answersFor(rules, claim.code, household) : [], document: claim?.keptTwice ?? claim?.documentIds[0] ?? null }
+    const issuer = claim?.vendors[0]
+    const bill = claim && issuer && claim.documentIds.length === 1
+      ? { issuer, date: claim.documentDate, claimant: claim.claimant, childId: claim.childId, childName: household.children.find(c => c.id === claim.childId)?.name ?? null }
+      : null
+    return { ...s, bill, answers: s.hold === 'who' && claim ? answersFor(rules, claim.code, household) : [], document: claim?.keptTwice ?? claim?.documentIds[0] ?? null }
   })
 }
 

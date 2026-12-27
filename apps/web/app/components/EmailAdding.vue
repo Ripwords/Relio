@@ -21,9 +21,8 @@ const PROBLEMS: Record<MailProblem, string> = {
   ai: 'The AI service stopped part way. Relio goes on within the hour.',
   failed: 'The last check did not finish. Relio tries again every hour.',
 }
-const when = new Intl.DateTimeFormat('en-MY', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kuala_Lumpur' })
-const stateOf = (m: { checking: boolean, problem: MailProblem | null, checkedAt: string | null }): string =>
-  m.checking ? 'Checking now' : m.problem ? PROBLEMS[m.problem] : m.checkedAt ? `Checked ${when.format(new Date(m.checkedAt))}` : 'Not checked yet'
+const stateOf = (m: NonNullable<typeof mailboxes.value>[number]): string =>
+  m.checking ? 'Checking now' : m.problem ? PROBLEMS[m.problem] : m.checkedAt ? `Checked ${settingsTime(new Date(m.checkedAt))}` : 'Not checked yet'
 
 function start(): void {
   if (!person.value) return
@@ -75,10 +74,11 @@ onUnmounted(() => clearInterval(timer))
 </script>
 
 <template>
-  <section id="email" class="scroll-mt-6">
-    <h2 class="font-medium text-highlighted">Email</h2>
-    <p class="mt-1 text-sm text-muted">Relio can look through your email every hour for payslips, receipts and insurance statements, then ask which to keep. It never changes, sends or deletes an email.</p>
-    <ul v-if="mailboxes?.length" class="mt-2 divide-y divide-default">
+  <SettingsRow
+    id="email" title="Email" :summary="mailboxSummary(mailboxes ?? [])" :action="!mailboxes?.length"
+    :warning="mailboxes?.some(m => !m.checking && !!m.problem)" @start="start"
+  >
+    <ul v-if="mailboxes?.length" class="divide-y divide-default">
       <li v-for="m in mailboxes" :key="m.id">
         <button type="button" class="flex min-h-12 w-full items-center justify-between gap-4 py-2 text-left" @click="openId = m.id">
           <span class="min-w-0">
@@ -89,7 +89,7 @@ onUnmounted(() => clearInterval(timer))
         </button>
       </li>
     </ul>
-    <UButton :label="mailboxes?.length ? 'Connect another mailbox' : 'Connect a mailbox'" color="neutral" variant="outline" class="mt-3" @click="start" />
+    <UButton label="Connect another mailbox" color="neutral" variant="outline" class="mt-3" @click="start" />
 
     <div v-if="mailboxes?.length && earlier && (earlier.choices.length || earlier.running.length || earlier.looked.length)" class="mt-5 space-y-2">
       <form v-if="year !== undefined" class="space-y-2" @submit.prevent="lookThrough">
@@ -102,8 +102,8 @@ onUnmounted(() => clearInterval(timer))
         </UFormField>
         <UButton v-else type="submit" :label="`Look through ${year}`" color="neutral" variant="outline" :loading="busy" />
         <p class="text-sm text-muted">
-          {{ mailboxes.length > 1 ? 'In every mailbox, a part with each hourly check.' : 'A part with each hourly check.' }}
-          <template v-if="settings?.reader">Each email that looks like a payslip, receipt or statement is sent to {{ settings.reader.name }} to sort.</template>
+          {{ mailboxes.length > 1 ? 'All mailboxes, in hourly batches.' : 'Checked in hourly batches.' }}
+          <template v-if="settings?.reader">Likely tax emails go to {{ settings.reader.name }}.</template>
         </p>
       </form>
       <ul v-if="earlier.running.length || earlier.looked.length" class="text-sm text-muted" aria-label="Years looked through">
@@ -117,49 +117,49 @@ onUnmounted(() => clearInterval(timer))
       </div>
       <NuxtLink v-if="earlier.running.length || earlier.looked.length" to="/emails" class="inline-flex min-h-11 items-center gap-1 text-sm text-primary">See what was found <UIcon name="i-lucide-arrow-right" class="size-4" /></NuxtLink>
     </div>
+  </SettingsRow>
 
-    <UModal :open="adding !== null" :title="adding?.again ? 'Sign in again' : 'Connect a mailbox'" :description="adding?.again ? adding.address : 'For any mailbox that allows IMAP.'" @update:open="(o: boolean) => { if (!o) adding = null }">
-      <template #body>
-        <form v-if="adding" class="space-y-4" @submit.prevent="connect">
-          <UFormField v-if="people.length > 1 && !adding.again" label="Whose is it?"><USelect v-model="adding.personId" :items="people.map(p => ({ label: p.name, value: p.id }))" class="w-full" /></UFormField>
-          <UFormField v-if="!adding.again" label="Email address"><UInput v-model="adding.address" type="email" autocomplete="off" class="w-full" required maxlength="254" @update:model-value="addressTyped" /></UFormField>
-          <template v-if="adding.host">
-            <UFormField label="Mail server"><UInput v-model="adding.host" autocomplete="off" autocapitalize="off" spellcheck="false" class="w-full" required maxlength="253" @update:model-value="typedHost = true" /></UFormField>
-            <UFormField :label="isGoogle(adding.host) ? 'App password' : 'Password'"><SecretInput v-model="adding.password" class="w-full" required maxlength="500" /></UFormField>
-            <p v-if="isGoogle(adding.host)" class="text-sm text-muted">
-              Google needs a password made just for Relio, not your usual one. Turn on 2-Step Verification, then
-              <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener" class="text-primary underline">make an app password</a> and paste it here.
-            </p>
-          </template>
-          <p v-if="!adding.again" class="text-sm text-muted">
-            Relio goes back to 1 January of this year. <template v-if="settings?.reader">Only emails that look like payslips, receipts or insurance are sent to {{ settings.reader.name }} to sort. The rest never leave your server.</template>
-            <template v-else>Emails are sorted on your server by the words in them. With AI reading on, fewer wrong ones are shown.</template>
-            If this is a work address, check that your employer allows it.
+  <UModal :open="adding !== null" :title="adding?.again ? 'Sign in again' : 'Connect a mailbox'" :description="adding?.again ? adding.address : 'Relio checks IMAP mail hourly without changing it.'" @update:open="(o: boolean) => { if (!o) adding = null }">
+    <template #body>
+      <form v-if="adding" class="space-y-4" @submit.prevent="connect">
+        <UFormField v-if="people.length > 1 && !adding.again" label="Whose is it?"><USelect v-model="adding.personId" :items="people.map(p => ({ label: p.name, value: p.id }))" class="w-full" /></UFormField>
+        <UFormField v-if="!adding.again" label="Email address"><UInput v-model="adding.address" type="email" autocomplete="off" class="w-full" required maxlength="254" @update:model-value="addressTyped" /></UFormField>
+        <template v-if="adding.host">
+          <UFormField label="Mail server"><UInput v-model="adding.host" autocomplete="off" autocapitalize="off" spellcheck="false" class="w-full" required maxlength="253" @update:model-value="typedHost = true" /></UFormField>
+          <UFormField :label="isGoogle(adding.host) ? 'App password' : 'Password'"><SecretInput v-model="adding.password" class="w-full" required maxlength="500" /></UFormField>
+          <p v-if="isGoogle(adding.host)" class="text-sm text-muted">
+            Turn on 2-Step Verification, then
+            <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener" class="text-primary underline">make an app password</a> and paste it here.
           </p>
-          <UButton type="submit" :label="busy ? 'Signing in' : 'Connect'" block :loading="busy" />
-        </form>
-      </template>
-    </UModal>
+        </template>
+        <p v-if="!adding.again" class="text-sm text-muted">
+          Starts on 1 January this year. <template v-if="settings?.reader">Only likely tax emails go to {{ settings.reader.name }}.</template>
+          <template v-else>Sorting stays on this server.</template>
+          Check permission for work email.
+        </p>
+        <UButton type="submit" :label="busy ? 'Signing in' : 'Connect'" block :loading="busy" />
+      </form>
+    </template>
+  </UModal>
 
-    <UModal :open="opened !== undefined" :title="opened?.address" :description="opened && stateOf(opened)" @update:open="(o: boolean) => { if (!o) openId = null }">
-      <template #body>
-        <div v-if="opened" class="space-y-5">
-          <section v-if="opened.skipped.length">
-            <h3 class="text-sm font-medium text-highlighted">Senders you skip</h3>
-            <ul class="divide-y divide-default">
-              <li v-for="s in opened.skipped" :key="s.id" class="flex items-center justify-between gap-3 py-2">
-                <span class="min-w-0 wrap-anywhere">{{ s.sender }}</span>
-                <UButton label="Show again" color="neutral" variant="ghost" class="shrink-0" @click="act(() => send(`/api/mail-skips/${s.id}`, 'DELETE'), 'New emails from them are shown again')" />
-              </li>
-            </ul>
-          </section>
-          <div class="flex flex-wrap gap-2">
-            <UButton v-if="opened.problem === 'signIn'" label="Enter the password" @click="signInAgain()" />
-            <UButton v-else :label="opened.checking ? 'Checking' : 'Check now'" :loading="opened.checking || busy" @click="act(() => send(`/api/mailboxes/${opened!.id}/check`, 'POST'))" />
-            <UButton label="Disconnect" color="error" variant="ghost" class="ml-auto" @click="remove" />
-          </div>
+  <UModal :open="opened !== undefined" :title="opened?.address" :description="opened && stateOf(opened)" @update:open="(o: boolean) => { if (!o) openId = null }">
+    <template #body>
+      <div v-if="opened" class="space-y-5">
+        <section v-if="opened.skipped.length">
+          <h3 class="text-sm font-medium text-highlighted">Senders you skip</h3>
+          <ul class="divide-y divide-default">
+            <li v-for="s in opened.skipped" :key="s.id" class="flex items-center justify-between gap-3 py-2">
+              <span class="min-w-0 wrap-anywhere">{{ s.sender }}</span>
+              <UButton label="Show again" color="neutral" variant="ghost" class="shrink-0" @click="act(() => send(`/api/mail-skips/${s.id}`, 'DELETE'), 'New emails from them are shown again')" />
+            </li>
+          </ul>
+        </section>
+        <div class="flex flex-wrap gap-2">
+          <UButton v-if="opened.problem === 'signIn'" label="Enter the password" @click="signInAgain()" />
+          <UButton v-else :label="opened.checking ? 'Checking' : 'Check now'" :loading="opened.checking || busy" @click="act(() => send(`/api/mailboxes/${opened!.id}/check`, 'POST'))" />
+          <UButton label="Disconnect" color="error" variant="ghost" class="ml-auto" @click="remove" />
         </div>
-      </template>
-    </UModal>
-  </section>
+      </div>
+    </template>
+  </UModal>
 </template>

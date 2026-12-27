@@ -71,14 +71,15 @@ async function remove(): Promise<void> {
 </script>
 
 <template>
-  <section id="ai-reading" class="scroll-mt-6">
-    <h2 class="font-medium text-highlighted">AI reading</h2>
-    <p v-if="settings?.reader" class="mt-1 text-sm text-muted">
-      On. {{ settings.reader.name }} gets a document when you ask for it to be read, and what you write, attach and have recorded for the year when you use Chat.
-      <template v-if="mailboxes?.length">It also gets emails that look like payslips, receipts or insurance, to sort them.</template>
-      <template v-if="!settings.reader.readsPhotos">This model reads PDFs with text, but not photos or scans.</template>
+  <SettingsRow
+    id="ai-reading" title="AI reading" :action="!settings?.aiServices.length"
+    :summary="settings?.reader ? `On · ${settings.reader.name}` : settings?.aiServices.length ? 'Off' : 'Choose a service'"
+    @start="reset(); adding = { ...blank }"
+  >
+    <p v-if="settings?.reader" class="text-sm text-muted">
+      {{ settings.reader.name }} receives selected documents, chats and tax details<template v-if="mailboxes?.length">, plus likely tax emails</template>.
+      <template v-if="!settings.reader.readsPhotos">Text PDFs only.</template>
     </p>
-    <p v-else class="mt-1 text-sm text-muted">Optional. An AI service you choose can fill in the shop, date and total for you. Everything else works without it.</p>
     <ul v-if="settings?.aiServices.length" class="mt-2 divide-y divide-default">
       <li v-for="s in settings.aiServices" :key="s.id">
         <button type="button" class="flex min-h-12 w-full items-center justify-between gap-4 py-2 text-left" @click="open(s)">
@@ -88,39 +89,39 @@ async function remove(): Promise<void> {
       </li>
     </ul>
     <div class="mt-3 flex flex-wrap gap-2">
-      <UButton :label="settings?.aiServices.length ? 'Add another service' : 'Choose a service'" color="neutral" variant="outline" @click="reset(); adding = { ...blank }" />
+      <UButton label="Add another service" color="neutral" variant="outline" @click="reset(); adding = { ...blank }" />
       <UButton v-if="settings?.reader" label="Turn off" color="neutral" variant="ghost" :loading="busy" @click="use(null)" />
     </div>
+  </SettingsRow>
 
-    <UModal :open="adding !== null" title="Add an AI service" description="You need an API key from the service, and you pay it for what you use." @update:open="(o: boolean) => { if (!o) adding = null }">
-      <template #body>
-        <form v-if="adding" class="space-y-4" @submit.prevent="add">
-          <UFormField label="Service"><USelect :model-value="adding.kind ?? undefined" :items="choices" placeholder="Choose one" class="w-full" @update:model-value="kind => { if (adding) { adding.kind = kind; pickKind() } }" /></UFormField>
-          <template v-if="adding.kind">
-            <UFormField v-if="adding.kind === 'other'" label="Web address" help="Any service that offers an OpenAI-compatible API." :error="badAddress">
-              <UInput v-model="adding.address" type="url" inputmode="url" placeholder="https://api.example.com/v1" autocomplete="off" class="w-full" required maxlength="300" @change="lookUp" />
-            </UFormField>
-            <UFormField label="API key" :error="lookup.state === 'failed' ? lookup.why : undefined"><SecretInput v-model="adding.key" class="w-full" required minlength="8" maxlength="500" @change="lookUp" /></UFormField>
-            <ModelField v-model="adding.model" :models="models" :lookup="lookup.state === 'failed' ? { state: 'idle' } : lookup" />
-            <p class="text-sm text-muted">Documents you ask it to read, and your chats with the tax details they need, are sent to {{ adding.kind === 'other' ? 'this service' : AI_SERVICES[adding.kind].name }}. <template v-if="mailboxes?.length">So are emails that look like payslips, receipts or insurance. </template>Its own terms decide how long it keeps them. Relio tries it on a made-up receipt first.</p>
-            <UButton type="submit" :label="busy ? 'Checking' : 'Check and turn on'" block :loading="busy" />
-          </template>
-        </form>
-      </template>
-    </UModal>
+  <UModal :open="adding !== null" title="Add an AI service" description="Use your own API key. The service charges for usage." @update:open="(o: boolean) => { if (!o) adding = null }">
+    <template #body>
+      <form v-if="adding" class="space-y-4" @submit.prevent="add">
+        <UFormField label="Service"><USelect :model-value="adding.kind ?? undefined" :items="choices" placeholder="Choose one" class="w-full" @update:model-value="kind => { if (adding) { adding.kind = kind; pickKind() } }" /></UFormField>
+        <template v-if="adding.kind">
+          <UFormField v-if="adding.kind === 'other'" label="Web address" help="Any service that offers an OpenAI-compatible API." :error="badAddress">
+            <UInput v-model="adding.address" type="url" inputmode="url" placeholder="https://api.example.com/v1" autocomplete="off" class="w-full" required maxlength="300" @change="lookUp" />
+          </UFormField>
+          <UFormField label="API key" :error="lookup.state === 'failed' ? lookup.why : undefined"><SecretInput v-model="adding.key" class="w-full" required minlength="8" maxlength="500" @change="lookUp" /></UFormField>
+          <ModelField v-model="adding.model" :models="models" :lookup="lookup.state === 'failed' ? { state: 'idle' } : lookup" />
+          <p class="text-sm text-muted">Selected documents, chats and tax details<template v-if="mailboxes?.length">, plus likely tax emails,</template> go to {{ adding.kind === 'other' ? 'this service' : AI_SERVICES[adding.kind].name }}. Its retention terms apply. Relio tests a sample receipt first.</p>
+          <UButton type="submit" :label="busy ? 'Checking' : 'Check and turn on'" block :loading="busy" />
+        </template>
+      </form>
+    </template>
+  </UModal>
 
-    <UModal :open="changing !== null" :title="changing?.name" :description="`Key ending in ${changing?.keyEnding ?? ''}`" @update:open="(o: boolean) => { if (!o) changing = null }">
-      <template #body>
-        <form v-if="changing" class="space-y-4" @submit.prevent="saveModel">
-          <ModelField v-model="changing.model" :models="models" :lookup="lookup" />
-          <p v-if="!changing.readsPhotos && changing.model === changing.savedModel" class="text-sm text-muted">This model reads PDFs with text, but not photos or scans.</p>
-          <div class="flex flex-wrap gap-2">
-            <UButton v-if="changing.model.trim() !== changing.savedModel" type="submit" :label="busy ? 'Checking' : 'Check and save'" :loading="busy" />
-            <UButton v-else-if="!changing.inUse" type="button" label="Use this service" :loading="busy" @click="use(changing.id)" />
-            <UButton type="button" label="Remove" color="error" variant="ghost" class="ml-auto" @click="remove" />
-          </div>
-        </form>
-      </template>
-    </UModal>
-  </section>
+  <UModal :open="changing !== null" :title="changing?.name" :description="`Key ending in ${changing?.keyEnding ?? ''}`" @update:open="(o: boolean) => { if (!o) changing = null }">
+    <template #body>
+      <form v-if="changing" class="space-y-4" @submit.prevent="saveModel">
+        <ModelField v-model="changing.model" :models="models" :lookup="lookup" />
+        <p v-if="!changing.readsPhotos && changing.model === changing.savedModel" class="text-sm text-muted">This model reads PDFs with text, but not photos or scans.</p>
+        <div class="flex flex-wrap gap-2">
+          <UButton v-if="changing.model.trim() !== changing.savedModel" type="submit" :label="busy ? 'Checking' : 'Check and save'" :loading="busy" />
+          <UButton v-else-if="!changing.inUse" type="button" label="Use this service" :loading="busy" @click="use(changing.id)" />
+          <UButton type="button" label="Remove" color="error" variant="ghost" class="ml-auto" @click="remove" />
+        </div>
+      </form>
+    </template>
+  </UModal>
 </template>
