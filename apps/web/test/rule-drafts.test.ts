@@ -9,8 +9,7 @@ import { addTaxpayer } from '../server/services/people'
 import { approveDraft, draftFromNotice, draftFromPdf, draftFromText, previewDraft, removeDraft, ruleDrafts } from '../server/services/rule-drafts'
 import { ruleDetail, saveChange } from '../server/services/rule-edits'
 import { rulesIn } from '../server/services/rules'
-import { ruleUpdates } from '../server/services/rule-updates'
-import { setSetting } from '../server/services/settings'
+import { lhdnNotice, ruleUpdates, watchLhdn, type GetPage } from '../server/services/rule-updates'
 import { RM, emptyTables, testDb } from './db'
 
 const SECRET = 'a-test-secret-that-is-long-enough-to-use'
@@ -21,7 +20,7 @@ beforeAll(async () => { db = await testDb() })
 beforeEach(() => emptyTables(db))
 
 const LIFE = 'lifestyle relief is increased to RM3,000 for each individual resident;'
-const SPORT = 'relief for sports equipment and activities is increased to RM1,250;'
+const SPORT = 'relief for sports and gym is increased to RM1,250;'
 const LINES = [
   'FINANCE ACT (SAMPLE FOR TESTING)',
   'The Income Tax Act is amended for the year of assessment 2026 as follows.',
@@ -51,6 +50,8 @@ const never: AskForProposals = () => { throw new Error('asked') }
 
 const paste = (ask: AskForProposals, text = LINES.join('\n')) => draftFromText(db, SECRET, { year: YEAR, text }, ask)
 const drafts = () => ruleDrafts(db, SECRET)
+/** Looks first, as the page does, then approves what it was shown. */
+const approve = async (id: string, targets: string[]) => approveDraft(db, SECRET, id, targets, (await previewDraft(db, SECRET, id, targets, TODAY)).version)
 const capOf = async (code: string) => (valueIn((await rulesIn(db, YEAR))!, code) as ReliefValue).cap
 
 describe('adding a text', () => {
@@ -64,12 +65,12 @@ describe('adding a text', () => {
     })
     expect(asked).toContain('lifestyle relief is increased')
     expect(await drafts()).toMatchObject([{ id, title: 'act.pdf', url: null, refused: [], proposals: [{ target: 'LIFESTYLE', action: 'change', quotes: [LIFE] }, { target: 'LIFESTYLE_SPORTS' }] }])
-    expect(await approveDraft(db, SECRET, id, ['LIFESTYLE'])).toEqual({ saved: 1 })
+    expect(await approve(id, ['LIFESTYLE'])).toEqual({ saved: 1 })
     expect(await capOf('LIFESTYLE')).toEqual({ kind: 'fixed', sen: RM(3000) })
     expect((await ruleDetail(db, YEAR, 'LIFESTYLE')).source).toEqual({ title: 'act.pdf', url: null, quotes: [LIFE] })
     // The rest waits, and the draft goes when nothing is left.
     expect((await drafts())[0]?.proposals.map(p => p.target)).toEqual(['LIFESTYLE_SPORTS'])
-    await approveDraft(db, SECRET, id, ['LIFESTYLE_SPORTS'])
+    await approve(id, ['LIFESTYLE_SPORTS'])
     expect(await drafts()).toEqual([])
   })
   it('takes one pasted sentence, and compares the same text only once', async () => {
@@ -108,7 +109,7 @@ describe('checking what the AI said', () => {
     const [draft] = await drafts()
     expect(draft?.proposals).toEqual([])
     expect(draft?.refused).toHaveLength(3)
-    await expect(approveDraft(db, SECRET, draft!.id, ['LIFESTYLE'])).rejects.toThrow('Look at it again')
+    await expect(approve(draft!.id, ['LIFESTYLE'])).rejects.toThrow('changed since you looked')
     expect(await db.select().from(ruleEdits)).toEqual([])
   })
   it('opens a stored draft with a shape it does not know', async () => {
@@ -121,7 +122,7 @@ describe('checking what the AI said', () => {
   it('goes once every usable change is used, whatever was refused', async () => {
     const id = await paste(answering(life, limit('HOLIDAYS', 3000, LIFE)))
     expect((await drafts())[0]?.refused).toHaveLength(1)
-    await approveDraft(db, SECRET, id, ['LIFESTYLE'])
+    await approve(id, ['LIFESTYLE'])
     expect(await drafts()).toEqual([])
   })
   it('checks again when the rules have moved', async () => {
@@ -130,20 +131,20 @@ describe('checking what the AI said', () => {
     if (fields.kind !== 'relief') throw new Error('not a relief')
     await saveChange(db, YEAR, { action: 'change', target: 'LIFESTYLE', fields: { ...fields, limit: { kind: 'fixed', sen: RM(3000) } } })
     expect((await drafts())[0]?.proposals.map(p => p.target)).toEqual(['LIFESTYLE_SPORTS'])
-    await expect(approveDraft(db, SECRET, id, ['LIFESTYLE', 'LIFESTYLE_SPORTS'])).rejects.toThrow('Look at it again')
+    await expect(approve(id, ['LIFESTYLE', 'LIFESTYLE_SPORTS'])).rejects.toThrow('changed since you looked')
     expect(await capOf('LIFESTYLE_SPORTS')).toEqual((valueIn(rulesFor(YEAR)!, 'LIFESTYLE_SPORTS') as ReliefValue).cap)
   })
   it('adds and ends reliefs', async () => {
     const add = 'A new relief of RM800 is given for the purchase of a bicycle.'
-    const end = 'The relief for sports equipment and activities is abolished.'
+    const end = 'The relief for sports and gym is abolished.'
     const id = await paste(answering(
       proposal(null, { action: 'add', wording: [{ part: 'name', text: 'Purchase of a bicycle', quote: add }], limits: [{ kind: 'fixed', homeUpTo: null, amount: 800, quote: add }] }),
       proposal('LIFESTYLE_SPORTS', { action: 'off', offQuote: end }),
     ), `${add}\n${end}`)
     const [draft] = await drafts()
     expect(draft?.refused).toEqual([])
-    expect(draft?.proposals.map(p => [p.name, p.action])).toEqual([['Purchase of a bicycle', 'add'], [expect.any(String), 'off']])
-    await approveDraft(db, SECRET, id, draft!.proposals.map(p => p.target))
+    expect(draft?.proposals.map(p => [p.name, p.action, p.ownTick])).toEqual([['Purchase of a bicycle', 'add', false], [expect.any(String), 'off', true]])
+    await approve(id, draft!.proposals.map(p => p.target))
     expect(await capOf(draft!.proposals[0]!.target)).toEqual({ kind: 'fixed', sen: RM(800) })
     expect((await ruleDetail(db, YEAR, 'LIFESTYLE_SPORTS')).off).toBe(true)
   })
@@ -163,34 +164,135 @@ it('removes a draft', async () => {
   const id = await paste(answering(life))
   await removeDraft(db, id)
   await expect(removeDraft(db, id)).rejects.toThrow('no longer exists')
-  await expect(approveDraft(db, SECRET, id, ['LIFESTYLE'])).rejects.toThrow('no longer exists')
+  await expect(approveDraft(db, SECRET, id, ['LIFESTYLE'], 'any')).rejects.toThrow('no longer exists')
+})
+
+describe('approving what was previewed', () => {
+  const raise = async (code: string, to: number) => {
+    const { fields } = await ruleDetail(db, YEAR, code)
+    if (fields.kind !== 'relief') throw new Error('not a relief')
+    await saveChange(db, YEAR, { action: 'change', target: code, fields: { ...fields, limit: { kind: 'fixed', sen: RM(to) } } })
+  }
+  const CHANGED = { statusCode: 409, statusMessage: 'These rules changed since you looked.' }
+
+  it('refuses when another change to the same rule landed in between, and saves nothing', async () => {
+    const id = await paste(answering(life))
+    const { version, lines } = await previewDraft(db, SECRET, id, ['LIFESTYLE'], TODAY)
+    expect(lines).toEqual(['Limit: from RM 2,500 to RM 3,000.'])
+    // The proposal still fits, so only the version can tell that it is no longer what was looked at.
+    await raise('LIFESTYLE', 2800)
+    await expect(approveDraft(db, SECRET, id, ['LIFESTYLE'], version)).rejects.toMatchObject(CHANGED)
+    expect(await capOf('LIFESTYLE')).toEqual({ kind: 'fixed', sen: RM(2800) })
+    expect(await drafts()).toHaveLength(1)
+    // Looking again gives the change as it is now, and that can be approved.
+    const fresh = await previewDraft(db, SECRET, id, ['LIFESTYLE'], TODAY)
+    expect(fresh.lines).toEqual(['Limit: from RM 2,800 to RM 3,000.'])
+    expect(fresh.version).not.toBe(version)
+    expect(await approveDraft(db, SECRET, id, ['LIFESTYLE'], fresh.version)).toEqual({ saved: 1 })
+    expect(await capOf('LIFESTYLE')).toEqual({ kind: 'fixed', sen: RM(3000) })
+  })
+  it('refuses when any other rule of the year moved, since the estimate shown is no longer true', async () => {
+    const id = await paste(answering(life))
+    const { version } = await previewDraft(db, SECRET, id, ['LIFESTYLE'], TODAY)
+    await raise('LIFESTYLE_SPORTS', 1100)
+    await expect(approveDraft(db, SECRET, id, ['LIFESTYLE'], version)).rejects.toMatchObject(CHANGED)
+    expect(await capOf('LIFESTYLE')).toEqual({ kind: 'fixed', sen: RM(2500) })
+  })
+  it('holds for the ticked changes only, and gives the same version while nothing moves', async () => {
+    const id = await paste(answering(life, sport))
+    const both = await previewDraft(db, SECRET, id, ['LIFESTYLE', 'LIFESTYLE_SPORTS'], TODAY)
+    expect((await previewDraft(db, SECRET, id, ['LIFESTYLE_SPORTS', 'LIFESTYLE'], TODAY)).version).toBe(both.version)
+    await expect(approveDraft(db, SECRET, id, ['LIFESTYLE'], both.version)).rejects.toMatchObject(CHANGED)
+    await expect(approveDraft(db, SECRET, id, ['LIFESTYLE', 'LIFESTYLE_SPORTS'], 'made-up')).rejects.toMatchObject(CHANGED)
+    expect(await db.select().from(ruleEdits)).toEqual([])
+    expect(await approveDraft(db, SECRET, id, ['LIFESTYLE', 'LIFESTYLE_SPORTS'], both.version)).toEqual({ saved: 2 })
+  })
+})
+
+it('never ticks for the person a relief given without a claim', async () => {
+  const words = 'Relief for yourself and dependent relatives is RM10,000.'
+  await paste(answering(limit('SELF_AND_DEPENDENTS', 10000, words), life), `${words}\n${LIFE}`)
+  expect((await drafts())[0]?.proposals.map(p => [p.target, p.ownTick])).toEqual([['SELF_AND_DEPENDENTS', true], ['LIFESTYLE', false]])
 })
 
 describe('a notice', () => {
   const PAGE = 'https://www.hasil.gov.my/en/individu/pelepasan-cukai/'
-  const notice = async (title: string, url = `${PAGE}#1`) => (await db.insert(ruleNotices).values({ title, url }).returning())[0]!.id
-  const kept = (year: number) => setSetting(db, 'lhdnWatch', JSON.stringify({
-    readOn: '2026-12-20', state: 'ok', years: [{ year, rows: [{ name: 'Lifestyle', amount: '3,000 (Restricted)' }, { name: 'Sports', amount: '1,250' }] }],
-  }))
-  it('drafts the one change it is about, from LHDN’s own table', async () => {
-    await kept(YEAR)
-    const title = 'LHDN changed an amount for 2026: Lifestyle, from 2,500 (Restricted) to 3,000 (Restricted)'
-    const id = await notice(title)
-    expect((await ruleUpdates(db, TODAY)).notices).toMatchObject([{ id, canDraft: true }])
-    let about: string | null = null
-    const quote = 'Lifestyle: 3,000 (Restricted)'
-    await draftFromNotice(db, SECRET, id, async (q) => {
-      about = q.about
-      expect(q.text).toContain(quote)
-      return [limit('LIFESTYLE', 3000, quote)]
+  type Row = [name: string, amount: string]
+  const CARE = 'Nursery and kindergarten fees for a child aged 6 years and below'
+  const rows = (care: string): Row[] => [['Individual and dependent relatives', '9,000'], [CARE, care], ['Lifestyle', '2,500 (Restricted)']]
+  const page = (list: Row[]): GetPage => async url => ({
+    status: 200, location: null,
+    text: url.endsWith('/robots.txt')
+      ? 'User-agent: *\nDisallow:'
+      : `<div> Year of Assessment ${YEAR} </div><table><tbody>${list.map(([name, amount], i) => `<tr><td>${i + 1}</td><td>${name}</td><td>${amount}</td></tr>`).join('')}</tbody></table>`,
+  })
+  const read = (list: Row[], day: string) => watchLhdn(db, page(list), async () => {}, new Date(`${day}T04:00:00Z`))
+  const notices = async () => (await ruleUpdates(db, TODAY)).notices
+  const care = (amount: number, quote: string) => limit('CHILDCARE_NURSERY', amount, quote)
+
+  it('drafts the one change it is about, from the rows it was made from', async () => {
+    await read(rows('3,000 (Restricted)'), '2026-12-07')
+    await read(rows('2,500 (Restricted)'), '2026-12-14')
+    const [notice] = await notices()
+    expect(notice).toMatchObject({ title: `LHDN changed an amount for ${YEAR}: ${CARE}, from 3,000 (Restricted) to 2,500 (Restricted)`, canDraft: true })
+    let asked = { about: '', text: '' }
+    const quote = `${CARE}: from 3,000 (Restricted) to 2,500 (Restricted)`
+    await draftFromNotice(db, SECRET, notice!.id, async ({ about, text }) => {
+      asked = { about: about ?? '', text }
+      return [care(2500, quote)]
     })
-    expect(about).toBe(title)
-    expect(await drafts()).toMatchObject([{ year: YEAR, title, url: PAGE, refused: [], proposals: [{ target: 'LIFESTYLE' }] }])
+    expect(asked.about).toBe(notice!.title)
+    expect(asked.text).toBe(`Changed in LHDN's list of reliefs for ${YEAR}:\n\n${quote}`)
+    expect(await drafts()).toMatchObject([{ year: YEAR, title: notice!.title, url: PAGE, superseded: false, refused: [], proposals: [{ target: 'CHILDCARE_NURSERY', lines: ['Limit: from RM 3,000 to RM 2,500.'] }] }])
+  })
+  it('takes no figure from the words of the notice itself, nor the one the change starts from', async () => {
+    await read(rows('3,000 (Restricted)'), '2026-12-07')
+    await read(rows('3,500 (Restricted)'), '2026-12-14')
+    const [notice] = await notices()
+    const row = `${CARE}: from 3,000 (Restricted) to 3,500 (Restricted)`
+    await draftFromNotice(db, SECRET, notice!.id, answering(care(3500, notice!.title), limit('LIFESTYLE', 3000, row), limit('SELF_AND_DEPENDENTS', 3500, row)))
+    expect((await drafts())[0]).toMatchObject({ proposals: [], refused: [
+      { reason: 'The quoted words are not in the document.' },
+      { reason: 'The figure RM 3,000 is given by the quoted words as the one before the change, not after it.' },
+      { reason: 'The quoted words change a figure of RM 3,000, which is not what this relief has now.' },
+    ] })
+  })
+  it('keeps to its own rows when the table changes again, and then can no longer be used', async () => {
+    await read(rows('3,000 (Restricted)'), '2026-12-07')
+    await read(rows('2,500 (Restricted)'), '2026-12-14')
+    const [first] = await notices()
+    const quote = `${CARE}: from 3,000 (Restricted) to 2,500 (Restricted)`
+    const id = await draftFromNotice(db, SECRET, first!.id, answering(care(2500, quote)))
+    const { version } = await previewDraft(db, SECRET, id, ['CHILDCARE_NURSERY'], TODAY)
+
+    await read(rows('3,500 (Restricted)'), '2026-12-21')
+    const [second, old] = await notices()
+    expect([second?.canDraft, old?.canDraft, old?.id]).toEqual([true, false, first!.id])
+    // The first notice never shows the newest amount beside its old title.
+    await expect(lhdnNotice(db, first!.id)).rejects.toMatchObject({ statusCode: 409 })
+    await expect(draftFromNotice(db, SECRET, first!.id, never)).rejects.toThrow('newest notice')
+    expect(await drafts()).toMatchObject([{ id, superseded: true, proposals: [], refused: [] }])
+    await expect(previewDraft(db, SECRET, id, ['CHILDCARE_NURSERY'], TODAY)).rejects.toMatchObject({ statusCode: 409, statusMessage: expect.stringContaining('Draft the change again from the newest notice') })
+    await expect(approveDraft(db, SECRET, id, ['CHILDCARE_NURSERY'], version)).rejects.toMatchObject({ statusCode: 409 })
+    expect(await db.select().from(ruleEdits)).toEqual([])
+
+    const { text } = await lhdnNotice(db, second!.id)
+    expect(text).toBe(`Changed in LHDN's list of reliefs for ${YEAR}:\n\n${CARE}: from 2,500 (Restricted) to 3,500 (Restricted)`)
+    // Relio still has 3,000, which is not where this row starts from, so a person has to look.
+    const again = await draftFromNotice(db, SECRET, second!.id, answering(care(3500, text.split('\n\n')[1]!)))
+    expect((await drafts()).find(d => d.id === again)).toMatchObject({ superseded: false, refused: [{ reason: 'The quoted words change a figure of RM 2,500, which is not what this relief has now.' }] })
+  })
+  it('does not use a draft made before notices kept their own rows', async () => {
+    const [row] = await db.insert(ruleNotices).values({ title: `LHDN changed an amount for ${YEAR}: Lifestyle, from 2,500 to 3,000`, url: `${PAGE}#1` }).returning()
+    expect((await notices())[0]).toMatchObject({ id: row!.id, canDraft: false })
+    await expect(draftFromNotice(db, SECRET, row!.id, never)).rejects.toThrow('paste its text')
+    const id = await paste(answering(life), LIFE)
+    await db.update(ruleProposals).set({ url: PAGE })
+    expect(await drafts()).toMatchObject([{ id, superseded: true, proposals: [] }])
   })
   it('refuses a page it has no text for', async () => {
-    await kept(YEAR)
-    const id = await notice('Income tax news', 'https://www.mof.gov.my/portal/news/1')
-    await expect(draftFromNotice(db, SECRET, id, never)).rejects.toThrow('paste its text')
+    const [row] = await db.insert(ruleNotices).values({ title: 'Income tax news', url: 'https://www.mof.gov.my/portal/news/1' }).returning()
+    await expect(draftFromNotice(db, SECRET, row!.id, never)).rejects.toThrow('paste its text')
   })
 })
 

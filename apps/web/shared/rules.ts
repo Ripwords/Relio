@@ -92,8 +92,14 @@ export interface RuleDraftView {
   title: string
   url: string | null
   addedAt: string
-  proposals: { target: string, name: string, action: 'change' | 'add' | 'off', lines: string[], quotes: string[] }[]
+  /** `ownTick`: never ticked for the person, because it ends a relief or changes one that is given without a claim. */
+  proposals: { target: string, name: string, action: 'change' | 'add' | 'off', lines: string[], quotes: string[], ownTick: boolean }[]
   /** What could not be used, and why. */
   refused: { name: string, reason: string }[]
+  /** Drafted from a notice about a table LHDN has changed again since, so nothing in it can be used. */
+  superseded: boolean
 }
+
+/** What the ticked changes of a draft would do, and what to send back with the approval so it is of this very preview. */
+export type DraftPreview = RulePreview & { version: string }
 
