@@ -7,7 +7,7 @@ import { fileYear } from '../server/services/filing'
 import { addSource } from '../server/services/income'
 import { addTaxpayer } from '../server/services/people'
 import { lawOf, watchLaw } from '../server/services/rule-law'
-import { dismissNotice, markLhdnChecked, ruleChanges, ruleUpdates } from '../server/services/rule-updates'
+import { markLhdnChecked, ruleChanges, ruleUpdates } from '../server/services/rule-updates'
 import { rulesInUse } from '../server/services/rules'
 import { getSetting } from '../server/services/settings'
 import type { GetPage, Page } from '../server/services/site-reader'
@@ -84,11 +84,11 @@ describe('the weekly look for the Act that makes a year law', () => {
   const ok = (text: string): Page => ({ status: 200, location: null, text })
   const entry = (title: string, href = FILE): string => `<li><a href="${href}">${title} <span>(310.02 KB)<span></a></li>`
   const listing = (...entries: string[]): string => page.replace('<ul>', `<ul>${entries.join('')}`)
-  const phrases = provisional.law!.phrases
-  /** The 2025 Act as LHDN published it, renamed and redated, with the words a 2026 Act would hold. */
-  const act = ({ words = phrases.map(p => p.text), assent = '28 Disember 2026', gazette = '31 Disember 2026', number = 890 } = {}): string =>
-    `${act2025.replaceAll('2025', '2026').replaceAll('874', String(number)).replace('31 Disember 2026', gazette).replace('27 Disember 2026', assent)
-    }\n${words.map(w => `perkataan “limited to a maximum of ${w.replace(' ', '\n')}”;`).join('\n')}`
+  const clauses = readFileSync('test/fixtures/finance-clauses.txt', 'utf8')
+  /** Historical cover and dates with fictional operative clauses for a complete positive control. */
+  const act = ({ words = clauses, assent = '28 Disember 2026', gazette = '31 Disember 2026', number = 890 } = {}): string =>
+    `${act2025.split('Kewangan 3')[0]!.replaceAll('2025', '2026').replaceAll('874', String(number)).replace('31 Disember 2026', gazette).replace('27 Disember 2026', assent)
+    }\n${words}`
   function site(pages: Record<string, Page | Error>) {
     const visits: string[] = []
     const get: GetPage = async (url) => {
@@ -103,7 +103,7 @@ describe('the weekly look for the Act that makes a year law', () => {
   const lawful = () => site({ [LIST]: ok(listing(entry('Akta Kewangan 2026 (Akta 890)'))), [FILE]: ok(act()) })
   const run = (get: GetPage, day = NOW, all?: RuleSet[]) =>
     watchLaw(db, get, async () => {}, async bytes => new TextDecoder().decode(bytes), new Date(`${day}T04:00:00Z`), all)
-  const shown = async () => (await ruleUpdates(db, NOW)).notices.map(n => n.title)
+  const shown = async () => (await ruleUpdates(db, NOW)).reviews.map(n => n.missing[0])
   const status = async () => (await rulesInUse(db, YEAR))?.rules.status
   const waiting = { year: YEAR, act: 'Finance Act 2026', law: null }
 
@@ -120,7 +120,7 @@ describe('the weekly look for the Act that makes a year law', () => {
 
   it('makes the year law once the Act is listed, dated and holds every figure', async () => {
     expect(await run(lawful().get)).toEqual({ state: 'ok', added: 0, became: [YEAR] })
-    const fact = { act: 'Finance Act 2026', number: 890, assentOn: '2026-12-28', gazettedOn: '2026-12-31', url: HOST + FILE, seenOn: NOW, revision: provisional.revision }
+    const fact = { method: 'clauses', act: 'Finance Act 2026', number: 890, assentOn: '2026-12-28', gazettedOn: '2026-12-31', url: HOST + FILE, seenOn: NOW, revision: provisional.revision }
     expect(JSON.parse(await getSetting(db, `rulesLaw:${YEAR}`) ?? '')).toEqual(fact)
     expect(await status()).toBe('law')
     expect((await ruleUpdates(db, NOW)).law.years).toEqual([{ year: YEAR, act: 'Finance Act 2026', law: { number: 890, gazettedOn: '2026-12-31', url: HOST + FILE } }])
@@ -155,47 +155,45 @@ describe('the weekly look for the Act that makes a year law', () => {
   })
 
   it.each([
-    ['listed without an Act number', listing(entry('Akta Kewangan 2026 Bajet 2027')), null, 'LHDN lists Finance Act 2026, but it is listed without its Act number. The 2027 rules stay provisional.'],
-    ['a second Finance Act for the year', listing(entry('Akta Kewangan 2026 (Akta 890)'), entry('Akta Kewangan (No. 2) 2026 (Akta 895)', '/no2.pdf')), null, 'LHDN lists Finance Act 2026, but more than one Finance Act is listed for 2026. The 2027 rules stay provisional.'],
-    ['two files under the same name', listing(entry('Akta Kewangan 2026 (Akta 890)'), entry('Akta Kewangan 2026 Bajet 2027', '/other.pdf')), null, 'LHDN lists Finance Act 2026, but more than one Finance Act is listed for 2026. The 2027 rules stay provisional.'],
-    ['a file on another site', listing(entry('Akta Kewangan 2026 (Akta 890)', 'https://lom.agc.gov.my/act-890.pdf')), null, 'LHDN lists Finance Act 2026 (Act 890), but its file is on another site. The 2027 rules stay provisional.'],
-    ['a scan with no text', null, ok('  '), 'LHDN lists Finance Act 2026 (Act 890), but its file has no text to read. The 2027 rules stay provisional.'],
-    ['a file that is another Act', null, ok(act({ number: 891 })), 'LHDN lists Finance Act 2026 (Act 890), but its file is not that Act. The 2027 rules stay provisional.'],
-    ['no dates', null, ok(act().replace(/Tarikh[^\n]*\n/g, '')), 'LHDN lists Finance Act 2026 (Act 890), but its file gives no Royal Assent date; its file gives no Gazette date. The 2027 rules stay provisional.'],
-    ['a Gazette date still to come', null, ok(act({ gazette: '5 Februari 2027' })), 'LHDN lists Finance Act 2026 (Act 890), but its Gazette date, 5 Feb 2027, has not come yet. The 2027 rules stay provisional.'],
-    ['a Gazette date before the assent', null, ok(act({ assent: '31 Disember 2026', gazette: '30 Disember 2026' })), 'LHDN lists Finance Act 2026 (Act 890), but its dates are out of order. The 2027 rules stay provisional.'],
-    ['a figure missing', null, ok(act({ words: phrases.slice(1).map(p => p.text) })), `LHDN lists Finance Act 2026 (Act 890), but Relio could not find in it: ${phrases[0]!.about}. The 2027 rules stay provisional.`],
-  ])('holds on %s, and says so once', async (_, list, file, notice) => {
+    ['no Act number', listing(entry('Akta Kewangan 2026 Bajet 2027')), null, /number/],
+    ['two Acts', listing(entry('Akta Kewangan 2026 (Akta 890)'), entry('Akta Kewangan (No. 2) 2026 (Akta 895)', '/no2.pdf')), null, /More than one/],
+    ['two files under the same name', listing(entry('Akta Kewangan 2026 (Akta 890)'), entry('Akta Kewangan 2026 Bajet 2027', '/other.pdf')), null, /More than one/],
+    ['a file on another site', listing(entry('Akta Kewangan 2026 (Akta 890)', 'https://lom.agc.gov.my/act-890.pdf')), null, /another site/],
+    ['a scan with no text', null, ok('  '), /no readable text/],
+    ['a file that is another Act', null, ok(act({ number: 891 })), /do not match/],
+    ['no dates', null, ok(act().replace(/Tarikh[^\n]*\n/g, '')), /Royal Assent/],
+    ['a Gazette date still to come', null, ok(act({ gazette: '5 Februari 2027' })), /has not come yet/],
+    ['a Gazette date before the assent', null, ok(act({ assent: '31 Disember 2026', gazette: '30 Disember 2026' })), /out of order/],
+    ['a figure missing', null, ok(act({ words: clauses.replace('RM12,000', 'RM11,000') })), /12,000/],
+  ] as const)('holds on %s, and says so once', async (_, list, file, notice) => {
     const pages = { [LIST]: ok(list ?? listing(entry('Akta Kewangan 2026 (Akta 890)'))), ...(file && { [FILE]: file }) }
-    expect(await run(site(pages).get)).toEqual({ state: 'ok', added: 1, became: [] })
+    const { get, visits } = site(pages)
+    expect(await run(get)).toEqual({ state: 'ok', added: 1, became: [] })
+    expect(visits.some(v => v.includes('lom.agc'))).toBe(false)
     expect(await status()).toBe('passed-not-law')
-    expect(await shown()).toEqual([notice])
-    expect(await run(site(pages).get, '2027-01-11')).toEqual({ state: 'ok', added: 0, became: [] })
-    expect(await shown()).toEqual([notice])
-    // Dismissed is dismissed: the same finding a week later is not news again.
-    await dismissNotice(db, (await ruleUpdates(db, NOW)).notices[0]!.id)
-    expect((await run(site(pages).get, '2027-01-18')).added).toBe(0)
-    expect(await shown()).toEqual([])
+    expect(await shown()).toEqual([expect.stringMatching(notice)])
+    expect(await run(get, '2027-01-11')).toEqual({ state: 'ok', added: 0, became: [] })
+    expect(await shown()).toHaveLength(1)
   })
 
   it('holds on a file too large to read', async () => {
     const { TooLarge } = await import('../server/services/site-reader')
     const { get } = site({ [LIST]: ok(listing(entry('Akta Kewangan 2026 (Akta 890)'))), [FILE]: new TooLarge() })
     expect(await run(get)).toEqual({ state: 'ok', added: 1, became: [] })
-    expect(await shown()).toEqual(['LHDN lists Finance Act 2026 (Act 890), but its file is too large to read. The 2027 rules stay provisional.'])
+    expect(await shown()).toEqual(['The file is too large to read.'])
   })
 
   it('never makes a year law from the list alone', async () => {
     const { get } = site({ [LIST]: ok(listing(entry('Akta Kewangan 2026 (Akta 890)'))) })
-    expect(await run(get)).toEqual({ state: 'failed', added: 0, became: [] })
+    expect(await run(get)).toEqual({ state: 'failed', added: 1, became: [] })
     expect(await status()).toBe('passed-not-law')
   })
 
   it('names a new finding, then clears what it said once the year is law', async () => {
     const early = site({ [LIST]: ok(listing(entry('Akta Kewangan 2026 (Akta 890)'))), [FILE]: ok(act({ gazette: '5 Januari 2027' })) })
     await run(early.get)
-    await run(site({ [LIST]: ok(listing(entry('Akta Kewangan 2026 (Akta 890)'))), [FILE]: ok(act({ gazette: '5 Januari 2027', words: [] })) }).get)
-    expect(await shown()).toHaveLength(2)
+    await run(site({ [LIST]: ok(listing(entry('Akta Kewangan 2026 (Akta 890)'))), [FILE]: ok(act({ gazette: '5 Januari 2027', words: '' })) }).get)
+    expect(await shown()).toHaveLength(1)
     expect((await run(early.get, '2027-01-05')).became).toEqual([YEAR])
     expect(await shown()).toEqual([])
     expect((await rulesInUse(db, YEAR))?.law).toMatchObject({ gazettedOn: '2027-01-05' })
@@ -208,7 +206,7 @@ describe('the weekly look for the Act that makes a year law', () => {
     await run(site({ [LIST]: ok(page) }).get, '2027-01-04')
     const down = [
       site({ [LIST]: ok('<main><h1>Bajet</h1><p>New design</p></main>') }), site({ [LIST]: { status: 500, location: null, text: '' } }),
-      site({ [LIST]: new Error('timeout') }), site({ [LIST]: ok(listing(entry('Akta Kewangan 2026 (Akta 890)'))), [FILE]: { status: 500, location: null, text: '' } }),
+      site({ [LIST]: new Error('timeout') }),
     ]
     for (const { get } of down) expect(await run(get, '2027-01-11')).toEqual({ state: 'failed', added: 0, became: [] })
     expect(await run(site({ [LIST]: { status: 403, location: null, text: '' } }).get, '2027-01-18')).toEqual({ state: 'refused', added: 0, became: [] })
@@ -222,7 +220,7 @@ describe('the weekly look for the Act that makes a year law', () => {
     expect((await ruleChanges(db, YEAR, '2027-02-03')).reminder).toBe('law')
     await run(site({ [LIST]: ok(page) }).get, '2027-02-03')
     expect((await ruleUpdates(db, '2027-02-03')).law.watch).toEqual({ state: 'ok', checkedOn: '2027-02-03', blind: false })
-    expect((await ruleChanges(db, YEAR, '2027-02-03')).reminder).toBeNull()
+    expect((await ruleChanges(db, YEAR, '2027-02-03')).reminder).toBe('ministry')
   })
 
   it('counts a check that has never worked from its first try', async () => {
@@ -247,12 +245,12 @@ describe('the weekly look for the Act that makes a year law', () => {
   it('checks again when the provisional rules themselves change', async () => {
     await run(lawful().get)
     expect(await lawOf(db, provisional)).toMatchObject({ number: 890 })
-    const next: RuleSet = { ...provisional, revision: provisional.revision + 1, law: { act: 'Finance Act 2026', phrases: [...phrases, { about: 'a new limit of RM7,000', text: 'seven thousand ringgit' }] } }
+    const next: RuleSet = { ...provisional, revision: provisional.revision + 1, bands: [...provisional.bands, { fromSen: 300_000_000, rateBp: 3100 }] }
     expect(await lawOf(db, next)).toBeNull()
     expect((await ruleUpdates(db, NOW, [next])).law.years).toEqual([waiting])
     expect(await run(lawful().get, '2027-01-11', [next])).toEqual({ state: 'ok', added: 1, became: [] })
-    expect(await shown()).toEqual(['LHDN lists Finance Act 2026 (Act 890), but Relio could not find in it: a new limit of RM7,000. The 2027 rules stay provisional.'])
-    const full = site({ [LIST]: ok(listing(entry('Akta Kewangan 2026 (Akta 890)'))), [FILE]: ok(act({ words: next.law!.phrases.map(p => p.text) })) })
+    expect((await ruleUpdates(db, NOW, [next])).reviews[0]?.missing[0]).toContain('31%')
+    const full = site({ [LIST]: ok(listing(entry('Akta Kewangan 2026 (Akta 890)'))), [FILE]: ok(act({ words: clauses.replace('30%.', '30% From RM3,000,000 at 31%.') })) })
     expect((await run(full.get, '2027-01-18', [next])).became).toEqual([YEAR])
     expect(await lawOf(db, next)).toMatchObject({ revision: next.revision, seenOn: '2027-01-18' })
   })
@@ -260,7 +258,7 @@ describe('the weekly look for the Act that makes a year law', () => {
 
 describe('the line under News while a year waits for its Act', () => {
   const line = (watch: Parameters<typeof lawWaiting>[2]) => { const l = lawWaiting(2027, 'Finance Act 2026', watch); return `${l.before}[LHDN’s Budget page]${l.after}` }
-  const start = 'The 2027 rules are not law yet. Every week, Relio looks for Finance Act 2026 on [LHDN’s Budget page] and treats the rules as law by itself once the Act is there.'
+  const start = 'The 2027 rules are not law yet. Every week, Relio looks for Finance Act 2026 on [LHDN’s Budget page] and checks the figures before treating them as law.'
 
   it('says what Relio does and when it last looked', () => {
     expect(line({ state: null, checkedOn: null, blind: false })).toBe(start)

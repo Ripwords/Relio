@@ -97,5 +97,5 @@ export function lawWaiting(year: number, act: string, watch: { state: 'ok' | 're
   const status = !watch?.state ? ''
     : watch.state === 'ok' ? watch.checkedOn ? ` Last checked ${day(watch.checkedOn)}.` : ''
       : ` The last check did not work.${watch.checkedOn ? ` It last worked on ${day(watch.checkedOn)}.` : ''}`
-  return { before: `${lead} Every week, Relio looks for ${act} on `, after: ` and treats the rules as law by itself once the Act is there.${status}` }
+  return { before: `${lead} Every week, Relio looks for ${act} on `, after: ` and checks the figures before treating them as law.${status}` }
 }

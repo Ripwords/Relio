@@ -1,14 +1,15 @@
 import { createHash } from 'node:crypto'
 import { changesSince, ruleYears, rulesFor, type RuleSet } from '@relio/tax-rules'
-import { desc, eq, isNull } from 'drizzle-orm'
+import { desc, eq, inArray, isNull } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db } from '../../db/client'
 import { claims, incomeSources, ruleNotices, settings } from '../../db/schema'
-import { reliefNews, reliefYears, sameName, sameRow, taxLinks, type ReliefRow } from '../lib/official-pages'
+import { SuspectTable, reliefNews, reliefYears, sameName, sameRow, ministryLinks, type ReliefRow } from '../lib/official-pages'
 import { found, refuse, todayInMalaysia, type Tx } from './common'
-import { lawNews } from './rule-law'
+import { lawNews, lawReviews } from './rule-law'
 import { getSetting, setSetting } from './settings'
-import { openSite, stateAfter, stateSchema, type GetPage, type Wait, type WatchState } from './site-reader'
+import { recordCheck, sourceStatus } from './watch-status'
+import { siteReader, stateAfter, stateSchema, type GetPage, type Wait, type WatchState } from './site-reader'
 
 export { getPage, type GetPage, type Page } from './site-reader'
 
@@ -44,9 +45,11 @@ export async function dismissNotice(db: Db, id: string): Promise<void> {
 
 export async function ruleUpdates(db: Db, today: string, all = everyRuleSet()) {
   await startFrom(db, today, all)
-  const [notices, watch, lhdn, table, law] = await Promise.all([newNotices(db), watchState(db), lhdnCheck(db, today), lhdnState(db), lawNews(db, today, all)])
+  const [reviews, sources, notices, watch, lhdn, table, law] = await Promise.all([lawReviews(db, all), sourceStatus(db, today), newNotices(db), watchState(db), lhdnCheck(db, today), lhdnState(db), lawNews(db, today, all)])
   return {
-    years: ruleYears(), notices: notices.map(({ changes, ...n }) => ({ ...n, canDraft: canDraft(changes, table) })),
+    years: ruleYears(), reviews, sources, problem: table?.problem ?? null, notices: notices.map(({ changes, ...n }) => ({
+      ...n, changes: rowsOf(changes)?.changes ?? [], canDraft: canDraft(changes, table),
+    })),
     watch: watch && { checkedAt: watch.checkedAt, state: watch.state }, lhdn, law,
   }
 }
@@ -62,9 +65,10 @@ export async function ruleChanges(db: Db, year: number, today: string, all = eve
     return { revision: rules.revision, changes: [], reminder: null }
   }
   const seen = Number(await getSetting(db, seenKey(year)))
-  const reminder = (await newNotices(db)).length ? 'pages' as const
+  const reminder = (await newNotices(db)).length || (await lawReviews(db, all)).some(r => !r.confirmed) ? 'pages' as const
     : (await lhdnCheck(db, today)).due ? 'lhdn' as const
-        : (await lawNews(db, today, all)).watch?.blind ? 'law' as const : null
+        : (await lawNews(db, today, all)).watch?.blind ? 'law' as const
+          : (await sourceStatus(db, today)).some(s => s.stale && (s.key === 'policy' || s.key === 'ministry')) ? 'ministry' as const : null
   return { revision: rules.revision, changes: changesSince(rules, seen), reminder }
 }
 
@@ -82,7 +86,7 @@ const PAGES = ['/portal/en', '/portal/en/tax/policy-updates']
 const LHDN_HOST = 'https://www.hasil.gov.my'
 const LHDN_PAGE = '/en/individu/pelepasan-cukai/'
 
-const watchSchema = z.object({ checkedAt: z.string(), state: stateSchema, known: z.array(z.string()) })
+const watchSchema = z.object({ checkedAt: z.string(), state: stateSchema, known: z.array(z.string()), tracked: z.record(z.array(z.string())).optional() })
 type Watch = z.infer<typeof watchSchema>
 async function watchState(db: Db): Promise<Watch | null> {
   const stored = await getSetting(db, 'rulesWatch')
@@ -90,6 +94,7 @@ async function watchState(db: Db): Promise<Watch | null> {
 }
 
 const lhdnSchema = z.object({
+  problem: z.object({ reason: z.string(), url: z.string() }).optional(),
   state: stateSchema,
   /** The last day the table was read. */
   readOn: z.string().nullable(),
@@ -102,7 +107,7 @@ async function lhdnState(db: Tx): Promise<LhdnWatch | null> {
 }
 
 const rowSchema = z.object({ name: z.string(), amount: z.string() })
-const changesSchema = z.object({ year: z.number().int(), changes: z.array(z.object({ before: rowSchema.nullable(), after: rowSchema.nullable() })).min(1) })
+const changesSchema = z.object({ source: z.literal('lhdn').optional(), year: z.number().int(), changes: z.array(z.object({ before: rowSchema.nullable(), after: rowSchema.nullable() })).min(1) })
 /** The rows a notice about LHDN's table is about, as they were read when it was made. */
 type NoticeRows = z.infer<typeof changesSchema>
 /** Null for a notice that is not about LHDN's table, or was made before its rows were kept. */
@@ -111,7 +116,7 @@ const rowsOf = (stored: unknown): NoticeRows | null => changesSchema.safeParse(s
 /** LHDN's table as last read no longer shows what the notice says, so the notice is about a table that is gone. */
 function superseded({ year, changes }: NoticeRows, watch: LhdnWatch | null): boolean {
   const rows = watch?.years.find(y => y.year === year)?.rows
-  if (!rows) return false
+  if (!rows || watch?.problem) return true
   return changes.some(({ before, after }) => after ? !rows.some(r => sameRow(r, after)) : before !== null && rows.some(r => sameName(r, before)))
 }
 const canDraft = (stored: unknown, watch: LhdnWatch | null): boolean => {
@@ -147,7 +152,9 @@ export async function lhdnNotice(db: Db, id: string): Promise<LhdnTable & { titl
   const notice = found(row, 'page')
   const rows = rowsOf(notice.changes)
   if (!rows || !rulesFor(rows.year)) throw refuse('Only a change in LHDN’s list of reliefs can be drafted from here. Open the page and paste its text instead.')
-  if (superseded(rows, await lhdnState(db))) throw refuse(SUPERSEDED, 409)
+  const watch = await lhdnState(db)
+  if (watch?.problem) throw refuse('Check the relief table and paste the verified text under Update from text.', 409)
+  if (superseded(rows, watch)) throw refuse(SUPERSEDED, 409)
   const [page = ''] = notice.url.split('#')
   return { year: rows.year, url: page, text: textOf(rows), title: notice.title }
 }
@@ -165,60 +172,81 @@ export interface WatchResult { state: WatchState, added: number }
 export async function watchRules(db: Db, get: GetPage, wait: Wait, now = new Date()): Promise<WatchResult> {
   const before = await watchState(db)
   const known = new Set(before?.known)
+  const tracked = { ...before?.tracked }
   let state: WatchState = 'ok'
   let added = 0
-  try {
-    const read = await openSite(HOST, get, wait)
-    for (const path of PAGES) {
-      const page = await read(path)
-      if (page.status !== 200) {
-        state = 'failed'
-        continue
-      }
-      const links = taxLinks(page.text, page.url)
-      // Everything on a page read for the first time is old news.
-      const dismissedAt = known.has(path) ? null : now
-      if (links.length) {
-        const rows = await db.insert(ruleNotices).values(links.map(l => ({ ...l, foundAt: now, dismissedAt }))).onConflictDoNothing().returning({ id: ruleNotices.id })
-        if (!dismissedAt) added += rows.length
+  const site = siteReader(HOST, get, wait)
+  for (const [index, path] of PAGES.entries()) {
+    const source = index === 0 ? 'ministry' : 'policy'
+    let result: WatchState = 'ok'
+    try {
+      const page = await site(path)
+      if (page.status !== 200) throw new Error('page unavailable')
+      const links = ministryLinks(page.text, page.url, index === 0, tracked[path] ?? [])
+      tracked[path] = links.map(link => link.url)
+      const normal = (s: string) => s.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim()
+      for (const link of links) {
+        const [old] = await db.select().from(ruleNotices).where(eq(ruleNotices.url, link.url))
+        if (old && normal(old.title) === normal(link.title)) continue
+        const dismissedAt = known.has(path) ? null : now
+        const values = { ...link, foundAt: now, dismissedAt }
+        await db.insert(ruleNotices).values(values).onConflictDoUpdate({ target: ruleNotices.url, set: values })
+        if (!dismissedAt) added++
       }
       known.add(path)
     }
+    catch (error) {
+      result = stateAfter(error)
+      state = result
+    }
+    await recordCheck(db, source, now, result)
   }
-  catch (error) { state = stateAfter(error) }
-
-  await setSetting(db, 'rulesWatch', JSON.stringify({ checkedAt: now.toISOString(), state, known: [...known] } satisfies Watch))
+  await setSetting(db, 'rulesWatch', JSON.stringify({ checkedAt: now.toISOString(), state, tracked, known: [...known] } satisfies Watch))
   return { state, added }
 }
 
-/** Compares LHDN's table of reliefs with the one read last time. The first reading is only kept. */
-export async function watchLhdn(db: Db, get: GetPage, wait: Wait, now = new Date()): Promise<WatchResult> {
+/** Keep the last reliable baseline and the reason for setting a later reading aside. */
+export async function watchLhdn(db: Db, get: GetPage, wait: Wait, now = new Date(), read = siteReader(LHDN_HOST, get, wait)): Promise<WatchResult> {
   const before = await lhdnState(db)
   const save = (to: Db, watch: LhdnWatch): Promise<void> => setSetting(to, 'lhdnWatch', JSON.stringify(watch))
+  let url = LHDN_HOST + LHDN_PAGE
+  let html = ''
   try {
-    const page = await (await openSite(LHDN_HOST, get, wait))(LHDN_PAGE)
-    const years = page.status === 200 ? reliefYears(page.text) : []
-    const newest = before?.years[0]?.year
-    // A page we can no longer make sense of must not pass for "nothing changed".
-    if (!years.length || (newest !== undefined && !years.some(y => y.year === newest))) throw new Error('table not found')
-
+    const page = await read(LHDN_PAGE)
+    url = page.url.split('#')[0]!
+    if (page.status !== 200) throw new Error('page unavailable')
     const today = todayInMalaysia(now)
-    const news = before?.years.length ? reliefNews(before.years, years) : []
-    // The part after # makes each change its own notice. The page ignores it.
-    const mark = (title: string): string => createHash('sha256').update(title).digest('hex').slice(0, 12)
+    html = page.text
+    const years = reliefYears(html, before?.years, Number(today.slice(0, 4)))
+    const news = before?.years.length ? reliefNews(before.years.filter(y => y.year >= 2023), years) : []
     await db.transaction(async (tx) => {
-      if (news.length) {
-        await tx.insert(ruleNotices).values(news.map(({ title, year, changes }) => ({
-          title, url: `${page.url}#${today}-${mark(title)}`, foundAt: now, changes: { year, changes } satisfies NoticeRows,
-        }))).onConflictDoNothing()
-      }
+      if (news.length) await tx.insert(ruleNotices).values(news.map((change) => {
+        const mark = createHash('sha256').update(JSON.stringify(change)).digest('hex').slice(0, 12)
+        const address = `${url}#${today}-${mark}`
+        const { title, year, changes } = change
+        return { title, url: address, foundAt: now, changes: { source: 'lhdn', year, changes } satisfies NoticeRows }
+      })).onConflictDoNothing()
+      if (before?.problem) await setSetting(tx, 'lhdnSuspect', null)
       await save(tx, { state: 'ok', readOn: today, years })
     })
     return { state: 'ok', added: news.length }
   }
   catch (error) {
     const state = stateAfter(error)
-    await save(db, { state, readOn: before?.readOn ?? null, years: before?.years ?? [] })
+    const problem = error instanceof SuspectTable ? { reason: error.message, url } : before?.problem
+    await db.transaction(async (tx) => {
+      if (error instanceof SuspectTable) {
+        // Keep one rejected reading apart from the trusted rows. Never pass
+        // it to the browser, the draft reader or a later comparison.
+        const text = html.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+        await setSetting(tx, 'lhdnSuspect', JSON.stringify({ url, readAt: now.toISOString(), text }))
+      }
+      await save(tx, { ...before, state, readOn: before?.readOn ?? null, years: before?.years ?? [], problem })
+    })
     return { state, added: 0 }
   }
+}
+
+export async function changeDismissal(db: Db, ids: string[], dismiss: boolean) {
+  await db.update(ruleNotices).set({ dismissedAt: dismiss ? new Date() : null }).where(inArray(ruleNotices.id, ids))
 }

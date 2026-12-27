@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { PDFDocument } from '@napi-rs/canvas'
 import { rulesFor, valueIn, type Proposal, type ReliefValue } from '@relio/tax-rules'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -220,11 +221,12 @@ describe('a notice', () => {
   type Row = [name: string, amount: string]
   const CARE = 'Nursery and kindergarten fees for a child aged 6 years and below'
   const rows = (care: string): Row[] => [['Individual and dependent relatives', '9,000'], [CARE, care], ['Lifestyle', '2,500 (Restricted)']]
+  const baseline = readFileSync('test/fixtures/reliefs-en.html', 'utf8')
   const page = (list: Row[]): GetPage => async url => ({
     status: 200, location: null,
     text: url.endsWith('/robots.txt')
       ? 'User-agent: *\nDisallow:'
-      : `<div> Year of Assessment ${YEAR} </div><table><tbody>${list.map(([name, amount], i) => `<tr><td>${i + 1}</td><td>${name}</td><td>${amount}</td></tr>`).join('')}</tbody></table>`,
+      : `<div> Year of Assessment ${YEAR} </div><table><thead><tr><th>No.</th><th>Individual Relief Types</th><th>Amount (RM)</th></tr></thead><tbody>${[...list, ...Array.from({ length: 22 }, (_, i): Row => [`Other cost ${i}`, '100'])].map(([name, amount], i) => `<tr><td>${i + 1}</td><td>${name}</td><td>${amount}</td></tr>`).join('')}</tbody></table>${baseline}`,
   })
   const read = (list: Row[], day: string) => watchLhdn(db, page(list), async () => {}, new Date(`${day}T04:00:00Z`))
   const notices = async () => (await ruleUpdates(db, TODAY)).notices

@@ -1,6 +1,7 @@
 import { getDb } from '../../db/client'
 import { releaseMailboxes } from '../services/mailboxes'
 import { describeError } from '../utils/describe-error'
+import { initialiseSchedule, queueWatch } from '../services/rule-watch'
 import { jobs } from '../utils/jobs'
 
 /**
@@ -12,8 +13,9 @@ export default defineNitroPlugin((nitro) => {
   try {
     const all = jobs()
     nitro.hooks.hook('close', () => all.halt())
-    releaseMailboxes(getDb()).then(() => all.recover())
-      .then(({ resumed, failed: ended }) => { if (resumed || ended) console.info(`jobs: after the restart, ${resumed} went on and ${ended} ended`) }).catch(failed)
+    releaseMailboxes(getDb()).then(() => initialiseSchedule(getDb())).then(() => all.recover())
+      .then(({ resumed, failed: ended }) => { if (resumed || ended) console.info(`jobs: after the restart, ${resumed} went on and ${ended} ended`) })
+      .then(() => queueWatch(getDb(), all)).catch(failed)
   }
   catch (error) { failed(error) }
 })

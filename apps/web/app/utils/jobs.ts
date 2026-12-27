@@ -76,6 +76,7 @@ function busySays(job: JobView): string {
     case 'check-mail': return parts(`Checking ${a.address}`, wait || (job.done > 0 && `${job.done} opened`))
     case 'look-through': return parts(`Looking through your ${a.year} email`, wait || (a.mailboxes > 1 && of(job)), a.found > 0 && `${a.found} found`)
     case 'search-mail': return parts('Looking in your email', wait)
+    case 'rule-watch': return 'Checking tax rules'
     case 'rule-draft': return parts(`Reading ${a.title}`, wait)
     case 'backup-connect': return job.stage === 'code' ? 'Enter the Google code in Backup' : 'Connecting your backup storage'
     case 'backup-run': return parts(a.mode === 'read' ? 'Reading the latest off-site backup' : 'Backing up your records', wait)
@@ -135,6 +136,7 @@ export function jobSays(job: JobView): JobSays {
     case 'search-mail':
       return stopped ? { tone: 'ok', text: 'Stopped looking in your email' }
         : { tone: 'ok', text: a.hits ? `${plural(a.hits, 'email')} found` : 'Nothing found in your email', see: { label: 'See', to: { path: '/emails', query: { search: job.id } } } }
+    case 'rule-watch': return { tone: 'ok', text: 'Weekly check finished', see: { label: 'Results', to: '/rules#news' } }
     case 'rule-draft':
       return { tone: 'ok', text: `Relio has read ${a.title}`, see: a.draftId ? { label: 'See', to: `/rules/drafts/${a.draftId}` } : undefined }
     case 'backup-connect': return { tone: 'ok', text: stopped ? 'Sign-in stopped' : 'Backup storage connected', see: { label: 'See', to: '/settings#backup' } }
