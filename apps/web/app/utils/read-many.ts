@@ -5,9 +5,19 @@ import { plural } from './format'
 /** What one press reads: the payslips with no figures yet, or the documents nobody has sorted. */
 export type ReadJob = 'payslips' | 'documents'
 
-/** The income documents whose pay figures were never read: what one press of "Read N payslips" sends. A damaged file cannot be read. */
+/** A payslip read before basic salary and the employer's number were kept. Reading it again fills them in. */
+const readInPart = (pay: DocumentItem['pay']): boolean => pay?.form === 'payslip' && !pay.detailsRead
+
+/**
+ * The income documents whose pay figures were never read, and the payslips read only in part: what one press of "Read N payslips" sends.
+ * A damaged file cannot be read.
+ */
 export const payslipsToRead = (items: readonly Pick<DocumentItem, 'id' | 'kind' | 'pay' | 'damaged' | 'binnedAt'>[], skip: ReadonlySet<string>): string[] =>
-  items.filter(d => d.kind === 'income' && !d.pay && !d.damaged && !d.binnedAt && !skip.has(d.id)).map(d => d.id)
+  items.filter(d => d.kind === 'income' && (!d.pay || readInPart(d.pay)) && !d.damaged && !d.binnedAt && !skip.has(d.id)).map(d => d.id)
+
+/** How many of those were read before, so the button can say why it asks again. */
+export const readBefore = (items: readonly Pick<DocumentItem, 'id' | 'pay'>[], ids: readonly string[]): number =>
+  items.filter(d => ids.includes(d.id) && readInPart(d.pay)).length
 
 /** The documents nobody has said anything about: what one press of "Read N documents for me" sends. A damaged file cannot be read, and what the tax office sent sorts itself. */
 export const documentsToSort = (items: readonly Pick<DocumentItem, 'id' | 'role' | 'binnedAt'>[], skip: ReadonlySet<string>): string[] =>

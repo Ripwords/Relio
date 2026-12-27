@@ -1,9 +1,9 @@
 import type { DocumentItem } from '~~/server/services/documents'
 import type { JobPayslips, PayslipMonth } from '~~/server/services/payslips'
 import type { YearView } from '~~/server/services/year'
-import type { PayMismatch } from '../../shared/pay-mismatch'
+import type { PayLine } from '../../shared/pay-levels'
 import { PAY_FIGURES, disagreeWhat, type PayFigure, type TotalsOffer } from '../../shared/payslip-totals'
-import { monthName, plural, rm } from './format'
+import { day, monthName, plural, rm } from './format'
 
 type Pay = NonNullable<DocumentItem['pay']>
 
@@ -71,9 +71,17 @@ export function missingMonths({ months }: Pick<JobPayslips, 'months'>): string |
   return missing.length ? `Missing: ${missing.join(', ')}` : null
 }
 
-/** What the payslips show against the pay recorded, from the first month they disagree. */
-export const mismatchLine = (m: Pick<PayMismatch, 'month' | 'slipSen' | 'recordedSen'>): string =>
-  `Your payslips from ${monthName(m.month)} show ${rm(m.slipSen)} a month, not ${rm(m.recordedSen)}.`
+/** One thing the payslips show: a monthly pay with the month it starts, or the day when the job started inside the month, or a bonus with its month. */
+export const payLineText = (line: Pick<PayLine, 'kind' | 'month' | 'amountSen' | 'date'>): string => line.kind === 'bonus'
+  ? `Bonus ${rm(line.amountSen)} in ${monthName(line.month)}`
+  : `${rm(line.amountSen)} a month from ${line.date.endsWith('-01') ? monthName(line.month) : day(line.date)}`
+
+/** How a line stands to the records: already there, new, or in place of what was entered, which is named so nothing is written over unseen. */
+export const payLineNote = (line: Pick<PayLine, 'differs' | 'replaces'>): string => !line.differs ? 'Recorded'
+  : line.replaces.length ? `Replaces ${listed(line.replaces.map(rm), 'and')}` : 'New'
+
+/** What was taken, for the message that offers Undo. */
+export const takenLine = (lines: readonly Pick<PayLine, 'kind' | 'month' | 'amountSen' | 'date'>[]): string => lines.map(payLineText).join(' \u00B7 ')
 
 const figureName: Record<PayFigure, string> = { pcbSen: 'tax', epfSen: 'EPF', socsoSen: 'SOCSO' }
 const listed = (words: string[], last: string): string => words.length > 1 ? `${words.slice(0, -1).join(', ')} ${last} ${words.at(-1)}` : words[0] ?? ''

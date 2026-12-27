@@ -35,10 +35,13 @@ const PAY_FORMS = ['EA', 'payslip', 'other'] as const
 const UNREAD = 'Give 0 only when the document prints zero for it. Null when it is not printed or cannot be read: never 0 for that.'
 const Pay = z.object({
   employer: printed('The employer, as printed.'),
+  employerTaxNo: printed('The employer\'s own income tax number with LHDN (No. Majikan, Employer No. or E number, usually starting with E), as printed. Never the employee\'s tax number. Null when it is not printed.'),
+  employerEpfNo: printed('The employer\'s EPF (KWSP) number (No. Majikan KWSP), as printed. Never the employee\'s EPF member number. Null when it is not printed.'),
   form: z.preprocess(oneOf(PAY_FORMS, 'other'), z.enum(PAY_FORMS)).describe('EA: the yearly statement from an employer (EA or EC form). payslip: one pay period.'),
   period: printed('The month the pay is for, as YYYY-MM. Null for a yearly statement.'),
   year: printed('The year the pay is for, as YYYY.'),
   gross: printed('Total gross pay for the period of the document, digits only.'),
+  basic: printed('Basic salary (Gaji Pokok) for the same period, before allowances, overtime and bonuses, digits only. Null when the document prints no basic salary, and for a yearly statement.'),
   pcb: printed(`Monthly tax deduction (PCB or MTD) for the same period, digits only. ${UNREAD}`),
   epf: printed(`The employee's own EPF (KWSP) contribution for the same period, digits only. Not the employer's. ${UNREAD}`),
   socso: printed(`The employee's own SOCSO (PERKESO) and EIS contributions for the same period, digits only. Not the employer's. ${UNREAD}`),

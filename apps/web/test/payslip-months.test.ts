@@ -8,7 +8,7 @@ import { addSource, setSourceYear, type NewSource } from '../server/services/inc
 import { acceptPayslipTotals, payslipMonths } from '../server/services/payslips'
 import { addTaxpayer, savePersonYear } from '../server/services/people'
 import { yearView } from '../server/services/year'
-import { payMismatch } from '../shared/pay-mismatch'
+import { payChanges } from '../shared/pay-levels'
 import { pairOf } from '../shared/duplicates'
 import { disagreeLine, totalsOffer } from '../shared/payslip-totals'
 import { RM, emptyTables, testDb } from './db'
@@ -68,8 +68,8 @@ describe('the payslips kept for a job, month by month', () => {
     const [main, side] = view.payslips
     expect(main?.months.map(m => m.grossSen)).toEqual([null, null, null, null, null, null, RM(7000), RM(7000), RM(7000), null, null, null])
     const sourceOf = (id: string) => view.sources.find(s => s.id === id)!
-    expect(payMismatch(2026, main!.months, sourceOf(acme))).toEqual({ month: 7, from: '2026-07-01', slipSen: RM(7000), recordedSen: RM(9500), entryId: null })
-    expect(payMismatch(2026, side!.months, sourceOf(weekends))).toBeNull()
+    expect(payChanges(2026, main!.months, sourceOf(acme), main!.over)?.lines).toEqual([{ key: 'pay:7', kind: 'pay', month: 7, amountSen: RM(7000), date: '2026-07-01', differs: true, replaces: [RM(9500)] }])
+    expect(payChanges(2026, side!.months, sourceOf(weekends), side!.over)).toBeNull()
   })
 
   it('gives an unattached payslip to the only job the person had that month', async () => {
@@ -122,7 +122,7 @@ describe('the payslips kept for a job, month by month', () => {
     const [found] = await months()
     expect(found).toMatchObject({ found: 2, pcbSen: RM(617.5), epfSen: RM(1540), socsoSen: RM(83.3) })
     // The one read last is the one a month opens.
-    expect(found?.months[1]).toEqual({ state: 'found', documentIds: [second], slips: 1, grossSen: RM(7000), unclear: [], apart: [] })
+    expect(found?.months[1]).toEqual({ state: 'found', documentIds: [second], slips: 1, grossSen: RM(7000), basicSen: null, unclear: [], apart: [] })
     expect(first).not.toBe(second)
     expect(addedLine(found!)).toBeNull()
   })
@@ -158,7 +158,7 @@ describe('the payslips kept for a job, month by month', () => {
     const second = await slip('2026-12', { sourceId: acme, readAt: '2027-01-05T00:00:00Z' })
     const [found] = await months()
     expect(found).toMatchObject({ found: 11, expected: 12, over: true, complete: false, pcbSen: RM(3492.5), epfSen: RM(8470), socsoSen: RM(458.15) })
-    expect(found?.months[11]).toEqual({ state: 'disagree', documentIds: [second, first], slips: 2, grossSen: null, unclear: [pairOf(first, second)], apart: [] })
+    expect(found?.months[11]).toEqual({ state: 'disagree', documentIds: [second, first], slips: 2, grossSen: null, basicSen: null, unclear: [pairOf(first, second)], apart: [] })
     expect(states(found)).toBe('fffffffffffd')
     expect(missingMonths(found!)).toBeNull()
     expect(payslipLine(found!)).toBe('11 of 12 payslips · tax RM\u00A03,492.50 · EPF RM\u00A08,470 · SOCSO RM\u00A0458.15')
@@ -390,7 +390,7 @@ describe('the payslips kept for a job, month by month', () => {
     const here = await slip('2026-01', { sourceId: acme })
     await slip('2026-02', { sourceId: acme, year: 2027 })
     const [found] = await months()
-    expect(found?.months.slice(0, 2)).toEqual([{ state: 'found', documentIds: [here], slips: 1, grossSen: RM(7000), unclear: [], apart: [] }, { state: 'found', documentIds: [], slips: 1, grossSen: RM(7000), unclear: [], apart: [] }])
+    expect(found?.months.slice(0, 2)).toEqual([{ state: 'found', documentIds: [here], slips: 1, grossSen: RM(7000), basicSen: null, unclear: [], apart: [] }, { state: 'found', documentIds: [], slips: 1, grossSen: RM(7000), basicSen: null, unclear: [], apart: [] }])
   })
 
   it('has nothing for side work, a job in another year, or someone else', async () => {

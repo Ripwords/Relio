@@ -1,19 +1,17 @@
 <script setup lang="ts">
 import type { SourceInYear } from '~~/server/services/income'
-import type { AcceptedTotals, DocumentPair, JobPayslips } from '~~/server/services/payslips'
-import { payMismatch } from '~~/shared/pay-mismatch'
+import type { AcceptedTotals, DocumentPair, JobPayslips, TakenPay } from '~~/server/services/payslips'
+import { payChanges } from '~~/shared/pay-levels'
 import { disagreeLine, totalsOffer } from '~~/shared/payslip-totals'
 import { payIn } from '~~/shared/pay'
 
 export type IncomeAction = 'pay' | 'bonus' | 'leftJob' | 'payment' | 'cost' | 'edit'
-/** What a form opens with, for the person to check and save. */
-export interface PayPrefill { amountSen: number, date: string }
 const { source, year, today, payslips } = defineProps<{
   source: SourceInYear, year: number, today: string
   /** The payslips kept for this job, month by month. Only a job has them. */
   payslips?: JobPayslips
 }>()
-const emit = defineEmits<{ open: [action: IncomeAction, entryId?: string, prefill?: PayPrefill] }>()
+const emit = defineEmits<{ open: [action: IncomeAction, entryId?: string] }>()
 const { act, busy } = useAct()
 const all = ref(false)
 
@@ -62,12 +60,29 @@ const unknown = computed(() => payslips ? unknownLine(payslips) : null)
 /** A figure only some payslips show has no total. Reading those payslips again is what brings it back. */
 const lacking = computed(() => payslips ? lackingLine(payslips) : null)
 const added = computed(() => payslips ? addedLine(payslips) : null)
-/** The latest payslips show a steady pay that is not the one recorded. Nothing changes until the person saves the form this opens. */
-const mismatch = computed(() => payslips && source.kind === 'job' ? payMismatch(year, payslips.months, source) : null)
-function updatePay(): void {
-  if (mismatch.value) emit('open', 'pay', mismatch.value.entryId ?? undefined, { amountSen: mismatch.value.slipSen, date: mismatch.value.from })
-}
+/** The pay levels and bonuses the payslips show, when the records say something else. Nothing changes until the person presses for it. */
+const changes = computed(() => payslips ? payChanges(year, payslips.months, source, payslips.over) : null)
+const fresh = computed(() => changes.value?.lines.filter(l => l.differs) ?? [])
+/** Taking only some of the lines is the quiet way: until it is asked for, one press takes them all. */
+const choosing = ref(false)
+const left = ref<string[]>([])
+const taking = computed(() => fresh.value.filter(l => !choosing.value || !left.value.includes(l.key)))
+const tick = (key: string, on: boolean): void => { left.value = on ? left.value.filter(k => k !== key) : [...left.value, key] }
 const toast = useToast()
+/** Records the lines the person is looking at, in one step. Undo puts the job's pay lines and bonuses back exactly as they were. */
+async function usePay(): Promise<void> {
+  const lines = taking.value
+  if (!lines.length) return
+  let taken: TakenPay | undefined
+  if (!await act(async () => { taken = await send<TakenPay>(`/api/income/${source.id}/pay`, 'POST', { year, lines }) })) return
+  choosing.value = false
+  left.value = []
+  const [id, back] = [`payslip-pay-${source.id}-${Date.now()}`, taken]
+  toast.add({ id, title: 'Pay updated from your payslips', description: `${takenLine(lines)}, for ${source.name}.`, color: 'success', icon: 'i-lucide-check', duration: 10_000, actions: [{
+    label: 'Undo', size: 'md' as const, color: 'neutral' as const, variant: 'outline' as const,
+    onClick: () => { toast.remove(id); if (back) void act(() => send(`/api/income/${source.id}/pay`, 'PUT', { ...back }), 'Put back as it was') },
+  }] })
+}
 /** Counts the totals the person is looking at. Undo puts back exactly what was there, which may be nothing. */
 async function countTotals(): Promise<void> {
   const accepted = accepting.value
@@ -122,10 +137,25 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
       <p v-else class="shrink-0 text-sm text-muted">{{ incomeBasis.unknown }}</p>
     </div>
 
-    <div v-if="mismatch" class="flex flex-col items-start gap-2 rounded-lg bg-elevated p-3">
-      <p class="text-sm text-default">{{ mismatchLine(mismatch) }}</p>
-      <UButton label="Update pay" variant="soft" @click="updatePay" />
-    </div>
+    <!-- What the payslips show against what is recorded: every level and bonus, so the list reads as the year, with only the lines the records lack marked. -->
+    <section v-if="changes" class="flex flex-col items-start gap-2 rounded-lg bg-elevated p-3" :aria-label="`Pay from the payslips of ${source.name}`">
+      <h3 class="text-sm font-medium text-highlighted">From your payslips</h3>
+      <ul class="w-full space-y-1.5 text-sm">
+        <li v-for="line in changes.lines" :key="line.key" class="flex items-start gap-2">
+          <UCheckbox v-if="choosing && line.differs" :model-value="!left.includes(line.key)" :aria-label="`Use: ${payLineText(line)}`" class="mt-0.5 shrink-0" @update:model-value="(on: boolean | 'indeterminate') => tick(line.key, on === true)" />
+          <UIcon v-else :name="line.differs ? 'i-lucide-plus' : 'i-lucide-check'" class="mt-0.5 size-4 shrink-0" :class="line.differs ? 'text-primary' : 'text-dimmed'" />
+          <span class="min-w-0 break-words" :class="line.differs ? 'text-default' : 'text-muted'">
+            <span class="tabular-nums" :class="line.differs ? 'font-medium text-highlighted' : ''">{{ payLineText(line) }}</span>
+            <span class="text-muted"> · {{ payLineNote(line) }}</span>
+          </span>
+        </li>
+      </ul>
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <UButton label="Use these" variant="soft" :loading="busy" :disabled="!taking.length" @click="usePay" />
+        <UButton v-if="fresh.length > 1 && !choosing" label="Choose which" color="neutral" variant="link" class="px-0" @click="choosing = true" />
+      </div>
+      <p class="text-sm text-muted">{{ choosing ? 'Only the ticked lines are recorded.' : 'Nothing changes until you press.' }} You can undo it straight after.</p>
+    </section>
 
     <div v-if="lines.length">
       <UButton v-if="hidden" :label="`Show ${hidden} earlier`" color="neutral" variant="link" class="px-0" @click="all = true" />

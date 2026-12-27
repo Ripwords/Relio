@@ -11,7 +11,7 @@ function doc(over: Partial<DocumentItem> = {}): DocumentItem {
   }
   return { ...item, role: over.role ?? roleOf(item) }
 }
-const figures = { form: 'payslip' as const, period: '2026-03', year: 2026, employer: null, grossSen: 7000_00, pcbSen: 317_50, epfSen: null, socsoSen: null }
+const figures = { form: 'payslip' as const, period: '2026-03', year: 2026, employer: null, grossSen: 7000_00, pcbSen: 317_50, epfSen: null, socsoSen: null, basicSen: null, employerTaxNo: null, employerEpfNo: null, detailsRead: true }
 const none: ReadTally = { read: 0, empty: 0, locked: 0, failed: 0, moved: 0, left: 0, claims: 0, payslips: 0, unclaimed: 0 }
 
 describe('which payslips one press reads', () => {
@@ -23,6 +23,13 @@ describe('which payslips one press reads', () => {
     ]
     expect(payslipsToRead(items, new Set())).toEqual(unread.map(d => d.id))
     expect(payslipsToRead([], new Set())).toEqual([])
+  })
+
+  it('takes a payslip read before basic salary and the employer\u2019s number were kept, so one press fills them in', () => {
+    const old = doc({ pay: { ...figures, detailsRead: false } })
+    const items = [old, doc({ pay: figures }), doc({ pay: { ...figures, form: 'EA', period: null, detailsRead: false } }), doc({ pay: { ...figures, detailsRead: false }, binnedAt: '2026-04-01T00:00:00.000Z' })]
+    expect(payslipsToRead(items, new Set())).toEqual([old.id])
+    expect(payslipsToRead(items, new Set([old.id]))).toEqual([])
   })
 
   it('does not offer again what was locked or had no figures the last time', () => {

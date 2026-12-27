@@ -106,6 +106,13 @@
       "when": 1798335325293,
       "tag": "0014_mail_years",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1798335958903,
+      "tag": "0015_payslip_basic_and_employer",
+      "breakpoints": true
     }
   ]
 }

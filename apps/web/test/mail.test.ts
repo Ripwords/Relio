@@ -391,11 +391,11 @@ describe('a connected mailbox', () => {
     await keepFinds(db, vault, [id], deps())
     const hr: AskModel = async () => ({
       kind: 'income', vendor: 'Contoso Sdn Bhd', date: '2025-12-31', total: '5870.85', currency: 'MYR', reliefCode: null, premiums: [],
-      pay: { employer: 'Contoso Sdn Bhd', form: 'payslip', period: '2025-12', year: '2025', gross: '7000.00', pcb: '317.50', epf: '770.00', socso: '41.65' },
+      pay: { employer: 'Contoso Sdn Bhd', employerTaxNo: null, employerEpfNo: null, form: 'payslip', period: '2025-12', year: '2025', gross: '7000.00', basic: null, pcb: '317.50', epf: '770.00', socso: '41.65' },
     })
     await readKept(db, vault, id, hr, TODAY)
     const [document] = await db.select().from(documents)
-    expect(await db.select().from(documentPay)).toEqual([{ documentId: document?.id, form: 'payslip', period: '2025-12', year: 2025, employer: 'Contoso Sdn Bhd', grossSen: RM(7000), pcbSen: RM(317.5), epfSen: RM(770), socsoSen: RM(41.65), readAt: expect.any(Date) }])
+    expect(await db.select().from(documentPay)).toEqual([{ documentId: document?.id, form: 'payslip', period: '2025-12', year: 2025, employer: 'Contoso Sdn Bhd', grossSen: RM(7000), pcbSen: RM(317.5), epfSen: RM(770), socsoSen: RM(41.65), basicSen: null, employerTaxNo: null, employerEpfNo: null, detailsRead: true, readAt: expect.any(Date) }])
   })
 
   it('says so when reading moves a file to another year', async () => {
