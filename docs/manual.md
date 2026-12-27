@@ -513,7 +513,7 @@ Start from a document with **Claim a relief with this**, or choose **Relief with
 
 Relio uses the relief’s rules and [your details for that year](#add-your-spouse-and-children). It skips the question when there is only one answer. For example, if you were single and had no children, a dental bill is for **Me**. If your marital status is unanswered, **My spouse** is still possible. Choosing it leaves the claim waiting for your marital status.
 
-If there is no possible answer, the claim says what to check. For a child-only relief, follow **Add your child in Settings**. If a saved answer no longer fits, Relio keeps it and marks the claim **Not counted**. Open the claim to correct it, or check **Your details** on the Year page. If only one replacement fits, the form shows it before you save.
+If there is no possible answer, the claim says what to check. For a child-only relief, follow **Add your child in Settings**. A suggested claim like this has no **Confirm** button, and Home does not wait for it before showing your next step. Press the claim to change its relief or remove it. If a saved answer no longer fits, Relio keeps it and marks the claim **Not counted**. Open the claim to correct it, or check **Your details** on the Year page. If only one replacement fits, the form shows it before you save.
 
 Bills from the same issuer every month can be claimed in one press on Records. See [Bills you claim the same way](#bills-you-claim-the-same-way).
 

@@ -22,6 +22,10 @@ export function blockedClaimant(problem: string | null | undefined): boolean {
   return problem === addChildReason || problem === spouseReason || problem === familyReason
 }
 
+/** A suggested claim that can be confirmed, at once or after an answer. One with nobody it could be for cannot, unless its relief is switched off, which is said instead. */
+export const canConfirm = (claim: { code: string, claimantProblem?: string | null }, off: readonly string[]): boolean =>
+  off.includes(claim.code) || !blockedClaimant(claim.claimantProblem)
+
 /** An unanswered marital status is still possible. The assessment asks for it if the expense was for a spouse. */
 export function claimantsFor(rule: readonly Claimant[] | null, { maritalStatus, children }: ClaimHousehold) {
   const allowed: readonly Claimant[] = rule ?? ['self']
@@ -47,4 +51,20 @@ export function resolveClaimant(rule: readonly Claimant[] | null, household: Cla
     else claimantProblem = 'This relief does not cover the saved answer.'
   }
   return { claimant, childId, claimantProblem }
+}
+
+/**
+ * What saving puts in place of a saved answer that no longer fits, to show before it is saved. Null when the person
+ * has to choose, or chose something else themselves.
+ */
+export function replacement<Child extends { id: string }>(
+  options: readonly Claimant[], children: readonly Child[], picked: Claimant | undefined, saved: { claimant: Claimant | null, childId?: string | null },
+): { claimant: Claimant, child: Child | null } | null {
+  const claimant = options.length === 1 ? options[0] : picked
+  if (!claimant) return null
+  if (claimant === 'child') {
+    const [only] = children
+    return only && children.length === 1 && only.id !== saved.childId ? { claimant, child: only } : null
+  }
+  return options.length === 1 && claimant !== saved.claimant ? { claimant, child: null } : null
 }

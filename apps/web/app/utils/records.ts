@@ -1,5 +1,6 @@
 import type { DocumentItem } from '~~/server/services/documents'
 import { askOf, whatOf, type CopyMark, type MonthSpend, type RecordAsk, type RecordRole } from '../../shared/records'
+import { canConfirm } from '../../shared/claimants'
 import { reliefFull, type RepeatOffer } from '../../shared/repeat-bills'
 import type { NamedHabit, RepeatResult } from '~~/server/services/repeat-bills'
 import type { JudgedClaim, YearView } from '~~/server/services/year'
@@ -243,6 +244,12 @@ export function receiptsFor(claimId: string, documents: readonly DocumentItem[])
 export function confirmStep({ keptTwice, claimant, childId, claimantProblem }: Pick<JudgedClaim, 'keptTwice' | 'claimant' | 'childId' | 'claimantProblem'>): 'check' | 'ask' | 'confirm' {
   if (keptTwice) return 'check'
   return claimantProblem || claimant === null || (claimant === 'child' && !childId) ? 'ask' : 'confirm'
+}
+
+/** The heading over the suggested claims on Home. It counts only those that can be confirmed. */
+export function waitingHeading(claims: readonly Pick<JudgedClaim, 'code' | 'claimantProblem'>[], off: readonly string[]): string {
+  const ready = claims.filter(c => canConfirm(c, off)).length
+  return ready ? `Confirm ${plural(ready, 'claim')}` : claims.length > 1 ? 'Suggested claims' : 'Suggested claim'
 }
 
 /** The one line on Home for what else waits in Records. Null when nothing does. */

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Claimant } from '@relio/tax-rules'
-import { claimantsFor, claimHousehold } from '~~/shared/claimants'
+import { claimantsFor, claimHousehold, replacement } from '~~/shared/claimants'
 import type { JudgedClaim, YearView } from '~~/server/services/year'
 
 const { view, claim, code, amountSen, forWhom, forChildId, documentIds, quiet = false, openDocument } = defineProps<{
@@ -47,8 +47,9 @@ const forChild = computed(() => answer.value === 'child')
 const child = computed(() => forChild.value ? children.value.length === 1 ? children.value[0]?.id : childId.value : null)
 const problem = computed(() => available.value.reason ?? (claim?.code === picked.value ? claim?.claimantProblem : null))
 const correction = computed(() => {
-  if (!problem.value || available.value.reason || who.value.length !== 1) return null
-  return forChild.value && children.value.length === 1 ? children.value[0]?.name : who.value[0]?.label
+  if (!claim || !problem.value || available.value.reason) return null
+  const next = replacement(available.value.options, children.value, claimant.value, claim)
+  return next && (next.child?.name ?? claimantLabels[next.claimant])
 })
 watch(who, (options) => {
   if (!options.some(w => w.value === claimant.value)) claimant.value = undefined

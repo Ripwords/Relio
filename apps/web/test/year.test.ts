@@ -1,6 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Db } from '../db/client'
-import { claims } from '../db/schema'
+import { eq } from 'drizzle-orm'
+import { claims, people } from '../db/schema'
 import { addClaim, confirmClaim, updateClaim } from '../server/services/claims'
 import { fileYear } from '../server/services/filing'
 import { addEvent, addSource, setSourceYear, updateSource } from '../server/services/income'
@@ -20,6 +21,12 @@ async function single(name = 'Aina'): Promise<string> {
   const p = await addTaxpayer(db, { name, birthDate: '1990-05-01', gender: 'female' })
   await savePersonYear(db, p.id, 2026, { maritalStatus: 'single', facts: { selfIsDisabled: false, isCitizen: true } })
   return p.id
+}
+/** "You" is whoever was added first. A child added in the same instant can tie with the person, and then cannot be removed. */
+async function addedLater(claimedBy: string): Promise<{ id: string }> {
+  const child = await addChild(db, { name: 'Lee', birthDate: '2025-01-01', claimedBy })
+  await db.update(people).set({ createdAt: new Date(Date.now() + 60_000) }).where(eq(people.id, child.id))
+  return child
 }
 const job = (personId: string, name: string, startDate: string, monthly: number | null, endDate: string | null = null) =>
   addSource(db, { personId, kind: 'job', name, startDate, endDate, monthlySen: monthly === null ? null : RM(monthly) })
@@ -192,7 +199,7 @@ describe('who a claim was for', () => {
 
   it('keeps an older unnamed child answer after the child is removed', async () => {
     const personId = await single()
-    const child = await addChild(db, { name: 'Lee', birthDate: '2025-01-01', claimedBy: personId })
+    const child = await addedLater(personId)
     await db.insert(claims).values({ personId, year: 2026, code: 'LIFESTYLE', amountSen: RM(120), claimant: 'child', status: 'confirmed' })
     await removePerson(db, child.id)
     const view = await yearView(db, personId, 2026, TODAY)
@@ -202,15 +209,20 @@ describe('who a claim was for', () => {
 
   it('explains a child-only suggestion instead of asking an empty question, then uses the only child', async () => {
     const personId = await single()
-    const child = await addChild(db, { name: 'Lee', birthDate: '2025-01-01', claimedBy: personId })
+    const child = await addedLater(personId)
     await removePerson(db, child.id)
+    const employer = await job(personId, 'Employer', '2026-01-01', 8000)
+    await setSourceYear(db, employer.id, 2026, { totalSen: RM(96_000), epfSen: RM(10_000), socsoSen: RM(350) })
     const row = await suggest(personId, 2026, 'CHILDCARE_NURSERY')
     const view = await yearView(db, personId, 2026, TODAY)
     expect(view.claims[0]?.claimantProblem).toBe('This relief is for a child. Add your child in Settings.')
-    expect(view.possible.claims[0]?.status).toBe('ineligible')
+    expect(view.possible.claims.find(c => c.id === row.id)?.status).toBe('ineligible')
     expect(view.questions.some(q => ['claimant', 'dependent'].includes(q.key))).toBe(false)
+    // It cannot be confirmed, so it does not hold Home back from the next step.
+    expect(view.next.kind).not.toBe('confirmClaims')
     await expect(confirmClaim(db, row.id)).rejects.toMatchObject({ statusCode: 409 })
     const added = await addChild(db, { name: 'Mei', birthDate: '2024-01-01', claimedBy: personId })
+    expect((await yearView(db, personId, 2026, TODAY)).next).toEqual({ kind: 'confirmClaims', count: 1 })
     await confirmClaim(db, row.id)
     expect(await db.select().from(claims)).toMatchObject([{ claimant: 'child', childId: added.id }])
   })

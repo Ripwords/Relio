@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { blockedClaimant } from '~~/shared/claimants'
+import { canConfirm } from '~~/shared/claimants'
 import type { DocumentItem } from '~~/server/services/documents'
 import type { JudgedClaim, YearView } from '~~/server/services/year'
 
@@ -27,7 +27,7 @@ const unsure = computed(() => claim.status === 'suggested' && step.value === 'as
 const twice = computed(() => claim.status === 'suggested' && step.value === 'check' && claim.keptTwice ? { path: '/records', query: { document: claim.keptTwice } } : null)
 /** The notice about the copy is on the document this line is shown in. */
 const noticeHere = computed(() => !!twice.value && claim.keptTwice === openDocument)
-const blocked = computed(() => !view.off.includes(claim.code) && blockedClaimant(claim.claimantProblem))
+const blocked = computed(() => !canConfirm(claim, view.off))
 const result = computed(() => (claim.status === 'confirmed' ? view.confirmed : view.possible).claims.find(c => c.id === claim.id)?.status)
 const note = computed(() => {
   const who = claim.childId ? view.children.find(c => c.id === claim.childId)?.name ?? claimantLabels.child : claim.claimant && claim.claimant !== 'self' ? claimantLabels[claim.claimant] : null

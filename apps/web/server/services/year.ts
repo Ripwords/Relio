@@ -10,7 +10,7 @@ import type { Db } from '../../db/client'
 import { claims, documents, filings, instalments, people, priorClaims } from '../../db/schema'
 import { claimantsIn, claimsIn } from './claims'
 import { isError } from 'h3'
-import { addChildReason, familyReason, spouseReason, claimHousehold, resolveClaimant } from '../../shared/claimants'
+import { addChildReason, canConfirm, familyReason, spouseReason, claimHousehold, resolveClaimant } from '../../shared/claimants'
 import { waitingCounts } from '../../shared/records'
 import { canonical, yearOf, type Tx } from './common'
 import { documentsIn, keptTwice, unsortedDocuments } from './documents'
@@ -384,7 +384,8 @@ function nextStep(view: Omit<YearView, 'next'>): NextStep {
   if (unknown) return { kind: unknown.kind === 'job' ? 'payMissing' : 'sideIncomeMissing', sourceId: unknown.id, name: unknown.name }
   const unsorted = view.sources.find(s => s.kind === 'side' && s.isRegular === null)
   if (unsorted) return { kind: 'regularMissing', sourceId: unsorted.id, name: unsorted.name }
-  const waiting = view.claims.filter(c => c.status === 'suggested').length
+  // One with nobody it could be for cannot be confirmed, so it does not hold the next step back.
+  const waiting = view.claims.filter(c => c.status === 'suggested' && canConfirm(c, view.off)).length
   if (waiting) return { kind: 'confirmClaims', count: waiting }
   if (view.unsorted.length) return { kind: 'sortDocuments', count: view.unsorted.length }
   if (view.carriedFrom !== null) return { kind: 'checkDetails', from: view.carriedFrom }
