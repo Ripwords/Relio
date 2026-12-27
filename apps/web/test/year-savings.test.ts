@@ -151,11 +151,23 @@ describe('ways to pay less tax', () => {
       const [joint] = of(ideas, 'jointReturn')
       expect(joint).toMatchObject({
         title: 'File one joint return', savesSen: view.household!.separateSen - view.household!.jointSen, needsSen: null, by: view.due, action: { to: '/year#file' },
-        needs: 'Choose joint assessment when you both file', detail: `One return under Aina comes to ${ringgit(view.household!.jointSen)} for you both. Two returns come to ${ringgit(view.household!.separateSen)}.`,
+        needs: 'Choose joint assessment when you both file', // Both ways come to the same here, so whose name it is under follows the order the Year page compares them in.
+        detail: expect.stringMatching(new RegExp(`^One return under (Aina|Badrul) comes to ${ringgit(view.household!.jointSen)} for you both\\. Two returns come to ${ringgit(view.household!.separateSen)}\\.$`)),
       })
       expect(joint!.savesSen).toBeGreaterThan(MIN_SAVING_SEN)
       expect(overlap).toBe(true)
       expect(badrul).toBeTruthy()
+    })
+
+    it('says separate is lower, with both figures, when a joint return would cost more', async () => {
+      await job(7000)
+      await marry(6000)
+      const view = await yearView(db, aina, 2026, TODAY)
+      expect(view.household?.best.kind).toBe('separate')
+      const { ideas, notes } = await ideasFor()
+      expect(of(ideas, 'jointReturn')).toEqual([])
+      expect(view.household!.jointSen).toBeGreaterThan(view.household!.separateSen)
+      expect(notes).toContain(`Two separate returns come to ${ringgit(view.household!.separateSen)} for you both, and one joint return to ${ringgit(view.household!.jointSen)}, so separate is lower.`)
     })
 
     it('does not offer a joint return when only one of them has income', async () => {
@@ -176,7 +188,7 @@ describe('ways to pay less tax', () => {
       const [idea] = of((await ideasFor()).ideas, 'spouseClaims')
       expect(idea).toMatchObject({
         title: 'Let your spouse claim a relief', savesSen: better!.savingSen, needsSen: null, action: { to: '/year' },
-        detail: 'SSPN education savings takes more tax off Badrul’s return than off yours.', needs: 'Badrul claims it instead, if Badrul paid for it',
+        detail: 'SSPN education savings takes more tax off Badrul’s return than off yours.', needs: 'Only if Badrul paid for it',
       })
     })
 
@@ -199,7 +211,7 @@ describe('ways to pay less tax', () => {
       const [idea] = of((await ideasFor()).ideas, 'excessToSpouse')
       // RM 1,500 over the RM 2,500 limit, at Badrul's 19% and 11%.
       expect(idea).toMatchObject({
-        title: 'Move what is over a limit', detail: `RM${sp}1,500 of Lifestyle is over your limit and would count on Badrul’s return.`, needs: 'Badrul claims that part, if Badrul paid for it',
+        title: 'Move what is over a limit', detail: `RM${sp}1,500 of Lifestyle is over your limit and would count on Badrul’s return.`, needs: 'Only if Badrul paid for that part',
         savesSen: RM(650 * 0.19 + 850 * 0.11), action: { to: '/year' },
       })
     })

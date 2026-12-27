@@ -60,6 +60,8 @@ export async function savingsFor(db: Db, personId: string, year: number, today: 
     return adds.every(add => after.claims.find(c => c.id === add.id)?.status === 'counted') ? from.taxSen - after.taxSen : null
   }
   const worked: Worked[] = []
+  /** What is worth saying though it saves nothing. */
+  const said: string[] = []
   const claimIdea = (adds: Claim | null, idea: Omit<Idea, 'savesSen'>): void => {
     const savesSen = adds && saved(base, before, [adds])
     if (adds && savesSen) worked.push({ adds, idea: { ...idea, savesSen } })
@@ -136,6 +138,10 @@ export async function savingsFor(db: Db, personId: string, year: number, today: 
         needs: 'Choose joint assessment when you both file', action: { label: 'See the figures', to: '/year#file' },
       })
     }
+    else if (result.joint.available === true) {
+      // Asked "joint or separate?", the answer is on the list even when nothing changes.
+      said.push(`Two separate returns come to ${ringgit(result.separate.totalSen)} for you both, and one joint return to ${ringgit(Math.min(result.joint.underASen, result.joint.underBSen))}, so separate is lower.`)
+    }
     const moves = Object.entries(result.moves)
     const [move] = moves
     if (move) {
@@ -152,7 +158,7 @@ export async function savingsFor(db: Db, personId: string, year: number, today: 
       household({
         kind: 'spouseClaims', title: mine ? 'Claim a relief your spouse claims' : 'Let your spouse claim a relief', savesSen: better.savingSen,
         detail: mine ? `${name} takes more tax off your return than off ${spouse.name}’s.` : `${name} takes more tax off ${spouse.name}’s return than off yours.`,
-        needs: mine ? 'You claim it instead, if you paid for it' : `${spouse.name} claims it instead, if ${spouse.name} paid for it`, action: { label: 'See it on Year', to: '/year' },
+        needs: mine ? 'Only if you paid for it' : `Only if ${spouse.name} paid for it`, action: { label: 'See it on Year', to: '/year' },
       })
     }
     // What is over a limit here counts for nothing, and may count on the other return, for whoever it was for.
@@ -167,7 +173,7 @@ export async function savingsFor(db: Db, personId: string, year: number, today: 
       household({
         kind: 'excessToSpouse', title: 'Move what is over a limit', savesSen,
         detail: `${ringgit(excessSen)} of ${relief.name} is over your limit and would count on ${spouse.name}’s return.`,
-        needs: `${spouse.name} claims that part, if ${spouse.name} paid for it`, action: { label: 'See it on Year', to: '/year' },
+        needs: `Only if ${spouse.name} paid for that part`, action: { label: 'See it on Year', to: '/year' },
       })
     }
   }
@@ -184,7 +190,7 @@ export async function savingsFor(db: Db, personId: string, year: number, today: 
   const adds = shown.flatMap(w => w.adds ?? [])
   const all = sum(shown.filter(w => w.idea.kind === 'confirmSuggestions').map(w => w.idea.savesSen)) + (adds.length ? saved(base, before, adds) ?? 0 : 0)
   const togetherSen = !ideas.length || apart ? null : all
-  const notes: string[] = []
+  const notes = [...said]
   if (!over && view.asideSen >= MIN_SAVING_SEN) notes.push(`About ${ringgit(Math.round(view.asideSen / 100) * 100)} of your estimated tax is on income no tax is taken from. Keep it aside.`)
   return { year, ideas, togetherSen, overlap: ideas.length > 1 && (apart || togetherSen !== sum(ideas.map(i => i.savesSen))), notes }
 }
