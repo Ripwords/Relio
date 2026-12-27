@@ -4,7 +4,7 @@ import type { EmailState, FindResult } from '~~/shared/chat'
 
 /** What a search of the mailboxes found, in the chat: the person ticks and keeps. The chat keeps nothing from a search by itself. */
 const { result, states, personId } = defineProps<{ result: FindResult, states: EmailState[], personId: string }>()
-const { keepFound, busy } = useEmailDecisions()
+const { keepFound, busy, progress } = useEmailDecisions()
 
 /** Each email as it stands now, so one kept since is not offered again. */
 const hits = computed(() => result.looked.hits.map((hit) => {
@@ -39,8 +39,8 @@ async function keep(): Promise<void> {
       <p v-if="looked.more" class="text-sm text-muted">There is more than is shown. Ask again with a word or a month to narrow it.</p>
       <MailPicks v-if="offers.length" :offers="offers" />
       <div v-if="left" class="flex flex-wrap items-center justify-between gap-3">
-        <p class="min-w-0 text-sm text-muted">Tick the ones to keep. Press one to read it first.</p>
-        <UButton :label="`Keep ${chosen.length}`" :disabled="!chosen.length" :loading="busy" class="shrink-0" @click="keep" />
+        <p class="min-w-0 text-sm text-muted">{{ progress ? 'You can leave this page. Relio keeps going.' : 'Tick the ones to keep. Press one to read it first.' }}</p>
+        <UButton :label="progress ?? `Keep ${chosen.length}`" :disabled="!chosen.length" :loading="busy" class="shrink-0" @click="keep" />
       </div>
     </template>
     <template v-else>

@@ -1,14 +1,16 @@
+import { inArray } from 'drizzle-orm'
 import { z } from 'zod'
 import { getDb } from '../../../db/client'
-import { withMail } from '../../lib/mail'
-import { serviceInUse } from '../../services/ai-services'
-import { todayInMalaysia } from '../../services/common'
-import { keepFinds } from '../../services/mailboxes'
+import { mailFinds } from '../../../db/schema'
+import { found } from '../../services/common'
+import type { KeepInput } from '../../services/job-kinds'
 
-const Body = z.object({ ids: zIds })
+const Body = z.object({ ids: zIds, thisYear: zYear.nullish() })
 
+/** Starts keeping these emails and answers at once. The server keeps them one at a time, whoever is still looking. */
 export default defineEventHandler(async (event) => {
-  const { ids } = await bodyOf(event, Body)
-  const reads = await serviceInUse(getDb(), encryptionKey()) !== null
-  return keepFinds(getDb(), vault(), ids, { withMail, reads, today: todayInMalaysia() })
+  const { ids, thisYear } = await bodyOf(event, Body)
+  const [first] = await getDb().select({ personId: mailFinds.personId }).from(mailFinds).where(inArray(mailFinds.id, ids)).limit(1)
+  const input: KeepInput = { ids: [...new Set(ids)], thisYear: thisYear ?? null }
+  return jobs().add('keep-emails', found(first, 'email').personId, input, { total: input.ids.length })
 })

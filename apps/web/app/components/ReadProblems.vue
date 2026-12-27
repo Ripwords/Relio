@@ -21,6 +21,7 @@ const reader = computed(() => services.find(s => s.inUse) ?? null)
 /** Another saved service that can read pictures, for a scan the one in use cannot read. */
 const photoReaders = computed(() => services.filter(s => !s.inUse && s.readsPhotos))
 const { act, busy } = useAct()
+const jobs = useJobs()
 const toast = useToast()
 const overlay = useOverlay()
 /** The one being worked on, so only its button spins. */
@@ -42,7 +43,7 @@ async function run(id: string, work: () => Promise<unknown>, done?: string): Pro
   finally { working.value = undefined }
 }
 const read = (id: string, serviceId?: string): Promise<boolean> =>
-  run(id, () => send(`/api/documents/${id}/read`, 'POST', serviceId ? { serviceId } : undefined))
+  run(id, () => jobs.run(`/api/documents/${id}/read`, serviceId ? { serviceId } : undefined))
 /** The password is for this file. Once it opens, the file is read at once. */
 async function unlock(id: string): Promise<void> {
   const password = passwords[id] ?? ''

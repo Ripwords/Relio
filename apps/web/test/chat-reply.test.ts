@@ -11,6 +11,8 @@ import type { ServiceModel } from '../server/lib/ai-service'
 import { deleteChat, sendMessage, stopReply, viewChat } from '../server/services/chat-reply'
 import { listChats } from '../server/services/chats'
 import { saveDocument, type Vault } from '../server/services/documents'
+import { jobKinds } from '../server/services/job-kinds'
+import { createJobs, type Jobs } from '../server/services/jobs'
 import { confirmClaim } from '../server/services/claims'
 import { addSource } from '../server/services/income'
 import { addTaxpayer } from '../server/services/people'
@@ -66,6 +68,11 @@ describe('chat replies', () => {
   const view = () => viewChat(db, vault.key, chat)
   const textOf = (message?: ChatMessage): string => message?.parts.map(p => (p.type === 'text' ? p.text : '')).join('') ?? ''
   const settled = () => vi.waitFor(async () => expect((await view()).replying).toBe(false))
+  /** Where replies are listed with the other work the server goes on with. Nothing here reaches a mailbox or a service. */
+  const listing = (): Jobs => createJobs(db, vault.key, jobKinds(db, {
+    vault, today: () => '2026-12-25', wait: async () => {}, service: async () => null, backupTest: async () => null,
+    withMail: () => Promise.reject(new Error('no mail here')), ask: () => () => Promise.reject(new Error('not asked')), judge: () => () => Promise.reject(new Error('not asked')), proposals: () => async () => [],
+  }))
 
   beforeAll(async () => {
     db = await testDb()
@@ -135,6 +142,46 @@ describe('chat replies', () => {
     await (await send('Hi')).cancel()
     await settled()
     expect(textOf((await view()).messages[1])).toBe('One two three.')
+  })
+
+  it('finishes a reply that uses tools after the page has gone, does what it did once, and says so to whoever comes back', async () => {
+    const { code } = (await claimChoices(db, 2026)).find(r => r.claimants === null)!
+    const jobs = listing()
+    turns = [uses('suggest_claims', { year: 2026, claims: [{ code, amount: '99.90', label: 'Novel' }] }), says('Please check the card.')]
+    // The page is closed before it has read a single word of the reply.
+    await (await sendMessage({ ...using(), jobs }, chat, { person: aina, year: 2026, text: 'I bought a novel for RM99.90', documentIds: [] })).cancel()
+    expect(await jobs.list()).toMatchObject([{ kind: 'chat-reply', about: { chatId: chat } }])
+    await settled()
+    const { messages, claims: states } = await view()
+    expect(messages.map(m => m.role)).toEqual(['user', 'assistant'])
+    expect(textOf(messages[1])).toBe('Please check the card.')
+    expect(states).toMatchObject([{ year: 2026, code, amountSen: 9990, status: 'suggested' }])
+    expect(await db.select().from(claims)).toHaveLength(1)
+    expect(sent).toHaveLength(2)
+    await vi.waitFor(async () => expect(await jobs.list()).toMatchObject([{ kind: 'chat-reply', state: 'done', personId: aina }]))
+    // Coming back and opening the chat asks the service nothing more, and the reply cannot be asked for a second time.
+    await view()
+    await expect(sendMessage({ ...using(), jobs }, chat, { person: aina, year: 2026, text: '', documentIds: [], again: true })).rejects.toMatchObject({ statusCode: 409 })
+    expect(await db.select().from(claims)).toHaveLength(1)
+    expect(sent).toHaveLength(2)
+  })
+
+  it('says that no reply came when the server restarted while one was being written', async () => {
+    const before = listing()
+    await before.add('chat-reply', aina, { chatId: chat }, { state: 'running', key: chat })
+    const after = listing()
+    expect(await after.recover()).toEqual({ resumed: 0, failed: 1 })
+    expect(await after.list()).toMatchObject([{ kind: 'chat-reply', state: 'failed', error: { class: 'restarted', message: 'Relio restarted while it was replying. Open the chat and press Try again.' } }])
+  })
+
+  it('does not list a reply the person stopped themselves', async () => {
+    const jobs = listing()
+    turns = [{ then: 'hang', lines: [line({ content: 'Let me ' })] }]
+    const stream = await sendMessage({ ...using(), jobs }, chat, { person: aina, year: 2026, text: 'Hi', documentIds: [] })
+    stopReply(chat)
+    await all(stream)
+    await settled()
+    await vi.waitFor(async () => expect(await jobs.list()).toEqual([]))
   })
 
   it('stops, keeps the start, and answers the next message', async () => {

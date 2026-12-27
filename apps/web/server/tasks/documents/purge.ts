@@ -11,6 +11,7 @@ export default defineTask({
     await forgetFinds(getDb(), new Date())
     await forgetRemovedPasswords(getDb(), new Date())
     await purgeRemovedSources(getDb(), new Date())
+    await jobs().forget(new Date())
     console.info(`documents: deleted ${purged} from the bin`)
     return { result: purged }
   }),

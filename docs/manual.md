@@ -66,6 +66,19 @@ If you have added your spouse, choose whose tax you are looking at. Choose the y
 
 **Filling in an earlier year.** Choose the year, even if nothing is in it yet. Home shows that year, and what you add from there goes to that year. A document goes to the year of the date on it, whichever year is open. To bring in a whole year of payslips and receipts from your mailbox, see [Look through another year](#look-through-another-year).
 
+### Long tasks keep going when you leave the page
+
+Some things take a while: keeping many emails, reading documents with AI, searching a mailbox or looking through a year of it, reading a text for rule changes, sending a test file to your backup, and a reply in Chat. Relio does these on the server. Go to another page, close the box or the tab, or reload, and nothing is lost.
+
+![The line that says what Relio is going on with](images/long-tasks.png)
+
+- **A line says what is going on**, under the top bar on a computer and above the bottom bar on a phone, such as "Keeping 20 emails · 12 of 20". It is on every page and in every tab, and only while something runs or has ended and you have not looked yet. The button you pressed shows the same progress.
+- **When it ends, the line says how it went**, such as "20 kept · 3 need a password". **See** goes to what it made, and for kept emails **Undo** puts them back. The line stays until you press **See** or the cross.
+- **Stop** ends keeping, reading, a search or a check of a mailbox after the one it is on. What was done until then stays.
+- **When something fails**, the line stays with what solves it: **Try again**, **Enter the password** or **Turn on AI reading**. One email or file that fails does not stop the rest, and the line says how many failed.
+- **When the server restarts part way**, for an update or after a power cut, the task goes on from the one it was on. Nothing is kept or read twice. A reply in Chat is the exception: the line says it was cut off, and **Try again** in the chat answers your message again.
+- **Pressing a button twice** starts the task once.
+
 ### Home
 
 Home is one page about the tax year you are in and the return you file for it next year.
@@ -249,7 +262,7 @@ A payslip or EA form that [AI has read](#let-ai-read-a-receipt) says what it is 
 - Under **Receipts**, choosing a relief chip narrows the bars to that relief.
 - The chart is not shown during a search, which looks through every year, or in the bin.
 
-**Read every payslip at once.** With [AI reading](#let-ai-read-a-receipt) on, the **Payslips** chip shows **Read N payslips** above the list when N payslips or other income documents have no pay figures yet, or are payslips read before Relio kept the basic salary and the employer's number. Press it and Relio reads them one after another, the same way as **Read the details for me** on each one, and shows how far it is, such as "Reading 3 of 9". Keep the page open until it finishes. **Stop** ends it after the one being read. Leaving the page stops it the same way: the one being read is finished and kept, no other file is sent, and the summary says how many are left. Press the button again to read those. A file that fails does not stop the rest, and one summary at the end says what happened:
+**Read every payslip at once.** With [AI reading](#let-ai-read-a-receipt) on, the **Payslips** chip shows **Read N payslips** above the list when N payslips or other income documents have no pay figures yet, or are payslips read before Relio kept the basic salary and the employer's number. Press it and Relio reads them one after another, the same way as **Read the details for me** on each one, and shows how far it is, such as "Reading 3 of 9". You can leave the page: [Relio keeps going](#long-tasks-keep-going-when-you-leave-the-page), and the line at the top of every page shows the same progress. **Stop**, there or on the page, ends it after the one being read, and the line says how many were not sent. Press the button again to read those. A file that fails does not stop the rest, and the line says what happened when it ends, such as "9 of 12 read · 2 need a password · 1 could not be read", with **See** to open the list:
 
 - **Needs its password.** The file is locked. It is listed under the button with a box for its password.
 - **Had no pay figures.** The reading found none. It is listed under the button as not looking like a payslip.
@@ -258,7 +271,7 @@ A payslip or EA form that [AI has read](#let-ai-read-a-receipt) says what it is 
 
 Nothing is sent until you press the button, and damaged files and documents in the bin are never sent. Neither is a file whose last reading failed in a way that sending it again cannot change: a locked file, a scan when your AI service reads text only, or a document with no pay on it. Those are listed under the button instead, each with what to do. See [When a document cannot be read](#when-a-document-cannot-be-read).
 
-**Sort many documents at once.** With [AI reading](#let-ai-read-a-receipt) on, the **Needs you** chip shows **Read N documents for me** above the list when two or more documents are still marked **Sort this**. Press it and Relio reads them one after another, exactly as **Read the details for me** does on each one: it fills in what the document is, who it is from, its date and its total, and adds a suggested claim when it recognises a relief. Progress, **Stop**, leaving the page and what happens to a file that fails are the same as for payslips. The summary at the end says what they turned out to be, such as "6 read: 3 claims to confirm, 1 payslip. 1 needs its password: open it to type it."
+**Sort many documents at once.** With [AI reading](#let-ai-read-a-receipt) on, the **Needs you** chip shows **Read N documents for me** above the list when two or more documents are still marked **Sort this**. Press it and Relio reads them one after another, exactly as **Read the details for me** does on each one: it fills in what the document is, who it is from, its date and its total, and adds a suggested claim when it recognises a relief. Progress, **Stop**, leaving the page and what happens to a file that fails are the same as for payslips. The line at the end says what they turned out to be, such as "6 of 7 read · 3 claims to confirm · 1 payslip · 1 needs a password".
 
 - **Claims to confirm.** Suggested claims count for nothing until you confirm them. Home lists them together: tick the ones that are right and press **Confirm N**. See [Confirm suggested claims](#confirm-suggested-claims).
 - **Payslips.** They are now under the **Payslips** chip, with their pay figures kept.
@@ -405,6 +418,7 @@ To bring in an earlier year, open **Settings → Documents → Email**, choose t
 - **Only that year.** Choosing 2023 goes through mail received from 1 January to 31 December 2023, and not 2024 or 2025. The days are Malaysia's, whatever clock your mail server keeps. Start as many years as you like, one after another. The list has every year Relio has tax rules for, up to this year, that some mailbox has not been through. This year is on it only for a mailbox connected in a later year.
 - **It takes a part with each hourly check**, after the new mail, so a long year never holds up today's email. Stopping the server or losing the connection loses nothing: the next check goes on from where it stopped, and an email already found is never listed twice.
 - **Progress** is under the button, one line for each year: "2025: reached March", or with several mailboxes "2025: 1 of 2 mailboxes done, the other reached August". Finished years are listed as "2025, 2024: looked through". **See what was found** opens the emails to go through. A mailbox that cannot be read says why in the list of mailboxes. When its password was refused, "Waiting for" and its address are shown under the progress with **Enter the password**. The other mailboxes carry on.
+- **The first part starts at once**, and [the line at the top of every page](#long-tasks-keep-going-when-you-leave-the-page) says so: "Looking through your 2025 email", then how many emails were found. **Stop** there takes the year back off the list, so it is offered again. What was found until then stays to go through.
 - **Pressing again does no harm.** A year that is running or done for a mailbox is not started again for it.
 - **A mailbox you connect later** has not been through the years you started before. Those years are offered again, and pressing starts them for the new mailbox only.
 - **With [AI reading](#let-ai-read-a-receipt) on**, each email that looks like a payslip, receipt or statement is sent to your AI service to sort, as with new mail. A year of email can be many of them, so the line under the button says where they go.
@@ -422,10 +436,11 @@ When more than one year is waiting, each year's heading has a tick box and says 
 1. Untick what is not for tax. The box beside a group's name unticks the whole group, and the box beside a year unticks the whole year. To check an email first, press it to see its text and files.
 2. Press the button at the bottom. It says how many it will keep and how many it will set aside. With several years waiting it covers all of them, folded or not, and says so: "Keep 366 from 3 years", or "Keep 45 from 2026, set aside 321" when only that year is ticked.
 
-- **Kept** emails go to Records: the attached files, or a PDF of the email if there are none. Each file goes to [the year of the date on it](#add-a-document), not the year the email arrived, so a December payslip sent in January is filed under December's year. This needs no AI. With [AI reading](#let-ai-read-a-receipt) on, Relio then also reads the kept files and says how many claims it found. Nothing counts until you confirm it. Keep Relio open until it finishes reading. The files of an email found as a tax letter, such as a PCB confirmation or a CP500 notice, are kept as **Tax payment**, so they need no sorting and are never offered as a claim. If a kept file is the same bill as a document you already have, it shows as a [possible duplicate](#possible-duplicates).
+- **Kept** emails go to Records: the attached files, or a PDF of the email if there are none. Each file goes to [the year of the date on it](#add-a-document), not the year the email arrived, so a December payslip sent in January is filed under December's year. This needs no AI. With [AI reading](#let-ai-read-a-receipt) on, Relio then also reads the kept files and says how many claims it found. Nothing counts until you confirm it. You do not have to wait: the button shows how far it is, such as "Keeping 20 emails · 12 of 20", and [Relio keeps going when you leave the page](#long-tasks-keep-going-when-you-leave-the-page). The files of an email found as a tax letter, such as a PCB confirmation or a CP500 notice, are kept as **Tax payment**, so they need no sorting and are never offered as a claim. If a kept file is the same bill as a document you already have, it shows as a [possible duplicate](#possible-duplicates).
 - **Set aside** emails move to the bottom of the page for 30 days. Open one and press **Bring back** if you change your mind.
-- When files go to another year's records than this one, the message says how many went to each: "12 files to 2025, 30 to 2026".
-- **Undo**, in the message that appears, puts everything back as it was.
+- **When it ends**, the line at the top of every page says how it went, such as "20 kept · 3 need a password · 4 claims to confirm", with **See**. An email that is no longer in the mailbox, or one that could not be fetched, is counted there and stays on the list. The others are kept all the same.
+- When files go to another year's records than this one, the line says how many went to each: "12 files to 2025, 30 to 2026".
+- **Undo**, in that line, puts the kept emails back on the list and moves their files to the bin. It still works after you have been to other pages. Emails you set aside have their own message with **Undo**.
 - **Skip this sender**, inside an email, sets aside everything from that address, now and later. To undo it, open **Settings → Documents → Email**, press the mailbox and choose **Show again**.
 
 ### When something was missed
@@ -437,7 +452,7 @@ The hourly check goes by signs in the sender, subject and file names, so an emai
 ![A search for Juniper with three payslips selected](images/email-look.png)
 
 1. Look at the list. Each row shows the sender, the date, the subject and the names of the attached files. Only emails from the same sender that are named like your other payslips are ticked. Press a row to read the email before you decide.
-2. Tick or untick, then press **Keep N**. The emails are kept like any other: their files go to Records and are read, and the month fills in on the Income page. **Undo** in the message puts everything back.
+2. Tick or untick, then press **Keep N**. The emails are kept like any other: their files go to Records and are read, and the month fills in on the Income page. You can close the box at once: [Relio keeps going](#long-tasks-keep-going-when-you-leave-the-page), and **Undo** in the line at the top of the page puts everything back. A search works the same way. If you close the box while it is looking, the line says how many emails it found, and **See** opens them.
 
 - **Set aside earlier** marks an email you set aside before. Tick it to keep it after all.
 - **Already in Records** marks one that is kept but was not read as a payslip, with **Open** to go to its file. Press **Read the details for me** there.
@@ -1134,7 +1149,7 @@ A message can have up to 4,000 characters and 10 files. If a file cannot be adde
 
 **Try again.** If a reply fails, press **Try again**. Your message is answered again and is not sent twice. Anything already suggested stays.
 
-**Stop.** Press the square button to stop a reply. What it has already suggested stays. If you close the page instead, the reply is still finished and saved.
+**Stop.** Press the square button to stop a reply. What it has already suggested stays. If you close the page instead, the reply is still finished and saved, and what it suggested is added once. On other pages [a line](#long-tasks-keep-going-when-you-leave-the-page) says "Relio is replying in Chat", then "Relio replied in Chat" with **See**.
 
 **Past chats.** **New chat** starts again. **Past chats** opens or deletes earlier ones. Deleting a chat keeps its documents, its claims and any income you added. Income suggestions you have not added go with it.
 
@@ -1163,7 +1178,7 @@ If the link brings nothing, the card says why in one line, as in [When something
 
 In your message the link shows as **Email link · Gmail**, or the name of your webmail. Hover over it to see the address, or press it to open the email.
 
-**Ask it to look.** Say "find my September payslip", "look in my email for the dentist's receipt" or "the payslip is missing, get it". When a check of your year shows payslips missing, Chat offers to look for them. The reply lists what it found, with the likely ones ticked. Press a row to read the email first. Tick the ones you want and press **Keep N**. Chat keeps nothing from a search by itself, because a search is a guess. What you keep is read the same way as from the [email page](#when-something-was-missed), and the message that says so has **Undo**.
+**Ask it to look.** Say "find my September payslip", "look in my email for the dentist's receipt" or "the payslip is missing, get it". When a check of your year shows payslips missing, Chat offers to look for them. The reply lists what it found, with the likely ones ticked. Press a row to read the email first. Tick the ones you want and press **Keep N**. Chat keeps nothing from a search by itself, because a search is a guess. What you keep is read the same way as from the [email page](#when-something-was-missed), and [the line at the top of the page](#long-tasks-keep-going-when-you-leave-the-page) that says how it went has **Undo**.
 
 ### Check your year
 
@@ -1285,7 +1300,7 @@ If you have filed a year, its filed figures stay as filed, whatever you change.
 AI can read an announcement and suggest the changes. [AI reading](#let-ai-read-a-receipt) must be on. The text and that year's rules are sent to the service in use.
 
 1. Press **Update from text**. Choose the tax year, then paste the text or choose a PDF. You must be able to select the PDF's text, so a scan does not work.
-2. Press **Find changes**. It can take a few minutes. You can use other pages, and the result waits under **Tax rules**.
+2. Press **Find changes**. It can take a few minutes. You can leave the page or close the tab: [Relio keeps going](#long-tasks-keep-going-when-you-leave-the-page), the line at the top says "Relio has read" with the name of the text when it is done, and the result waits under **Tax rules**.
 3. Check each change against the words quoted from the text. Untick any you do not want. The page shows what the ticked ones do to your estimate.
 4. Press **Use these changes**.
 
@@ -1313,7 +1328,7 @@ Settings has three groups: **Documents**, **Tax return** and **Safety**. Each ro
 
 **Documents**
 
-- **Email** shows the latest check or a problem. Press a mailbox to check it now, manage skipped senders and [senders you always pick up](#when-something-was-missed), or disconnect. A mailbox Relio can no longer sign in to has **Enter the password** beside it. **Look through another year** covers every mailbox. See [Find documents in your email](#find-documents-in-your-email).
+- **Email** shows the latest check or a problem. Press a mailbox to check it now, which [goes on when you leave Settings](#long-tasks-keep-going-when-you-leave-the-page), manage skipped senders and [senders you always pick up](#when-something-was-missed), or disconnect. A mailbox Relio can no longer sign in to has **Enter the password** beside it. **Look through another year** covers every mailbox. See [Find documents in your email](#find-documents-in-your-email).
 - **Phone** opens **Show the code**, iPhone keys and **Set up sharing from your phone**. See [Add from your phone](#add-from-your-phone).
 - **File passwords** shows how many are saved. See [Saved file passwords](#saved-file-passwords).
 - **AI reading** shows the service in use. See [Let AI read a receipt](#let-ai-read-a-receipt).
@@ -1359,7 +1374,7 @@ Afterwards one line says where the copy is and when the last one arrived, for ex
 | **The copy did not pass its check** | The copy there is damaged. Delete the folder the line names, where the copy is kept, then press **Try now**. Relio sends a complete fresh copy |
 | **The backup service has not answered** | Whoever runs the server checks that the backup container is running, then press **Try now** |
 
-**Send a test file** checks the connection at any time, and says when the file arrived. **Disconnect** makes Relio forget the sign-in; the copies already there stay until you delete them yourself.
+**Send a test file** checks the connection at any time, and says when the file arrived, on whichever page you are by then. **Disconnect** makes Relio forget the sign-in; the copies already there stay until you delete them yourself.
 
 The first time you connect, open **Technical details** under the reminder to see the two keys needed to restore on another server. You need `ENCRYPTION_KEY` and `BACKUP_PASSWORD` from the server's `.env` file. Keep both in a password manager or on paper, then press **I have both**.
 

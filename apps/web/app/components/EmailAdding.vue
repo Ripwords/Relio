@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { JobView } from '~~/shared/jobs'
 import { isGoogle, usualHost, yearLine, type MailProblem } from '~~/shared/mail'
 
 const { people, person } = await useScope()
@@ -7,6 +8,7 @@ const { data: mailboxes, refresh } = await useFetch('/api/mailboxes', { key: 'ma
 const { data: earlier, refresh: refreshEarlier } = await useFetch('/api/mail-years', { key: 'mail-years' })
 const { act, busy } = useAct()
 const confirm = useConfirm()
+const jobs = useJobs()
 
 interface Adding { personId: string, address: string, host: string, password: string, again: boolean }
 const adding = ref<Adding | null>(null)
@@ -43,7 +45,7 @@ async function connect(): Promise<void> {
   const a = adding.value
   if (!a) return
   const password = isGoogle(a.host) ? a.password.replace(/\s/g, '') : a.password
-  if (await act(() => send('/api/mailboxes', 'POST', { personId: a.personId, address: a.address.trim(), host: a.host.trim(), password }), 'Connected')) adding.value = null
+  if (await act(async () => { jobs.track((await send<{ job: JobView }>('/api/mailboxes', 'POST', { personId: a.personId, address: a.address.trim(), host: a.host.trim(), password })).job) }, 'Connected')) adding.value = null
 }
 async function remove(): Promise<void> {
   const m = opened.value
@@ -59,7 +61,11 @@ const year = computed({
 })
 async function lookThrough(): Promise<void> {
   const chosen = year.value
-  if (chosen !== undefined) await act(() => send('/api/mail-years', 'POST', { year: chosen }), `Looking through ${chosen}`)
+  if (chosen === undefined) return
+  await act(async () => {
+    const { job } = await send<{ job: JobView | null }>('/api/mail-years', 'POST', { year: chosen })
+    if (job) jobs.track(job)
+  })
 }
 
 let timer: ReturnType<typeof setInterval> | undefined
@@ -167,7 +173,7 @@ onUnmounted(() => clearInterval(timer))
         </section>
         <div class="flex flex-wrap gap-2">
           <UButton v-if="opened.problem === 'signIn'" label="Enter the password" @click="signInAgain()" />
-          <UButton v-else :label="opened.checking ? 'Checking' : 'Check now'" :loading="opened.checking || busy" @click="act(() => send(`/api/mailboxes/${opened!.id}/check`, 'POST'))" />
+          <UButton v-else :label="opened.checking ? 'Checking' : 'Check now'" :loading="opened.checking || busy" @click="act(() => jobs.start(`/api/mailboxes/${opened!.id}/check`))" />
           <UButton label="Disconnect" color="error" variant="ghost" class="ml-auto" @click="remove" />
         </div>
       </div>

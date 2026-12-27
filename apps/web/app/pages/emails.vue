@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { Looked } from '~~/server/services/mail-search'
+import type { JobDetail } from '~~/shared/jobs'
 import { onlyMailLinks } from '~~/shared/mail-link'
 useHead({ title: 'From your email · Relio' })
 const scope = await useScope()
@@ -27,7 +29,20 @@ function lookFor(): void {
   if (scope.person.value && wanted.text.trim()) lookInMail({ personId: scope.person.value.id, text: wanted.text.trim(), month: wanted.month || null })
 }
 const route = useRoute()
+/** A search that finished while the person was elsewhere is opened from its notice, with what it found. */
+async function showSearch(id: string): Promise<void> {
+  const personId = scope.person.value?.id
+  if (!personId) return
+  try {
+    const { out, about } = await $fetch<JobDetail<Looked>>(`/api/jobs/${id}`)
+    if (out && about.kind === 'search-mail') lookInMail({ personId, found: { looked: out, months: about.months } })
+  }
+  catch { /* Too old to show. The search box is right here. */ }
+  void navigateTo({ path: '/emails' }, { replace: true })
+}
+watch(() => route.query.search, (id) => { if (typeof id === 'string' && import.meta.client) void showSearch(id) })
 onMounted(() => {
+  if (typeof route.query.search === 'string') return void showSearch(route.query.search)
   const months = String(route.query.months ?? '').split(',').filter(m => /^\d{4}-(0[1-9]|1[0-2])$/.test(m))
   if (!scope.person.value || typeof route.query.job !== 'string' || !months.length) return
   lookInMail({ personId: scope.person.value.id, job: { id: route.query.job, months } })
@@ -57,7 +72,7 @@ function open(find: EmailItem, isAside: boolean): void {
         <EmailGroupCard v-for="group in isOpen(y.year) ? y.groups : []" :key="`${scope.person.value?.id}-${group.key}`" v-model:unticked="unticked" :group="group" :this-year="thisYear" :named-year="y.heading !== null" :busy="busy" @open="find => open(find, false)" />
       </template>
       <div class="decision">
-        <p class="hidden min-w-0 grow text-sm text-muted sm:block">{{ decision.aside.length ? 'Unticked emails are set aside. You can bring them back for 30 days.' : 'Everything is ticked.' }}</p>
+        <p class="hidden min-w-0 grow text-sm text-muted sm:block">{{ progress ? 'You can leave this page. Relio keeps going.' : decision.aside.length ? 'Unticked emails are set aside. You can bring them back for 30 days.' : 'Everything is ticked.' }}</p>
         <UButton :label="progress ?? decision.label" size="lg" :color="decision.keep.length ? 'primary' : 'neutral'" class="w-full shrink-0 justify-center sm:w-auto" :loading="busy" @click="decide(decision.keep, decision.aside, thisYear)" />
       </div>
     </template>

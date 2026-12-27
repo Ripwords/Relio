@@ -180,10 +180,10 @@ const months = computed(() => {
   }
   return groups
 })
-const filedUnder = (id: string): number | undefined => documents.value?.find(d => d.id === id)?.year
 const readsPhotos = computed(() => settings.value?.reader?.readsPhotos ?? true)
-const slips = useReadMany('payslips', skip => payslipsToRead(documents.value ?? [], skip, readsPhotos.value), filedUnder)
-const sorting = useReadMany('documents', skip => documentsToSort(documents.value ?? [], skip, readsPhotos.value), filedUnder)
+const nobody: ReadonlySet<string> = new Set()
+const slips = useReadMany('payslips', () => scope.person.value?.id, () => payslipsToRead(documents.value ?? [], nobody, readsPhotos.value))
+const sorting = useReadMany('documents', () => scope.person.value?.id, () => documentsToSort(documents.value ?? [], nobody, readsPhotos.value))
 /** The pay documents a reading failed on. Each says why, with what to do about it, so none is sent again for nothing. */
 const unreadable = computed(() => tab.value === 'payslips' && !binned.value && !search.value ? payslipProblems(documents.value ?? []) : [])
 /** The one reading on offer, or under way. One that is running stays in view under every chip, so it can be stopped. */

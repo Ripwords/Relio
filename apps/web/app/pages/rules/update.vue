@@ -20,12 +20,12 @@ async function start(): Promise<void> {
   problem.value = null
   if (by.value === 'text') {
     const name = title.value.trim()
-    problem.value = await read(name || 'your text', { year: year.value, text: text.value.trim(), ...(name && { title: name }) })
+    problem.value = await read({ year: year.value, text: text.value.trim(), ...(name && { title: name }) })
   }
   else if (file.value) {
     const body = new FormData()
     body.append('file', file.value)
-    problem.value = await read(file.value.name, body, `?year=${year.value}`)
+    problem.value = await read(body, `?year=${year.value}`)
   }
 }
 </script>

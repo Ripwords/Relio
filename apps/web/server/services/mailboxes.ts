@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { ruleYears } from '@relio/tax-rules'
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or } from 'drizzle-orm'
+import { and, arrayOverlaps, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, or } from 'drizzle-orm'
 import { isError } from 'h3'
 import type { Db } from '../../db/client'
 import { documents, mailboxes, mailFinds, mailFolders, mailPicks, mailSkips, mailYears, payerAnswers, type YearMark } from '../../db/schema'
@@ -21,7 +21,7 @@ import { found, refuse, yearOf } from './common'
 import { takeBackDocuments, type Vault } from './documents'
 import { passwordOpened, passwordsFor, rememberPassword } from './file-passwords'
 import { getTaxpayer } from './people'
-import { addDocument, fileAsCredit, isReadCredit, readWithProvider } from './reading'
+import { addDocument, fileAsCredit, isReadCredit, readDocument, readWithProvider } from './reading'
 import { claimChoices } from './year'
 
 type Box = typeof mailboxes.$inferSelect
@@ -154,16 +154,19 @@ async function verdictBy(mail: OpenedMail, guess: MailWhat, year: number, db: Db
   }
 }
 
-export interface CheckDeps { withMail: WithMail, judge: JudgeMail | null, today: string }
+/** `stop` is asked before each email is opened: true ends the check there, as if it had opened all it may. `opened` hears how many it has opened. */
+export interface CheckDeps { withMail: WithMail, judge: JudgeMail | null, today: string, stop?: () => Promise<boolean>, opened?: (count: number) => Promise<void> }
 
 /** Goes through new mail and leaves anything that may matter waiting. Safe to run again after stopping anywhere. */
-export async function checkMailbox(db: Db, secret: string, id: string, { withMail, judge, today }: CheckDeps): Promise<{ found: number, problem: MailProblem | null } | null> {
+export async function checkMailbox(db: Db, secret: string, id: string, { withMail, judge, today, stop, opened: tell }: CheckDeps): Promise<{ found: number, problem: MailProblem | null } | null> {
   const lease = (): Date => new Date(Date.now() + LEASE_MS)
   const [box] = await db.update(mailboxes).set({ busyUntil: lease() })
     .where(and(eq(mailboxes.id, id), or(isNull(mailboxes.busyUntil), lt(mailboxes.busyUntil, new Date())))).returning()
   if (!box) return null
   let added = 0
   let opened = 0
+  /** Asked to stop. What is left waits for the next check, exactly as when a check is full. */
+  let stopped = false
   let problem: MailProblem | null = null
   const passwords = await passwordsFor(db, secret, box.personId)
   const picks = await db.select().from(mailPicks).where(eq(mailPicks.mailboxId, id))
@@ -182,7 +185,12 @@ export async function checkMailbox(db: Db, secret: string, id: string, { withMai
       db.select({ id: mailSkips.id }).from(mailSkips).where(and(eq(mailSkips.mailboxId, id), eq(mailSkips.sender, sender))),
     ])
     if (known || skipped) return 'passed'
+    if (stop && await stop()) {
+      stopped = true
+      return 'full'
+    }
     opened++
+    await tell?.(opened)
     await db.update(mailboxes).set({ busyUntil: lease() }).where(eq(mailboxes.id, id))
     const source = await mail.open(folder, message.uid)
     if (!source) return 'opened'
@@ -230,7 +238,7 @@ export async function checkMailbox(db: Db, secret: string, id: string, { withMai
     const mine = and(eq(mailYears.mailboxId, id), eq(mailYears.year, row.year))
     for (const folder of folders) {
       while (!marks[folder]?.done) {
-        if (opened >= MOST_PER_CHECK) return
+        if (opened >= MOST_PER_CHECK || stopped) return
         await db.update(mailboxes).set({ busyUntil: lease() }).where(eq(mailboxes.id, id))
         const { uidValidity, messages, reached, more } = await mail.within(folder, marks[folder] ?? null, days, LISTED_AT_ONCE)
         const at = async (uid: number, done = false): Promise<void> => {
@@ -252,10 +260,10 @@ export async function checkMailbox(db: Db, secret: string, id: string, { withMai
   try {
     await withMail({ host: box.host, address: box.address, password: decryptText(box.encryptedPassword, secret) }, async (mail) => {
       const folders = await mail.folders()
-      for (const folder of folders) await readFolder(mail, folder)
+      for (const folder of folders) if (!stopped) await readFolder(mail, folder)
       // New mail came first, so a long year cannot hold it up. The year gets what is left of this check.
       const years = await db.select().from(mailYears).where(and(eq(mailYears.mailboxId, id), isNull(mailYears.doneAt))).orderBy(asc(mailYears.createdAt), desc(mailYears.year))
-      for (const row of years) await readYear(mail, folders, row)
+      for (const row of years) if (!stopped) await readYear(mail, folders, row)
     })
   }
   catch (error) {
@@ -282,6 +290,16 @@ export async function lookThroughYear(db: Db, year: number, today: string): Prom
   if (!boxes.length) return []
   const started = await db.insert(mailYears).values(boxes.map(b => ({ mailboxId: b.id, year }))).onConflictDoNothing().returning({ id: mailYears.mailboxId })
   return boxes.map(b => b.id).filter(id => started.some(s => s.id === id))
+}
+
+/** Stops going through a year in these mailboxes. What was found stays, and the year can be started again. */
+export async function stopLookingThrough(db: Db, year: number, mailboxIds: string[]): Promise<void> {
+  if (mailboxIds.length) await db.delete(mailYears).where(and(eq(mailYears.year, year), inArray(mailYears.mailboxId, mailboxIds), isNull(mailYears.doneAt)))
+}
+
+/** At start. No check can be running, so none may leave its mailbox marked as busy until the mark runs out. */
+export async function releaseMailboxes(db: Db): Promise<void> {
+  await db.update(mailboxes).set({ busyUntil: null }).where(isNotNull(mailboxes.busyUntil))
 }
 
 export interface EarlierMail {
@@ -397,72 +415,165 @@ export async function findFile(db: Db, secret: string, id: string, index: number
   return { name, bytes, mime: found(sniff(bytes) ?? undefined, 'file') }
 }
 
-/** reads says whether an AI service will go over the files afterwards, with readKept. locked counts the files it cannot. elsewhere has the year of each file, already read, that is not from the year its email was sent, and years the year of every such file. */
-export interface KeepDeps { withMail: WithMail, reads: boolean, today: string }
+/**
+ * reads says whether an AI service will go over the files afterwards, with readKept. locked counts the files it cannot. elsewhere has the year of each file, already read, that is not from the year its email was sent, and years the year of every such file.
+ * since is given when a keeping that was cut off is taken up again: a file saved since then by that same keeping is this one's, and not a copy of someone else's.
+ */
+export interface KeepDeps { withMail: WithMail, reads: boolean, today: string, since?: Date }
 export interface KeepResult {
   kept: string[], gone: number, locked: number, toRead: string[], elsewhere: number[], years: number[]
   /** The documents kept that are money received, which wait for the person to say what the money is. */
   received: string[]
 }
 
-/** Fetches the emails again and saves their files. Those that left the mailbox stay on the list. */
-export async function keepFinds(db: Db, vault: Vault, ids: string[], { withMail, reads, today }: KeepDeps): Promise<KeepResult> {
-  const result: KeepResult = { kept: [], gone: 0, locked: 0, toRead: [], elsewhere: [], years: [], received: [] }
-  for (const [mailboxId, rows] of byMailbox(await waitingFinds(db, ids))) {
-    await inMailbox(db, vault.key, mailboxId, withMail, async (fetch) => {
-      for (const row of rows) {
-        const content = readFind(row.content, vault.key)
-        const source = await fetch(content)
-        if (!source) {
-          result.gone++
-          continue
-        }
-        const mail = await openMail(source, await passwordsFor(db, vault.key, row.personId))
-        // The email is kept as a file of its own words, without any whole account number in it.
-        const files = mail.files.length ? mail.files : [{ name: `${mail.subject.slice(0, 150) || 'Email'}.pdf`, bytes: mailPdf({ ...mail, text: maskAccounts(mail.text) }, row.sentOn), locked: false }]
-        const added: string[] = []
-        const years: number[] = []
-        let readable = false
-        for (const { name, bytes, locked } of files) {
-          const saved = await addDocument(db, vault, { personId: row.personId, year: yearOf(row.sentOn), fileName: name, bytes }, today)
-          if (saved.duplicate && !(saved.fromBin && saved.personId === row.personId)) continue
-          added.push(saved.id)
-          // The email was sorted as a tax letter, so nobody has to sort its files again. What the person already chose stays.
-          if (content.what === 'tax') await db.update(documents).set({ kind: 'tax' }).where(and(eq(documents.id, saved.id), isNull(documents.kind)))
-          // The email was sorted as money received. With one file, what the email said fills what the file itself did not.
-          if (content.what === 'credit' && files.length === 1 && !saved.duplicate) {
-            await fileAsCredit(db, vault, saved.id, content.credit ?? { amountSen: content.totalSen, creditedOn: null, payer: content.vendor, reference: null, accountLast4: null }, today)
-            saved.year = found((await db.select({ year: documents.year }).from(documents).where(eq(documents.id, saved.id)))[0], 'document').year
-          }
-          years.push(saved.year)
-          // Money received that this server read in full has nothing left for an AI service to read.
-          readable ||= !locked && !(reads && await isReadCredit(db, saved.id))
-        }
-        if (added.length) result.received.push(...(await db.select({ id: documents.id }).from(documents).where(and(inArray(documents.id, added), eq(documents.kind, 'transfer')))).map(d => d.id))
-        const status = reads && readable ? 'reading' : 'kept'
-        // Someone may have decided about it in another window in the meantime.
-        const [changed] = await db.update(mailFinds).set({ status, handledAt: new Date(), documentIds: added })
-          .where(and(eq(mailFinds.id, row.id), eq(mailFinds.status, 'waiting'))).returning({ id: mailFinds.id })
-        if (!changed) continue
-        result.kept.push(row.id)
-        if (reads) result.locked += files.filter(f => f.locked).length
-        if (status === 'reading') result.toRead.push(row.id)
-        else {
-          result.years.push(...years)
-          result.elsewhere.push(...years.filter(year => year !== yearOf(row.sentOn)))
-        }
-      }
-    })
+/** How keeping one email went. `handled`: someone decided about it in the meantime, so it was left as it is. `failed`: it stays on the list. */
+export type KeptOne = { id: string } & (
+  | { state: 'kept', toRead: boolean, locked: number, years: number[], elsewhere: number[], received: string[] }
+  | { state: 'gone' }
+  | { state: 'handled', status: 'reading' | 'kept' | 'dismissed' | null }
+  | { state: 'failed', reason: string }
+)
+
+const NOT_KEPT = 'Relio could not keep this one. It is still on your list.'
+const whyNot = (error: unknown): string => error instanceof MailFailed ? PROBLEMS[error.why]
+  : isError(error) && error.statusCode < 500 && error.statusMessage ? error.statusMessage : NOT_KEPT
+
+/** A file that is in Records already, but only because this same keeping saved it before it was cut off. */
+async function savedBy(db: Db, documentId: string, since: Date | undefined): Promise<boolean> {
+  if (!since) return false
+  const [fresh] = await db.select({ id: documents.id }).from(documents).where(and(eq(documents.id, documentId), gte(documents.receivedAt, since)))
+  if (!fresh) return false
+  const [owned] = await db.select({ id: mailFinds.id }).from(mailFinds).where(arrayOverlaps(mailFinds.documentIds, [documentId])).limit(1)
+  return !owned
+}
+
+/**
+ * Fetches the emails again and saves their files, one email at a time, and says how each went as soon as it is done.
+ * Each email is finished before the next is begun, so stopping anywhere leaves every email either kept or still on the list.
+ * `each` answers false to stop there. One that fails does not stop the others.
+ */
+export async function keepEach(db: Db, vault: Vault, ids: string[], { withMail, reads, today, since }: KeepDeps, each: (one: KeptOne, error?: unknown) => Promise<boolean | void>): Promise<void> {
+  const waiting = await waitingFinds(db, ids)
+  let going = true
+  /** What `each` itself threw, which is never an email's failure. */
+  let broke: { error: unknown } | undefined
+  const say = async (one: KeptOne, error?: unknown): Promise<void> => {
+    if (!going) return
+    try { if (await each(one, error) === false) going = false }
+    catch (thrown) {
+      broke = { error: thrown }
+      throw thrown
+    }
   }
+  const known = ids.filter(id => !waiting.some(w => w.id === id))
+  if (known.length) {
+    const rows = await db.select({ id: mailFinds.id, status: mailFinds.status }).from(mailFinds).where(inArray(mailFinds.id, known))
+    for (const id of known) {
+      const status = rows.find(r => r.id === id)?.status
+      await say({ id, state: 'handled', status: status === undefined || status === 'waiting' ? null : status })
+    }
+  }
+
+  async function keepOne(row: typeof waiting[number], fetch: (find: Find) => Promise<Uint8Array | null>): Promise<KeptOne> {
+    const content = readFind(row.content, vault.key)
+    const source = await fetch(content)
+    if (!source) return { id: row.id, state: 'gone' }
+    const mail = await openMail(source, await passwordsFor(db, vault.key, row.personId))
+    // The email is kept as a file of its own words, without any whole account number in it.
+    const files = mail.files.length ? mail.files : [{ name: `${mail.subject.slice(0, 150) || 'Email'}.pdf`, bytes: mailPdf({ ...mail, text: maskAccounts(mail.text) }, row.sentOn), locked: false }]
+    const added: string[] = []
+    const years: number[] = []
+    let readable = false
+    for (const { name, bytes, locked } of files) {
+      const saved = await addDocument(db, vault, { personId: row.personId, year: yearOf(row.sentOn), fileName: name, bytes }, today)
+      const own = saved.duplicate && saved.personId === row.personId && await savedBy(db, saved.id, since)
+      if (saved.duplicate && !(saved.fromBin && saved.personId === row.personId) && !own) continue
+      // Saved before the keeping was cut off, perhaps without having been read.
+      if (own) await readDocument(db, vault, saved.id, today)
+      added.push(saved.id)
+      // The email was sorted as a tax letter, so nobody has to sort its files again. What the person already chose stays.
+      if (content.what === 'tax') await db.update(documents).set({ kind: 'tax' }).where(and(eq(documents.id, saved.id), isNull(documents.kind)))
+      // The email was sorted as money received. With one file, what the email said fills what the file itself did not.
+      if (content.what === 'credit' && files.length === 1 && (!saved.duplicate || own)) {
+        await fileAsCredit(db, vault, saved.id, content.credit ?? { amountSen: content.totalSen, creditedOn: null, payer: content.vendor, reference: null, accountLast4: null }, today)
+      }
+      if (!saved.duplicate || own) saved.year = found((await db.select({ year: documents.year }).from(documents).where(eq(documents.id, saved.id)))[0], 'document').year
+      years.push(saved.year)
+      // Money received that this server read in full has nothing left for an AI service to read.
+      readable ||= !locked && !(reads && await isReadCredit(db, saved.id))
+    }
+    const received = added.length ? (await db.select({ id: documents.id }).from(documents).where(and(inArray(documents.id, added), eq(documents.kind, 'transfer')))).map(d => d.id) : []
+    const toRead = reads && readable
+    // Someone may have decided about it in another window in the meantime.
+    const [changed] = await db.update(mailFinds).set({ status: toRead ? 'reading' : 'kept', handledAt: new Date(), documentIds: added })
+      .where(and(eq(mailFinds.id, row.id), eq(mailFinds.status, 'waiting'))).returning({ id: mailFinds.id })
+    if (!changed) return { id: row.id, state: 'handled', status: null }
+    return {
+      id: row.id, state: 'kept', toRead, locked: reads ? files.filter(f => f.locked).length : 0, received,
+      years: toRead ? [] : years, elsewhere: toRead ? [] : years.filter(year => year !== yearOf(row.sentOn)),
+    }
+  }
+
+  for (const [mailboxId, rows] of byMailbox(waiting)) {
+    const said = new Set<string>()
+    try {
+      await inMailbox(db, vault.key, mailboxId, withMail, async (fetch) => {
+        for (const row of rows) {
+          if (!going) return
+          let one: KeptOne
+          let failure: unknown
+          try { one = await keepOne(row, fetch) }
+          catch (error) {
+            failure = error
+            one = { id: row.id, state: 'failed', reason: whyNot(error) }
+          }
+          said.add(row.id)
+          await say(one, failure)
+        }
+      })
+    }
+    catch (error) {
+      // The mailbox could not be opened at all, so none of its emails was touched.
+      const left = rows.filter(r => !said.has(r.id))
+      if (broke || !left.length) throw error
+      for (const row of left) await say({ id: row.id, state: 'failed', reason: whyNot(error) }, error)
+    }
+    if (!going) return
+  }
+}
+
+/** Fetches the emails again and saves their files. Those that left the mailbox stay on the list. The first one that fails ends it, with what was kept before it kept. */
+export async function keepFinds(db: Db, vault: Vault, ids: string[], deps: KeepDeps): Promise<KeepResult> {
+  const result: KeepResult = { kept: [], gone: 0, locked: 0, toRead: [], elsewhere: [], years: [], received: [] }
+  let failure: { error: unknown } | undefined
+  await keepEach(db, vault, ids, deps, async (one, error) => {
+    if (one.state === 'failed') {
+      failure = { error }
+      return false
+    }
+    if (one.state === 'gone') result.gone++
+    if (one.state !== 'kept') return
+    result.kept.push(one.id)
+    result.locked += one.locked
+    result.received.push(...one.received)
+    if (one.toRead) result.toRead.push(one.id)
+    result.years.push(...one.years)
+    result.elsewhere.push(...one.elsewhere)
+  })
+  if (failure) throw failure.error instanceof MailFailed ? refuse(PROBLEMS[failure.error.why]) : failure.error
   return result
 }
 
 /** years has the year each file is in now, and elsewhere those of them that are not the year the email was sent. */
 export interface KeptReading { claims: number, unread: number, elsewhere: number[], years: number[] }
 
-/** Goes over the files of a kept email, once. A file that fails can still be read from Records. */
-export async function readKept(db: Db, vault: Vault, id: string, ask: AskModel, today: string): Promise<KeptReading> {
-  const [row] = await db.update(mailFinds).set({ status: 'kept' }).where(and(eq(mailFinds.id, id), eq(mailFinds.status, 'reading'))).returning()
+/**
+ * Goes over the files of a kept email, once. A file that fails can still be read from Records.
+ * `again` is for a reading that was cut off when the server stopped: the email no longer waits to be read, and is read all the same.
+ * Reading a file a second time adds nothing twice, because a document that already has a claim is not given another.
+ */
+export async function readKept(db: Db, vault: Vault, id: string, ask: AskModel, today: string, again = false): Promise<KeptReading> {
+  const [row] = await db.update(mailFinds).set({ status: 'kept' }).where(and(eq(mailFinds.id, id), again ? inArray(mailFinds.status, ['reading', 'kept']) : eq(mailFinds.status, 'reading'))).returning()
   const result: KeptReading = { claims: 0, unread: 0, elsewhere: [], years: [] }
   if (!row) return result
   for (const documentId of row.documentIds) {
@@ -487,6 +598,21 @@ const PAGE_MS = 15 * 60_000
 export const keptToRead = async (db: Db, now: Date): Promise<string[]> =>
   (await db.select({ id: mailFinds.id }).from(mailFinds).where(and(eq(mailFinds.status, 'reading'), lt(mailFinds.handledAt, new Date(now.getTime() - PAGE_MS))))
     .orderBy(asc(mailFinds.handledAt))).map(r => r.id)
+
+/** Kept emails that were to be read are left unread, because the person stopped the reading. Each can still be read from Records. */
+export async function leaveUnread(db: Db, ids: string[]): Promise<void> {
+  if (ids.length) await db.update(mailFinds).set({ status: 'kept' }).where(and(inArray(mailFinds.id, ids), eq(mailFinds.status, 'reading')))
+}
+
+/** How an email that is kept already stands, said the way keeping it says it. For a keeping that was cut off after this email and before it was written down. */
+export async function keptAlready(db: Db, id: string): Promise<KeptOne | null> {
+  const [row] = await db.select().from(mailFinds).where(and(eq(mailFinds.id, id), inArray(mailFinds.status, ['reading', 'kept'])))
+  if (!row) return null
+  const docs = row.documentIds.length ? await db.select({ id: documents.id, year: documents.year, kind: documents.kind }).from(documents).where(inArray(documents.id, row.documentIds)) : []
+  const toRead = row.status === 'reading'
+  const years = toRead ? [] : docs.map(d => d.year)
+  return { id, state: 'kept', toRead, locked: 0, received: docs.filter(d => d.kind === 'transfer').map(d => d.id), years, elsewhere: years.filter(year => year !== yearOf(row.sentOn)) }
+}
 
 /** With skipSender, everything else waiting from those senders goes too, and nothing new from them is shown. */
 export async function dismissFinds(db: Db, secret: string, ids: string[], skipSender: boolean): Promise<string[]> {

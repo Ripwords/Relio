@@ -6,6 +6,7 @@ import {
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core'
 import type { AiServiceKind } from '../shared/ai-services'
+import type { JobKind, JobState } from '../shared/jobs'
 import type { MailProblem, MailWhat } from '../shared/mail'
 import type { OffsiteProblem, OffsiteProvider } from '../shared/offsite'
 import type { LinkFileStatus } from '../shared/phone-link'
@@ -556,3 +557,41 @@ export const mailPicks = pgTable('mail_picks', {
   /** What their mail is listed as when nothing else says. */
   what: text('what').$type<MailWhat>().notNull(),
 }, t => [uniqueIndex('mail_picks_sender').on(t.mailboxId, t.sender)])
+
+/**
+ * Work that goes on after the request that asked for it has ended: keeping emails, reading documents, looking through a mailbox.
+ * The server works through them itself, so leaving the page, reloading it or restarting the server loses nothing.
+ */
+export const jobs = pgTable('jobs', {
+  id: id(),
+  /** Whose records it is for. Null for what belongs to nobody, such as reading a rule change. */
+  personId: uuid('person_id').references(() => people.id, { onDelete: 'cascade' }),
+  kind: text('kind').$type<JobKind>().notNull(),
+  /** A hash of who asked for what. Only one job with a key can be waiting or running, so pressing twice starts one. */
+  key: text('key').notNull(),
+  /** Encrypted. What was asked for, as the request gave it. */
+  input: text('input').notNull(),
+  state: text('state').$type<JobState>().notNull().default('queued'),
+  /** Which part of the work it is on, when it has more than one. */
+  stage: text('stage'),
+  done: integer('done').notNull().default(0),
+  total: integer('total').notNull().default(0),
+  /** Encrypted. How each item ended, written as each one ends, and what the whole came to. */
+  result: text('result'),
+  /** The kind of failure, and one short line written by Relio. Never an error's own message. */
+  errorClass: text('error_class'),
+  errorMessage: text('error_message'),
+  /** Asked to stop. It stops after the item it is on. */
+  cancelRequested: boolean('cancel_requested').notNull().default(false),
+  /** How many times it was started, to give up on one that keeps bringing the server down. */
+  attempts: integer('attempts').notNull().default(0),
+  createdAt: createdAt(),
+  startedAt: at('started_at'),
+  finishedAt: at('finished_at'),
+  /** When the person saw how it ended. Until then it stays in view. */
+  seenAt: at('seen_at'),
+}, t => [
+  uniqueIndex('jobs_active_key').on(t.key).where(sql`${t.state} in ('queued', 'running')`),
+  index('jobs_open').on(t.state, t.createdAt),
+  check('jobs_state_known', sql`${t.state} in ('queued', 'running', 'done', 'failed', 'cancelled')`),
+])

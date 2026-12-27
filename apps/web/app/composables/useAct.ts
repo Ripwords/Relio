@@ -1,6 +1,7 @@
 import { FetchError } from 'ofetch'
 
 export function problemOf(error: unknown): string {
+  if (error instanceof JobProblem) return error.message
   if (error instanceof FetchError) {
     const data: unknown = error.data
     const message = typeof data === 'object' && data !== null && 'statusMessage' in data ? data.statusMessage : null

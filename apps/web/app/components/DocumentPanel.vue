@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { FetchError } from 'ofetch'
 import { filePremium, type Claimant } from '@relio/tax-rules'
 import type { BinnedCopies, DocumentItem, Support } from '~~/server/services/documents'
+import type { ReadOut } from '~~/server/services/job-kinds'
 import type { TakenProof } from '~~/server/services/proof'
 import type { ReadResult } from '~~/server/services/reading'
 import type { NamedHabit } from '~~/server/services/repeat-bills'
@@ -71,6 +71,8 @@ async function save(): Promise<void> {
 }
 
 const askPassword = usePassword()
+/** The server does the reading, so it finishes even when this is closed. */
+const jobs = useJobs()
 const toast = useToast()
 /** Reading can find that it belongs to another year. The page goes there with it. */
 function follow(year: number): void {
@@ -79,13 +81,15 @@ function follow(year: number): void {
   emit('moved', year)
 }
 const readIt = async (): Promise<void> => {
-  result.value = await send<ReadResult>(`/api/documents/${item.id}/read`, 'POST')
-  follow(result.value.year)
+  const { result: read } = await jobs.run<ReadOut>(`/api/documents/${item.id}/read`)
+  if (!read) return
+  result.value = read
+  follow(read.year)
 }
 async function read(): Promise<void> {
   let locked = false
   await reader.act(() => readIt().catch((error: unknown) => {
-    if (!(error instanceof FetchError) || error.statusCode !== 423) throw error
+    if (!(error instanceof JobProblem) || error.kind !== 'refused-423') throw error
     locked = true
   }))
   if (locked && await askPassword(async (password) => { follow((await send<{ year: number }>(`/api/documents/${item.id}/unlock`, 'POST', { password })).year) })) await reader.act(readIt)
