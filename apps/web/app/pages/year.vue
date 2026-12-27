@@ -12,6 +12,8 @@ const { data: byYear } = useLazyAsyncData('tax-by-year', async () => scope.perso
 const bars = computed(() => yearBars(byYear.value ?? []))
 
 const reliefs = computed(() => view.value?.possible.reliefs ?? [])
+/** What counts. What is only suggested has its own list above, to tick and confirm. */
+const confirmedClaims = computed(() => view.value?.claims.filter(c => c.status === 'confirmed') ?? [])
 const inUse = computed(() => reliefs.value.filter(r => r.allowedSen > 0))
 const available = computed(() => reliefs.value.filter(r => r.allowedSen === 0 && !r.automatic && r.status !== 'notEligible'))
 const closed = computed(() => reliefs.value.filter(r => r.status === 'notEligible' && !view.value?.off.includes(r.code)))
@@ -74,9 +76,11 @@ const household = computed(() => {
       <ul class="mt-2 space-y-2 text-sm"><li v-for="line in household.lines" :key="line">{{ line }}</li></ul>
     </section>
 
-    <section v-if="view.claims.length">
+    <SuggestedClaims :view="view" />
+
+    <section v-if="confirmedClaims.length">
       <h2 class="font-medium text-highlighted">Claims</h2>
-      <div class="divide-y divide-default"><ClaimLine v-for="claim in view.claims" :key="claim.id" :claim="claim" :view="view" /></div>
+      <div class="divide-y divide-default"><ClaimLine v-for="claim in confirmedClaims" :key="claim.id" :claim="claim" :view="view" /></div>
     </section>
 
     <!-- Without income, the summary at the top is the one place that asks for it. -->

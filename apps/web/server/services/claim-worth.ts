@@ -3,7 +3,7 @@ import { assess, type Assessment, type Claim } from '@relio/tax-engine'
 import type { Db } from '../../db/client'
 import type { ClaimWorth } from '../../shared/chat'
 import { rulesOrRefuse } from './rules'
-import { engineClaim, isFromPay, prepare, whyRefused } from './year'
+import { engineClaim, isFromPay, prepare, whyRefused, type Prepared } from './year'
 
 const REBATES = [ZAKAT, TRAVEL_LEVY]
 const LIMITED_BY_INCOME = [DONATION_APPROVED, GIFT_GOVERNMENT]
@@ -13,9 +13,9 @@ const countedIn = (a: Assessment): number => a.reliefSen + a.donations.allowedSe
  * What confirming each waiting claim would change. Each card is worked out from what counts now,
  * one claim after another, so the savings on a card add up to what confirming all of it saves.
  */
-export async function worthOf(db: Db, personId: string, year: number, cards: string[][]): Promise<Map<string, ClaimWorth>> {
+export async function worthOf(db: Db, personId: string, year: number, cards: string[][], prepared?: Prepared): Promise<Map<string, ClaimWorth>> {
   const rules = await rulesOrRefuse(db, year)
-  const { input, claims } = await prepare(db, personId, year)
+  const { input, claims } = prepared ?? await prepare(db, personId, year)
   const off = offCodes(rules)
   const now = assess(rules, input)
   const worth = new Map<string, ClaimWorth>()

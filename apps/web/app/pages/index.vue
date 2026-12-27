@@ -25,7 +25,6 @@ const { waiting: toSort, progress: sortingAt, stopping: sortingStops, readAll: s
   skip => documentsToSort((view.value?.unsorted ?? []).map(u => ({ id: u.id, role: u.damaged ? 'damaged' as const : 'unsorted' as const, binnedAt: null })), skip),
   () => view.value?.year,
 )
-const waiting = computed(() => view.value?.claims.filter(c => c.status === 'suggested') ?? [])
 /** What else waits in Records, in one line. The documents to sort have a list of their own below. */
 const inRecords = computed(() => view.value ? waitingLine(view.value.recordsWaiting) : null)
 const notices = computed(() => {
@@ -71,10 +70,7 @@ const notices = computed(() => {
       <span class="min-w-0 grow"><span class="block text-highlighted">Income</span><span class="block text-sm text-muted">Jobs, side work, pay changes and bonuses</span></span>
       <UIcon name="i-lucide-chevron-right" class="size-5 shrink-0 text-dimmed" />
     </NuxtLink>
-    <section v-if="waiting.length">
-      <h2 class="font-medium text-highlighted">{{ waitingHeading(waiting, view.off) }}</h2>
-      <div class="divide-y divide-default"><ClaimLine v-for="claim in waiting" :key="claim.id" :claim="claim" :view="view" /></div>
-    </section>
+    <SuggestedClaims :view="view" />
     <section v-if="view.unsorted.length">
       <h2 class="font-medium text-highlighted">Say what {{ view.unsorted.length === 1 ? 'this document is' : `these ${view.unsorted.length} documents are` }} for</h2>
       <!-- The main thing to do here only when nothing else on the page is. -->

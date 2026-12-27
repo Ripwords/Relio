@@ -1,7 +1,6 @@
 import { expect, it } from 'vitest'
 import { claimantItems } from '../app/utils/labels'
-import { addChildReason, claimantsFor, claimHousehold, replacement, resolveClaimant, type ClaimHousehold } from '../shared/claimants'
-import { waitingHeading } from '../app/utils/records'
+import { claimantsFor, claimHousehold, replacement, resolveClaimant, type ClaimHousehold } from '../shared/claimants'
 
 const family = ['self', 'spouse', 'child'] as const
 const single: ClaimHousehold = { maritalStatus: 'single', children: [] }
@@ -49,12 +48,16 @@ it('previews the answer saving would put in place of one that no longer fits', (
   expect(replacement(['self', 'spouse', 'child'], [other], 'self', { claimant: 'child', childId: 'c' })).toBeNull()
 })
 
-it('heads the claims waiting on Home by how many can be confirmed', () => {
-  const ok = { code: 'LIFESTYLE', claimantProblem: null }, stuck = { code: 'CHILDCARE_NURSERY', claimantProblem: addChildReason }
-  expect(waitingHeading([ok, ok, stuck], [])).toBe('Confirm 2 claims')
-  expect(waitingHeading([ok, stuck], [])).toBe('Confirm 1 claim')
-  expect(waitingHeading([stuck], [])).toBe('Suggested claim')
-  expect(waitingHeading([stuck, stuck], [])).toBe('Suggested claims')
-  // A saved answer that stopped fitting is corrected from its Edit button, so it still counts as one to deal with.
-  expect(waitingHeading([{ code: 'LIFESTYLE', claimantProblem: 'You were not married that year.' }], [])).toBe('Confirm 1 claim')
+it('takes who earlier claims from the same issuer were for, only where the person has not answered and several answers are possible', () => {
+  const other = { ...child, id: 'd', name: 'Mei' }
+  const married: ClaimHousehold = { maritalStatus: 'married', children: [child, other] }
+  expect(resolveClaimant(family, married, { claimant: null }, { claimant: 'spouse', childId: null })).toEqual({ claimant: 'spouse', childId: null, claimantProblem: null })
+  expect(resolveClaimant(family, married, { claimant: null }, { claimant: 'child', childId: 'd' })).toEqual({ claimant: 'child', childId: 'd', claimantProblem: null })
+  // What the person said stays.
+  expect(resolveClaimant(family, married, { claimant: 'self' }, { claimant: 'spouse', childId: null })).toMatchObject({ claimant: 'self' })
+  // An answer that is no longer possible is not taken: the person is asked.
+  expect(resolveClaimant(family, single, { claimant: null }, { claimant: 'spouse', childId: null })).toMatchObject({ claimant: 'self' })
+  expect(resolveClaimant(family, { maritalStatus: 'divorced', children: [child] }, { claimant: null }, { claimant: 'spouse', childId: null })).toMatchObject({ claimant: null })
+  expect(resolveClaimant(family, married, { claimant: null }, { claimant: 'child', childId: 'gone' })).toMatchObject({ claimant: null, childId: null })
+  expect(resolveClaimant(family, married, { claimant: null }, null)).toMatchObject({ claimant: null })
 })

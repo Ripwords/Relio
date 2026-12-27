@@ -337,11 +337,10 @@ async function different(others: DocumentItem[]): Promise<void> {
           <UButton label="Claim a relief with this" :variant="primary === 'claim' ? 'solid' : 'outline'" :loading="busy" @click="claimIt" />
         </template>
         <div v-if="relief.waiting.length">
-          <h4 class="font-medium text-highlighted">{{ relief.waiting.length > 1 ? 'Suggested claims' : 'Suggested claim' }}</h4>
-          <p class="text-sm text-muted">Not counted until confirmed</p>
+          <SuggestedClaims :view="view" :ids="relief.waiting.map(line => line.id)" :open-document="item.id" :quiet="primary !== 'confirm'" compact />
+          <!-- One filed under another year is confirmed in that year. -->
           <template v-for="line in relief.waiting" :key="line.id">
-            <ClaimLine v-if="line.claim" :claim="line.claim" :view="view" :open-document="item.id" :solid="primary === 'confirm' && relief.waiting.length === 1" />
-            <p v-else class="py-2 text-highlighted [overflow-wrap:anywhere]">{{ line.name }}</p>
+            <p v-if="!line.claim" class="py-2 text-highlighted [overflow-wrap:anywhere]">Suggested: {{ line.name }}</p>
           </template>
         </div>
         <details v-if="relief.more" class="group space-y-3 text-sm">
