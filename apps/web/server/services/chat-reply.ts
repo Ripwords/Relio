@@ -3,8 +3,10 @@ import { ruleYears } from '@relio/tax-rules'
 import { consumeStream, convertToModelMessages, toUIMessageStream, type InferUIMessageChunk, type ModelMessage, type ToolSet } from 'ai'
 import type { Db } from '../../db/client'
 import type { ChatMessage, ChatMetadata, ChatView, SendMessage } from '../../shared/chat'
+import { mailLinkNumbers, withoutMailLinks } from '../../shared/mail-link'
 import { converse, replyProblem, type CallOptions, type ServiceModel } from '../lib/ai-service'
 import { askWith } from '../lib/ask-model'
+import type { WithMail } from '../lib/mail'
 import { chatInstructions } from '../lib/chat-instructions'
 import { describeError } from '../utils/describe-error'
 import type { BackupState } from './backup-status'
@@ -23,10 +25,20 @@ interface Running { stop: AbortController, shown: Set<string> }
 /** Kept in memory, so a restart leaves no chat waiting for a reply that will never come. */
 const running = new Map<string, Running>()
 
-export interface ReplyWith { db: Db, vault: Vault, service: ServiceModel, today: string, options?: CallOptions, /** How the last backup went, for checking a year. */ backup?: () => Promise<BackupState> }
+export interface ReplyWith { db: Db, vault: Vault, service: ServiceModel, today: string, options?: CallOptions, /** How the last backup went, for checking a year. */ backup?: () => Promise<BackupState>, /** How the person's mailboxes are reached, to fetch an email they point to. */ withMail?: WithMail }
 
 /** The last messages, from one the person sent, so a tool's answer is never without its question. */
-async function historyFor(messages: ChatMessage[], tools: ToolSet): Promise<ModelMessage[]> {
+const typedIn = (message: ChatMessage): string[] => message.role === 'user' ? message.parts.flatMap(p => p.type === 'text' ? [p.text] : []) : []
+
+/**
+ * A link to an email holds a private number of the person's mailbox, so the service is given what stands for it, such as
+ * "[email link 1]", whichever page sent the message. The app follows the link itself when the model asks for it by that name.
+ */
+const withoutLinks = (message: ChatMessage, numbers: ReadonlyMap<string, number>): ChatMessage => message.role !== 'user' ? message
+  : { ...message, parts: message.parts.map(p => p.type === 'text' ? { ...p, text: withoutMailLinks(p.text, numbers) } : p) }
+
+async function historyFor(all: ChatMessage[], tools: ToolSet, numbers: ReadonlyMap<string, number>): Promise<ModelMessage[]> {
+  const messages = all.map(m => withoutLinks(m, numbers))
   const recent = messages.filter(m => m.role === 'user' || !saysNothing(m)).slice(-HISTORY)
   const first = recent.findIndex(m => m.role === 'user')
   const told = recent.slice(first).map((message): ChatMessage => {
@@ -38,7 +50,7 @@ async function historyFor(messages: ChatMessage[], tools: ToolSet): Promise<Mode
   return convertToModelMessages(told, { tools, ignoreIncompleteToolCalls: true })
 }
 
-async function start({ db, vault, service, today, options, backup }: ReplyWith, chatId: string, { person, year, again }: SendMessage, reply: Running) {
+async function start({ db, vault, service, today, options, backup, withMail }: ReplyWith, chatId: string, { person, year, again }: SendMessage, reply: Running) {
   const { signal } = reply.stop
   const messages = await messagesOf(db, vault.key, chatId)
   for (const id of claimsShown(messages)) reply.shown.add(id)
@@ -48,14 +60,20 @@ async function start({ db, vault, service, today, options, backup }: ReplyWith, 
   const base = options?.fetch ?? fetch
   // Stop must also end the reading of a document.
   const stoppable: typeof fetch = (input, init) => base(input, { ...init, signal: init?.signal ? AbortSignal.any([signal, init.signal]) : signal })
+  const numbers = mailLinkNumbers(messages.flatMap(typedIn))
+  const asked = messages.findLast(m => m.role === 'user')
+  // A message with a link to an email is a request to fetch it, so the first thing the model does is that. Asked again, it is left to choose, in case its service cannot be told what to use.
+  const fetchFirst = !!withMail && !again && !!asked && mailLinkNumbers(typedIn(asked)).size > 0
   const tools = chatTools({
-    db, vault, today, chatId, personId: person, shown: reply.shown, backup,
+    db, vault, today, chatId, personId: person, shown: reply.shown, backup, withMail,
+    links: new Map([...numbers].map(([link, n]) => [n, link])),
     ask: askWith(service, { ...options, fetch: stoppable }),
     files: new Map(messages.flatMap(m => m.metadata?.documents ?? []).map(f => [f.id, f.fileName])),
   })
   const stream = converse(service, {
     instructions: chatInstructions({ today, name, year, years: ruleYears(), reliefs: await claimChoices(db, year) }),
-    messages: await historyFor(answered ? [...messages, TRY_AGAIN] : messages, tools), tools, signal,
+    messages: await historyFor(answered ? [...messages, TRY_AGAIN] : messages, tools, numbers), tools, signal,
+    ...(fetchFirst && { first: 'fetch_email' as const }),
   }, options)
 
   let ended: ChatMetadata | undefined

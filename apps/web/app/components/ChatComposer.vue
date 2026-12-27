@@ -69,7 +69,7 @@ defineExpose({ pick })
         <p class="text-sm text-muted">Photos and PDFs join your message. Nothing is sent yet.</p>
       </div>
     </div>
-    <p v-if="mailLinks" class="text-sm text-muted">Relio fetches it from your mailbox for you to keep. The link is not sent as a message.</p>
+    <p v-if="mailLinks" class="text-sm text-muted">Relio fetches it from your mailbox for you to keep. The link is not sent as a message. Add a few words, such as “add this payslip”, and the chat fetches and keeps it for you.</p>
     <p v-if="problem" class="text-sm text-error wrap-anywhere" role="alert">{{ problem }}</p>
     <p v-if="service" class="text-sm text-muted">What you type and attach, and the records it checks, go to {{ service }}, chosen in Settings. Files are kept in Records.</p>
   </div>

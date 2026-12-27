@@ -13,6 +13,8 @@ const add = { label: 'Add', to: '/add', icon: 'i-lucide-plus' }
 const mobile = [...places.slice(0, 2), add, ...places.slice(2)]
 const route = useRoute()
 const { person } = await useScope()
+const updated = useNewVersion()
+const reload = (): void => { window.location.reload() }
 </script>
 
 <template>
@@ -38,6 +40,12 @@ const { person } = await useScope()
         </NuxtLink>
       </div>
     </header>
+    <div v-if="updated" class="border-b border-default bg-elevated" role="status">
+      <div class="page-width flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
+        <p class="min-w-0 text-sm text-default">Relio was updated. Reload to use the new version.</p>
+        <UButton label="Reload" color="neutral" variant="outline" class="shrink-0" @click="reload" />
+      </div>
+    </div>
     <main class="page-width">
       <slot />
     </main>

@@ -17,16 +17,6 @@ export const lookLabel = (months: number): string => months > 1 ? `Look for all 
 export const lookedLine = ({ folders, mailboxes }: Pick<Looked, 'folders' | 'mailboxes'>): string =>
   `${plural(folders, 'folder')} in ${plural(mailboxes, 'mailbox', 'mailboxes')}`
 
-/** Why a pasted link led to no email, one short line for each reason. */
-export function missLines({ noId, noMailbox, notFound }: Looked['misses']): string[] {
-  const said = (n: number, one: string, many: string): string | null => n === 0 ? null : n === 1 ? one : `${n} ${many}`
-  return [
-    said(noId, 'That link does not point to one email.', 'of the links do not point to one email.'),
-    said(noMailbox, 'No connected mailbox can open that link.', 'of the links are for a mailbox that is not connected.'),
-    said(notFound, 'The email in that link was not found in your mailboxes.', 'of the emails in those links were not found in your mailboxes.'),
-  ].filter(line => line !== null)
-}
-
 export const hitKey = ({ ref }: Pick<Hit, 'ref'>): string => `${ref.mailboxId} ${ref.folder} ${ref.uid}`
 /** What can still be kept: everything but what is in Records already. */
 export const keepable = (hits: readonly Hit[]): Hit[] => hits.filter(h => h.state !== 'kept')

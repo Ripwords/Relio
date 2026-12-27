@@ -17,7 +17,9 @@ import type { AskModel } from '../lib/ask-model'
 import { senFrom } from '../lib/receipt-text'
 import { describeError } from '../utils/describe-error'
 import { decryptText } from '../utils/encryption'
+import type { WithMail } from '../lib/mail'
 import type { BackupState } from './backup-status'
+import { fetchEmails, findInEmail } from './chat-mail'
 import { addClaim, checkClaimable, householdForClaims, type ClaimRow } from './claims'
 import { refuse } from './common'
 import type { Vault } from './documents'
@@ -42,6 +44,10 @@ export interface ToolContext {
   shown: Set<string>
   /** How the last backup went, asked only when a year is checked. Left out where there is no backup to ask about. */
   backup?: () => Promise<BackupState>
+  /** How the person's mailboxes are reached. Left out where there is no mail to reach. */
+  withMail?: WithMail
+  /** The links to emails in this conversation, by the number that stands for each. The model is never given the links themselves. */
+  links?: ReadonlyMap<number, string>
 }
 
 /** Insurance is split by rules, so it is never filed from an amount alone. */
@@ -272,12 +278,21 @@ async function yearTold({ db, personId, today }: ToolContext, year: number) {
   }
 }
 
+/** The job and months a finding of missing payslips can be looked for in the mailbox, from where its button leads. */
+function inEmail(kind: string, to: string): { sourceId: string, months: string[] } | null {
+  const query = kind === 'missingPayslips' && to.startsWith('/emails?') ? new URLSearchParams(to.slice('/emails?'.length)) : null
+  const sourceId = query?.get('job')
+  const months = query?.get('months')?.split(',').filter(Boolean) ?? []
+  return sourceId && months.length ? { sourceId, months } : null
+}
+
 /** What the model is told of a check: each finding with a few of the things it is about, and how many more there are. */
 const findingsTold = (year: number, findings: Finding[]) => ({
   year,
   summary: findings.length ? checksSummary(findings) : nothingFound(year),
   findings: findings.map(({ kind, severity, title, detail, items, action }) => ({
     kind, severity, title, detail, about: items.slice(0, ITEMS_TOLD).map(i => i.label), more: Math.max(0, items.length - ITEMS_TOLD), solvedAt: action.label,
+    ...(inEmail(kind, action.to) ? { canLookInEmail: inEmail(kind, action.to), offer: 'Offer in one sentence to look in their email for these payslips, with find_in_email. Do not ask for an upload.' } : {}),
   })),
   note: 'The page already lists every finding with its link, most urgent first. Do not repeat the list. Nothing was changed.',
 })
@@ -519,6 +534,25 @@ export function chatTools(context: ToolContext) {
         return { output: { done: true } }
       },
       later: output => output,
+    }),
+    fetch_email: define({
+      description: 'Fetches the email a pasted link points to from the person\'s own mailbox, keeps its files in Records and reads them. Use it at once whenever a message has an email link, written as [email link 1], with or without other words, such as "this is the missing May payslip, add it". Give each link as it is written. It also takes any other web address the person gives as a link to an email, and says when it is not one. It keeps only the emails the links point to, and says for each what it was read as, whether it was already in Records, whether a file needs a password, and for a payslip which months of that job still have none. No address is opened.',
+      inputSchema: z.object({ links: z.array(z.string().max(2000)).min(1).max(10).describe('Each link as written in the message, such as "[email link 1]".') }),
+      run: ({ links }) => fetchEmails(context, links),
+      later: ({ links }) => ({ links: links.map(l => ({ link: l.link, ...(l.problem ? { notFetched: l.problem } : {}), emails: l.emails.map(e => ({ is: e.state === 'kept' ? 'kept in Records' : 'already in Records', readAs: e.readAs })) })), note: 'This may have changed. Look at the year again before you use it.' }),
+    }),
+    find_in_email: define({
+      description: 'Searches every folder of the person\'s own mailboxes and shows what it found as a list with tick boxes and one Keep button. It keeps nothing itself. Use it when the person asks to find or get something from their email: "find my May payslip", "look in my email for the dentist\'s receipt", "the payslip is missing, get it", and after they accept your offer to look for missing payslips. For payslips give payslipMonths: the job and the months. For anything else give words, and the month if they said one.',
+      inputSchema: z.object({
+        words: z.string().max(200).nullish().describe('A sender, or a word or two from the subject. Not a link.'),
+        month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).nullish().describe('YYYY-MM, when the person said which month the email is from.'),
+        payslipMonths: z.object({
+          sourceId: z.string().nullish().describe('The ID of the job, from look_at_year or check_year. Leave out when the person has only one job.'),
+          months: z.array(z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/)).min(1).max(12).describe('The months the payslips are for, each as YYYY-MM.'),
+        }).nullish().describe('To look for payslips of a job by the ones already kept. Use this and not words when a payslip is what is wanted.'),
+      }),
+      run: input => findInEmail(context, input),
+      later: ({ looked, job }) => ({ found: looked.hits.length, ...(job ? { job: job.name, months: job.months } : {}), note: 'Nothing was kept by the search. The person may have kept some since: look at the year or check it again.' }),
     }),
   }
 }
