@@ -151,6 +151,13 @@ export const documentPay = pgTable('document_pay', {
   pcbSen: sen('pcb_sen'),
   epfSen: sen('epf_sen'),
   socsoSen: sen('socso_sen'),
+  /** Basic salary for the period, when the payslip prints it. It holds steady from month to month while the gross moves with overtime and bonuses. */
+  basicSen: sen('basic_sen'),
+  /** The employer's income tax number (E number) and EPF number as printed, letters and digits only. They tell one employer from another better than its name does. */
+  employerTaxNo: text('employer_tax_no'),
+  employerEpfNo: text('employer_epf_no'),
+  /** Whether the reading looked for basic salary and the employer's numbers. False for one read before they were kept, which reading again fills. */
+  detailsRead: boolean('details_read').notNull().default(false),
   /** When these figures were last read. Of two payslips for one month, the one read last is the one counted. */
   readAt: at('read_at').notNull().defaultNow(),
 })

@@ -1,27 +1,30 @@
 <script setup lang="ts">
 import type { SourceInYear } from '~~/server/services/income'
-import type { AcceptedTotals, DocumentPair, JobPayslips } from '~~/server/services/payslips'
-import { payMismatch } from '~~/shared/pay-mismatch'
+import type { AcceptedTotals, DocumentPair, JobPayslips, TakenPay } from '~~/server/services/payslips'
+import { payChanges, payGap, payLevels, type PayGap, type PayLine } from '~~/shared/pay-levels'
 import { disagreeLine, totalsOffer } from '~~/shared/payslip-totals'
 import { payIn } from '~~/shared/pay'
 
 export type IncomeAction = 'pay' | 'bonus' | 'leftJob' | 'payment' | 'cost' | 'edit'
-/** What a form opens with, for the person to check and save. */
-export interface PayPrefill { amountSen: number, date: string }
 const { source, year, today, payslips } = defineProps<{
   source: SourceInYear, year: number, today: string
   /** The payslips kept for this job, month by month. Only a job has them. */
   payslips?: JobPayslips
 }>()
-const emit = defineEmits<{ open: [action: IncomeAction, entryId?: string, prefill?: PayPrefill] }>()
+const emit = defineEmits<{ open: [action: IncomeAction, entryId?: string] }>()
 const { act, busy } = useAct()
 const all = ref(false)
 
 const kind = computed(() => source.kind === 'job' ? 'Job' : source.kind === 'other' ? 'Other income'
   : source.isRegular === null ? 'Side work' : source.isRegular ? 'Regular side work' : 'One-off work')
 interface Line { id: string, action: IncomeAction, text: string, detail: string | null, amount: string }
+/** Whole single months, such as payslip months recorded as paid, fold into one row that opens. */
+const months = computed(() => source.kind === 'job' ? monthsPaid(year, payIn(year, source)) : null)
+const monthsOpen = ref(false)
 const lines = computed((): Line[] => [
-  ...payIn(year, source).map(({ line, from, to }): Line => ({ id: line.id, action: 'pay', text: periodText(from, to, year).replace(/^f/, 'F'), detail: null, amount: `${rm(line.monthlySen)} a month` })),
+  ...payIn(year, source).map(({ line, from, to }): Line => months.value?.ids.includes(line.id)
+    ? { id: line.id, action: 'pay', text: monthName(Number(from.slice(5, 7))), detail: null, amount: rm(line.monthlySen) }
+    : { id: line.id, action: 'pay', text: periodText(from, to, year).replace(/^f/, 'F'), detail: null, amount: `${rm(line.monthlySen)} a month` }),
   ...source.events.filter(e => e.kind !== 'rate').map((e): Line => ({
     id: e.id, action: e.kind === 'bonus' ? 'bonus' : e.kind === 'cost' ? 'cost' : 'payment',
     text: e.label ?? incomeEvent[e.kind].label, detail: e.label && e.kind === 'cost' ? `${shortDay(e.date)}, cost` : shortDay(e.date),
@@ -62,12 +65,43 @@ const unknown = computed(() => payslips ? unknownLine(payslips) : null)
 /** A figure only some payslips show has no total. Reading those payslips again is what brings it back. */
 const lacking = computed(() => payslips ? lackingLine(payslips) : null)
 const added = computed(() => payslips ? addedLine(payslips) : null)
-/** The latest payslips show a steady pay that is not the one recorded. Nothing changes until the person saves the form this opens. */
-const mismatch = computed(() => payslips && source.kind === 'job' ? payMismatch(year, payslips.months, source) : null)
-function updatePay(): void {
-  if (mismatch.value) emit('open', 'pay', mismatch.value.entryId ?? undefined, { amountSen: mismatch.value.slipSen, date: mismatch.value.from })
-}
+/** The pay levels and bonuses the payslips show, when the records say something else. Nothing changes until the person presses for it. */
+const changes = computed(() => payslips ? payChanges(year, payslips.months, source, payslips.over) : null)
+const fresh = computed(() => changes.value?.lines.filter(l => l.differs) ?? [])
+/** A pay line offered is more than the basic salary its payslips print, which is often the figure a person typed: say why once. */
+const withAllowances = computed(() => {
+  const levels = payslips ? payLevels(payslips.months, payslips.over).levels : []
+  return fresh.value.some(l => l.kind === 'pay' && levels.some(level => level.month === l.month && level.basicSen !== null && level.basicSen < l.amountSen))
+})
+/** Pay too irregular to have levels, such as commission: only what the payslips add up to against the records, never beside the list of levels. */
+const gap = computed(() => payslips && !changes.value ? payGap(year, payslips.months, source) : null)
+/** Taking only some of the lines is the quiet way: until it is asked for, one press takes them all. */
+const choosing = ref(false)
+const left = ref<string[]>([])
+const taking = computed(() => fresh.value.filter(l => !choosing.value || !left.value.includes(l.key)))
+const tick = (key: string, on: boolean): void => { left.value = on ? left.value.filter(k => k !== key) : [...left.value, key] }
 const toast = useToast()
+/** Records what the person is looking at, in one step. Undo puts the job's pay lines and bonuses back exactly as they were. */
+async function takePay(seen: { lines: PayLine[] } | { gap: PayGap }, what: string): Promise<boolean> {
+  let taken: TakenPay | undefined
+  if (!await act(async () => { taken = await send<TakenPay>(`/api/income/${source.id}/pay`, 'POST', { year, ...seen }) })) return false
+  const [id, back] = [`payslip-pay-${source.id}-${Date.now()}`, taken]
+  toast.add({ id, title: 'Pay updated from your payslips', description: endSentence(`${what}, for ${source.name}`), color: 'success', icon: 'i-lucide-check', duration: 10_000, actions: [{
+    label: 'Undo', size: 'md' as const, color: 'neutral' as const, variant: 'outline' as const,
+    onClick: () => { toast.remove(id); if (back) void act(() => send(`/api/income/${source.id}/pay`, 'PUT', { ...back }), 'Put back as it was') },
+  }] })
+  return true
+}
+async function usePay(): Promise<void> {
+  const lines = taking.value
+  if (!lines.length || !await takePay({ lines }, takenLine(lines))) return
+  choosing.value = false
+  left.value = []
+}
+/** Records each payslip month as it was paid. The months without a payslip keep the typed pay. */
+async function useMonths(): Promise<void> {
+  if (gap.value) await takePay({ gap: gap.value }, gapTakenLine(gap.value))
+}
 /** Counts the totals the person is looking at. Undo puts back exactly what was there, which may be nothing. */
 async function countTotals(): Promise<void> {
   const accepted = accepting.value
@@ -75,7 +109,7 @@ async function countTotals(): Promise<void> {
   let previous: AcceptedTotals['previous'] = {}
   if (!await act(async () => { ({ previous } = await send<AcceptedTotals>(`/api/income/${source.id}/payslips`, 'POST', { year, figures: accepted.write })) })) return
   const id = `payslip-totals-${source.id}-${Date.now()}`
-  toast.add({ id, title: `Payslip totals now count for ${year}`, description: `${offerLine({ ...accepted, state: 'use' })}, from ${source.name}.`, color: 'success', icon: 'i-lucide-check', duration: 10_000, actions: [{
+  toast.add({ id, title: `Payslip totals now count for ${year}`, description: endSentence(`${offerLine({ ...accepted, state: 'use' })}, from ${source.name}`), color: 'success', icon: 'i-lucide-check', duration: 10_000, actions: [{
     label: 'Undo', size: 'md' as const, color: 'neutral' as const, variant: 'outline' as const,
     onClick: () => { toast.remove(id); void act(() => send(`/api/income/${source.id}/year/${year}`, 'PUT', previous), 'Put back as it was') },
   }] })
@@ -122,22 +156,52 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
       <p v-else class="shrink-0 text-sm text-muted">{{ incomeBasis.unknown }}</p>
     </div>
 
-    <div v-if="mismatch" class="flex flex-col items-start gap-2 rounded-lg bg-elevated p-3">
-      <p class="text-sm text-default">{{ mismatchLine(mismatch) }}</p>
-      <UButton label="Update pay" variant="soft" @click="updatePay" />
-    </div>
+    <!-- What the payslips show against what is recorded: every level and bonus, so the list reads as the year, with only the lines the records lack marked. -->
+    <section v-if="changes" class="flex flex-col items-start gap-2 rounded-lg bg-elevated p-3" :aria-label="`Pay from the payslips of ${source.name}`">
+      <h3 class="text-sm font-medium text-highlighted">From your payslips</h3>
+      <ul class="w-full space-y-1.5 text-sm">
+        <li v-for="line in changes.lines" :key="line.key" class="flex items-start gap-2">
+          <UCheckbox v-if="choosing && line.differs" :model-value="!left.includes(line.key)" :aria-label="`Use: ${payLineText(line)}`" class="mt-0.5 shrink-0" @update:model-value="(on: boolean | 'indeterminate') => tick(line.key, on === true)" />
+          <UIcon v-else :name="line.differs ? 'i-lucide-plus' : 'i-lucide-check'" class="mt-0.5 size-4 shrink-0" :class="line.differs ? 'text-primary' : 'text-dimmed'" />
+          <span class="min-w-0 break-words" :class="line.differs ? 'text-default' : 'text-muted'">
+            <span class="tabular-nums" :class="line.differs ? 'font-medium text-highlighted' : ''">{{ payLineText(line) }}</span>
+            {{ ' ' }}<span class="inline-block text-muted">· {{ payLineNote(line) }}</span>
+          </span>
+        </li>
+      </ul>
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <UButton label="Use these" variant="soft" :loading="busy" :disabled="!taking.length" @click="usePay" />
+        <UButton v-if="fresh.length > 1 && !choosing" label="Choose which" color="neutral" variant="link" class="px-0" @click="choosing = true" />
+      </div>
+      <p class="text-sm text-muted"><template v-if="withAllowances">Monthly pay includes allowances. </template>{{ choosing ? 'Only the ticked lines are recorded' : 'Nothing changes until you press' }}, and you can undo it.</p>
+    </section>
+    <!-- Irregular pay has no levels to list: one line with the two totals, and one press to record the payslip months as paid. -->
+    <section v-else-if="gap" class="flex flex-col items-start gap-2 rounded-lg bg-elevated p-3" :aria-label="`Pay from the payslips of ${source.name}`">
+      <h3 class="text-sm font-medium text-highlighted">From your payslips</h3>
+      <p class="min-w-0 text-sm break-words text-default">{{ payGapLine(gap, payslips?.over ?? false) }}</p>
+      <UButton label="Use payslip amounts" variant="soft" :loading="busy" @click="useMonths" />
+    </section>
 
     <div v-if="lines.length">
       <UButton v-if="hidden" :label="`Show ${hidden} earlier`" color="neutral" variant="link" class="px-0" @click="all = true" />
       <ul class="divide-y divide-default border-y border-default">
-        <li v-for="line in lines.slice(hidden)" :key="line.id">
-          <button type="button" class="flex min-h-11 w-full items-center gap-3 py-2 text-left" @click="emit('open', line.action, line.id)">
-            <span class="min-w-0 grow"><span class="block break-words">{{ line.text }}</span><span v-if="line.detail" class="block text-sm text-muted">{{ line.detail }}</span></span>
-            <span class="shrink-0 whitespace-nowrap tabular-nums">{{ line.amount }}</span>
-            <UIcon name="i-lucide-pencil" class="size-4 shrink-0 text-dimmed" />
-            <span class="sr-only">Change</span>
-          </button>
-        </li>
+        <template v-for="line in lines.slice(hidden)" :key="line.id">
+          <li v-if="months && line.id === months.ids[0]">
+            <button type="button" class="flex min-h-11 w-full items-center gap-3 py-2 text-left" :aria-expanded="monthsOpen" @click="monthsOpen = !monthsOpen">
+              <span class="min-w-0 grow"><span class="block break-words">{{ monthsPaidText(months) }}</span><span class="block text-sm text-muted">Month by month</span></span>
+              <span class="shrink-0 whitespace-nowrap tabular-nums">{{ rm(months.totalSen) }}</span>
+              <UIcon :name="monthsOpen ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" class="size-4 shrink-0 text-dimmed" />
+            </button>
+          </li>
+          <li v-if="!months?.ids.includes(line.id) || monthsOpen">
+            <button type="button" class="flex min-h-11 w-full items-center gap-3 py-2 text-left" :class="months?.ids.includes(line.id) ? 'pl-4' : ''" @click="emit('open', line.action, line.id)">
+              <span class="min-w-0 grow"><span class="block break-words">{{ line.text }}</span><span v-if="line.detail" class="block text-sm text-muted">{{ line.detail }}</span></span>
+              <span class="shrink-0 whitespace-nowrap tabular-nums">{{ line.amount }}</span>
+              <UIcon name="i-lucide-pencil" class="size-4 shrink-0 text-dimmed" />
+              <span class="sr-only">Change</span>
+            </button>
+          </li>
+        </template>
       </ul>
     </div>
 

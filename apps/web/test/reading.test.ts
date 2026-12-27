@@ -284,7 +284,7 @@ describe('reading a stored document', () => {
 
   describe('the year it is filed under', () => {
     const dated = async (line: string) => ({ personId: person, year: 2026, fileName: 'a.pdf', bytes: await pdf([line, 'Total RM 250.00']) })
-    const pay = (year: string | null, form: 'EA' | 'payslip' = 'payslip') => ({ employer: 'Contoh Sdn Bhd', form, period: null, year, gross: '5000.00', pcb: null, epf: null, socso: null })
+    const pay = (year: string | null, form: 'EA' | 'payslip' = 'payslip') => ({ employer: 'Contoh Sdn Bhd', employerTaxNo: null, employerEpfNo: null, form, period: null, year, gross: '5000.00', basic: null, pcb: null, epf: null, socso: null })
 
     it('is the year of the date on it, not the year it was added to', async () => {
       const saved = await addDocument(db, vault, await dated('Payslip 31 Dec 2025'), TODAY)
@@ -492,22 +492,47 @@ describe('reading a stored document', () => {
     const id = await add(await receipt())
     expect(await readWithProvider(db, vault, id, income, TODAY)).toEqual({
       year: 2025, kind: 'income', code: null, claimIds: [], unfiled: [], premiums: [],
-      pay: { employer: 'Contoh Sdn Bhd', form: 'EA', period: null, year: 2025, totalSen: 72_000_00, pcbSen: 2310_40, epfSen: 7920_00, socsoSen: null },
+      pay: { employer: 'Contoh Sdn Bhd', form: 'EA', period: null, year: 2025, totalSen: 72_000_00, pcbSen: 2310_40, epfSen: 7920_00, socsoSen: null, basicSen: null, employerTaxNo: null, employerEpfNo: null },
     })
-    const empty = ask({ pay: { employer: null, form: 'other', period: null, year: null, gross: null, pcb: null, epf: null, socso: null } })
+    const empty = ask({ pay: { employer: null, employerTaxNo: null, employerEpfNo: null, form: 'other', period: null, year: null, gross: null, basic: null, pcb: null, epf: null, socso: null } })
     expect((await readWithProvider(db, vault, id, empty, TODAY)).pay).toBeNull()
     expect(await row()).toMatchObject({ kind: 'income' })
   })
 
   describe('the figures on a payslip', () => {
-    const slip = { employer: 'Contoso Sdn Bhd', form: 'payslip', period: '2025-12', year: '2025', gross: '7000.00', pcb: '317.50', epf: '770.00', socso: '41.65' } as const
+    const slip = { employer: 'Contoso Sdn Bhd', employerTaxNo: null, employerEpfNo: null, form: 'payslip', period: '2025-12', year: '2025', gross: '7000.00', basic: null, pcb: '317.50', epf: '770.00', socso: '41.65' } as const
     const payslip = (over: Partial<Awaited<ReturnType<AskModel>>> = {}) => ask({ kind: 'income', vendor: 'Contoso Sdn Bhd', date: '2025-12-31', total: '5870.85', reliefCode: null, pay: slip, ...over })
     const kept = () => db.select().from(documentPay)
+
+    it('include the basic salary and the employer\u2019s numbers when the payslip prints them, letters and digits only', async () => {
+      const id = await add(await receipt())
+      const printed = { ...slip, gross: '7400.00', basic: 'RM 7,000.00', employerTaxNo: 'E 91-0000 0000', employerEpfNo: '0191 00000' }
+      const result = await readWithProvider(db, vault, id, payslip({ pay: printed }), TODAY)
+      expect(result.pay).toMatchObject({ totalSen: 7400_00, basicSen: 7000_00, employerTaxNo: 'E9100000000', employerEpfNo: '019100000' })
+      expect(await kept()).toMatchObject([{ grossSen: 7400_00, basicSen: 7000_00, employerTaxNo: 'E9100000000', employerEpfNo: '019100000', detailsRead: true }])
+      // Words where a number should be, a basic of nothing, and a yearly statement have none.
+      await readWithProvider(db, vault, id, payslip({ pay: { ...slip, basic: '0.00', employerTaxNo: 'N/A', employerEpfNo: 'see below' } }), TODAY)
+      expect(await kept()).toMatchObject([{ basicSen: null, employerTaxNo: null, employerEpfNo: null }])
+      await readWithProvider(db, vault, id, payslip({ pay: { ...printed, form: 'EA', period: null } }), TODAY)
+      expect(await kept()).toMatchObject([{ form: 'EA', basicSen: null, employerTaxNo: 'E9100000000' }])
+    })
+
+    it('fill in a payslip read before they were kept, when it is read again', async () => {
+      const id = await add(await receipt())
+      await db.update(documents).set({ kind: 'income' })
+      await db.insert(documentPay).values({ documentId: id, form: 'payslip', period: '2025-12', year: 2025, employer: 'Contoso Sdn Bhd', grossSen: 7000_00, pcbSen: 317_50, epfSen: 770_00, socsoSen: 41_65 })
+      expect(await kept()).toMatchObject([{ basicSen: null, detailsRead: false }])
+      await readWithProvider(db, vault, id, payslip({ pay: { ...slip, basic: '6500.00', employerTaxNo: 'E9100000000' } }), TODAY)
+      expect(await kept()).toMatchObject([{ grossSen: 7000_00, basicSen: 6500_00, employerTaxNo: 'E9100000000', detailsRead: true }])
+    })
 
     it('are kept with the document', async () => {
       const id = await add(await receipt())
       const result = await readWithProvider(db, vault, id, payslip(), TODAY)
-      expect(await kept()).toEqual([{ documentId: id, form: 'payslip', period: '2025-12', year: 2025, employer: 'Contoso Sdn Bhd', grossSen: 7000_00, pcbSen: 317_50, epfSen: 770_00, socsoSen: 41_65, readAt: expect.any(Date) }])
+      expect(await kept()).toEqual([{
+        documentId: id, form: 'payslip', period: '2025-12', year: 2025, employer: 'Contoso Sdn Bhd', grossSen: 7000_00, pcbSen: 317_50, epfSen: 770_00, socsoSen: 41_65,
+        basicSen: null, employerTaxNo: null, employerEpfNo: null, detailsRead: true, readAt: expect.any(Date),
+      }])
       expect(result.pay).toMatchObject({ period: '2025-12', totalSen: 7000_00 })
       // The total on a payslip is what was paid out, which is not the pay.
       expect(await row()).toMatchObject({ totalSen: 5870_85 })

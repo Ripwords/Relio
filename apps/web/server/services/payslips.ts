@@ -1,10 +1,11 @@
-import { and, count, eq, inArray, isNotNull, isNull, like } from 'drizzle-orm'
+import { and, asc, count, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
 import type { Db } from '../../db/client'
-import { documentDistinct, documentLinks, documentPay, documents, incomeSources } from '../../db/schema'
+import { documentDistinct, documentLinks, documentPay, documents, incomeEvents, incomeSources } from '../../db/schema'
 import { paidApart, paidOutDiffers, pairOf } from '../../shared/duplicates'
+import { gapWrites, payChanges, payGap, payWrites, type PayGap, type PayLine, type PayWrites } from '../../shared/pay-levels'
 import { PAY_FIGURES, disagreeLine, totalsOffer, type PayFigure, type PayFigures } from '../../shared/payslip-totals'
 import { canonical, found, refuse, type Tx } from './common'
-import { lockSource, setSourceYear, sourcesIn } from './income'
+import { lockSource, setSourceYear, sourcesIn, type SourceInYear } from './income'
 
 /** Every amount added up. Null when there is none, or when any of them is not known. */
 const sum = (amounts: (number | null)[]): number | null => amounts.length ? amounts.reduce<number | null>((n, a) => n === null || a === null ? null : n + a, 0) : null
@@ -22,6 +23,8 @@ export interface PayslipMonth {
   slips: number
   /** The pay before anything was taken off, over the payslips counted. Null without one, or when one of them shows none. */
   grossSen: number | null
+  /** The basic salary over the payslips counted that print one, such as the pay slip of a month that also has a bonus slip. Null when none does. */
+  basicSen: number | null
   /** The pairs of payslips that may be one read twice, which is why the month disagrees. Saying these are different settles it. Empty otherwise. */
   unclear: DocumentPair[]
   /** The pairs counted as separate payslips only because the person said so, here or in Records. Forgetting one puts that pair in doubt again. */
@@ -52,7 +55,7 @@ export interface JobPayslips {
   lacking: Record<PayFigure, number[]>
 }
 
-type Slip = Pick<typeof documentPay.$inferSelect, 'period' | 'readAt' | 'grossSen' | PayFigure> & { id: string, filedUnder: number, receivedAt: Date, totalSen: number | null }
+type Slip = Pick<typeof documentPay.$inferSelect, 'period' | 'readAt' | 'grossSen' | 'basicSen' | 'employerTaxNo' | 'employerEpfNo' | PayFigure> & { id: string, filedUnder: number, receivedAt: Date, totalSen: number | null }
 
 /**
  * How two payslips for one job and month stand to each other. `apart`: two payslips, both part of the month's pay, because the
@@ -89,36 +92,107 @@ function settle(own: readonly Slip[], saidDifferent: (a: Slip, b: Slip) => boole
 /**
  * Which months of a year each job has a payslip for, from the figures an AI reading kept.
  * A payslip counts for the job it is attached to. One attached to nothing counts for the job the person had that month, when there was only one.
+ * Failing that, it counts for the job whose other payslips carry the same employer's number, which tells two jobs held at once apart,
+ * or for the one job of that month not yet known by a number when every other is known by a different one.
  * Two payslips for one month are added together when they are two payslips, and counted once when one is a copy of the other.
  */
 export async function payslipMonths(db: Tx, personId: string, year: number, today: string): Promise<JobPayslips[]> {
   const periods = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`)
-  const jobs = (await db.select().from(incomeSources).where(and(eq(incomeSources.personId, personId), eq(incomeSources.kind, 'job')))
-    .orderBy(incomeSources.startDate, incomeSources.createdAt, incomeSources.id))
-    .filter(j => j.startDate.slice(0, 4) <= String(year) && (j.endDate === null || j.endDate.slice(0, 4) >= String(year)))
+  const everyJob = await db.select().from(incomeSources).where(and(eq(incomeSources.personId, personId), eq(incomeSources.kind, 'job')))
+    .orderBy(incomeSources.startDate, incomeSources.createdAt, incomeSources.id)
+  const jobs = everyJob.filter(j => j.startDate.slice(0, 4) <= String(year) && (j.endDate === null || j.endDate.slice(0, 4) >= String(year)))
   if (!jobs.length) return []
   const heldIn = (job: typeof jobs[number], period: string): boolean => job.startDate.slice(0, 7) <= period && (job.endDate === null || job.endDate.slice(0, 7) >= period)
 
-  const slips: Slip[] = await db.select({
+  // Every year's payslips: one from another year can show which job an employer's number belongs to.
+  const everySlip: Slip[] = await db.select({
     id: documents.id, filedUnder: documents.year, receivedAt: documents.receivedAt, totalSen: documents.totalSen, period: documentPay.period, readAt: documentPay.readAt,
     grossSen: documentPay.grossSen, pcbSen: documentPay.pcbSen, epfSen: documentPay.epfSen, socsoSen: documentPay.socsoSen,
+    basicSen: documentPay.basicSen, employerTaxNo: documentPay.employerTaxNo, employerEpfNo: documentPay.employerEpfNo,
   }).from(documentPay).innerJoin(documents, eq(documents.id, documentPay.documentId))
-    .where(and(eq(documents.personId, personId), isNull(documents.binnedAt), eq(documentPay.form, 'payslip'), like(documentPay.period, `${year}-%`)))
+    .where(and(eq(documents.personId, personId), isNull(documents.binnedAt), eq(documentPay.form, 'payslip'), isNotNull(documentPay.period)))
+  const slips = everySlip.filter(s => s.period?.startsWith(`${year}-`))
   const ids = slips.map(s => s.id)
-  const links = ids.length
+  const links = everySlip.length
     ? await db.select({ documentId: documentLinks.documentId, sourceId: documentLinks.sourceId }).from(documentLinks)
-        .where(and(inArray(documentLinks.documentId, ids), isNotNull(documentLinks.sourceId)))
+        .where(and(inArray(documentLinks.documentId, everySlip.map(s => s.id)), isNotNull(documentLinks.sourceId)))
     : []
   // What the person said in Records about two documents that looked like one holds here too.
   const different = new Set((ids.length ? await db.select().from(documentDistinct).where(inArray(documentDistinct.a, ids)) : []).map(({ a, b }) => `${a} ${b}`))
   const saidDifferent = (one: Slip, other: Slip): boolean => different.has(Object.values(pairOf(one.id, other.id)).join(' '))
   // The one read last comes first, so it is the one a month opens.
   const newestFirst = [...slips].sort((a, b) => b.readAt.getTime() - a.readAt.getTime() || b.receivedAt.getTime() - a.receivedAt.getTime() || (a.id < b.id ? 1 : -1))
-  const jobsOf = (slip: Slip): string[] => {
+  /** The jobs a payslip is for without looking at its numbers: the ones it is attached to, or the only job held that month. */
+  const byRule = (slip: Slip): { attached: boolean, jobIds: string[] } => {
     const attached = links.filter(l => l.documentId === slip.id).map(l => l.sourceId)
-    if (attached.length) return jobs.filter(j => attached.includes(j.id)).map(j => j.id)
-    const held = jobs.filter(j => slip.period !== null && heldIn(j, slip.period))
-    return held.length === 1 ? held.map(j => j.id) : []
+    if (attached.length) return { attached: true, jobIds: everyJob.filter(j => attached.includes(j.id)).map(j => j.id) }
+    const held = everyJob.filter(j => slip.period !== null && heldIn(j, slip.period))
+    return { attached: false, jobIds: held.length === 1 ? held.map(j => j.id) : [] }
+  }
+  const numbersOf = (slip: Slip): string[] => [...(slip.employerTaxNo ? [`tax ${slip.employerTaxNo}`] : []), ...(slip.employerEpfNo ? [`epf ${slip.employerEpfNo}`] : [])]
+  /**
+   * Which job each employer's number belongs to, learnt from the payslips that already have exactly one job. A number seen on two
+   * jobs' payslips teaches nothing, and neither does any number of a job whose payslips carry two numbers of one kind: either the
+   * records hold one employer as two jobs or two as one, and that is the person's to sort out, so nothing is matched or merged.
+   */
+  const { numberJob, mixed } = (() => {
+    const seen = new Map<string, Set<string>>()
+    const kinds = new Map<string, Set<string>>()
+    for (const slip of everySlip) {
+      const [jobId, ...more] = byRule(slip).jobIds
+      if (jobId === undefined || more.length) continue
+      for (const number of numbersOf(slip)) {
+        seen.set(number, (seen.get(number) ?? new Set()).add(jobId))
+        const kind = `${jobId} ${number.slice(0, 3)}`
+        kinds.set(kind, (kinds.get(kind) ?? new Set()).add(number))
+      }
+    }
+    const mixed = new Set([...kinds].flatMap(([kind, numbers]) => numbers.size > 1 ? [kind.slice(0, -4)] : []))
+    return {
+      mixed,
+      numberJob: new Map([...seen].flatMap(([number, of]): [string, string][] => {
+        const [jobId, ...more] = [...of]
+        return jobId === undefined || more.length || mixed.has(jobId) ? [] : [[number, jobId]]
+      })),
+    }
+  })()
+  /** The job a payslip's numbers name: every number on it must be known and name the same job. */
+  const named = (slip: Slip): string | undefined => {
+    const numbers = numbersOf(slip)
+    const [jobId, ...more] = [...new Set(numbers.map(number => numberJob.get(number)))]
+    return numbers.length && !more.length ? jobId : undefined
+  }
+  /**
+   * The payslips whose numbers name no job, but leave only one: every other job held that month is known by a different number
+   * of a kind printed on the payslip, and this one is known by none. So the first payslip of a second job needs no attaching.
+   * When the payslips left to one job this way carry two numbers of one kind, one of them is some other employer's, and none is placed.
+   */
+  const leftTo = (() => {
+    const known = new Set([...numberJob].map(([number, jobId]) => `${jobId} ${number.slice(0, 3)}`))
+    const placed = everySlip.flatMap((slip): { slip: Slip, jobId: string }[] => {
+      const { attached, jobIds } = byRule(slip)
+      const kinds = [...new Set(numbersOf(slip).map(number => number.slice(0, 3)))]
+      if (attached || jobIds.length || !kinds.length || named(slip) !== undefined) return []
+      const held = everyJob.filter(j => slip.period !== null && heldIn(j, slip.period))
+      const [only, ...more] = held.filter(j => !kinds.some(kind => known.has(`${j.id} ${kind}`)))
+      return held.length > 1 && only && !more.length && !mixed.has(only.id) ? [{ slip, jobId: only.id }] : []
+    })
+    const numbers = new Map<string, Set<string>>()
+    for (const { slip, jobId } of placed) {
+      for (const number of numbersOf(slip)) {
+        const kind = `${jobId} ${number.slice(0, 3)}`
+        numbers.set(kind, (numbers.get(kind) ?? new Set()).add(number))
+      }
+    }
+    const unsure = new Set([...numbers].flatMap(([kind, of]) => of.size > 1 ? [kind.slice(0, -4)] : []))
+    return new Map(placed.flatMap(({ slip, jobId }): [string, string][] => unsure.has(jobId) ? [] : [[slip.id, jobId]]))
+  })()
+  const jobsOf = (slip: Slip): string[] => {
+    const { attached, jobIds } = byRule(slip)
+    // What the person attached stays where they put it, and the only job of a month keeps its payslip.
+    if (attached || jobIds.length) return jobs.filter(j => jobIds.includes(j.id)).map(j => j.id)
+    const jobId = named(slip) ?? leftTo.get(slip.id)
+    return jobId !== undefined && jobs.some(j => j.id === jobId) ? [jobId] : []
   }
   const owned = newestFirst.map(slip => ({ slip, jobIds: jobsOf(slip) }))
   const here = (of: readonly Slip[]): string[] => of.filter(s => s.filedUnder === year).map(s => s.id)
@@ -130,10 +204,15 @@ export async function payslipMonths(db: Tx, personId: string, year: number, toda
     })
     const months = periods.map((period, i): PayslipMonth => {
       const { own, counted, unclear, apart } = kept[i] ?? { own: [], counted: [], unclear: [], apart: [] }
-      if (unclear.length) return { state: 'disagree', documentIds: here(own), slips: own.length, grossSen: null, unclear, apart }
-      if (counted.length) return { state: 'found', documentIds: here(counted), slips: counted.length, grossSen: sum(counted.map(s => s.grossSen)), unclear, apart }
+      if (unclear.length) return { state: 'disagree', documentIds: here(own), slips: own.length, grossSen: null, basicSen: null, unclear, apart }
+      if (counted.length) {
+        return {
+          state: 'found', documentIds: here(counted), slips: counted.length, grossSen: sum(counted.map(s => s.grossSen)),
+          basicSen: sum(counted.flatMap(s => s.basicSen === null ? [] : [s.basicSen])), unclear, apart,
+        }
+      }
       // This month's payslip comes at the end of it, so it is not missing yet.
-      return { state: heldIn(job, period) && period < today.slice(0, 7) ? 'missing' : 'outside', documentIds: [], slips: 0, grossSen: null, unclear, apart }
+      return { state: heldIn(job, period) && period < today.slice(0, 7) ? 'missing' : 'outside', documentIds: [], slips: 0, grossSen: null, basicSen: null, unclear, apart }
     })
     // What is in doubt is not added up: the totals are of the payslips that are counted, as the months show them.
     const read = kept.flatMap(({ counted, unclear }, i) => unclear.length ? [] : counted.map(slip => ({ slip, month: i + 1 })))
@@ -183,5 +262,77 @@ export async function acceptPayslipTotals(db: Db, sourceId: string, year: number
     if (canonical(given) !== canonical(offer.write)) throw refuse('Your payslips add up differently now. Check the new totals, then use them.', 409)
     await setSourceYear(tx, sourceId, year, offer.write)
     return { previous: offer.previous }
+  })
+}
+
+type PayEvent = Pick<typeof incomeEvents.$inferSelect, 'id' | 'kind' | 'date' | 'amountSen' | 'label'>
+
+/** A job's pay lines and bonuses before and after the payslips' pay was taken, so that Undo can put back exactly what was there. */
+export interface TakenPay { before: PayEvent[], after: PayEvent[] }
+
+const payEvents = (tx: Tx, sourceId: string): Promise<PayEvent[]> =>
+  tx.select({ id: incomeEvents.id, kind: incomeEvents.kind, date: incomeEvents.date, amountSen: incomeEvents.amountSen, label: incomeEvents.label }).from(incomeEvents)
+    .where(and(eq(incomeEvents.sourceId, sourceId), inArray(incomeEvents.kind, ['rate', 'bonus']))).orderBy(asc(incomeEvents.date), asc(incomeEvents.id))
+
+type Looked = { slips: JobPayslips, inYear: SourceInYear }
+
+/**
+ * Writes pay from a job's payslips in one step: the job is held while `plan` checks that what the person saw is still what the
+ * payslips and the records give, so nothing typed in between is written over. `plan` answers null when it is not, and nothing is written.
+ */
+async function takePay(db: Db, sourceId: string, year: number, today: string, plan: (looked: Looked) => PayWrites | null): Promise<TakenPay> {
+  return db.transaction(async (tx) => {
+    const { personId, kind } = await lockSource(tx, sourceId)
+    if (kind !== 'job') throw refuse('Only a job has payslips.')
+    const slips = (await payslipMonths(tx, personId, year, today)).find(j => j.sourceId === sourceId)
+    const inYear = (await sourcesIn(tx, personId, year)).find(s => s.id === sourceId)
+    const writes = slips && inYear ? plan({ slips, inYear }) : null
+    if (!writes) throw refuse('Your payslips or your pay changed since. Check it again, then use it.', 409)
+    const before = await payEvents(tx, sourceId)
+    if (writes.remove.length) await tx.delete(incomeEvents).where(and(eq(incomeEvents.sourceId, sourceId), inArray(incomeEvents.id, writes.remove)))
+    if (writes.add.length) await tx.insert(incomeEvents).values(writes.add.map(e => ({ sourceId, kind: e.kind, date: e.date, amountSen: e.amountSen })))
+    return { before, after: await payEvents(tx, sourceId) }
+  })
+}
+
+/**
+ * Records the pay levels and bonuses a job's payslips show, because the person pressed for exactly these lines.
+ * Each line must still be what the payslips and the records give, or nothing is written.
+ * A pay line is only taken away when a line the person saw replaces it.
+ */
+export async function usePayslipPay(db: Db, sourceId: string, year: number, today: string, taken: readonly PayLine[]): Promise<TakenPay> {
+  if (!taken.length) throw refuse('Choose at least one line to use.')
+  return takePay(db, sourceId, year, today, ({ slips, inYear }) => {
+    const shown = payChanges(year, slips.months, inYear, slips.over)?.lines ?? []
+    const stale = taken.some((line) => {
+      const now = shown.find(l => l.key === line.key)
+      return !now?.differs || canonical(now) !== canonical(line)
+    })
+    return stale ? null : payWrites(year, slips.months, inYear, slips.over, new Set(taken.map(l => l.key)))
+  })
+}
+
+/**
+ * Records each payslip month of a job with irregular pay as it was paid, because the person pressed for exactly these totals and months.
+ * The months without a payslip keep the pay recorded for them. Refused when the payslips and the records no longer give what was seen.
+ */
+export async function usePayslipMonths(db: Db, sourceId: string, year: number, today: string, seen: PayGap): Promise<TakenPay> {
+  return takePay(db, sourceId, year, today, ({ slips, inYear }) => {
+    const now = payGap(year, slips.months, inYear)
+    return now && canonical(now) === canonical(seen) ? gapWrites(year, slips.months, inYear) : null
+  })
+}
+
+/**
+ * Puts a job's pay lines and bonuses back as they were before the payslips' pay was taken, each with the ID it had.
+ * Refused when they are no longer what taking it left, so a change made since is never lost.
+ */
+export async function undoPayslipPay(db: Db, sourceId: string, { before, after }: TakenPay): Promise<void> {
+  await db.transaction(async (tx) => {
+    const { kind } = await lockSource(tx, sourceId)
+    const now = await payEvents(tx, sourceId)
+    if (kind !== 'job' || canonical(now) !== canonical(after)) throw refuse('This job\u2019s pay was changed since, so nothing was put back. Change it on the card instead.', 409)
+    if (now.length) await tx.delete(incomeEvents).where(inArray(incomeEvents.id, now.map(e => e.id)))
+    if (before.length) await tx.insert(incomeEvents).values(before.map(e => ({ ...e, sourceId })))
   })
 }

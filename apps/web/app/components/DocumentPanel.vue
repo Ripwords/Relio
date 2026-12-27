@@ -87,7 +87,7 @@ const checks = computed(() => {
 })
 /** The figures kept from the last reading, so they are here whenever the document is opened. */
 const payRows = computed(() => !item.pay ? [] : ([
-  ['Gross pay', item.pay.grossSen], ['Tax deducted (PCB)', item.pay.pcbSen], ['EPF', item.pay.epfSen], ['SOCSO and EIS', item.pay.socsoSen],
+  ['Gross pay', item.pay.grossSen], ['Basic salary', item.pay.basicSen], ['Tax deducted (PCB)', item.pay.pcbSen], ['EPF', item.pay.epfSen], ['SOCSO and EIS', item.pay.socsoSen],
 ] as const).flatMap(([name, sen]) => sen === null ? [] : [{ name, amount: rm(sen) }]))
 /** What the claim form starts with: what a reading found, or else what this issuer's other bills are under. */
 const start = computed<{ code?: string | null, claimant?: Claimant | null, childId?: string | null }>(() => result.value?.code || !habit ? { code: result.value?.code } : habit)

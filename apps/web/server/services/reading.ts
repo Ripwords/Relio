@@ -97,6 +97,11 @@ export interface ReadResult {
     /** The month the pay is for, as YYYY-MM. Null for a yearly statement. */
     period: string | null
     totalSen: number | null, pcbSen: number | null, epfSen: number | null, socsoSen: number | null
+    /** Basic salary for the month, when the payslip prints one. */
+    basicSen: number | null
+    /** The employer's income tax number and EPF number as printed, letters and digits only. */
+    employerTaxNo: string | null
+    employerEpfNo: string | null
   } | null
 }
 
@@ -104,6 +109,12 @@ export interface ReadResult {
 const reliefsFor = async (db: Tx, year: number) => (await claimChoices(db, year)).filter(r => !BY_PREMIUM.includes(r.code))
 
 const printedSen = (amount: string | null): number | null => amount === null ? null : senFrom(amount.replace(/^\s*(?:RM|MYR)/i, ''))
+
+/** A number an employer is known by, letters and digits only, so that spacing and dashes do not make two of one. Null for anything too short or long to be one. */
+function employerNo(printed: string | null): string | null {
+  const text = (printed ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+  return text.length >= 5 && text.length <= 20 && /\d/.test(text) ? text : null
+}
 
 function payIn({ pay, currency }: ModelAnswer): ReadResult['pay'] {
   if (!pay) return null
@@ -113,6 +124,9 @@ function payIn({ pay, currency }: ModelAnswer): ReadResult['pay'] {
     period: pay.form !== 'EA' && /^20\d{2}-(?:0[1-9]|1[0-2])$/.test(pay.period ?? '') ? pay.period : null,
     year: /^20\d{2}$/.test(pay.year ?? '') ? Number(pay.year) : null,
     totalSen: sen(pay.gross), pcbSen: sen(pay.pcb), epfSen: sen(pay.epf), socsoSen: sen(pay.socso),
+    // Only a payslip has a basic salary for its month. One of zero is one that was not read.
+    basicSen: pay.form === 'payslip' ? sen(pay.basic) || null : null,
+    employerTaxNo: employerNo(pay.employerTaxNo), employerEpfNo: employerNo(pay.employerEpfNo),
   }
   return Object.values(read).some(v => v !== null) ? { ...read, form: pay.form } : null
 }
@@ -145,10 +159,10 @@ async function keepPay(tx: Tx, row: Row, kind: Row['kind'], pay: ReadResult['pay
     return
   }
   if (!pay) return
-  const { employer, form, period, totalSen: grossSen, pcbSen, epfSen, socsoSen } = pay
+  const { employer, form, period, totalSen: grossSen, pcbSen, epfSen, socsoSen, basicSen, employerTaxNo, employerEpfNo } = pay
   if ([grossSen, pcbSen, epfSen, socsoSen].every(sen => sen === null)) return
-  const figures = { form, period, year: pay.year ?? (period ? Number(period.slice(0, 4)) : row.year), employer, grossSen, pcbSen, epfSen, socsoSen }
-  const read = { ...figures, readAt: new Date() }
+  const figures = { form, period, year: pay.year ?? (period ? Number(period.slice(0, 4)) : row.year), employer, grossSen, pcbSen, epfSen, socsoSen, basicSen, employerTaxNo, employerEpfNo }
+  const read = { ...figures, detailsRead: true, readAt: new Date() }
   await tx.insert(documentPay).values({ documentId: row.id, ...read }).onConflictDoUpdate({ target: documentPay.documentId, set: read })
 }
 

@@ -188,7 +188,11 @@ const reading = computed(() => {
   if (!reader) return null
   const [unread, unsorted] = [slips.waiting.value.length, sorting.waiting.value.length]
   if (slips.progress.value || (!sorting.progress.value && tab.value === 'payslips' && unread)) {
-    return { run: slips, label: `Read ${plural(unread, 'payslip')}`, note: `${unread === 1 ? 'Its pay figures have not been read. This sends it' : 'Their pay figures have not been read. This sends them, one at a time,'} to ${reader.name} to read the pay, tax, EPF and SOCSO.` }
+    // Some were read before basic salary and the employer's number were kept: reading them again fills those in.
+    const again = readBefore(documents.value ?? [], slips.waiting.value)
+    const why = again === unread ? (unread === 1 ? 'It was read before basic salary was kept.' : 'They were read before basic salary was kept.')
+      : again ? 'Some have no pay figures yet, and some were read before basic salary was kept.' : unread === 1 ? 'Its pay figures have not been read.' : 'Their pay figures have not been read.'
+    return { run: slips, label: `Read ${plural(unread, 'payslip')}`, note: `${why} This sends ${unread === 1 ? 'it' : 'them, one at a time,'} to ${reader.name} to read the pay, basic salary, tax, EPF and SOCSO, and the employer\u2019s number.` }
   }
   if (sorting.progress.value || (tab.value === 'needs' && unsorted >= SORT_AT_LEAST)) {
     return { run: sorting, label: `Read ${unsorted} documents for me`, note: `Nobody has said what these are. This sends them, one at a time, to ${reader.name} to say what each is, who it is from and how much it is for. A relief it finds waits as a suggested claim until you confirm it.` }
