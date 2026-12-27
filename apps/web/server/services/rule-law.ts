@@ -119,7 +119,7 @@ export async function reviewLaw(db: Db, year: number, token: string, confirm: bo
   })
 }
 
-type Hold = { url: string, verified: string[], missing: string[] }
+type Hold = { url: string, evidence?: string, verified: string[], missing: string[] }
 type Verdict = { fact: Omit<LawFact, 'seenOn' | 'revision'> } | Hold | null
 export type ReadPdf = (bytes: Uint8Array) => Promise<string | null>
 export interface LawResult { state: WatchState, added: number, became: number[] }
@@ -131,8 +131,9 @@ async function judge(rules: Pending, acts: FinanceAct[], read: (url: string) => 
   const [entry] = listed
   if (!entry) return null
   const verified = ['Listed on LHDN’s Budget page']
+  let evidence = mark(JSON.stringify(listed))
   const held = (reason: string): Hold => ({
-    url: listed.length === 1 ? entry.url : list, verified,
+    url: listed.length === 1 ? entry.url : list, evidence, verified,
     missing: [reason, ...actFigures(rules, '').missing],
   })
   if (listed.length > 1) return held(`More than one possible Finance Act for ${year}.`)
@@ -147,6 +148,7 @@ async function judge(rules: Pending, acts: FinanceAct[], read: (url: string) => 
     throw error
   }
   if (file.status !== 200) throw new Error('file not found')
+  evidence = createHash('sha256').update(file.bytes).digest('hex')
   const text = await readPdf(file.bytes)
   if (!text || text.trim().length < MIN_TEXT) return held('The file has no readable text.')
   if (!namesAct(text, year, number)) return held('The title and Act number do not match.')
@@ -161,7 +163,7 @@ async function judge(rules: Pending, acts: FinanceAct[], read: (url: string) => 
   if (!missing.length) verified.push('Royal Assent and Gazette dates')
   verified.push(...figures.verified)
   missing.push(...figures.missing)
-  if (missing.length) return { url: file.url, verified, missing }
+  if (missing.length) return { url: file.url, evidence, verified, missing }
   return { fact: { act, number, assentOn, gazettedOn, url: file.url, method: 'clauses' } }
 }
 

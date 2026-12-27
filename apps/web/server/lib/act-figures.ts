@@ -68,7 +68,8 @@ export function actFigures(rules: RuleSet, text: string) {
     const pool = next?.parent
     const shared = code === 'EDUCATION_ENRICHMENT' ? 'shared ' : ''
     if (!subject || !amount || (pool && (!pools[pool.code] || !limit(pool)))
-      || (old && !limit(old.relief)) || (old && next && conditions && code !== 'BREASTFEEDING')
+      || (old && !limit(old.relief))
+      || (conditions && code !== 'BREASTFEEDING' && (old && next || row.eligibility && row.eligibility.op !== 'claimant'))
       || (code === 'BREASTFEEDING' && !same(row.eligibility, { op: 'all', of: [{ op: 'claimant', in: ['child'] }, { op: 'dependentAge', max: 2 }] }))) {
       missing.push(`${row.name} — check the limit and conditions`)
       continue

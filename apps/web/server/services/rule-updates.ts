@@ -210,12 +210,14 @@ export async function watchLhdn(db: Db, get: GetPage, wait: Wait, now = new Date
   const before = await lhdnState(db)
   const save = (to: Db, watch: LhdnWatch): Promise<void> => setSetting(to, 'lhdnWatch', JSON.stringify(watch))
   let url = LHDN_HOST + LHDN_PAGE
+  let html = ''
   try {
     const page = await read(LHDN_PAGE)
     url = page.url.split('#')[0]!
     if (page.status !== 200) throw new Error('page unavailable')
     const today = todayInMalaysia(now)
-    const years = reliefYears(page.text, before?.years, Number(today.slice(0, 4)))
+    html = page.text
+    const years = reliefYears(html, before?.years, Number(today.slice(0, 4)))
     const news = before?.years.length ? reliefNews(before.years.filter(y => y.year >= 2023), years) : []
     await db.transaction(async (tx) => {
       if (news.length) await tx.insert(ruleNotices).values(news.map((change) => {
@@ -224,6 +226,7 @@ export async function watchLhdn(db: Db, get: GetPage, wait: Wait, now = new Date
         const { title, year, changes } = change
         return { title, url: address, foundAt: now, changes: { source: 'lhdn', year, changes } satisfies NoticeRows }
       })).onConflictDoNothing()
+      if (before?.problem) await setSetting(tx, 'lhdnSuspect', null)
       await save(tx, { state: 'ok', readOn: today, years })
     })
     return { state: 'ok', added: news.length }
@@ -231,7 +234,15 @@ export async function watchLhdn(db: Db, get: GetPage, wait: Wait, now = new Date
   catch (error) {
     const state = stateAfter(error)
     const problem = error instanceof SuspectTable ? { reason: error.message, url } : before?.problem
-    await save(db, { ...before, state, readOn: before?.readOn ?? null, years: before?.years ?? [], problem })
+    await db.transaction(async (tx) => {
+      if (error instanceof SuspectTable) {
+        // Keep one rejected reading apart from the trusted rows. Never pass
+        // it to the browser, the draft reader or a later comparison.
+        const text = html.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+        await setSetting(tx, 'lhdnSuspect', JSON.stringify({ url, readAt: now.toISOString(), text }))
+      }
+      await save(tx, { ...before, state, readOn: before?.readOn ?? null, years: before?.years ?? [], problem })
+    })
     return { state, added: 0 }
   }
 }

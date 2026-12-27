@@ -254,3 +254,26 @@ it('rejects a challenge with a genuine Ministry header, navigation links and foo
   expect(result.state).toBe('failed')
   expect((await news()).sources.slice(0, 2).map(s => s.outcome)).toEqual(['failed', 'failed'])
 })
+
+it('sets the suspect table text aside separately and clears it on recovery', async () => {
+  await table(en)
+  await table(en.replace('9,000', '9,000</td><td>RM123'))
+  expect(await getSetting(db, 'lhdnSuspect')).toContain('RM123')
+  expect(await getSetting(db, 'lhdnWatch')).not.toContain('RM123')
+  expect((await table(en)).added).toBe(0)
+  expect(await getSetting(db, 'lhdnSuspect')).toBeNull()
+})
+
+it('does not reuse a review after replacement of the PDF with a different discrepancy', async () => {
+  await law(clauses.replace('RM150.', 'RM140.'))
+  const old = (await news()).reviews[0]!
+  await law(clauses.replace('RM150.', 'RM130.'))
+  await expect(reviewLaw(db, 2027, old.token, true)).rejects.toThrow()
+})
+
+it('requires review if a new numeric eligibility condition is outside the recognised clause', async () => {
+  const { actFigures } = await import('../server/lib/act-figures')
+  const altered = structuredClone(rules)
+  altered.reliefs.find(r => r.code === 'SOCSO_OTHER')!.eligibility = { op: 'onceEveryYears', years: 3 }
+  expect(actFigures(altered, title + clauses).missing.join(' ')).toContain('SOCSO')
+})
