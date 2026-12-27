@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decisionLabel, emailLines, emailYears, groupEmails, type EmailItem } from '../app/utils/emails'
+import { decisionLabel, emailDecision, emailLines, emailYears, groupEmails, openYear, tickAll, ticksOf, type EmailItem } from '../app/utils/emails'
 
 let n = 0
 const email = (over: Partial<EmailItem>): EmailItem => ({
@@ -46,5 +46,69 @@ describe('emails on the page', () => {
 
   it('says exactly what the button will do', () => {
     expect([decisionLabel(12, 0), decisionLabel(9, 3), decisionLabel(0, 4)]).toEqual(['Keep 12', 'Keep 9, set aside 3', 'Set aside 4'])
+  })
+
+  describe('with several years waiting', () => {
+    const many = (n: number, over: Partial<EmailItem>): EmailItem[] => Array.from({ length: n }, () => email(over))
+    const finds = [
+      ...many(40, {}), ...many(5, { what: 'receipt', relief: 'Lifestyle', totalSen: 10_00 }),
+      ...many(12, { sentOn: '2025-05-31' }), ...many(3, { what: 'insurance', sentOn: '2025-02-01' }),
+      ...many(2, { what: 'receipt', relief: 'Lifestyle', totalSen: 10_00, sentOn: '2024-02-01' }),
+    ]
+    const years = emailYears(groupEmails(finds), 2026)
+    const [now, last, before] = years
+    const none = new Set<string>()
+
+    it('says in one line what each year holds', () => {
+      expect(years.map(y => [y.year, y.finds.length, y.summary])).toEqual([
+        [2026, 45, 'Payslips 40, Lifestyle 5'], [2025, 15, 'Payslips 12, Insurance 3'], [2024, 2, 'Lifestyle 2'],
+      ])
+    })
+
+    it('starts with every year ticked, and the button says how many years it covers', () => {
+      const all = emailDecision(years, none)
+      expect([all.keep.length, all.aside.length, all.label]).toEqual([62, 0, 'Keep 62 from 3 years'])
+      expect(years.map(y => ticksOf(y.finds, none))).toEqual([
+        { box: true, count: '45 emails' }, { box: true, count: '15 emails' }, { box: true, count: '2 emails' },
+      ])
+    })
+
+    it('unticks a whole year at its heading, and names the only year left', () => {
+      const without = tickAll(tickAll(none, last!.finds, false), before!.finds, false)
+      expect(ticksOf(last!.finds, without)).toEqual({ box: false, count: '0 of 15 ticked' })
+      const one = emailDecision(years, without)
+      expect([one.keep.length, one.aside.length, one.label]).toEqual([45, 17, 'Keep 45 from 2026, set aside 17'])
+      expect(emailDecision(years, tickAll(without, now!.finds, false)).label).toBe('Set aside 62')
+      // Ticking the year again brings all of it back, and leaves the other year alone.
+      const back = tickAll(without, last!.finds, true)
+      expect(ticksOf(last!.finds, back).box).toBe(true)
+      expect(emailDecision(years, back).label).toBe('Keep 60 from 2 years, set aside 2')
+    })
+
+    it('shows a year as mixed when only some of it is ticked', () => {
+      const some = tickAll(none, last!.groups[1]!.finds, false)
+      expect(ticksOf(last!.finds, some)).toEqual({ box: 'indeterminate', count: '12 of 15 ticked' })
+      expect(ticksOf(last!.groups[0]!.finds, some).box).toBe(true)
+      expect(ticksOf(last!.groups[1]!.finds, some).box).toBe(false)
+      expect(emailDecision(years, some).label).toBe('Keep 59 from 3 years, set aside 3')
+      expect(ticksOf([email({})], none).count).toBe('1 email')
+    })
+
+    it('opens the newest year and folds the others until someone opens them', () => {
+      const untouched = new Map<number, boolean>()
+      expect(years.map(y => openYear(years, y.year, untouched))).toEqual([true, false, false])
+      expect(years.map(y => openYear(years, y.year, new Map([[2026, false], [2024, true]])))).toEqual([false, false, true])
+      // Once this year is dealt with, the next one opens by itself.
+      expect(years.slice(1).map(y => openYear(years.slice(1), y.year, untouched))).toEqual([true, false])
+    })
+
+    it('keeps a single year as plain as before', () => {
+      for (const only of [[now!], [last!]]) {
+        expect(emailDecision(only, none).label).toBe(`Keep ${only[0]!.finds.length}`)
+        expect(openYear(only, only[0]!.year, new Map())).toBe(true)
+      }
+      expect(emailDecision([now!], tickAll(none, now!.groups[1]!.finds, false)).label).toBe('Keep 40, set aside 5')
+      expect(emailDecision([], none)).toEqual({ keep: [], aside: [], label: 'Keep 0' })
+    })
   })
 })

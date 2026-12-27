@@ -12,8 +12,11 @@ const thisYear = computed(() => Number(scope.today.value.slice(0, 4)))
 const years = computed(() => emailYears(groupEmails(waiting.value), thisYear.value))
 const { decide, busy, progress } = useEmailDecisions()
 const unticked = ref(new Set<string>())
-const keep = computed(() => waiting.value.filter(f => !unticked.value.has(f.id)).map(f => f.id))
-const leave = computed(() => waiting.value.filter(f => unticked.value.has(f.id)).map(f => f.id))
+const decision = computed(() => emailDecision(years.value, unticked.value))
+/** The years someone opened or folded by hand. */
+const chosen = ref(new Map<number, boolean>())
+const isOpen = (year: number): boolean => openYear(years.value, year, chosen.value)
+const setOpen = (year: number, open: boolean): void => { chosen.value = new Map(chosen.value).set(year, open) }
 const opened = ref<{ find: EmailItem, aside: boolean }>()
 const panel = ref(false)
 function open(find: EmailItem, isAside: boolean): void {
@@ -34,12 +37,13 @@ function open(find: EmailItem, isAside: boolean): void {
     <template v-if="years.length">
       <p class="text-sm text-muted">Untick what is not for tax and keep the rest. Copies go to Records, and nothing counts until you confirm it.</p>
       <template v-for="y in years" :key="y.year">
-        <h2 v-if="y.heading" class="pt-2 text-lg font-semibold text-highlighted">{{ y.heading }}</h2>
-        <EmailGroupCard v-for="group in y.groups" :key="`${scope.person.value?.id}-${group.key}`" v-model:unticked="unticked" :group="group" :this-year="thisYear" :named-year="y.heading !== null" :busy="busy" @open="find => open(find, false)" />
+        <EmailYearHead v-if="years.length > 1" v-model:unticked="unticked" :year="y" :busy="busy" :open="isOpen(y.year)" @update:open="open => setOpen(y.year, open)" />
+        <h2 v-else-if="y.heading" class="pt-2 text-lg font-semibold text-highlighted">{{ y.heading }}</h2>
+        <EmailGroupCard v-for="group in isOpen(y.year) ? y.groups : []" :key="`${scope.person.value?.id}-${group.key}`" v-model:unticked="unticked" :group="group" :this-year="thisYear" :named-year="y.heading !== null" :busy="busy" @open="find => open(find, false)" />
       </template>
       <div class="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 flex items-center gap-4 rounded-xl border border-accented bg-elevated p-3 shadow-lg sm:bottom-4">
-        <p class="hidden min-w-0 grow text-sm text-muted sm:block">{{ leave.length ? 'Unticked emails are set aside. You can bring them back for 30 days.' : 'Everything is ticked.' }}</p>
-        <UButton :label="progress ?? decisionLabel(keep.length, leave.length)" size="lg" :color="keep.length ? 'primary' : 'neutral'" class="w-full shrink-0 justify-center sm:w-auto" :loading="busy" @click="decide(keep, leave)" />
+        <p class="hidden min-w-0 grow text-sm text-muted sm:block">{{ decision.aside.length ? 'Unticked emails are set aside. You can bring them back for 30 days.' : 'Everything is ticked.' }}</p>
+        <UButton :label="progress ?? decision.label" size="lg" :color="decision.keep.length ? 'primary' : 'neutral'" class="w-full shrink-0 justify-center sm:w-auto" :loading="busy" @click="decide(decision.keep, decision.aside, thisYear)" />
       </div>
     </template>
     <div v-else class="space-y-4 rounded-xl border border-default p-5">

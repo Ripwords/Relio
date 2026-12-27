@@ -330,13 +330,13 @@ export async function findFile(db: Db, secret: string, id: string, index: number
   return { name, bytes, mime: found(sniff(bytes) ?? undefined, 'file') }
 }
 
-/** reads says whether an AI service will go over the files afterwards, with readKept. locked counts the files it cannot. elsewhere has the year of each file, already read, that is not from the year its email was sent. */
+/** reads says whether an AI service will go over the files afterwards, with readKept. locked counts the files it cannot. elsewhere has the year of each file, already read, that is not from the year its email was sent, and years the year of every such file. */
 export interface KeepDeps { withMail: WithMail, reads: boolean, today: string }
-export interface KeepResult { kept: string[], gone: number, locked: number, toRead: string[], elsewhere: number[] }
+export interface KeepResult { kept: string[], gone: number, locked: number, toRead: string[], elsewhere: number[], years: number[] }
 
 /** Fetches the emails again and saves their files. Those that left the mailbox stay on the list. */
 export async function keepFinds(db: Db, vault: Vault, ids: string[], { withMail, reads, today }: KeepDeps): Promise<KeepResult> {
-  const result: KeepResult = { kept: [], gone: 0, locked: 0, toRead: [], elsewhere: [] }
+  const result: KeepResult = { kept: [], gone: 0, locked: 0, toRead: [], elsewhere: [], years: [] }
   for (const [mailboxId, rows] of byMailbox(await waitingFinds(db, ids))) {
     await inMailbox(db, vault.key, mailboxId, withMail, async (fetch) => {
       for (const row of rows) {
@@ -349,7 +349,7 @@ export async function keepFinds(db: Db, vault: Vault, ids: string[], { withMail,
         const mail = await openMail(source, await passwordsFor(db, vault.key, row.personId))
         const files = mail.files.length ? mail.files : [{ name: `${mail.subject.slice(0, 150) || 'Email'}.pdf`, bytes: mailPdf(mail, row.sentOn), locked: false }]
         const added: string[] = []
-        const elsewhere: number[] = []
+        const years: number[] = []
         let readable = false
         for (const { name, bytes, locked } of files) {
           const saved = await addDocument(db, vault, { personId: row.personId, year: yearOf(row.sentOn), fileName: name, bytes }, today)
@@ -357,7 +357,7 @@ export async function keepFinds(db: Db, vault: Vault, ids: string[], { withMail,
           added.push(saved.id)
           // The email was sorted as a tax letter, so nobody has to sort its files again. What the person already chose stays.
           if (content.what === 'tax') await db.update(documents).set({ kind: 'tax' }).where(and(eq(documents.id, saved.id), isNull(documents.kind)))
-          if (saved.year !== yearOf(row.sentOn)) elsewhere.push(saved.year)
+          years.push(saved.year)
           readable ||= !locked
         }
         const status = reads && readable ? 'reading' : 'kept'
@@ -368,19 +368,23 @@ export async function keepFinds(db: Db, vault: Vault, ids: string[], { withMail,
         result.kept.push(row.id)
         if (reads) result.locked += files.filter(f => f.locked).length
         if (status === 'reading') result.toRead.push(row.id)
-        else result.elsewhere.push(...elsewhere)
+        else {
+          result.years.push(...years)
+          result.elsewhere.push(...years.filter(year => year !== yearOf(row.sentOn)))
+        }
       }
     })
   }
   return result
 }
 
-export interface KeptReading { claims: number, unread: number, elsewhere: number[] }
+/** years has the year each file is in now, and elsewhere those of them that are not the year the email was sent. */
+export interface KeptReading { claims: number, unread: number, elsewhere: number[], years: number[] }
 
 /** Goes over the files of a kept email, once. A file that fails can still be read from Records. */
 export async function readKept(db: Db, vault: Vault, id: string, ask: AskModel, today: string): Promise<KeptReading> {
   const [row] = await db.update(mailFinds).set({ status: 'kept' }).where(and(eq(mailFinds.id, id), eq(mailFinds.status, 'reading'))).returning()
-  const result: KeptReading = { claims: 0, unread: 0, elsewhere: [] }
+  const result: KeptReading = { claims: 0, unread: 0, elsewhere: [], years: [] }
   if (!row) return result
   for (const documentId of row.documentIds) {
     try { result.claims += (await readWithProvider(db, vault, documentId, ask, today)).claimIds.length }
@@ -390,8 +394,8 @@ export async function readKept(db: Db, vault: Vault, id: string, ask: AskModel, 
       result.unread++
     }
   }
-  const years = await db.select({ year: documents.year }).from(documents).where(inArray(documents.id, row.documentIds))
-  result.elsewhere = years.map(d => d.year).filter(year => year !== yearOf(row.sentOn))
+  result.years = (await db.select({ year: documents.year }).from(documents).where(inArray(documents.id, row.documentIds))).map(d => d.year)
+  result.elsewhere = result.years.filter(year => year !== yearOf(row.sentOn))
   return result
 }
 

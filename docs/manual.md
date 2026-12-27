@@ -306,13 +306,16 @@ Nothing found counts until you keep it and confirm its claims, the same as with 
 
 Open **Home** and press the line about emails. They are grouped by what they are, such as payslips or insurance, and everything starts ticked. When some are from another year than this one, each year has its own heading, newest first, and its own groups and totals, and a receipt's date shows its year. Emails from two years are never in one group.
 
+When more than one year is waiting, each year's heading has a tick box and says how many emails it holds. Only the newest year is open. The others are folded to one line that lists what is inside, such as "Payslips 12, Insurance 3". Press a heading to open or fold it.
+
 ![Emails found, grouped, with one button to keep what is ticked](images/emails.png)
 
-1. Untick what is not for tax. The box beside a group's name unticks the whole group. To check an email first, press it to see its text and files.
-2. Press the button at the bottom. It says how many it will keep and how many it will set aside.
+1. Untick what is not for tax. The box beside a group's name unticks the whole group, and the box beside a year unticks the whole year. To check an email first, press it to see its text and files.
+2. Press the button at the bottom. It says how many it will keep and how many it will set aside. With several years waiting it covers all of them, folded or not, and says so: "Keep 366 from 3 years", or "Keep 45 from 2026, set aside 321" when only that year is ticked.
 
 - **Kept** emails go to Records: the attached files, or a PDF of the email if there are none. Each file goes to [the year of the date on it](#add-a-document), not the year the email arrived, so a December payslip sent in January is filed under December's year. This needs no AI. With [AI reading](#let-ai-read-a-receipt) on, Relio then also reads the kept files and says how many claims it found. Nothing counts until you confirm it. Keep Relio open until it finishes reading. The files of an email found as a tax letter, such as a PCB confirmation or a CP500 notice, are kept as **Tax payment**, so they need no sorting and are never offered as a claim. If a kept file is the same bill as a document you already have, it shows as a [possible duplicate](#possible-duplicates).
 - **Set aside** emails move to the bottom of the page for 30 days. Open one and press **Bring back** if you change your mind.
+- When files go to another year's records than this one, the message says how many went to each: "12 files to 2025, 30 to 2026".
 - **Undo**, in the message that appears, puts everything back as it was.
 - **Skip this sender**, inside an email, sets aside everything from that address, now and later. To undo it, open the mailbox in **Settings**.
 
