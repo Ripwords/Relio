@@ -4,8 +4,9 @@ import type { Owed } from '~~/server/services/settling'
 import { payIn } from '../../shared/pay'
 import { bySeverity, type CheckKind, type CheckRow, type ShownFinding } from '../../shared/checks'
 import type { Idea } from '../../shared/savings'
+import { limitsInside, overLimitSen } from '../../shared/limits-inside'
 import { claimTarget, estimateRange } from '../../shared/year-summary'
-import { day, monthName, plural, rmAbout, shortDay } from './format'
+import { day, monthName, plural, rm, rmAbout, shortDay } from './format'
 
 const DAY_MS = 86_400_000
 /** Whole days from one date to another. Below zero when the second is earlier. */
@@ -135,6 +136,10 @@ export interface ReliefBar {
   worthSen: number
   /** How full the bar is, out of 100. */
   share: number
+  /** Claimed and allowed, and still left out because the limit is reached. */
+  overSen: number
+  /** The parts inside it with a lower limit of their own. Room in the relief is open to each only up to that. */
+  parts: ReliefBar[]
 }
 
 /** How many reliefs the chart shows before the rest is folded away. */
@@ -142,7 +147,7 @@ export const RELIEFS_SHOWN = 6
 /** With nothing claimed yet, the few reliefs worth the most stand in. */
 const RELIEFS_UNUSED_SHOWN = 3
 
-type ReliefView = Pick<YearView, 'confirmed' | 'possible' | 'claimable' | 'filed'>
+type ReliefView = Pick<YearView, 'confirmed' | 'possible' | 'claimable' | 'filed'> & { claims: readonly Pick<YearView['claims'][number], 'code'>[] }
 
 /**
  * The reliefs this person can use, each with what is used of its limit. The ones they use come first, because those are the ones
@@ -153,12 +158,15 @@ export function reliefBars(view: ReliefView, open: boolean): { bars: ReliefBar[]
   // The lower figure's reliefs, as the Year page lists them. A filed year shows the records as they stand.
   const end = view.filed || view.possible.taxSen > view.confirmed.taxSen ? view.confirmed : view.possible
   const used = (b: ReliefBar): number => b.usedSen > 0 ? 1 : 0
+  const bar = (r: ReliefResult): ReliefBar => ({
+    code: claimTarget(r, view.claimable), name: r.name, usedSen: r.allowedSen, capSen: r.capSen, leftSen: r.leftSen, worthSen: r.couldSaveSen,
+    share: r.capSen ? Math.min(100, r.allowedSen / r.capSen * 100) : r.allowedSen > 0 ? 100 : 0,
+    // Only what the person claimed can be over: what comes from pay is not theirs to change.
+    overSen: view.claims.some(c => c.code === r.code) ? overLimitSen(r) : 0, parts: limitsInside(r).map(bar).sort((a, b) => b.usedSen - a.usedSen),
+  })
   const bars = end.reliefs
     .filter((r: ReliefResult) => !r.automatic && r.status !== 'notEligible' && (r.allowedSen > 0 || r.leftSen > 0))
-    .map((r): ReliefBar => ({
-      code: claimTarget(r, view.claimable), name: r.name, usedSen: r.allowedSen, capSen: r.capSen, leftSen: r.leftSen, worthSen: r.couldSaveSen,
-      share: r.capSen ? Math.min(100, r.allowedSen / r.capSen * 100) : r.allowedSen > 0 ? 100 : 0,
-    }))
+    .map(bar)
     .sort((a, b) => used(b) - used(a) || (open
       ? b.worthSen - a.worthSen || b.usedSen - a.usedSen || b.leftSen - a.leftSen
       : b.usedSen - a.usedSen || b.worthSen - a.worthSen || b.leftSen - a.leftSen))
@@ -170,10 +178,12 @@ export function reliefBars(view: ReliefView, open: boolean): { bars: ReliefBar[]
 }
 
 /** What is left of a relief, and what using it would save. Once the year is over nothing more can be spent, so only what was missed is named. */
-export function reliefRoom({ leftSen, worthSen, usedSen, capSen }: ReliefBar, open: boolean): string | null {
-  if (leftSen <= 0) return capSen !== null && usedSen >= capSen ? 'Used in full' : null
-  if (worthSen <= 0) return `${rmAbout(leftSen)} ${open ? 'left' : 'not used'}`
-  return open ? `${rmAbout(leftSen)} left, worth up to ${rmAbout(worthSen)} in tax` : `${rmAbout(leftSen)} not used, worth up to ${rmAbout(worthSen)}`
+export function reliefRoom({ leftSen, worthSen, usedSen, capSen, overSen, parts }: ReliefBar, open: boolean): string | null {
+  if (leftSen <= 0) return capSen !== null && usedSen >= capSen ? overSen > 0 ? `Used in full · ${rm(overSen)} over the limit does not count` : 'Used in full' : null
+  // With limits inside, the room is not open to any one part, so it is never said as if it were.
+  const left = `${rmAbout(leftSen)} ${open ? 'left' : 'not used'}${parts.length ? ' overall' : ''}`
+  const worth = worthSen <= 0 ? '' : open ? `, worth up to ${rmAbout(worthSen)} in tax` : `, worth up to ${rmAbout(worthSen)}`
+  return `${left}${worth}${parts.length ? ' · limits inside' : ''}`
 }
 
 export interface IncomeMonth {

@@ -1,5 +1,5 @@
 import type { JudgedClaim, YearView } from '~~/server/services/year'
-import type { ClaimCategory, ClaimShow, ClaimSort, ClaimSummary, ListedClaim } from '~~/shared/claim-list'
+import type { ClaimCategory, ClaimPart, ClaimShow, ClaimSort, ClaimSummary, ListedClaim } from '~~/shared/claim-list'
 import { claimantLabels } from './labels'
 import { plural, rm } from './format'
 
@@ -49,3 +49,18 @@ export function leftOutLine({ overSen, beyond, refusedSen }: Pick<ClaimCategory,
   const refused = refusedSen > 0 ? `${rm(refusedSen)} not counted` : null
   return [over, refused].filter(Boolean).join(' · ') || null
 }
+
+/** Under a relief's bar: what it leaves out, and what else uses its limit with no claim in the list, such as what is taken from pay. */
+export function categoryLine(category: Pick<ClaimCategory, 'overSen' | 'beyond' | 'refusedSen' | 'elsewhereSen'>): string | null {
+  const elsewhere = category.elsewhereSen > 0 ? `${rm(category.elsewhereSen)} more counts here without a claim` : null
+  return [leftOutLine(category), elsewhere].filter(Boolean).join(' · ') || null
+}
+
+/** Under the bar of a part with a limit of its own: what it leaves out, or else the room it still has, which is never the room of the whole relief. */
+export function partLine(part: Pick<ClaimPart, 'overSen' | 'beyond' | 'refusedSen' | 'leftSen'>): string | null {
+  return leftOutLine(part) ?? (part.leftSen === null ? null : part.leftSen > 0 ? `${rm(part.leftSen)} left` : 'Used in full')
+}
+
+/** The parts with a limit of their own that nothing is claimed under, named so the room in the relief is not read as open to any one of them. */
+export const unusedLine = (unused: readonly { name: string, capSen: number }[], more = false): string =>
+  `${plural(unused.length, more ? 'more limit' : 'limit')} inside: ${unused.map(u => `${u.name}, up to ${rm(u.capSen)}`).join(' · ')}`

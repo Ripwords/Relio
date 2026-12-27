@@ -13,6 +13,8 @@ const shown = computed(() => all.value ? found.value.bars : found.value.bars.sli
 /** What is left of a relief. A filed year takes no more claims, so what the room would have been worth is not said. */
 const room = (bar: ReliefBar) => reliefRoom(view.filed ? { ...bar, worthSen: 0 } : bar, open.value)
 /** A filed year takes no more claims. */
+/** The reliefs whose unused limits inside are unfolded. */
+const unfolded = ref<string[]>([])
 const link = (code: string | null) => code && !view.filed ? { path: '/add', query: { change: 'claim', relief: code } } : null
 </script>
 
@@ -36,6 +38,26 @@ const link = (code: string | null) => code && !view.filed ? { path: '/add', quer
           <UsedBar :share="bar.share" class="mt-2" />
           <span v-if="room(bar)" class="mt-1.5 block text-sm text-muted">{{ room(bar) }}</span>
         </component>
+        <!-- A part with a limit of its own has its own bar, so the room above is never read as open to it. Unused ones stay folded. -->
+        <ul v-if="bar.parts.length" class="pb-2 pl-4">
+          <li v-for="part in bar.parts.filter(p => p.usedSen > 0 || unfolded.includes(bar.name))" :key="part.name">
+            <component :is="link(part.code) ? resolveComponent('NuxtLink') : 'div'" :to="link(part.code) ?? undefined" class="block py-2" :aria-label="link(part.code) ? `Add a claim under ${part.name}` : undefined">
+              <span class="flex items-baseline justify-between gap-3">
+                <span class="min-w-0 text-sm text-default">{{ part.name }}</span>
+                <span class="money shrink-0 text-sm text-default">{{ rm(part.usedSen) }}<span class="text-muted"> / {{ rm(part.capSen ?? 0) }}</span></span>
+              </span>
+              <UsedBar :share="part.share" class="mt-1.5" />
+              <span v-if="room(part)" class="mt-1 block text-sm text-muted">{{ room(part) }}</span>
+            </component>
+          </li>
+          <li v-if="bar.parts.some(p => p.usedSen <= 0)">
+            <UButton
+              :label="unfolded.includes(bar.name) ? 'Hide unused limits' : plural(bar.parts.filter(p => p.usedSen <= 0).length, bar.parts.some(p => p.usedSen > 0) ? 'more limit inside' : 'limit inside', bar.parts.some(p => p.usedSen > 0) ? 'more limits inside' : 'limits inside')"
+              :aria-expanded="unfolded.includes(bar.name)" color="neutral" variant="link" class="px-0"
+              @click="unfolded = unfolded.includes(bar.name) ? unfolded.filter(n => n !== bar.name) : [...unfolded, bar.name]"
+            />
+          </li>
+        </ul>
       </li>
     </ul>
     <UButton v-if="!all && found.bars.length > shown.length" :label="`Show all ${found.bars.length}`" color="neutral" variant="link" class="px-0" @click="all = true" />

@@ -8,7 +8,8 @@ function claim(patch: Partial<ListedClaim> = {}): ListedClaim {
     claimant: 'self', childId: null, who: null, note: null, notCounted: null, noDocument: false, duplicate: null, ...patch,
   }
 }
-const relief = (code: string, capSen: number | null, allowedSen: number, children: ClaimTotals['reliefs'] = []) => ({ code, capSen, allowedSen, children })
+const relief = (code: string, capSen: number | null, allowedSen: number, children: ClaimTotals['reliefs'] = [], name = code, leftSen = Math.max(0, (capSen ?? 0) - allowedSen)): ClaimTotals['reliefs'][number] =>
+  ({ code, name, capSen, allowedSen, claimedSen: allowedSen, leftSen, automatic: false, status: 'eligible', children })
 const totals = (reliefs: ClaimTotals['reliefs'], patch: Partial<ClaimTotals> = {}): ClaimTotals =>
   ({ reliefs, donations: { claimedSen: 0, allowedSen: 0 }, rebates: { zakatSen: 0, levySen: 0 }, ...patch })
 const shape = (rows: ListedClaim[], sort: 'amount' | 'date' | 'issuer' = 'amount') =>
@@ -65,30 +66,45 @@ describe('finding a claim', () => {
 })
 
 describe('claims by relief', () => {
+  const dental = [claim({ code: 'DENTAL', name: 'Dental', amountSen: 135000 })]
+  const medical = (allowedSen: number, children: ClaimTotals['reliefs']) => relief('MEDICAL', 1000000, allowedSen, children, 'Medical expenses')
   it('gives each relief what was claimed, what counts and what is over its limit, the one that counts most first', () => {
-    const rows = [claim({ amountSen: 80000 }), claim({ amountSen: 50000 }), claim({ amountSen: 9000, notCounted: 'Not counted. A' }), claim({ code: 'DENTAL', name: 'Dental', amountSen: 120000 })]
-    const view = totals([relief('MEDICAL', 1000000, 120000, [relief('DENTAL', 100000, 100000)]), relief('SPORT', 100000, 100000)])
-    const { categories, summary } = claimCategories(rows, rows, view, 'amount')
-    expect(categories.map(c => [c.code, c.count, c.claimedSen, c.countedSen, c.capSen, c.overSen, c.refusedSen])).toEqual([
-      ['SPORT', 3, 139000, 100000, 100000, 30000, 9000],
-      ['DENTAL', 1, 120000, 100000, 100000, 20000, 0],
+    const rows = [claim({ amountSen: 80000 }), claim({ amountSen: 50000 }), claim({ amountSen: 9000, notCounted: 'Not counted. A' }), claim({ code: 'BOOKS', name: 'Books', amountSen: 20000 })]
+    const { categories, summary } = claimCategories(rows, rows, totals([relief('BOOKS', 250000, 20000), relief('SPORT', 100000, 100000)]), 'amount')
+    expect(categories.map(c => [c.code, c.count, c.claimedSen, c.countedSen, c.capSen, c.overSen, c.refusedSen, c.parts.length])).toEqual([
+      ['SPORT', 3, 139000, 100000, 100000, 30000, 9000, 0],
+      ['BOOKS', 1, 20000, 20000, 250000, 0, 0, 0],
     ])
-    expect(summary).toEqual({ count: 4, of: 4, claimedSen: 259000, countedSen: 200000 })
+    expect(summary).toEqual({ count: 4, of: 4, claimedSen: 159000, countedSen: 120000 })
   })
   it('counts only the claims shown in each heading, drops reliefs with none, and keeps the totals of the whole relief', () => {
-    const rows = [claim({ amountSen: 80000 }), claim({ amountSen: 50000, noDocument: true }), claim({ code: 'DENTAL', name: 'Dental', amountSen: 20000 })]
-    const view = totals([relief('SPORT', 100000, 100000), relief('DENTAL', 100000, 20000)])
+    const rows = [claim({ amountSen: 80000 }), claim({ amountSen: 50000, noDocument: true }), claim({ code: 'BOOKS', name: 'Books', amountSen: 20000 })]
+    const view = totals([relief('SPORT', 100000, 100000), relief('BOOKS', 100000, 20000)])
     const { categories, summary } = claimCategories(rows, rows.filter(r => r.noDocument), view, 'amount')
     expect(categories.map(c => [c.code, c.count, c.of, c.claimedSen, c.overSen])).toEqual([['SPORT', 1, 2, 130000, 30000]])
     expect(summary).toEqual({ count: 1, of: 3, claimedSen: 50000, countedSen: null })
   })
-  it('never counts more than the relief above allows, nor money that reached the relief from pay', () => {
+  it('lists a part with a lower limit of its own under its relief, with its limit, what is over it and its room, and names the unused ones', () => {
+    const rows = [...dental, claim({ code: 'CHECKUP', name: 'Check-ups', amountSen: 38800 }), claim({ code: 'MEDICAL', name: 'Medical expenses', amountSen: 50000 })]
+    const view = totals([medical(188800, [
+      relief('DENTAL', 100000, 100000, [], 'Dental', 0), relief('CHECKUP', 100000, 38800, [], 'Check-ups', 61200), relief('VACCINE', 100000, 0, [], 'Vaccination', 100000),
+      relief('FERTILITY', 1000000, 0, [], 'Fertility treatment', 811200), { ...relief('LEARNING', 600000, 0, [], 'Learning support'), status: 'notEligible' },
+    ])])
+    const [category] = claimCategories(rows, rows, view, 'amount').categories
+    expect(category).toMatchObject({ code: 'MEDICAL', name: 'Medical expenses', count: 3, claimedSen: 223800, countedSen: 188800, capSen: 1000000, overSen: 0, sets: [], unused: [{ name: 'Vaccination', capSen: 100000 }] })
+    expect(category?.parts.map(p => [p.code, p.claimedSen, p.countedSen, p.capSen, p.leftSen, p.overSen])).toEqual([
+      ['DENTAL', 135000, 100000, 100000, 0, 35000], ['MEDICAL', 50000, 50000, null, null, 0], ['CHECKUP', 38800, 38800, 100000, 61200, 0],
+    ])
+  })
+  it('never counts more than the relief above allows, and says what else uses its limit without a claim', () => {
     const rows = [claim({ code: 'DENTAL', amountSen: 100000 }), claim({ code: 'CHECKUP', amountSen: 100000 }), claim({ code: 'LIFE', amountSen: 300000 })]
     const view = totals([
       relief('MEDICAL', 150000, 150000, [relief('DENTAL', 100000, 100000), relief('CHECKUP', 100000, 100000)]),
       relief('LIFE_EPF', 700000, 700000, [relief('EPF', 400000, 400000), relief('LIFE', 300000, 300000)]),
     ])
-    expect(claimCategories(rows, rows, view, 'amount').summary.countedSen).toBe(450000)
+    const { categories, summary } = claimCategories(rows, rows, view, 'amount')
+    expect(categories.map(c => [c.code, c.countedSen, c.overSen, c.elsewhereSen])).toEqual([['LIFE_EPF', 300000, 0, 400000], ['MEDICAL', 150000, 50000, 0]])
+    expect(summary.countedSen).toBe(450000)
   })
   it('takes donations and zakat from where the estimate keeps them', () => {
     const rows = [claim({ code: 'DONATION_APPROVED', amountSen: 90000 }), claim({ code: 'GIFT_GOVERNMENT', amountSen: 10000 }), claim({ code: 'ZAKAT', amountSen: 50000 }), claim({ code: 'GONE', amountSen: 700, notCounted: 'Not counted. This relief does not exist in 2026.' })]

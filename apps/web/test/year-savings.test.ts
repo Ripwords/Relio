@@ -141,6 +141,107 @@ describe('ways to pay less tax', () => {
     })
   })
 
+  describe('for a part with its own limit inside a relief', () => {
+    const dentist = async (): Promise<Idea | undefined> => (await ideasFor()).ideas.find(i => i.action.to.endsWith('relief=MEDICAL_DENTAL'))
+    const taxWith = async (code: string, amount: number): Promise<number> => {
+      const { withSuggested } = await prepare(db, aina, 2026)
+      return assess(rulesFor(2026)!, { ...withSuggested, claims: [...withSuggested.claims, { id: 'x', code, amountSen: RM(amount), claimant: 'self', dependentId: null }] }).taxSen
+    }
+
+    it('names the part and the relief it is inside, and asks for no more than the part has left', async () => {
+      await job(7000)
+      await claim('MEDICAL_DENTAL', 320, { claimant: 'self' })
+      const idea = await dentist()
+      expect(idea).toMatchObject({
+        kind: 'roomLeft', title: 'Dentist', needsSen: RM(680), needs: `Spend up to RM${sp}680 and keep the receipt`,
+        detail: `RM${sp}680 more counts under Dental check-up and treatment, inside Medical expenses, if you pay it by 31 Dec 2026.`,
+      })
+      expect(idea?.savesSen).toBe(await taxWith('MEDICAL_DENTAL', 0) - await taxWith('MEDICAL_DENTAL', 680))
+      // A ringgit past the part's limit takes nothing more off.
+      expect(await taxWith('MEDICAL_DENTAL', 9680)).toBe(await taxWith('MEDICAL_DENTAL', 680))
+    })
+
+    it('offers nothing for a part that is full, though the relief it is inside has room', async () => {
+      await job(7000)
+      await claim('MEDICAL_DENTAL', 1000, { claimant: 'self' })
+      const { ideas } = await ideasFor()
+      expect(await dentist()).toBeUndefined()
+      expect(ideas.filter(i => /Dental|Dentist/.test(`${i.title} ${i.detail}`))).toEqual([])
+      // Nothing offers the room of the whole relief either.
+      expect(ideas.filter(i => i.action.to.endsWith('relief=MEDICAL_SERIOUS'))).toEqual([])
+      expect(await taxWith('MEDICAL_DENTAL', 9000)).toBe(await taxWith('MEDICAL_DENTAL', 0))
+      // The other parts keep their own room.
+      expect(ideas.find(i => i.action.to.endsWith('relief=MEDICAL_CHECKUP'))).toMatchObject({ needsSen: RM(1000) })
+    })
+
+    it('asks for no more than the relief above the part has left', async () => {
+      await job(7000)
+      await claim('MEDICAL_SERIOUS', 9480, { claimant: 'self' })
+      await claim('MEDICAL_DENTAL', 320, { claimant: 'self' })
+      // Bigger ideas would push a small one off the list.
+      for (const code of ['PRS_ANNUITY', 'SSPN', 'INSURANCE_EDU_MEDICAL', 'LIFESTYLE', 'LIFESTYLE_SPORTS']) await claim(code, 10000, { claimant: 'self' })
+      // RM 680 left in the part, RM 200 left in the relief: the lower of the two.
+      const idea = await dentist()
+      expect(idea).toMatchObject({
+        needsSen: RM(200), needs: `Spend up to RM${sp}200 and keep the receipt`,
+        detail: `RM${sp}200 more counts under Dental check-up and treatment, inside Medical expenses, if you pay it by 31 Dec 2026.`,
+      })
+      expect(idea?.savesSen).toBe(await taxWith('MEDICAL_DENTAL', 0) - await taxWith('MEDICAL_DENTAL', 200))
+      expect(await taxWith('MEDICAL_DENTAL', 680)).toBe(await taxWith('MEDICAL_DENTAL', 200))
+    })
+
+    it('never asks for more than the lower of the part’s room and the room above it, for every idea', async () => {
+      await job(7000)
+      await claim('MEDICAL_SERIOUS', 9400, { claimant: 'self' })
+      await claim('MEDICAL_CHECKUP', 250, { claimant: 'self' })
+      const { withSuggested } = await prepare(db, aina, 2026)
+      const before = assess(rulesFor(2026)!, withSuggested)
+      const medical = before.reliefs.find(r => r.code === 'MEDICAL_SERIOUS')!
+      const { ideas } = await ideasFor()
+      const parts = medical.children.flatMap((part) => {
+        const idea = ideas.find(i => i.action.to.endsWith(`relief=${part.code}`))
+        return idea ? [{ code: part.code, needsSen: idea.needsSen, mostSen: Math.min(part.capSen! - part.allowedSen, medical.capSen! - medical.allowedSen) }] : []
+      })
+      expect(parts).toEqual([
+        { code: 'MEDICAL_DENTAL', needsSen: RM(350), mostSen: RM(350) },
+        { code: 'MEDICAL_CHECKUP', needsSen: RM(350), mostSen: RM(350) },
+      ])
+    })
+
+    it('says the room of a relief is overall when parts inside it have their own limits', async () => {
+      await job(7000)
+      const parents = (await ideasFor()).ideas.find(i => i.action.to.endsWith('relief=PARENTS_MEDICAL'))
+      expect(parents).toMatchObject({
+        title: 'Medical costs for your parents', needsSen: RM(8000),
+        detail: `RM${sp}8,000 more counts under Medical care for parents and grandparents overall, with limits inside, if you pay it by 31 Dec 2026.`,
+      })
+    })
+
+    it('says the same of a year that is over', async () => {
+      await savePersonYear(db, aina, 2025, { maritalStatus: 'single', facts })
+      await job(7000)
+      const { ideas } = await ideasFor(2025, '2026-03-01')
+      expect(ideas.find(i => i.action.to.endsWith('relief=MEDICAL_DENTAL'))?.detail)
+        .toBe(`If you paid for this in 2025 and kept the receipt, up to RM${sp}1,000 counts under Dental check-up and treatment, inside Medical expenses.`)
+      expect(ideas.find(i => i.action.to.endsWith('relief=PARENTS_MEDICAL'))?.detail)
+        .toBe(`If you paid for this in 2025 and kept the receipt, up to RM${sp}8,000 counts under Medical care for parents and grandparents overall, with limits inside.`)
+    })
+
+    it('says how much of bills already kept still counts when they come to more than the part has left', async () => {
+      await job(7000)
+      for (const month of ['01', '02']) {
+        const [bill] = await db.insert(documents).values({ personId: aina, year: 2026, sha256: `h${n++}`, mime: 'application/pdf', sizeBytes: 1, fileName: 'gigi.pdf', kind: 'receipt', vendor: 'Klinik Gigi Contoh', documentDate: `2026-${month}-07`, totalSen: RM(400) }).returning({ id: documents.id })
+        await claim('MEDICAL_DENTAL', 400, { claimant: 'self', documentIds: [bill!.id] })
+      }
+      for (const month of ['03', '04']) await db.insert(documents).values({ personId: aina, year: 2026, sha256: `h${n++}`, mime: 'application/pdf', sizeBytes: 1, fileName: 'gigi.pdf', kind: 'receipt', vendor: 'KLINIK GIGI CONTOH', documentDate: `2026-${month}-07`, totalSen: RM(400) })
+      const [bills] = of((await ideasFor()).ideas, 'unclaimedBills')
+      expect(bills).toMatchObject({
+        detail: `2 KLINIK GIGI CONTOH bills, RM${sp}800 in all, fit Dental check-up and treatment, inside Medical expenses, which has RM${sp}200 left.`, needsSen: 0,
+      })
+      expect(bills?.savesSen).toBe(await taxWith('MEDICAL_DENTAL', 0) - await taxWith('MEDICAL_DENTAL', 200))
+    })
+  })
+
   describe('for a couple', () => {
     it('works out one joint return against two, both ways, when both work', async () => {
       await job(12500)

@@ -1,5 +1,6 @@
 import type { Assessment, ReliefResult } from '@relio/tax-engine'
 import type { Claimant } from '@relio/tax-rules'
+import { limitsInside } from './limits-inside'
 import { gatherIssuers, groupSuggestions, type Bills, type Repeat } from './suggestion-groups'
 
 /** A confirmed claim as the list of a year shows it. */
@@ -99,33 +100,47 @@ export function claimSets(rows: readonly ListedClaim[], sort: ClaimSort): ClaimS
   return sets.sort(orders[sort])
 }
 
-type Limits = Pick<ReliefResult, 'code' | 'capSen' | 'allowedSen'> & { children: Limits[] }
+type Limits = Pick<ReliefResult, 'code' | 'name' | 'capSen' | 'claimedSen' | 'allowedSen' | 'leftSen' | 'automatic' | 'status'> & { children: Limits[] }
 /** What the estimate already worked out, which every figure here is taken from. */
 export type ClaimTotals = { reliefs: Limits[], donations: Assessment['donations'], rebates: Pick<Assessment['rebates'], 'zakatSen' | 'levySen'> }
 
-export interface ClaimCategory {
+/** The claims under one relief code. Inside a relief with parts, each part is one of these. */
+export interface ClaimPart {
   code: string
   name: string
-  /** Claims listed now, and all there are under this relief. */
+  /** Claims listed now, and all there are under it. */
   count: number
   of: number
-  /** Of the whole relief, whatever is listed. */
+  /** Of all its claims, whatever is listed. */
   claimedSen: number
   countedSen: number
+  /** Its own limit, when that is lower than the limit of the relief it is inside. Null otherwise: the relief's limit is the one that applies. */
   capSen: number | null
-  /** Claimed and allowed, and still left out: it is over the relief's limit, or more than the tax it is taken off. */
+  /** What can still be added under it, inside its own limit and the relief's. Null when it has no limit of its own. */
+  leftSen: number | null
+  /** Claimed and allowed, and still left out: it is over the limit, or more than the tax it is taken off. */
   overSen: number
   beyond: 'limit' | 'tax' | null
   /** In claims that do not count at all. Each says why. */
   refusedSen: number
   sets: ClaimSet[]
 }
+/** A relief with the claims under it and under its parts. `parts` is empty when every claim is under the relief itself: its own figures say it all. */
+export interface ClaimCategory extends Omit<ClaimPart, 'leftSen'> {
+  /** Counted under this relief with no claim here, such as what is taken from pay. It uses the limit too. */
+  elsewhereSen: number
+  parts: ClaimPart[]
+  /** Parts with a lower limit of their own and nothing claimed. */
+  unused: { name: string, capSen: number }[]
+}
 export interface ClaimSummary { count: number, of: number, claimedSen: number, /** Null while only some claims are listed. */ countedSen: number | null }
 
 const sum = (rows: readonly ListedClaim[]): number => rows.reduce((n, c) => n + c.amountSen, 0)
+const add = (parts: readonly ClaimPart[], key: 'count' | 'of' | 'claimedSen' | 'countedSen' | 'refusedSen'): number => parts.reduce((n, p) => n + p[key], 0)
 
 /**
  * Claims under their reliefs, the relief that counts for the most first. `all` is every confirmed claim of the year and `listed` those the filters leave.
+ * A relief whose parts have limits of their own lists them under it, so a part never reads as if the whole relief were open to it.
  * Nothing is worked out again: what counts is what the estimate allowed, never more than the claims here add up to.
  */
 export function claimCategories(all: readonly ListedClaim[], listed: readonly ListedClaim[], totals: ClaimTotals, sort: ClaimSort): { categories: ClaimCategory[], summary: ClaimSummary } {
@@ -147,31 +162,44 @@ export function claimCategories(all: readonly ListedClaim[], listed: readonly Li
     ZAKAT: { sen: totals.rebates.zakatSen, beyond: 'tax' },
     TRAVEL_LEVY: { sen: totals.rebates.levySen, beyond: 'tax' },
   }
+  const byMost = (a: Pick<ClaimPart, 'countedSen' | 'claimedSen' | 'name'>, b: Pick<ClaimPart, 'countedSen' | 'claimedSen' | 'name'>): number => b.countedSen - a.countedSen || b.claimedSen - a.claimedSen || a.name.localeCompare(b.name)
 
-  const categories = [...byCode].map(([code, claims]): ClaimCategory => {
+  const parts = new Map<string, ClaimPart[]>()
+  for (const [code, claims] of byCode) {
     const relief = reliefs.get(code)
+    const top = tops.get(code)
     const other = others[code]
     const eligibleSen = eligible(code)
     const countedSen = Math.max(0, Math.min(eligibleSen, relief ? relief.allowedSen : other?.sen ?? 0))
     const here = listed.filter(c => c.code === code)
     const overSen = eligibleSen - countedSen
-    return {
-      code, name: claims[0]?.name ?? code, count: here.length, of: claims.length, claimedSen: sum(claims), countedSen,
-      capSen: relief?.capSen || null, overSen, beyond: overSen > 0 ? other?.beyond ?? 'limit' : null, refusedSen: sum(claims) - eligibleSen, sets: claimSets(here, sort),
-    }
-  }).sort((a, b) => b.countedSen - a.countedSen || b.claimedSen - a.claimedSen || a.name.localeCompare(b.name))
-
-  // Reliefs under one heading share its limit, so together they never count for more than it allowed.
-  const underTop = new Map<Limits, number>()
-  let countedSen = 0
-  for (const c of categories) {
-    const top = tops.get(c.code)
-    if (top) underTop.set(top, (underTop.get(top) ?? 0) + c.countedSen)
-    else countedSen += c.countedSen
+    const own = !!relief && !!top && relief !== top && limitsInside(top).includes(relief)
+    const key = top?.code ?? code
+    parts.set(key, [...parts.get(key) ?? [], {
+      code, name: claims[0]?.name ?? relief?.name ?? code, count: here.length, of: claims.length, claimedSen: sum(claims), countedSen,
+      capSen: (relief === top || own ? relief?.capSen : null) || null, leftSen: own ? relief.leftSen : null,
+      overSen, beyond: overSen > 0 ? other?.beyond ?? 'limit' : null, refusedSen: sum(claims) - eligibleSen, sets: claimSets(here, sort),
+    }])
   }
-  for (const [top, sen] of underTop) countedSen += Math.min(top.allowedSen, sen)
+
+  const categories = [...parts].map(([code, inside]): ClaimCategory => {
+    const top = reliefs.get(code)
+    const [only] = inside
+    const unused = top ? limitsInside(top).filter(r => !byCode.has(r.code)).map(r => ({ name: r.name, capSen: r.capSen ?? 0 })) : []
+    if (!top || (only && inside.length === 1 && only.code === code)) return { ...only!, elsewhereSen: top ? Math.max(0, top.allowedSen - only!.countedSen) : 0, parts: [], unused }
+    // Parts share the relief's limit, so together they never count for more than it allowed.
+    const countedSen = Math.min(top.allowedSen, add(inside, 'countedSen'))
+    const overSen = add(inside, 'countedSen') - countedSen
+    return {
+      code, name: top.name, count: add(inside, 'count'), of: add(inside, 'of'), claimedSen: add(inside, 'claimedSen'), countedSen, capSen: top.capSen || null,
+      overSen, beyond: overSen > 0 ? 'limit' : null, refusedSen: 0, sets: [], elsewhereSen: top.allowedSen - countedSen,
+      // What is claimed under the relief itself is held by the relief's limit, which its heading shows.
+      parts: inside.filter(p => p.count).map(p => p.code === code ? { ...p, capSen: null } : p).sort(byMost), unused,
+    }
+  }).sort(byMost)
+
   return {
     categories: categories.filter(c => c.count),
-    summary: { count: listed.length, of: all.length, claimedSen: sum(listed), countedSen: listed.length === all.length ? countedSen : null },
+    summary: { count: listed.length, of: all.length, claimedSen: sum(listed), countedSen: listed.length === all.length ? categories.reduce((n, c) => n + c.countedSen, 0) : null },
   }
 }

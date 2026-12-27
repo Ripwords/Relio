@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Kept } from '~~/server/services/claims'
 import type { YearView } from '~~/server/services/year'
-import { claimCategories, claimShows, claimSorts, matchesClaim, showCounts, whoKey, type ClaimSet, type ClaimShow, type ClaimSort } from '~~/shared/claim-list'
+import { claimCategories, claimShows, claimSorts, matchesClaim, showCounts, whoKey, type ClaimShow, type ClaimSort } from '~~/shared/claim-list'
 
 /**
  * The confirmed claims of a year, under the relief each is for: what was claimed against the limit, then the claims, with equal bills folded.
@@ -12,7 +12,6 @@ const route = useRoute()
 const router = useRouter()
 
 const all = computed(() => listedClaims(view))
-const byId = computed(() => new Map(view.claims.map(c => [c.id, c])))
 
 /** Filters live in the address, so Back from a document returns to the same list, and a link opens it. */
 const one = (key: string): string | null => typeof route.query[key] === 'string' ? route.query[key] : null
@@ -60,16 +59,6 @@ const openCodes = computed(() => opened.value ?? found.value.categories.slice(0,
 const isOpen = (code: string): boolean => !folds.value || openCodes.value.includes(code)
 const allOpen = computed(() => found.value.categories.every(c => openCodes.value.includes(c.code)))
 const toggle = (code: string): void => { opened.value = isOpen(code) ? openCodes.value.filter(c => c !== code) : [...openCodes.value, code] }
-const openSets = ref<string[]>([])
-const setKey = (set: ClaimSet): string => set.rows[0]?.id ?? ''
-const toggleSet = (key: string): void => { openSets.value = openSets.value.includes(key) ? openSets.value.filter(k => k !== key) : [...openSets.value, key] }
-/** What equal bills share, said once on their line. */
-function setLine(set: ClaimSet): string {
-  const first = set.rows[0]
-  const state = first?.notCounted ?? (set.rows.every(c => c.noDocument) ? 'No document' : set.rows.some(c => c.noDocument) ? `${set.rows.filter(c => c.noDocument).length} with no document` : null)
-  return [set.repeat ? first?.who : null, state].filter(Boolean).join(' · ')
-}
-
 const { act, busy } = useAct()
 const toast = useToast()
 /** Dismiss changes no claim, but the line is the only place that says which claims to look at, so it can be taken back. */
@@ -130,32 +119,23 @@ async function keepAsIs(): Promise<void> {
               <span class="money ml-auto text-default">{{ rm(group.claimedSen) }}<span v-if="group.capSen !== null" class="text-muted"> / {{ rm(group.capSen) }}</span></span>
             </span>
             <UIcon v-if="folds" name="i-lucide-chevron-down" class="col-start-4 mt-0.5 size-5 justify-self-center text-muted" :class="{ 'rotate-180': isOpen(group.code) }" />
-            <UsedBar v-if="group.capSen !== null" :share="group.countedSen / group.capSen * 100" class="col-start-1 col-end-4 mt-2" />
-            <span v-if="leftOutLine(group)" class="col-start-1 col-end-4 mt-1.5 text-sm text-muted">{{ leftOutLine(group) }}</span>
+            <UsedBar v-if="group.capSen !== null" :share="(group.countedSen + group.elsewhereSen) / group.capSen * 100" class="col-start-1 col-end-4 mt-2" />
+            <span v-if="categoryLine(group)" class="col-start-1 col-end-4 mt-1.5 text-sm text-muted">{{ categoryLine(group) }}</span>
           </component>
           <div v-if="isOpen(group.code)" class="col-span-full grid grid-cols-subgrid divide-y divide-default border-t border-default">
-            <template v-for="set in group.sets" :key="setKey(set)">
-              <template v-if="set.repeat || set.bills">
-                <div class="suggestion-row">
-                  <button type="button" class="suggestion-text group" :aria-expanded="openSets.includes(setKey(set))" @click="toggleSet(setKey(set))">
-                    <span class="min-w-0 text-highlighted group-hover:text-primary">{{ set.issuer }}</span>
-                    <span class="money">{{ rm(set.totalSen) }}</span>
-                    <UIcon name="i-lucide-chevron-down" class="mt-0.5 size-5 justify-self-center text-muted" :class="{ 'rotate-180': openSets.includes(setKey(set)) }" />
-                    <span class="more text-sm text-muted">
-                      <span class="font-medium text-default">{{ set.repeat ? `${set.rows.length} × ${rm(set.repeat.amountSen)}` : plural(set.rows.length, 'bill') }}</span><template v-if="setLine(set)"> · <span :class="{ 'text-warning': set.rows[0]?.notCounted && set.rows[0].notCounted !== NEEDS_ANSWER }">{{ setLine(set) }}</span></template>
-                    </span>
-                  </button>
-                </div>
-                <template v-if="openSets.includes(setKey(set))">
-                  <template v-for="(row, index) in set.rows" :key="row.id">
-                    <ClaimLine v-if="byId.get(row.id)" :claim="byId.get(row.id)!" :view="view" :label="billLabel(row.date, index)" :in-repeat="!!set.repeat" />
-                  </template>
-                </template>
-              </template>
-              <template v-for="row in set.repeat || set.bills ? [] : set.rows" :key="row.id">
-                <ClaimLine v-if="byId.get(row.id)" :claim="byId.get(row.id)!" :view="view" />
-              </template>
-            </template>
+            <ClaimSets v-if="!group.parts.length" :sets="group.sets" :view="view" />
+            <div v-for="part in group.parts" :key="part.code" class="col-span-full grid grid-cols-subgrid divide-y divide-default pl-4">
+              <div class="col-span-full grid grid-cols-subgrid items-start py-3">
+                <span class="col-start-1 col-end-4 flex flex-wrap items-baseline justify-between gap-x-3">
+                  <h4 class="min-w-0 text-highlighted">{{ part.code === group.code ? 'Everything else' : part.name }} <span class="text-muted">· {{ part.count === part.of ? part.count : `${part.count} of ${part.of}` }}</span></h4>
+                  <span class="money ml-auto text-sm text-default">{{ rm(part.claimedSen) }}<span v-if="part.capSen !== null" class="text-muted"> / {{ rm(part.capSen) }}</span></span>
+                </span>
+                <UsedBar v-if="part.capSen !== null" :share="part.countedSen / part.capSen * 100" class="col-start-1 col-end-4 mt-2" />
+                <span v-if="partLine(part)" class="col-start-1 col-end-4 mt-1.5 text-sm text-muted">{{ partLine(part) }}</span>
+              </div>
+              <ClaimSets :sets="part.sets" :view="view" />
+            </div>
+            <p v-if="group.unused.length" class="col-span-full py-3 text-sm text-muted" :class="{ 'pl-4': group.parts.length }">{{ unusedLine(group.unused, group.parts.length > 0) }}</p>
           </div>
         </li>
       </ul>

@@ -87,7 +87,7 @@ const foundIn = (count: number): string => count ? `${plural(count, 'change')} t
                 <span class="block wrap-anywhere" :class="row.off ? 'text-muted' : 'text-highlighted'">{{ row.name }}</span>
                 <span v-if="noteOf(row)" class="block text-sm text-muted">{{ noteOf(row) }}</span>
               </span>
-              <span v-if="row.limit" class="max-w-[45%] shrink-0 text-right text-sm tabular-nums" :class="{ 'text-muted': row.off }">{{ keepAmounts(row.limit) }}</span>
+              <span v-if="row.limit" class="max-w-[45%] shrink-0 text-right text-sm tabular-nums" :class="{ 'text-muted': row.off }">{{ row.restricted ? 'Restricted to ' : '' }}{{ keepAmounts(row.limit) }}</span>
               <UIcon name="i-lucide-chevron-right" class="size-5 shrink-0 text-dimmed" />
             </NuxtLink>
           </li>
