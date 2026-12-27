@@ -74,7 +74,7 @@ const saveProperty = (): Promise<void> => put(yearUrl.value, 'PUT', {
   <form v-else-if="question.key === 'maritalStatus'" class="space-y-4" @submit.prevent="put(yearUrl, 'PUT', { maritalStatus: marital })">
     <UFormField :label="`What is your marital status at the end of ${view.year}?`"><URadioGroup v-model="marital" :items="maritalItems" /></UFormField>
     <p v-if="notSingle" class="text-sm">
-      You married in {{ view.person.marriedSince }}. Choose Divorced or Widowed, or <NuxtLink to="/settings?change=married" class="text-primary underline">change the year you married</NuxtLink>.
+      You married in {{ view.person.marriedSince }}. Choose Divorced or Widowed, or <NuxtLink to="/settings?change=married#people" class="text-primary underline">change the year you married</NuxtLink>.
     </p>
     <UButton type="submit" label="Save" :loading="busy" :disabled="!marital || notSingle" />
   </form>

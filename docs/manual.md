@@ -970,7 +970,7 @@ Settings has three groups: **Documents**, **Tax return** and **Safety**. On a wi
 
 **Tax return**
 
-- **People** lets you add a spouse or child. Press a name to correct it or the date of birth. You can remove anyone except yourself, but only if they have no records.
+- **People** lets you add a spouse or child. Press a name to correct it, the date of birth or, for your spouse, the year you married. You can remove anyone except yourself, but only if they have no records.
 - **Tax rules** opens the reliefs, limits and rates behind your estimate. See [See and change the tax rules](#see-and-change-the-tax-rules).
 
 **Safety**
