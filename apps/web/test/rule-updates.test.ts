@@ -158,6 +158,16 @@ describe('the weekly look at LHDN’s table of reliefs', () => {
     expect(text).toContain('Sports: 1,000')
   })
 
+  it('tells a figure from another with the same digits, and not from itself written another way', async () => {
+    const care = (amount: string): Row[] => [...base, ['Nursery fees', amount]]
+    await run(site(table(2025, care('3,000 (Restricted)'))))
+    for (const amount of ['3 000 (Restricted)', '3&nbsp;000 (Restricted)', '3,000.00 (Restricted)', '3,000 (restricted)']) {
+      expect(await run(site(table(2025, care(amount)))), amount).toEqual({ state: 'ok', added: 0 })
+    }
+    expect(await run(site(table(2025, care('30.00 (Restricted)'))))).toEqual({ state: 'ok', added: 1 })
+    expect(await shown()).toEqual(['LHDN changed an amount for 2025: Nursery fees, from 3,000 (restricted) to 30.00 (Restricted)'])
+  })
+
   it('shows changed wording, and sums up many changes in one line', async () => {
     await run(site(table(2025, base)))
     await run(site(table(2025, base.map(([n, a]): Row => [n.replace('dependent relatives', 'dependent relatives (Restricted to RM1,000)'), a]))))

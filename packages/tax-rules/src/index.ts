@@ -8,6 +8,7 @@ import { ruleSetSchema, type RuleSet } from './schema'
 export * from './schema'
 export * from './find'
 export * from './edits'
+export { figuresIn, plain, sameFigures, type Figure } from './figures'
 export * from './premiums'
 
 const byYear = new Map<number, RuleSet>(

@@ -143,6 +143,7 @@ const PROPOSE = [
   'You compare an official Malaysian tax text with the rules an app uses, and list what the text changes.',
   'Report only changes for the year of assessment asked about. Leave out other years, companies, and anything the rules already say. An empty list is a good answer.',
   'Copy every quote exactly from the text, including the figure it shows. Never reword, join or translate a quote. Leave out anything you cannot quote.',
+  'For a limit, quote the one row or sentence that names the relief and gives the new figure, with the figure it has now when the text gives it.',
   'For action change, give only the parts that change. To change or remove a condition, name it by its number in the list. Use action off when the text ends a relief, and add for one that is not in the list.',
   'Give each code at most once, with all of its changes together.',
   'A condition that the conditions field cannot express goes in checkYourself, in plain words. Never squeeze it into another field.',

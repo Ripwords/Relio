@@ -1,3 +1,5 @@
+import { sameFigures } from '@relio/tax-rules'
+
 /** Sent to government sites. Names neither this app nor its owner. */
 export const CLIENT_NAME = 'page-change-checker'
 
@@ -90,39 +92,47 @@ export function reliefYears(html: string): ReliefYear[] {
   return [...found].map(([y, rows]) => ({ year: y, rows })).sort((a, b) => b.year - a.year)
 }
 
-/** Ignores capitals, spaces and punctuation, so tidying up the page is not news. */
-const same = (text: string): string => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+/** Ignores capitals, spaces and punctuation, so tidying up the page is not news. Figures are compared by what they are worth. */
+const same = (text: string): string => sameFigures(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+/** The same row of LHDN's table, however it is spaced and punctuated. */
+export const sameRow = (a: ReliefRow, b: ReliefRow): boolean => same(a.name) === same(b.name) && same(a.amount) === same(b.amount)
+export const sameName = (a: ReliefRow, b: ReliefRow): boolean => same(a.name) === same(b.name)
 const MAX_NAME = 80
 const short = (name: string): string => name.length > MAX_NAME ? `${name.slice(0, MAX_NAME - 1).trimEnd()}…` : name
 const MAX_LISTED = 5
 
-/** What a person should look at, in words. Years LHDN has taken down are not news. */
-export function reliefNews(before: ReliefYear[], after: ReliefYear[]): string[] {
-  return after.flatMap(({ year, rows }) => {
+/** One row as it was and as it is. `before` is null for a new row, `after` for one that is gone. */
+export interface RowChange { before: ReliefRow | null, after: ReliefRow | null }
+/** What a person should look at, in words, with the rows it is about exactly as they were read. */
+export interface ReliefNews { title: string, year: number, changes: RowChange[] }
+
+/** Years LHDN has taken down are not news. */
+export function reliefNews(before: ReliefYear[], after: ReliefYear[]): ReliefNews[] {
+  return after.flatMap(({ year, rows }): ReliefNews[] => {
     const old = before.find(b => b.year === year)?.rows
-    if (!old) return [`LHDN has published its reliefs for ${year}`]
-    const exact = (a: ReliefRow, b: ReliefRow): boolean => same(a.name) === same(b.name) && same(a.amount) === same(b.amount)
-    const gone = old.filter(o => !rows.some(r => exact(o, r)))
-    const fresh = rows.filter(r => !old.some(o => exact(o, r)))
+    if (!old) return [{ title: `LHDN has published its reliefs for ${year}`, year, changes: rows.map(r => ({ before: null, after: r })) }]
+    const gone = old.filter(o => !rows.some(r => sameRow(o, r)))
+    const fresh = rows.filter(r => !old.some(o => sameRow(o, r)))
     const take = (match: (o: ReliefRow) => boolean): ReliefRow | undefined => {
       const i = gone.findIndex(match)
       return i < 0 ? undefined : gone.splice(i, 1)[0]
     }
-    const news: string[] = []
+    const news: ReliefNews[] = []
+    const say = (title: string, was: ReliefRow | null, now: ReliefRow | null): void => { news.push({ title, year, changes: [{ before: was, after: now }] }) }
     const unmatched = fresh.filter((r) => {
-      const was = take(o => same(o.name) === same(r.name))
-      if (was) news.push(`LHDN changed an amount for ${year}: ${short(r.name)}, from ${was.amount || 'nothing'} to ${r.amount || 'nothing'}`)
+      const was = take(o => sameName(o, r))
+      if (was) say(`LHDN changed an amount for ${year}: ${short(r.name)}, from ${was.amount || 'nothing'} to ${r.amount || 'nothing'}`, was, r)
       return !was
     })
     for (const r of unmatched) {
       const start = same(r.name).slice(0, 20)
       const was = take(o => same(o.name).startsWith(start))
-      if (!was) news.push(`LHDN added a relief for ${year}: ${short(r.name)}${r.amount && `, ${r.amount}`}`)
-      else if (same(was.amount) === same(r.amount)) news.push(`LHDN changed the wording for ${year}: ${short(r.name)}`)
-      else news.push(`LHDN changed the wording and amount for ${year}: ${short(r.name)}, from ${was.amount || 'nothing'} to ${r.amount || 'nothing'}`)
+      if (!was) say(`LHDN added a relief for ${year}: ${short(r.name)}${r.amount && `, ${r.amount}`}`, null, r)
+      else if (same(was.amount) === same(r.amount)) say(`LHDN changed the wording for ${year}: ${short(r.name)}`, was, r)
+      else say(`LHDN changed the wording and amount for ${year}: ${short(r.name)}, from ${was.amount || 'nothing'} to ${r.amount || 'nothing'}`, was, r)
     }
-    news.push(...gone.map(o => `LHDN removed a relief for ${year}: ${short(o.name)}`))
-    return news.length > MAX_LISTED ? [`LHDN changed ${news.length} reliefs for ${year}`] : news
+    for (const o of gone) say(`LHDN removed a relief for ${year}: ${short(o.name)}`, o, null)
+    return news.length > MAX_LISTED ? [{ title: `LHDN changed ${news.length} reliefs for ${year}`, year, changes: news.flatMap(n => n.changes) }] : news
   })
 }
 

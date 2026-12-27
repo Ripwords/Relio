@@ -1,8 +1,9 @@
 import { eq } from 'drizzle-orm'
 import type { Db } from '../../db/client'
 import { settings } from '../../db/schema'
+import type { Tx } from './common'
 
-export async function getSetting(db: Db, key: string): Promise<string | null> {
+export async function getSetting(db: Tx, key: string): Promise<string | null> {
   return (await db.select().from(settings).where(eq(settings.key, key)))[0]?.value ?? null
 }
 
