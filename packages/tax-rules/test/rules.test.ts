@@ -36,7 +36,8 @@ describe('rule files', () => {
     ['MEDICAL_POSTNATAL', [null, null, null, null, 3000]],
   ])('%s limits by year', (code, expected) => {
     // Checked by hand up to revision 2. A later revision comes from an approved draft and is pinned by its hash.
-    const checked = (_: unknown, i: number): boolean => get(ruleYears()[i]!).revision <= 2
+    // Revision 3 of 2027 changed no figure: it added what the Act must say, so it is checked too.
+    const checked = (_: unknown, i: number): boolean => get(ruleYears()[i]!).revision <= (ruleYears()[i] === 2027 ? 3 : 2)
     expect(ruleYears().map(y => cap(y, code)).filter(checked)).toEqual(expected.filter(checked))
   })
   it('describe reliefs in readable words, with a source for each', () => {
@@ -52,6 +53,18 @@ describe('rule files', () => {
     expect(medical?.notes).toMatch(/60%.*Waiver.*travel.*12 months.*13 and 25/)
     expect(/under 18/.test(`${life?.notes} ${medical?.notes}`)).toBe(year >= 2026)
     expect(life?.notes).toMatch(/riders go under education and medical/)
+  })
+  it('say for a year that is not yet law which Act makes it law, and what that Act must hold', () => {
+    const { law, ...rest } = get(2027)
+    expect(law?.act).toBe('Finance Act 2026')
+    expect(law?.phrases).toContainEqual({ about: 'self relief of RM12,000', text: 'twelve thousand ringgit' })
+    expect(ruleSetSchema.safeParse(rest).success).toBe(false)
+    expect(ruleSetSchema.safeParse({ ...rest, status: 'law' }).success).toBe(true)
+    const withLaw = (changed: object) => ruleSetSchema.safeParse({ ...rest, law: { ...law, ...changed } }).success
+    expect(withLaw({})).toBe(true)
+    expect(withLaw({ act: 'Finance Bill 2026' })).toBe(false)
+    expect(withLaw({ phrases: [] })).toBe(false)
+    expect(withLaw({ phrases: [{ about: 'self relief', text: 'RM12,000' }] })).toBe(false)
   })
   it('refuse duplicate codes, unknown sources and disordered bands', () => {
     const base = get(2026)

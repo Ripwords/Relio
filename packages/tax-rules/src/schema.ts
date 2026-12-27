@@ -118,11 +118,25 @@ export const rebatesSchema = z.object({
   chargeableLimitSen: sen, selfSen: sen, spouseSen: sen, source: z.string(),
 }).strict()
 
+/** How the Act that turns a year's rules into law is recognised, without anyone confirming it. */
+export const lawSchema = z.object({
+  /** The Act's short title in English. */
+  act: z.string().regex(/^Finance Act \d{4}$/),
+  /**
+   * Words the Act must hold, one for each figure taken from the Bill. Acts spell amounts out in English, even in the Malay text.
+   * Lower case, compared without spacing, so a line break does not matter.
+   */
+  phrases: z.array(z.object({ about: z.string().min(1), text: z.string().regex(/^[a-z]+(?: [a-z]+)*$/) }).strict()).min(1),
+}).strict()
+export type LawToFind = z.infer<typeof lawSchema>
+
 export const ruleSetSchema = z.object({
   year: z.number().int(),
   revision: z.number().int().positive(),
   /** `passed-not-law`: Parliament has passed it but the gazetted Act has not been seen. */
   status: z.enum(['law', 'passed-not-law']),
+  /** Required while the year is not law. Once it ships as law, this is no longer read. */
+  law: lawSchema.optional(),
   checkedOn: z.string().date(),
   /** What changed in this revision, in plain words, newest revision only. */
   changes: z.array(z.string()),
@@ -139,6 +153,7 @@ export const ruleSetSchema = z.object({
     B: z.object({ due: z.string().date(), online: z.string().date().nullable() }).strict(),
   }).strict(),
 }).strict().superRefine((rules, ctx) => {
+  if (rules.status !== 'law' && !rules.law) ctx.addIssue({ code: 'custom', message: 'rules that are not law yet must name the Act that makes them law' })
   const seen = new Set<string>()
   const visit = (list: ReliefRule[]): void => {
     const siblings = new Set(list.map(r => r.code))

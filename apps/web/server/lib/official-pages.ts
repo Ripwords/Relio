@@ -125,3 +125,69 @@ export function reliefNews(before: ReliefYear[], after: ReliefYear[]): string[] 
     return news.length > MAX_LISTED ? [`LHDN changed ${news.length} reliefs for ${year}`] : news
   })
 }
+
+// ---- The Act that makes a Budget law
+
+/** A Finance Act as LHDN's Budget page lists it. `second`: a "(No. 2)" Act of that year. */
+export interface FinanceAct { year: number, number: number | null, second: boolean, url: string }
+
+const ACT_NAME = /^(?:Akta Kewangan\s*(\(No\.?\s*\d+\))?|Finance\s*(\(No\.?\s*\d+\))?\s*Act)\s*(\d{4})(?!\d)(?:\s*\((?:Akta|Act)\s*(\d+)\))?/i
+
+/** Every link whose words start with a Finance Act's name, in the page's order. Bills and minutes are not Acts. */
+export function financeActs(html: string, page: string): FinanceAct[] {
+  const found = new Map<string, FinanceAct>()
+  for (const [, attributes = '', inner = ''] of html.matchAll(/<a\s([^>]{1,2000})>([\s\S]{0,4000}?)<\/a>/gi)) {
+    const [, double, single] = /(?:^|\s)href\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attributes) ?? []
+    const [name, bm, en, year, number] = ACT_NAME.exec(plain(inner)) ?? []
+    if (!name || !URL.canParse(decoded(double ?? single ?? ''), page)) continue
+    const url = new URL(decoded(double ?? single ?? ''), page)
+    url.hash = ''
+    if (url.protocol !== 'https:' || url.username || url.port || found.has(url.href)) continue
+    found.set(url.href, { year: Number(year), number: number ? Number(number) : null, second: Boolean(bm ?? en), url: url.href })
+  }
+  return [...found.values()]
+}
+
+const MONTHS = [
+  ['januari', 'january'], ['februari', 'february'], ['mac', 'march'], ['april'], ['mei', 'may'], ['jun', 'june'],
+  ['julai', 'july'], ['ogos', 'august'], ['september'], ['oktober', 'october'], ['november'], ['disember', 'december'],
+]
+/** The date after a label on an Act's second page, in Malay or English. Null unless it is a real day. */
+function dateAfter(text: string, labels: string[]): string | null {
+  const label = labels.map(l => l.split(' ').join('\\s+')).join('|')
+  const [, day, name = '', year] = new RegExp(`(?:${label})[\\s.…]*(\\d{1,2})\\s+(\\p{L}+)\\s+(\\d{4})(?!\\d)`, 'iu').exec(text) ?? []
+  const month = MONTHS.findIndex(names => names.includes(name.toLowerCase()))
+  if (month < 0) return null
+  const date = new Date(Date.UTC(Number(year), month, Number(day)))
+  return date.getUTCMonth() === month && date.getUTCDate() === Number(day) ? date.toISOString().slice(0, 10) : null
+}
+
+export interface ActDates { assentOn: string | null, gazettedOn: string | null }
+
+/** When an Act was assented to and when it was published in the Gazette, as its own text says. */
+export const actDates = (text: string): ActDates => ({
+  assentOn: dateAfter(text, ['Tarikh Perkenan Diraja', 'Date of Royal Assent']),
+  gazettedOn: dateAfter(text, ['Tarikh penyiaran dalam Warta', 'Date of publication in the Gazette']),
+})
+
+/** Text from a PDF breaks lines anywhere and may space out the letters of a word, so it is compared without spaces or capitals. */
+const squashed = (text: string): string => text.toLowerCase().replace(/\s+/g, '')
+
+/** Whether a file's own words say it is that year's Finance Act with that number. */
+export function namesAct(text: string, year: number, number: number): boolean {
+  const all = squashed(text)
+  return new RegExp(`(?:aktakewangan|financeact)${year}(?!\\d)`).test(all) && new RegExp(`(?:akta|act)${number}(?!\\d)`).test(all)
+}
+
+/** Words before an amount that make it part of a larger one, as in "twenty-two thousand" for "two thousand". */
+const LARGER = /(?:-|and|hundred|thousand|million|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)$/
+
+/** Whether an Act's text holds a phrase such as "twelve thousand ringgit", standing on its own. */
+export function hasPhrase(text: string, phrase: string): boolean {
+  const all = squashed(text)
+  const wanted = squashed(phrase)
+  for (let at = all.indexOf(wanted); at >= 0; at = all.indexOf(wanted, at + 1)) {
+    if (!LARGER.test(all.slice(Math.max(0, at - 10), at))) return true
+  }
+  return false
+}

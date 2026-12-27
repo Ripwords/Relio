@@ -7,6 +7,7 @@ const { reading, read } = useRuleReading()
 
 const MOF = 'https://www.mof.gov.my/portal/en'
 const LHDN = 'https://www.hasil.gov.my/en/individu/pelepasan-cukai/'
+const BUDGET = 'https://www.hasil.gov.my/en/perundangan/bajet/'
 const SHOWN = 5
 
 const lhdnStatus = computed(() => {
@@ -52,6 +53,15 @@ async function draft(id: string, title: string): Promise<void> {
         </p>
         <UButton v-if="rules.lhdn.due" label="I’ve checked" color="neutral" variant="outline" @click="act(() => send('/api/rules/lhdn-checked', 'POST'), 'Noted')" />
       </div>
+
+      <template v-for="y in rules.law.years" :key="y.year">
+        <p v-if="y.law" class="mt-4 text-sm text-muted">
+          {{ y.year }} rules became law on {{ day(y.law.gazettedOn) }} (<a :href="y.law.url" target="_blank" rel="noopener noreferrer" class="underline">{{ y.act }}, Act {{ y.law.number }}</a>).
+        </p>
+        <p v-else class="mt-4 text-sm" :class="rules.law.watch?.blind ? 'rounded-xl bg-elevated p-4' : 'text-muted'">
+          {{ lawWaiting(y.year, y.act, rules.law.watch).before }}<a :href="BUDGET" target="_blank" rel="noopener noreferrer" class="underline">LHDN’s Budget page</a>{{ lawWaiting(y.year, y.act, rules.law.watch).after }}
+        </p>
+      </template>
     </template>
   </section>
 </template>
