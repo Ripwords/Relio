@@ -2,9 +2,10 @@ import { findRelief, otherClaimCodes, type Claimant, type Predicate } from '@rel
 import { and, asc, eq, isNull } from 'drizzle-orm'
 import type { Db } from '../../db/client'
 import { claims, documentLinks, documents, people } from '../../db/schema'
+import { claimHousehold, resolveClaimant } from '../../shared/claimants'
 import { found, refuse, type Tx } from './common'
 import { keptTwice, linkToClaim } from './documents'
-import { getTaxpayer } from './people'
+import { childrenIn, getTaxpayer, personYear } from './people'
 import { offReason, rulesIn, rulesOrRefuse } from './rules'
 
 export type ClaimRow = typeof claims.$inferSelect
@@ -45,12 +46,19 @@ export function claimantsIn(rule: Predicate | undefined): Claimant[] | null {
   return null
 }
 
-/** With only one possible answer there is nothing to ask. */
-async function onlyClaimant(db: Tx, year: number, code: string): Promise<Claimant | null> {
+export async function householdForClaims(db: Tx, personId: string, year: number) {
+  const { spouseId } = await getTaxpayer(db, personId)
+  const { maritalStatus } = await personYear(db, personId, year)
+  return claimHousehold({ id: personId, spouseId, maritalStatus }, await childrenIn(db, year))
+}
+
+/** Recheck at confirmation too. A suggestion can predate a change to the household. */
+async function onlyClaimant(db: Tx, claim: NewClaim) {
+  const { personId, year, code } = claim
   const rules = await rulesIn(db, year)
   const allowed = rules && claimantsIn(findRelief(rules, code)?.eligibility)
-  if (!allowed) return 'self'
-  return allowed.length === 1 ? allowed[0] ?? null : null
+  const household = await householdForClaims(db, personId, year)
+  return resolveClaimant(allowed, household, claim)
 }
 
 async function checkChild(db: Tx, childId: string | null | undefined): Promise<void> {
@@ -71,7 +79,9 @@ export async function addClaim(db: Tx, input: NewClaim): Promise<ClaimRow> {
   const { documentIds = [], ...claim } = input
   await checkClaim(db, claim)
   return db.transaction(async (tx) => {
-    const [row] = await tx.insert(claims).values({ ...claim, claimant: claim.claimant ?? await onlyClaimant(tx, claim.year, claim.code) }).returning()
+    const { claimant, childId } = claim.claimant && (claim.claimant !== 'child' || claim.childId)
+      ? claim : await onlyClaimant(tx, claim)
+    const [row] = await tx.insert(claims).values({ ...claim, claimant, childId }).returning()
     const added = found(row, 'claim')
     for (const id of documentIds) await linkToClaim(tx, id, added.id)
     return added
@@ -86,7 +96,11 @@ export async function updateClaim(db: Db, id: string, patch: ClaimPatch): Promis
   if (patch.code && patch.code !== claim.code) await checkClaimable(db, claim.year, patch.code)
   await checkChild(db, patch.childId)
   const next = { ...claim, ...patch }
-  await db.update(claims).set({ ...patch, claimant: next.claimant ?? await onlyClaimant(db, claim.year, next.code) }).where(eq(claims.id, id))
+  if (!next.claimant || (next.claimant === 'child' && !next.childId)) {
+    const { claimant, childId } = await onlyClaimant(db, next)
+    patch = { ...patch, claimant, childId }
+  }
+  await db.update(claims).set(patch).where(eq(claims.id, id))
 }
 
 /**
@@ -102,7 +116,10 @@ export async function confirmClaim(db: Db, id: string): Promise<void> {
     if ((await keptTwice(tx, claim.personId, linked.map(l => l.id))).size) {
       throw refuse('Its document may be kept twice. Open the document in Records and say which copy to keep, then confirm.', 409)
     }
-    await tx.update(claims).set({ status: 'confirmed' }).where(eq(claims.id, id))
+    const { claimant, childId, claimantProblem } = await onlyClaimant(tx, claim)
+    if (claimantProblem) throw refuse(claimantProblem, 409)
+    if (!claimant || (claimant === 'child' && !childId)) throw refuse('Say who this claim was for first.', 409)
+    await tx.update(claims).set({ status: 'confirmed', claimant, childId }).where(eq(claims.id, id))
   })
 }
 

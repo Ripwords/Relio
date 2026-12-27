@@ -209,7 +209,7 @@ export function documentProof(
     const why = status === 'off' ? 'You switched this relief off'
       : status === 'notInThisYear' ? `No such relief in ${view.year}`
         : status === 'needsInfo' ? 'Needs an answer before it counts'
-          : status === 'ineligible' ? claim?.unmet ? `Counts only if ${claim.unmet}` : null
+          : status === 'ineligible' ? claim?.claimantProblem ?? (claim?.unmet ? `Counts only if ${claim.unmet}` : null)
             : counts && claim && reliefFull(view.confirmed.reliefs, claim.code) ? 'This relief is at its limit' : null
     const label = `${counts === null ? 'Proof for' : counts ? 'Counts under' : 'Not counted ·'} ${name}`
     return { id, claim, label, amount: claim ? rm(claim.amountSen) : null, counts, why }
@@ -240,9 +240,9 @@ export function receiptsFor(claimId: string, documents: readonly DocumentItem[])
  * person has said which copy to keep. Confirming both copies would count one bill twice, and the server refuses it too.
  * `ask`: nobody has said who it was for, which changes whether it counts. `confirm`: it counts at once.
  */
-export function confirmStep({ keptTwice, claimant, childId }: Pick<JudgedClaim, 'keptTwice' | 'claimant' | 'childId'>): 'check' | 'ask' | 'confirm' {
+export function confirmStep({ keptTwice, claimant, childId, claimantProblem }: Pick<JudgedClaim, 'keptTwice' | 'claimant' | 'childId' | 'claimantProblem'>): 'check' | 'ask' | 'confirm' {
   if (keptTwice) return 'check'
-  return claimant === null || (claimant === 'child' && !childId) ? 'ask' : 'confirm'
+  return claimantProblem || claimant === null || (claimant === 'child' && !childId) ? 'ask' : 'confirm'
 }
 
 /** The one line on Home for what else waits in Records. Null when nothing does. */

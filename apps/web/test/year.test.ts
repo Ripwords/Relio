@@ -4,8 +4,10 @@ import { claims } from '../db/schema'
 import { addClaim, confirmClaim, updateClaim } from '../server/services/claims'
 import { fileYear } from '../server/services/filing'
 import { addEvent, addSource, setSourceYear, updateSource } from '../server/services/income'
-import { addChild, addTaxpayer, savePersonYear, savePriorClaims } from '../server/services/people'
+import { addChild, addTaxpayer, removePerson, savePersonYear, updatePerson, savePriorClaims } from '../server/services/people'
 import { defaultYear, yearView } from '../server/services/year'
+import { confirmStep } from '../app/utils/records'
+import { confirmPlan } from '../app/utils/chat'
 import { RM, emptyTables, testDb } from './db'
 
 let db: Db
@@ -131,6 +133,86 @@ describe('a year with several incomes', () => {
     const j = await job(id, 'X', '2026-01-01', 1000)
     await addEvent(db, j.id, { kind: 'rate', date: '2026-01-01', amountSen: RM(2000) })
     expect((await yearView(db, id, 2026, TODAY)).confirmed.incomeSen).toBe(RM(24_000))
+  })
+})
+
+describe('who a claim was for', () => {
+  const suggest = (personId: string, year = 2026, code = 'LIFESTYLE') =>
+    addClaim(db, { personId, year, code, amountSen: RM(120), claimant: null, status: 'suggested' })
+
+  it('uses the person’s status in the year of the bill, even with a linked spouse', async () => {
+    const personId = await single()
+    await savePersonYear(db, personId, 2025, { maritalStatus: 'single' })
+    await addTaxpayer(db, { name: 'Farid', spouseOf: personId, marriedIn: 2026, gender: null, birthDate: null })
+    expect((await suggest(personId, 2025)).claimant).toBe('self')
+    expect((await suggest(personId)).claimant).toBeNull()
+    expect((await suggest(personId, 2026, 'EDUCATION_SELF')).claimant).toBe('self')
+    expect((await yearView(db, personId, 2025, TODAY)).questions).not.toContainEqual({ key: 'claimant' })
+  })
+
+  it('resolves a previously unanswered suggestion on display and on Confirm', async () => {
+    const personId = await single()
+    await savePersonYear(db, personId, 2026, { maritalStatus: 'married' })
+    const row = await suggest(personId)
+    expect(row.claimant).toBeNull()
+    await savePersonYear(db, personId, 2026, { maritalStatus: 'single' })
+    const view = await yearView(db, personId, 2026, TODAY)
+    expect(view.questions).not.toContainEqual({ key: 'claimant' })
+    expect(confirmStep(view.claims[0]!)).toBe('confirm')
+    await confirmClaim(db, row.id)
+    expect(await db.select().from(claims)).toMatchObject([{ claimant: 'self', status: 'confirmed' }])
+  })
+
+  it('keeps the saved spouse when the year changes to single and stops both confirmation paths', async () => {
+    const personId = await single()
+    await savePersonYear(db, personId, 2026, { maritalStatus: 'married' })
+    const row = await addClaim(db, { personId, year: 2026, code: 'LIFESTYLE', amountSen: RM(120), claimant: 'spouse', status: 'suggested' })
+    await savePersonYear(db, personId, 2026, { maritalStatus: 'single' })
+    const view = await yearView(db, personId, 2026, TODAY)
+    const claim = view.claims[0]!
+    expect(claim).toMatchObject({ claimant: 'spouse', unmet: 'you are married' })
+    expect(view.possible.claims[0]?.status).toBe('ineligible')
+    expect(confirmStep(claim)).toBe('ask')
+    expect(confirmPlan([{ claim }])).toMatchObject({ confirm: [], ask: { claim } })
+    await expect(confirmClaim(db, row.id)).rejects.toMatchObject({ statusCode: 409 })
+    await updateClaim(db, row.id, { note: 'Keep the answer' })
+    expect(await db.select().from(claims)).toMatchObject([{ claimant: 'spouse' }])
+  })
+
+  it('leaves a confirmed child claim out if the child is no longer present that year', async () => {
+    const personId = await single()
+    const child = await addChild(db, { name: 'Lee', birthDate: '2025-01-01', claimedBy: personId })
+    await addClaim(db, { personId, year: 2026, code: 'LIFESTYLE', amountSen: RM(120), claimant: 'child', childId: child.id, status: 'confirmed' })
+    await updatePerson(db, child.id, { birthDate: '2027-01-01' })
+    const view = await yearView(db, personId, 2026, TODAY)
+    expect(view.claims[0]).toMatchObject({ claimant: 'child', childId: child.id, unmet: 'the child is in your household that year' })
+    expect(view.confirmed.claims[0]?.status).toBe('ineligible')
+    expect(view.confirmed.reliefSen).toBe(RM(9000))
+  })
+
+  it('keeps an older unnamed child answer after the child is removed', async () => {
+    const personId = await single()
+    const child = await addChild(db, { name: 'Lee', birthDate: '2025-01-01', claimedBy: personId })
+    await db.insert(claims).values({ personId, year: 2026, code: 'LIFESTYLE', amountSen: RM(120), claimant: 'child', status: 'confirmed' })
+    await removePerson(db, child.id)
+    const view = await yearView(db, personId, 2026, TODAY)
+    expect(view.claims[0]).toMatchObject({ claimant: 'child', childId: null, claimantProblem: 'This child is not in your household that year.' })
+    expect(view.confirmed.claims[0]?.status).toBe('ineligible')
+  })
+
+  it('explains a child-only suggestion instead of asking an empty question, then uses the only child', async () => {
+    const personId = await single()
+    const child = await addChild(db, { name: 'Lee', birthDate: '2025-01-01', claimedBy: personId })
+    await removePerson(db, child.id)
+    const row = await suggest(personId, 2026, 'CHILDCARE_NURSERY')
+    const view = await yearView(db, personId, 2026, TODAY)
+    expect(view.claims[0]?.claimantProblem).toBe('This relief is for a child. Add your child in Settings.')
+    expect(view.possible.claims[0]?.status).toBe('ineligible')
+    expect(view.questions.some(q => ['claimant', 'dependent'].includes(q.key))).toBe(false)
+    await expect(confirmClaim(db, row.id)).rejects.toMatchObject({ statusCode: 409 })
+    const added = await addChild(db, { name: 'Mei', birthDate: '2024-01-01', claimedBy: personId })
+    await confirmClaim(db, row.id)
+    expect(await db.select().from(claims)).toMatchObject([{ claimant: 'child', childId: added.id }])
   })
 })
 

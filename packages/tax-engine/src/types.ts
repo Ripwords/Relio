@@ -22,6 +22,8 @@ export interface Claim {
   code: string
   amountSen: number
   claimant: Claimant | null
+  /** The household cannot supply this claimant, even for a rule without a dependent test. */
+  claimantUnavailable?: true
   dependentId: string | null
 }
 

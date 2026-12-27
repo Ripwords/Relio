@@ -34,7 +34,7 @@ export async function worthOf(db: Db, personId: string, year: number, cards: str
       if (status === 'needsInfo') continue
       const refused = off.has(claim.code)
         ? 'You switched this relief off.'
-        : status === 'ineligible' ? `It counts only if ${whyRefused(rules, input, claim)}.` : status === 'notInThisYear' ? `This relief does not exist in ${year}.` : null
+        : status === 'ineligible' ? claim.claimantProblem ?? `It counts only if ${whyRefused(rules, input, claim)}.` : status === 'notInThisYear' ? `This relief does not exist in ${year}.` : null
       const measured = !refused && !REBATES.includes(claim.code) && !(LIMITED_BY_INCOME.includes(claim.code) && now.incomeSen === 0)
       const countsOn = (list: Claim[]): number => countedIn(withClaims([...without(list), added])) - countedIn(withClaims(without(list)))
       worth.set(id, {

@@ -233,6 +233,13 @@ describe('with the records', () => {
     expect([...made!.documentIds].sort()).toEqual([...waiting].sort())
   })
 
+  it('does not copy a spouse answer into a single year', async () => {
+    await savePersonYear(db, person, 2025, { maritalStatus: 'married' })
+    await claimed('dec', { documentDate: month(12, 2025) }, 'LIFESTYLE', 2025, { claimant: 'spouse' })
+    await receipt('jan', { documentDate: month(1) })
+    expect(await offer()).toBeNull()
+  })
+
   it('goes by last year’s claims when this year has none yet', async () => {
     await claimed('dec', { documentDate: month(12, 2025) }, 'LIFESTYLE', 2025)
     await receipt('jan', { documentDate: month(1) })
