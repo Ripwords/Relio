@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { filePremium, type Claimant } from '@relio/tax-rules'
+import type { Claimant } from '@relio/tax-rules'
 import type { BinnedCopies, DocumentItem, Support } from '~~/server/services/documents'
 import type { ReadOut } from '~~/server/services/job-kinds'
 import type { TakenProof } from '~~/server/services/proof'
@@ -7,6 +7,7 @@ import type { ReadResult } from '~~/server/services/reading'
 import type { NamedHabit } from '~~/server/services/repeat-bills'
 import type { YearView } from '~~/server/services/year'
 import { BIN_AT_ONCE } from '~~/shared/duplicates'
+import { saysSomething } from '~~/shared/statements'
 
 const { item, view, years, readingOn, copies = [], habit = null } = defineProps<{
   item: DocumentItem, view: YearView, years: number[], readingOn: boolean
@@ -94,14 +95,12 @@ async function read(): Promise<void> {
   }))
   if (locked && await askPassword(async (password) => { follow((await send<{ year: number }>(`/api/documents/${item.id}/unlock`, 'POST', { password })).year) })) await reader.act(readIt)
 }
-/** What to know before confirming the claims this reading made. */
-const checks = computed(() => {
-  if (!result.value?.claimIds.length) return []
-  return [...new Set(result.value.premiums.flatMap((p) => {
-    const filed = filePremium(view.year, p)
-    return filed.counts ? [filed.amountSen < p.amountSen ? filed.reason : null, filed.check] : []
-  }))].filter(line => line !== null)
-})
+/** Its lines as a premium statement, judged by the rules as the records stand: here whenever the document is opened, not only after a reading. */
+const statement = computed(() => view.statements.find(s => s.documentId === item.id))
+/** What only the person can check before confirming the claims its lines made. */
+const checks = computed(() => [...new Set((statement.value?.lines ?? []).flatMap(l => l.state === 'suggested' && l.check ? [l.check] : []))])
+/** What a reading found that is not kept as a line: it is said until the panel closes. */
+const unfiled = computed(() => statement.value ? [] : result.value?.unfiled ?? [])
 /** The figures kept from the last reading, so they are here whenever the document is opened. */
 const payRows = computed(() => !item.pay ? [] : ([
   ['Gross pay', item.pay.grossSen], ['Basic salary', item.pay.basicSen], ['Tax deducted (PCB)', item.pay.pcbSen], ['EPF', item.pay.epfSen], ['SOCSO and EIS', item.pay.socsoSen],
@@ -348,10 +347,14 @@ async function different(others: DocumentItem[]): Promise<void> {
         <span class="min-w-0 wrap-anywhere">View job · {{ job.name }}</span>
         <UIcon name="i-lucide-chevron-right" class="size-5 shrink-0" />
       </NuxtLink>
-      <section v-if="result && (result.unfiled.length || checks.length)" class="space-y-2 text-sm" aria-live="polite">
-        <h3 class="font-medium text-highlighted">What was found</h3>
+      <section v-if="statement && saysSomething(statement)" class="space-y-3 border-b border-default pb-4" aria-live="polite">
+        <h3 class="text-sm font-medium text-default">Premium statement</h3>
+        <StatementLines :statement="statement" />
+      </section>
+      <section v-if="unfiled.length || checks.length" class="space-y-2 text-sm" aria-live="polite">
+        <h3 class="font-medium text-highlighted">{{ unfiled.length ? 'What was found' : 'Before you confirm' }}</h3>
         <p v-for="line in checks" :key="line" class="text-muted">{{ line }}</p>
-        <div v-for="(line, i) in result.unfiled" :key="i">
+        <div v-for="(line, i) in unfiled" :key="i">
           <p class="text-highlighted">Not counted: {{ line.label }}{{ line.amountSen === null ? '' : `, ${rm(line.amountSen)}` }}</p>
           <p class="text-muted">{{ line.reason }} {{ line.ask }}</p>
         </div>

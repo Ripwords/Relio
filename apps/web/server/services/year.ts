@@ -12,6 +12,8 @@ import { claimantsIn, claimsIn, usualAmounts } from './claims'
 import { isError } from 'h3'
 import { addChildReason, answerKeys, canConfirm, familyReason, openToOthers, spouseReason, claimHousehold, resolveClaimant, standing, type ClaimHousehold } from '../../shared/claimants'
 import { waitingCounts } from '../../shared/records'
+import { BY_PREMIUM } from '../../shared/repeat-bills'
+import type { Statement } from '../../shared/statements'
 import { countsAsBusiness, isBusiness, isUnsorted } from '../../shared/side-work'
 import { usualWho, type Suggested, type UsualAmount } from '../../shared/suggestions'
 import { canonical, yearOf, type Tx } from './common'
@@ -26,6 +28,7 @@ import type { ReadProblem } from '../../shared/read-problems'
 import { childrenIn, getTaxpayer, personYear, type ChildInYear, type PersonYear } from './people'
 import { otherClaimNames, rulesIn, rulesOrRefuse } from './rules'
 import { owedBy, type Owed } from './settling'
+import { statementsOf, uncheckedStatements } from './statements'
 import { sortWaiting } from './suggestions'
 import { waitingTransfers, type WaitingTransfers } from './transfers'
 
@@ -105,6 +108,10 @@ export interface YearView {
   claims: JudgedClaim[]
   /** The suggested claims, sorted: what looks right going by earlier confirmed claims, then what to check, each with why. */
   suggestions: Suggested[]
+  /** The insurance premium statements filed under this year, each line as the rules judge it: what waits, what does not count and why. */
+  statements: Statement[]
+  /** Documents with an insurance claim that were read before each line was kept, so nothing checks them against the rules until they are read again. */
+  uncheckedStatements: string[]
   /** Worked out from pay, and not counted until the EA form is entered. */
   suggested: { code: string, name: string, amountSen: number }[]
   confirmed: Assessment
@@ -270,7 +277,7 @@ function affecting(rules: RuleSet, input: YearInput): YearInput {
   }
 }
 
-export async function prepare(db: Db, personId: string, year: number, refused: Refused = new Map()): Promise<Prepared> {
+export async function prepare(db: Tx, personId: string, year: number, refused: Refused = new Map()): Promise<Prepared> {
   const rules = await rulesOrRefuse(db, year)
   const person = await getTaxpayer(db, personId)
   const [answers, sources, rows, children, history] = [
@@ -491,6 +498,8 @@ export async function yearView(db: Db, personId: string, year: number, today: st
     rules: { status: rules.status, revision: rules.revision, checkedOn: rules.checkedOn, changes: rules.changes },
     sources, payslips: await payslipMonths(db, personId, year, today), jobOffers: await payslipJobOffers(db, personId), unreadPayslips: await unreadPayslips(db, personId, year), unreadWhy: await unreadReasons(db, personId, year), claims: judged,
     suggestions: waits ? sortWaiting({ rules, claims: judged, household: claimsFor, confirmed, possible, usual }) : [],
+    statements: await statementsOf(db, personId, { year }),
+    uncheckedStatements: await uncheckedStatements(db, [...new Set(own.filter(c => BY_PREMIUM.includes(c.code)).flatMap(c => c.documentIds))]),
     suggested, confirmed, possible,
     taxBands: { confirmed: taxByBand(rules.bands, confirmed.chargeableSen), possible: taxByBand(rules.bands, possible.chargeableSen) },
     claimable: flattenReliefs(rules.reliefs).filter(r => !r.automatic && r.claimable !== false && !off.has(r.code)).map(r => r.code),

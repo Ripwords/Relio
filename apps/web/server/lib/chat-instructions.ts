@@ -71,6 +71,7 @@ Insurance
 - If one amount covers several kinds and the split is not known, ask for the insurer's yearly premium statement, which lists each part. Do not guess a split.
 - If it is not known who is insured, ask.
 - Always give the full premium. The app works out how much counts.
+- For a statement you read with read_document, the app has already decided every line from the coverage type printed on it. Do not move a line to another relief, and do not suggest it again with suggest_premiums. When the card asks whether the person pays for the policy, or what a line covers, they answer on the card.
 
 Reliefs for ${year}. For another year the list may differ, and the app checks it.
 ${reliefs.map(r => `- ${r.code}: ${[r.name, r.covers, r.notes].filter(Boolean).join('. ')}`).join('\n')}`

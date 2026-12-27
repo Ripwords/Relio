@@ -82,7 +82,7 @@ describe('the address of a service', () => {
 describe('reading with any service', () => {
   it.each(native)('sends the PDF itself to %s and asks for a fixed shape', async (kind) => {
     const net = network(() => says(kind, answer))
-    expect(await askWith(service(kind), net)(await question())).toEqual({ ...answer, reference: null, credit: null })
+    expect(await askWith(service(kind), net)(await question())).toEqual({ ...answer, reference: null, credit: null, addressee: null })
     expect(net.sent).toHaveLength(1)
     expect(net.sent[0]).toMatchObject({ redirect: 'error' })
     expect(net.sent[0]?.text).toContain((await pdf(RECEIPT)).subarray(0, 6).toString('base64').slice(0, 8))
@@ -105,7 +105,7 @@ describe('reading with any service', () => {
   it.each([['deepseek', 'https://api.deepseek.com/v1/chat/completions'], ['xai', 'https://api.x.ai/v1/chat/completions'], ['openrouter', 'https://openrouter.ai/api/v1/chat/completions'], ['other', 'https://ai.example.com/v1/chat/completions']] as const)(
     'sends %s the text of a PDF and the shape in words', async (kind, url) => {
       const net = network(() => says(kind, answer))
-      expect(await askWith(service(kind), net)(await question())).toEqual({ ...answer, reference: null, credit: null })
+      expect(await askWith(service(kind), net)(await question())).toEqual({ ...answer, reference: null, credit: null, addressee: null })
       expect(net.sent[0]).toMatchObject({ url, redirect: 'error' })
       expect(net.sent[0]?.headers.get('authorization')).toBe(`Bearer ${KEY}`)
       expect(net.sent[0]?.text).toContain('Total RM 128.40')
@@ -115,14 +115,14 @@ describe('reading with any service', () => {
 
   it('finds the answer among thoughts and code fences', async () => {
     const net = network(() => says('deepseek', `<think>maybe {"kind":"other"}</think>\nHere it is:\n\`\`\`json\n${JSON.stringify(answer)}\n\`\`\``))
-    expect(await askWith(service('deepseek'), net)(await question())).toEqual({ ...answer, reference: null, credit: null })
+    expect(await askWith(service('deepseek'), net)(await question())).toEqual({ ...answer, reference: null, credit: null, addressee: null })
   })
 
   it('accepts an answer without premiums or pay, or with ones it does not know', async () => {
     const { premiums, pay, ...old } = answer
     for (const reply of [old, { ...old, premiums, pay }, { ...old, premiums: null }]) {
       const net = network(() => says('deepseek', reply))
-      expect(await askWith(service('deepseek'), net)(await question())).toEqual({ ...answer, reference: null, credit: null })
+      expect(await askWith(service('deepseek'), net)(await question())).toEqual({ ...answer, reference: null, credit: null, addressee: null })
     }
     const net = network(() => says('deepseek', { ...old, premiums: [{ label: 'Rider', kind: 'hospital', amount: 240 }], pay: { form: 'EA', year: 2025, gross: 72000.5 } }))
     expect(await askWith(service('deepseek'), net)(await question())).toMatchObject({
@@ -146,7 +146,7 @@ describe('reading with any service', () => {
     await askWith(service('openai'), net)(await question())
     const { schema } = JSON.parse(net.sent[0]?.text ?? '').text.format
     expect(schema.required).toEqual(Object.keys(schema.properties))
-    expect(schema.properties.premiums.items.required).toEqual(['label', 'kind', 'insured', 'amount'])
+    expect(schema.properties.premiums.items.required).toEqual(['label', 'policyNo', 'coverageType', 'kind', 'insured', 'amount'])
   })
 
   it('names the year it is asking about', async () => {
@@ -173,7 +173,7 @@ describe('reading with any service', () => {
     expect((await failureOf(ask(await question({ bytes: photo(), mime: 'image/jpeg' })))).message).toMatch(/reads text only/)
     expect((await failureOf(ask(await question({ bytes: await pdf([]) })))).message).toMatch(/reads text only/)
     expect(net.sent).toHaveLength(0)
-    expect(await ask(await question())).toEqual({ ...answer, reference: null, credit: null })
+    expect(await ask(await question())).toEqual({ ...answer, reference: null, credit: null, addressee: null })
     expect(net.sent[0]?.text).toContain('Total RM 128.40')
   })
 

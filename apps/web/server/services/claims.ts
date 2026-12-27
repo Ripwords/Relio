@@ -1,7 +1,7 @@
 import { findRelief, otherClaimCodes, type Claimant, type Predicate } from '@relio/tax-rules'
 import { and, asc, eq, inArray, isNotNull, isNull, lte } from 'drizzle-orm'
 import type { Db } from '../../db/client'
-import { claims, documentLinks, documents, people } from '../../db/schema'
+import { claims, documentLinks, documentPremiums, documents, people } from '../../db/schema'
 import { answerKeys, blockedClaimant, claimHousehold, openToOthers, resolveClaimant, standing } from '../../shared/claimants'
 import { issuerKey } from '../../shared/issuer'
 import { usualWho, type Hold, type UsualAmount } from '../../shared/suggestions'
@@ -286,8 +286,13 @@ export async function stampKnownAnswers(db: Db): Promise<number> {
   return stamped
 }
 
+/** A statement line whose claim is removed remembers what it offered, so settling the statement does not suggest it again by itself. */
 export async function removeClaim(db: Db, id: string): Promise<void> {
-  await db.delete(claims).where(eq(claims.id, id))
+  await db.transaction(async (tx) => {
+    const lines = (await tx.select({ id: documentPremiums.id }).from(documentPremiums).where(eq(documentPremiums.claimId, id))).map(l => l.id)
+    const [gone] = await tx.delete(claims).where(eq(claims.id, id)).returning({ code: claims.code, amountSen: claims.amountSen })
+    if (gone && lines.length) await tx.update(documentPremiums).set({ offered: `${gone.code}:${gone.amountSen}` }).where(inArray(documentPremiums.id, lines))
+  })
 }
 
 export async function claimsIn(db: Db, personId: string, year: number) {

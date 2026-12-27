@@ -3,14 +3,17 @@ import { groupSuggestions } from '~~/shared/suggestion-groups'
 import { blockedClaimant } from '~~/shared/claimants'
 import type { JudgedClaim, YearView } from '~~/server/services/year'
 import type { ClaimState, ClaimSuggestion, NotCounted } from '~~/shared/chat'
+import { NEEDS_CHILD, type Statement } from '~~/shared/statements'
 
-const { personId, year, claims, states, notCounted } = defineProps<{
+const { personId, year, claims, states, notCounted, statements = [] } = defineProps<{
   personId: string
   /** The year in view. A claim for another year says so. */
   year: number
   claims: ClaimSuggestion[]
   states: ClaimState[]
   notCounted: NotCounted[]
+  /** The premium statements this reply read, as they stand now. */
+  statements?: Statement[]
 }>()
 const { act, busy: changing } = useAct()
 const ask = useConfirm()
@@ -104,9 +107,11 @@ async function remove(id: string): Promise<void> {
       <li v-for="(line, i) in notCounted" :key="i">
         <p class="wrap-anywhere text-highlighted">Not counted: {{ line.label }}<template v-if="line.amountSen !== null">, {{ rm(line.amountSen) }}</template></p>
         <ClaimantNotice v-if="blockedClaimant(line.reason)" :problem="line.reason" :year="line.year ?? year" />
+        <p v-else-if="line.reason === NEEDS_CHILD" class="text-muted">{{ line.reason }} <NuxtLink to="/settings#people" class="text-default underline">Add your child in Settings.</NuxtLink></p>
         <p v-else class="text-muted">{{ line.reason }} {{ line.ask }}</p>
       </li>
     </ul>
+    <StatementLines v-for="statement in statements" :key="statement.documentId" :statement="statement" :named="statements.length > 1" :class="rows.length || notCounted.length ? 'mt-3 border-t border-default pt-3' : ''" />
     <UModal :open="editing !== null" title="Confirm this claim" :description="editing?.claim.name" @update:open="(o: boolean) => { if (!o) editing = null }">
       <template #body>
         <template v-if="editing">

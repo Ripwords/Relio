@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray, isNull, or } from 'drizzle-orm'
 import type { Db } from '../../db/client'
 import { chatMessages, chats, claims, documents, mailFinds } from '../../db/schema'
+import { statementsOf } from './statements'
 import type { ChatMessage, ChatMetadata, ChatSummary, ChatView, ClaimState, ClaimWorth, EmailState, SendMessage } from '../../shared/chat'
 import { mailLinkNumbers, withoutMailLinks } from '../../shared/mail-link'
 import type { Suggested } from '../../shared/suggestions'
@@ -154,6 +155,7 @@ export async function chatView(db: Db, key: string, chatId: string, writing: Rea
     claims: await claimStates(db, personId, cardsOf(messages, writing ?? new Set())),
     incomes: await incomeStates(db, key, chatId),
     emails: await emailStates(db, personId, messages),
+    statements: await statementsOf(db, personId, { documentIds: [...new Set(messages.flatMap(m => m.metadata?.documents ?? []).map(d => d.id))] }),
   }
 }
 

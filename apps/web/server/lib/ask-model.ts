@@ -10,7 +10,9 @@ const oneOf = <const T extends readonly [string, ...string[]], F extends T[numbe
   (value: unknown): unknown => values.some(v => v === value) ? value : otherwise
 
 const Premium = z.object({
-  label: z.preprocess(v => v ?? '', z.string().describe('The name of the cover or rider, as printed.')),
+  label: z.preprocess(v => v ?? '', z.string().describe('The name of the plan, cover or rider, as printed.')),
+  policyNo: printed('The policy or certificate number this premium is listed under, as printed. Null when none is printed.'),
+  coverageType: printed('The coverage type the document itself prints for this line, copied word for word, such as the entry in a column headed Coverage Type. Null when the document prints no coverage type for the line. Never work one out from the name of the plan.'),
   kind: z.preprocess(oneOf(PREMIUM_KINDS, 'other'), z.enum(PREMIUM_KINDS)).describe([
     'What this premium buys, never what the policy is called.',
     'life: life cover, family takaful, or the basic plan of an investment-linked policy.',
@@ -62,6 +64,7 @@ const Answer = z.object({
     'other: anything else.',
   ].join(' ')),
   vendor: z.string().nullable().describe('Who issued the document, as printed.'),
+  addressee: printed('For an insurance premium statement: the name of the person the statement is addressed or issued to, as printed. Null for any other document, and when no name is printed.'),
   date: z.string().nullable().describe('The date of payment or issue, as YYYY-MM-DD. For a yearly statement, the last day of the year it covers. Malaysian documents print the day first.'),
   total: z.string().nullable().describe('The final amount paid, digits only, such as 1234.50.'),
   currency: z.string().nullable().describe('The three-letter currency code. RM is MYR.'),
@@ -71,7 +74,13 @@ const Answer = z.object({
   pay: z.preprocess(v => v ?? null, Pay.nullable()).describe('The figures on a payslip or EA form. Null for any other document.'),
   credit: z.preprocess(v => v ?? null, Credit.nullable()).describe('For a transfer: who paid and the reference. Its amount goes in total and the day it was credited in date. Null for any other document.'),
 })
-export type ModelAnswer = z.infer<typeof Answer>
+type Read = z.infer<typeof Answer>
+type ReadPremium = Read['premiums'][number]
+/** What a reading says. The details only a premium statement has may be left out by an answer that is not one. */
+export type ModelAnswer = Omit<Read, 'addressee' | 'premiums'> & {
+  addressee?: Read['addressee']
+  premiums: (Omit<ReadPremium, 'policyNo' | 'coverageType'> & Partial<Pick<ReadPremium, 'policyNo' | 'coverageType'>>)[]
+}
 
 export interface Question {
   bytes: Uint8Array

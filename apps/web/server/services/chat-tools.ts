@@ -13,6 +13,7 @@ import { noIdeas, savingsTotal, type Savings } from '../../shared/savings'
 import type { ClaimsResult, ClaimSuggestion, DocumentResult, Done, IncomeChange, IncomeResult, NewIncome, NotCounted, ToolProblem } from '../../shared/chat'
 import { claimantsFor, claimHousehold } from '../../shared/claimants'
 import { sideWorkOf } from '../../shared/side-work'
+import { NEEDS_CHILD } from '../../shared/statements'
 import { ReadingFailed } from '../lib/ai-service'
 import type { AskModel } from '../lib/ask-model'
 import { senFrom } from '../lib/receipt-text'
@@ -27,6 +28,7 @@ import type { Vault } from './documents'
 import { suggestIncome, withdrawIncome } from './income-suggestions'
 import type { ChildInYear } from './people'
 import { readWithProvider } from './reading'
+import { statementsOf } from './statements'
 import { offReason, rulesOrRefuse } from './rules'
 import { claimChoices, claimNames, yearView } from './year'
 import { checkYear } from './year-checks'
@@ -321,25 +323,23 @@ async function readFileFor(context: ToolContext, documentId: string): Promise<{ 
     .innerJoin(documentLinks, and(eq(documentLinks.claimId, claims.id), eq(documentLinks.documentId, documentId)))
     .where(eq(claims.personId, personId)).orderBy(asc(claims.createdAt), asc(claims.id))
   const names = await claimNames(db, row.year)
-  const rules = await rulesOrRefuse(db, row.year)
-  const filed = read.premiums.flatMap(({ label, ...premium }) => {
-    const result = filePremium(row.year, premium)
-    return result.counts && !offReason(rules, result.code) ? [{ label, full: premium.amountSen, ...result }] : []
-  })
-  const uncounted = filed.filter(p => p.amountSen < p.full)
-    .map(({ label, full, amountSen, reason }): NotCounted => ({ label, amountSen: full - amountSen, reason, ask: null }))
+  // The statement as it stands is the one source: the card on the page reads the same lines.
+  const [statement] = await statementsOf(db, personId, { documentIds: [documentId] })
+  const lines = statement?.lines ?? []
   // In the order the document lists them. Claims made together share a time, so theirs says nothing.
-  const free = new Set(filed)
   const suggested = linked.filter(c => c.status === 'suggested').map((claim) => {
-    const premium = [...free].find(p => p.code === claim.code && p.amountSen === claim.amountSen)
-    if (premium) free.delete(premium)
-    const label = premium?.label ?? claim.note ?? row.vendor ?? names.get(claim.code) ?? fileName
-    return { at: premium ? filed.indexOf(premium) : filed.length, claim: { claimId: claim.id, label, check: premium?.check ?? null } }
+    const at = lines.findIndex(l => l.claimId === claim.id)
+    const label = lines[at]?.label ?? claim.note ?? row.vendor ?? names.get(claim.code) ?? fileName
+    return { at: at < 0 ? lines.length : at, claim: { claimId: claim.id, label, check: lines[at]?.check ?? null } }
   }).sort((a, b) => a.at - b.at).map((s): ClaimSuggestion => s.claim)
   for (const { claimId } of suggested) shown.add(claimId)
   const output: DocumentResult = {
     documentId, fileName, suggested,
-    notCounted: [...read.unfiled, ...uncounted],
+    notCounted: statement
+      ? lines.flatMap((l): NotCounted[] => l.state === 'notCounted' || l.state === 'wrong' ? [{ documentId, label: l.label, amountSen: l.amountSen, reason: l.reason ?? '', ask: l.ask }]
+        // The part of a premium that goes under no relief is said too.
+        : l.state === 'suggested' && l.reason && l.amountSen !== null && l.countsSen !== null && l.countsSen < l.amountSen ? [{ documentId, label: l.label, amountSen: l.amountSen - l.countsSen, reason: l.reason, ask: null }] : [])
+      : read.unfiled,
   }
   const { pay } = read
   return {
@@ -347,6 +347,11 @@ async function readFileFor(context: ToolContext, documentId: string): Promise<{ 
     told: {
       filedUnder: row.year, kind: row.kind, issuedBy: row.vendor, date: row.documentDate, total: ringgit(row.totalSen),
       ...linesTold(output),
+      ...(statement ? {
+        statementLines: lines.map(l => ({ label: l.label, coverageTypePrinted: l.type, amount: ringgit(l.amountSen), state: l.state, why: l.reason, personMayChoose: l.choices.map(c => c.label) })),
+        issuedToSomeoneElse: statement.pays === null ? false : statement.pays === 'ask' ? 'yes, and the card asks the person whether they pay for the policy: nothing is suggested until they answer there' : `yes, and the person answered ${statement.pays}`,
+        note: 'The app decided each line from the coverage type printed. Never move a line to another relief yourself. The card under your reply shows every line that does not count with its reason and the way out, so do not repeat them: say in one sentence what the person needs to do.',
+      } : {}),
       claimsFromThisFile: linked.map(c => ({ claimId: c.id, code: c.code, amount: ringgit(c.amountSen), state: c.status })),
       premiums: read.premiums.map(({ amountSen, ...p }) => ({ ...p, amount: ringgit(amountSen) })),
       pay: pay && {
@@ -491,6 +496,11 @@ export function chatTools(context: ToolContext) {
           const amountSen = amountIn(amount)
           const file = await checkFile(documentId)
           const filed = filePremium(year, { kind, insured: insured ?? null, amountSen })
+          // Education insurance counts only with the person's child as the beneficiary, so not without a child on record.
+          if (filed.counts && kind === 'education' && !household.children.length) {
+            notCounted.push({ year, label, amountSen, reason: NEEDS_CHILD, ask: null })
+            continue
+          }
           if (!filed.counts) {
             notCounted.push({ label, amountSen, reason: filed.reason, ask: filed.ask })
             continue

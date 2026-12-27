@@ -2,7 +2,7 @@
 export const CHECK_KINDS = [
   'duplicateDocuments', 'duplicateClaims',
   'payslipsDisagree', 'missingPayslips', 'noPayslips', 'payslipFiguresMissing', 'payslipTotalsDiffer', 'payslipsNoJob',
-  'suggestionsWaiting', 'whoUnanswered', 'claimsNotCounted', 'overLimit', 'roomLeft', 'unclaimedReceipts', 'claimsWithoutDocument', 'couldBeFor', 'betterClaimedBySpouse',
+  'suggestionsWaiting', 'whoUnanswered', 'claimsNotCounted', 'premiumsNotCounted', 'statementsNotChecked', 'overLimit', 'roomLeft', 'unclaimedReceipts', 'claimsWithoutDocument', 'couldBeFor', 'betterClaimedBySpouse',
   'repeatBillGap',
   'transfersUnsorted', 'incomeAmountMissing', 'sideWorkUnsorted', 'eaMissing', 'jobEndedNoIncome', 'sideIncomeNoRecords', 'overlappingJobs',
   'questionsUnanswered', 'detailsCarried', 'notFiled', 'filedChanged', 'damagedFiles', 'documentsNotRead', 'mailboxProblem', 'backupLate',

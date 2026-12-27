@@ -262,6 +262,27 @@ function claims({ view, documents: all }: Looked, habits: Awaited<ReturnType<typ
       items: refused.map(claimItem), action: { label: 'Check them on Year', to: '/year' },
     })
   }
+  // A confirmed claim from an insurance statement that the rules say cannot count as it stands. It is the person's, so it is only said.
+  for (const statement of view.statements) {
+    const wrong = statement.lines.filter(l => l.state === 'wrong')
+    const own = wrong.flatMap(l => confirmed.find(c => c.id === l.claimId) ?? [])
+    const [first] = wrong
+    if (!first || !own.length) continue
+    found.push({
+      kind: 'premiumsNotCounted', severity: 'fix', title: 'Insurance claims that cannot count',
+      detail: `${counted(own.length, 'confirmed claim')}, ${inAll(own.length, sum(own.map(c => c.amountSen)))}, cannot count as ${own.length === 1 ? 'it stands' : 'they stand'}. ${first.label}: ${first.reason}`,
+      items: own.map(claimItem), action: { label: own.length === 1 ? 'Remove this claim' : 'Remove these claims', to: `/records?document=${statement.documentId}` },
+    })
+  }
+  const [unchecked] = view.uncheckedStatements
+  if (unchecked) {
+    const count = view.uncheckedStatements.length
+    found.push({
+      kind: 'statementsNotChecked', severity: 'look', title: 'Insurance statements to read again',
+      detail: `${counted(count, 'insurance statement was', 'insurance statements were')} read before Relio checked each line against the rules. Open ${count === 1 ? 'it' : 'each'} and press Read the details for me.`,
+      items: [], action: { label: 'Open in Records', to: `/records?document=${unchecked}` },
+    })
+  }
   // What is confirmed is what is over. A suggestion that would go over says so on its own card.
   for (const { relief, excessSen, inside } of overLimits(view.confirmed)) {
     // A relief can go over on its parts alone, so the claims under it are the ones to show.

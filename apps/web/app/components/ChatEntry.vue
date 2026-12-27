@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ChatMessage, ChatView } from '~~/shared/chat'
 import { piecesOf, webmailOf } from '~~/shared/mail-link'
+import { saysSomething } from '~~/shared/statements'
 import type { Findings } from '~/utils/chat'
 
 const { message, findings, view, writing } = defineProps<{
@@ -17,6 +18,10 @@ const words = computed(() => wordsIn(message))
 /** What the person typed, with a link to an email shown by a short name: the address is long and says nothing to read. */
 const pieces = computed(() => piecesOf(words.value))
 const claims = computed(() => (findings?.claims ?? []).filter(c => !writing || view?.claims.some(s => s.id === c.claimId)))
+/** The premium statements this reply read, as they stand now. Each is said under the last reply that read it. */
+const statements = computed(() => (view?.statements ?? []).filter(s => findings?.documents.includes(s.documentId) && saysSomething(s)))
+/** A line the live statement says is not said a second time as it stood when it was read. */
+const notCounted = computed(() => (findings?.notCounted ?? []).filter(n => !n.documentId || !view?.statements.some(s => s.documentId === n.documentId)))
 const incomes = computed(() => (findings?.incomes ?? []).flatMap(id => view?.incomes.find(i => i.id === id) ?? []))
 </script>
 
@@ -33,7 +38,7 @@ const incomes = computed(() => (findings?.incomes ?? []).flatMap(id => view?.inc
   <div v-else data-role="assistant" class="space-y-3">
     <span class="flex items-center gap-2 text-sm font-semibold text-primary"><img src="/favicon.svg" width="20" height="20" alt="">Relio</span>
     <p v-if="words" class="max-w-prose whitespace-pre-wrap wrap-anywhere">{{ words }}</p>
-    <ChatClaims v-if="claims.length || findings?.notCounted.length" :person-id="personId" :year="year" :claims="claims" :states="view?.claims ?? []" :not-counted="findings?.notCounted ?? []" />
+    <ChatClaims v-if="claims.length || notCounted.length || statements.length" :person-id="personId" :year="year" :claims="claims" :states="view?.claims ?? []" :not-counted="notCounted" :statements="statements" />
     <ChatIncome v-if="incomes.length" :incomes="incomes" />
     <ChatFetched v-for="(result, i) in findings?.fetched" :key="`f${i}`" :result="result" :states="writing ? null : view?.emails ?? []" />
     <ChatMail v-for="(result, i) in findings?.searches" :key="`m${i}`" :result="result" :states="view?.emails ?? []" :person-id="personId" />

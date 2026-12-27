@@ -1124,7 +1124,7 @@ You can use Anthropic Claude, OpenAI, Google Gemini, DeepSeek, xAI Grok, OpenRou
 
 Relio first asks the model to read a made-up receipt. If it cannot, nothing is saved. Some models read text but not pictures. Relio says so, and those models work only for PDFs with text you can select.
 
-To use it, open a document in **Records** and press **Read the details for me**. Check what it fills in. If it recognises a relief, it adds a suggested claim. [Confirm it](#confirm-suggested-claims) to count it. A receipt for tax paid to LHDN is marked **Tax payment** and gets no claim, and so is anything else from LHDN that you have not marked yourself. An insurance statement is split by premium, so it can add several claims. Lines that do not count are listed with the reason. See [How insurance is split](#how-insurance-is-split). From a payslip or EA form, it also keeps the gross pay, the tax deducted (PCB), EPF, and SOCSO with EIS, in ringgit only. From a payslip it keeps the basic salary too, when one is printed, and from either the employer's income tax number (the E number) and EPF number as printed. The basic salary is how Relio tells [a pay rise from a bonus](#pay-and-bonuses-from-your-payslips), and the numbers are how it tells [one employer's payslips from another's](#which-payslips-you-have). A payslip read before these were kept is offered again under **Read N payslips**. They show whenever you open the document and on its row in [Records](#find-a-document). Reading it again replaces them. Nothing is added to your income or your tax paid from them until you say so: once every month of a job is read, its card on the Income page offers to [use the payslip totals](#use-the-payslip-totals). To read all your payslips in one go, use [Read N payslips](#find-a-document) in Records; the Income page then shows [which months you have](#which-payslips-you-have). To sort a pile of new documents in one go, use [Read N documents for me](#find-a-document). If only one answer fits [the claim](#claim-a-relief), Relio fills it in and you can confirm in one press. If there is a choice, it asks first. Open the claim to change or remove it. It does not replace details you typed yourself. If the date it reads is in another year, the document moves to [that year](#add-a-document) and Relio opens it there.
+To use it, open a document in **Records** and press **Read the details for me**. Check what it fills in. If it recognises a relief, it adds a suggested claim. [Confirm it](#confirm-suggested-claims) to count it. A receipt for tax paid to LHDN is marked **Tax payment** and gets no claim, and so is anything else from LHDN that you have not marked yourself. An insurance statement is split by premium, so it can add several claims. Lines that do not count are listed with the reason and what to do, and a statement addressed to someone else asks once whether you pay for the policy. See [How insurance is split](#how-insurance-is-split). From a payslip or EA form, it also keeps the gross pay, the tax deducted (PCB), EPF, and SOCSO with EIS, in ringgit only. From a payslip it keeps the basic salary too, when one is printed, and from either the employer's income tax number (the E number) and EPF number as printed. The basic salary is how Relio tells [a pay rise from a bonus](#pay-and-bonuses-from-your-payslips), and the numbers are how it tells [one employer's payslips from another's](#which-payslips-you-have). A payslip read before these were kept is offered again under **Read N payslips**. They show whenever you open the document and on its row in [Records](#find-a-document). Reading it again replaces them. Nothing is added to your income or your tax paid from them until you say so: once every month of a job is read, its card on the Income page offers to [use the payslip totals](#use-the-payslip-totals). To read all your payslips in one go, use [Read N payslips](#find-a-document) in Records; the Income page then shows [which months you have](#which-payslips-you-have). To sort a pile of new documents in one go, use [Read N documents for me](#find-a-document). If only one answer fits [the claim](#claim-a-relief), Relio fills it in and you can confirm in one press. If there is a choice, it asks first. Open the claim to change or remove it. It does not replace details you typed yourself. If the date it reads is in another year, the document moves to [that year](#add-a-document) and Relio opens it there.
 
 **What leaves your server.** Only the documents you ask it to read, one at a time (**Read N payslips** and **Read N documents for me** send each of those N files, one after another, only after you press the button), [emails that look like tax documents](#find-documents-in-your-email) if you connect a mailbox, what you use in [Chat](#what-chat-sends), and any text, PDF or LHDN change you ask it to [compare with the rules](#update-rules-from-a-text-or-pdf). They go only to the service in use. The service's own terms decide how long it keeps them and whether it trains on them, so read those first. With some Claude models, if the model declines to read a document, another Anthropic model may read it instead.
 
@@ -1210,6 +1210,8 @@ The reply shows one list. Each row says what was found in one line, with the num
 | Suggested claims not confirmed | Claims are waiting, so they do not count yet |
 | Claims that need who they were for | A claim cannot count until you say who it was for |
 | Confirmed claims that count for nothing | A confirmed claim does not meet its relief's conditions, or its relief is switched off |
+| Insurance claims that cannot count | A confirmed claim from a premium statement cannot count, for example an education premium with no child, or a policy you said someone else pays for. The row opens the document, where **Remove this claim** takes it out. See [When the statement prints a coverage type](#when-the-statement-prints-a-coverage-type) |
+| Insurance statements to read again | A premium statement with claims was read before Relio kept its lines. Open it and press **Read the details for me** |
 | Claims over a relief's limit | More is claimed than the limit lets count. When the limit is one [inside a relief](#limits-inside-a-relief), it names the part, such as "Dental check-up and treatment: RM 1,350 claimed against a limit of RM 1,000 inside Medical expenses". Nothing needs doing |
 | Unclaimed bills with room left | Bills from an issuer you always claim one way are waiting, and that relief has room. For a part with its own limit, the room is that part's |
 | Receipts with no claim | Receipts kept with no claim |
@@ -1268,12 +1270,44 @@ One policy can hold premiums for different reliefs. Relio files each premium on 
 | Medical card, on its own or as a rider | Education and medical insurance | All | You, your spouse or a child |
 | Critical illness rider with its own premium | Education and medical insurance | All | You, your spouse or a child |
 | Critical illness sold at one price with term life or accident cover | Education and medical insurance | 60% | You, your spouse or a child |
-| Education policy | Education and medical insurance | All | You, your spouse or a child |
+| Education policy | Education and medical insurance | All | Your child must be the beneficiary, so you need [a child in Relio](#your-children) |
 | Deferred annuity | PRS and annuity | All | You or your spouse |
 | Waiver of premium rider, travel cover | None | | |
 | Accident cover alone, or anything else | Not filed | | |
 
 If you have only one total for life and medical together, Relio does not guess. Ask your insurer for the split, usually shown on the yearly premium statement. If it is not clear who is insured, Relio asks.
+
+#### When the statement prints a coverage type
+
+Many insurers print a coverage type beside each premium, such as LIFE, MEDICAL or EDUCATION. The AI service only copies what is printed: the policy number, the coverage type and the amount. Relio's own table then decides the relief, so the same words always give the same answer.
+
+| Printed coverage type | Relief | How much |
+|---|---|---|
+| Life, Disability | Life insurance | All |
+| Life/Education | Life insurance. Education and medical insurance if you say your child is the beneficiary | All |
+| Education | Education and medical insurance, only with a child in Relio | All |
+| Medical | Education and medical insurance | All |
+| Critical Illness | Your choice: 60% under Education and medical insurance, or all of it under Life insurance | 60% or all |
+| Critical Illness Type 2 | Education and medical insurance | All |
+| Anything else, or nothing readable | Nothing is suggested until you say what it covers | |
+
+A statement with no coverage types is split as in the first table.
+
+Under the suggested claims, in Chat, in the document in **Records** and on the **Year** page under **Insurance statements**, Relio lists what the statement holds beyond its claims. These lines are never counted and cannot be ticked.
+
+- **Does not count: Needs your child as the beneficiary.** An education premium with no child that year. Press **Add your child**. Once the child is added, the premium becomes a suggested claim. Relio never moves it to another relief by guess.
+- **Does not count: Say what this covers.** The type is missing or not one Relio knows. Choose what it covers from the list on that line. You can change your choice later in the same place.
+- **Critical illness.** Relio picks the way that counts for more with the limits you have used so far, and says which and why. Choose the other under **Count it as** if your insurer's notes say otherwise.
+- **Confirmed, but cannot count.** A claim you confirmed earlier that the rules say cannot count, with the reason. Relio never changes or removes a confirmed claim itself. Press **Remove this claim** to take it out, and **Undo** to put it back.
+
+When a statement is addressed to someone else, Relio asks once, at the document: "This statement is issued to someone else. Do you pay for this policy?" Small differences in how a name is written, such as the order of the words or "bin" and "binti", do not count as someone else.
+
+- **Yes, I pay for it**: the premiums are suggested as usual. Relief is given for a policy you took out, so the name on the statement may be questioned.
+- **No, someone else pays**: every line is listed as "Paid by someone else" and nothing is suggested.
+
+Relio remembers the answer for that policy number, so the next statement for the same policy does not ask again. Press **Change** beside the answer to change it. The other person's name is not kept or shown.
+
+Statements read before Relio kept these lines show on Home under **To do** as **Insurance statements to read again**. Open each one and press **Read the details for me**. Claims you already confirmed stay as they are. If one cannot count, Home lists it under **Insurance claims that cannot count**.
 
 ### What Chat sends
 

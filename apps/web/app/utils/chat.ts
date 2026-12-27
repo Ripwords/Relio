@@ -3,7 +3,7 @@ import type { ChecksResult } from '../../shared/checks'
 import type { Savings } from '../../shared/savings'
 import { day, plural, rm } from './format'
 
-export interface Findings { claims: ClaimSuggestion[], notCounted: NotCounted[], incomes: string[], unread: string[], /** What each check of a year found, as it was then. */ checks: ChecksResult[], /** Ways to pay less tax, as worked out then. */ savings: Savings[], /** Emails fetched from links the person pasted. */ fetched: FetchResult[], /** What a search of the mailboxes found, for the person to tick. */ searches: FindResult[] }
+export interface Findings { claims: ClaimSuggestion[], notCounted: NotCounted[], /** The documents this reply read. */ documents: string[], incomes: string[], unread: string[], /** What each check of a year found, as it was then. */ checks: ChecksResult[], /** Ways to pay less tax, as worked out then. */ savings: Savings[], /** Emails fetched from links the person pasted. */ fetched: FetchResult[], /** What a search of the mailboxes found, for the person to tick. */ searches: FindResult[] }
 
 const fileNames = (messages: ChatMessage[]): Map<string, string> => new Map(messages.flatMap(m => m.metadata?.documents ?? []).map(d => [d.id, d.fileName]))
 
@@ -14,7 +14,7 @@ export function findingsOf(messages: ChatMessage[]): Map<string, Findings> {
   const first = (id: string): boolean => !seen.has(id) && !!seen.add(id)
   const all = new Map<string, Findings>()
   for (const message of messages.toReversed()) {
-    const found: Findings = { claims: [], notCounted: [], incomes: [], unread: [], checks: [], savings: [], fetched: [], searches: [] }
+    const found: Findings = { claims: [], notCounted: [], documents: [], incomes: [], unread: [], checks: [], savings: [], fetched: [], searches: [] }
     for (const part of message.parts) {
       if (part.type === 'tool-suggest_income') {
         if (part.state === 'output-available' && !('problem' in part.output) && first(part.output.suggestionId)) found.incomes.push(part.output.suggestionId)
@@ -41,6 +41,7 @@ export function findingsOf(messages: ChatMessage[]): Map<string, Findings> {
           if (part.type === 'tool-read_document') found.unread.push(`${names.get(part.input.documentId) ?? 'A document'}: ${part.output.problem}`)
           continue
         }
+        if (part.type === 'tool-read_document') found.documents.push(part.output.documentId)
         found.claims.push(...part.output.suggested.filter(c => first(c.claimId)))
         found.notCounted.push(...part.output.notCounted.filter(n => !found.notCounted.some(o => o.label === n.label && o.amountSen === n.amountSen && o.reason === n.reason)))
       }

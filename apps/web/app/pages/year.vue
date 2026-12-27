@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { YearTax } from '~~/server/services/year'
+import { saysSomething } from '~~/shared/statements'
 import { yearBars } from '~~/shared/year-summary'
 
 useHead({ title: 'Year · Relio' })
@@ -12,6 +13,10 @@ if (!scope.person.value) await navigateTo('/')
 const { data: byYear, status: historyStatus } = useLazyAsyncData('tax-by-year', async () => scope.person.value ? $fetch<YearTax[]>('/api/tax-by-year', { query: { person: scope.person.value.id } }) : [], { server: false, watch: [() => scope.person.value?.id] })
 const bars = computed(() => yearBars(byYear.value ?? []))
 
+/** Premium statements with a question, a line that does not count, or a choice. One that only made claims has nothing to add to them. */
+const statements = computed(() => (view.value?.statements ?? []).filter(saysSomething))
+/** Lines waiting for a child: asked for once here when there is more than one, not at every statement. */
+const needChild = computed(() => statements.value.flatMap(s => s.lines).filter(l => l.state === 'notCounted' && l.action === 'addChild').length)
 const reliefs = computed(() => view.value?.possible.reliefs ?? [])
 const inUse = computed(() => reliefs.value.filter(r => r.allowedSen > 0))
 const available = computed(() => reliefs.value.filter(r => r.allowedSen === 0 && !r.automatic && r.status !== 'notEligible'))
@@ -85,6 +90,18 @@ const household = computed(() => {
     </section>
 
     <SuggestedClaims :view="view" />
+
+    <section v-if="statements.length" class="panel" aria-label="Insurance statements">
+      <h2 class="font-medium text-highlighted">Insurance statements</h2>
+      <p class="text-sm text-muted">What does not count from each, why, and what to do about it.</p>
+      <div v-if="needChild > 1" class="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-default p-4 text-sm">
+        <p class="min-w-0 grow basis-56 text-default">{{ needChild }} education premiums need your child as the beneficiary. Add your child and they become suggestions.</p>
+        <UButton to="/settings#people" label="Add your child" trailing-icon="i-lucide-arrow-right" color="neutral" variant="outline" />
+      </div>
+      <div class="mt-2 divide-y divide-default">
+        <StatementLines v-for="statement in statements" :key="statement.documentId" :statement="statement" named :child-asked-above="needChild > 1" class="py-3" />
+      </div>
+    </section>
 
     <ClaimsList :view="view" />
 
