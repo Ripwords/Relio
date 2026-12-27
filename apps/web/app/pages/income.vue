@@ -72,7 +72,7 @@ const partial = computed(() => sources.value.some(s => s.basis === 'unknown'))
   <div v-if="view && scope.person.value" class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <h1 class="text-xl font-semibold text-highlighted">{{ sources.length ? `Income in ${view.year}` : `Add your income for ${view.year}` }}</h1>
-      <div class="flex flex-wrap items-center gap-2">
+      <div class="flex max-w-full flex-wrap items-center gap-2">
         <ScopeBar :scope="scope" />
         <UButton v-if="sources.length" label="Add income" icon="i-lucide-plus" @click="openAdd('add')" />
       </div>
