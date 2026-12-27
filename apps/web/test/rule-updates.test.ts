@@ -77,16 +77,17 @@ describe('the weekly look at mof.gov.my', () => {
   const run = (get: GetPage) => watchRules(db, get, async ms => waits.push(ms))
   const shown = async () => (await ruleUpdates(db, TODAY)).notices.map(n => n.title)
   const robots = ok('User-agent: *\nDisallow: /cache/')
-  const empty = ok('')
+  const ministry = (content: string) => ok(`<title>Ministry of Finance Official Portal</title><nav>${'<a href="/">Home</a>'.repeat(25)}</nav>${content}`)
+  const policy = ok(ministry(link(1)).text.replace('Ministry of Finance Official Portal', 'Policy Updates'))
 
   it('treats the first look as old news and shows only what is added later', async () => {
     waits.length = 0
-    const one = site({ '/robots.txt': robots, '/portal/en': ok(link(1)), '/portal/en/tax/policy-updates': empty })
+    const one = site({ '/robots.txt': robots, '/portal/en': ministry(link(1)), '/portal/en/tax/policy-updates': policy })
     expect(await run(one.get)).toEqual({ state: 'ok', added: 0 })
     expect(one.visits).toEqual([`${HOST}/robots.txt`, `${HOST}/portal/en`, `${HOST}/portal/en/tax/policy-updates`])
     expect(waits).toEqual([5000, 5000])
     expect(await shown()).toEqual([])
-    const two = site({ '/robots.txt': robots, '/portal/en': ok(link(1) + link(2)), '/portal/en/tax/policy-updates': empty })
+    const two = site({ '/robots.txt': robots, '/portal/en': ministry(link(1) + link(2)), '/portal/en/tax/policy-updates': policy })
     expect(await run(two.get)).toEqual({ state: 'ok', added: 1 })
     expect(await shown()).toEqual(['Income tax news 2'])
     const [notice] = (await ruleUpdates(db, TODAY)).notices
@@ -102,10 +103,10 @@ describe('the weekly look at mof.gov.my', () => {
     const refused = site({ '/robots.txt': robots, '/portal/en': { status: 403, location: null, text: '' } })
     expect((await run(refused.get)).state).toBe('refused')
     expect(refused.visits).toHaveLength(2)
-    const closed = site({ '/robots.txt': ok('User-agent: *\nDisallow: /'), '/portal/en': ok(link(1)) })
+    const closed = site({ '/robots.txt': ok('User-agent: *\nDisallow: /'), '/portal/en': ministry(link(1)) })
     expect((await run(closed.get)).state).toBe('refused')
     expect(closed.visits).toEqual([`${HOST}/robots.txt`])
-    const unsure = site({ '/robots.txt': { status: 500, location: null, text: '' }, '/portal/en': ok(link(1)) })
+    const unsure = site({ '/robots.txt': { status: 500, location: null, text: '' }, '/portal/en': ministry(link(1)) })
     expect((await run(unsure.get)).state).toBe('failed')
     expect(unsure.visits).toHaveLength(1)
   })
@@ -125,7 +126,7 @@ describe('the weekly look at mof.gov.my', () => {
 describe('the weekly look at LHDN’s table of reliefs', () => {
   type Row = [name: string, amount: string]
   const table = (year: number, rows: Row[]) => `<summary><div> Year of Assessment ${year} </div></summary><table class="t"><thead><tr><th>No.</th><th>Type</th><th>Amount</th></tr></thead><tbody>${
-    rows.map(([name, amount], i) => `<tr><td>${i + 1}</td><td>${name}</td><td>${amount}</td></tr>`).join('')}</tbody></table>`
+    [...rows, ...Array.from({ length: 20 }, (_, i): Row => [`Other cost ${i}`, '100'])].map(([name, amount], i) => `<tr><td>${i + 1}</td><td>${name}</td><td>${amount}</td></tr>`).join('')}</tbody></table>`
   const base: Row[] = [['Individual and dependent relatives', '9,000'], ['Lifestyle<br /><br />Books &amp; internet', '2,500 (Restricted)'], ['Disabled individual', '7,000']]
   const site = (html: string, status = 200): GetPage => async url =>
     ({ status: url.endsWith('/robots.txt') ? 200 : status, location: null, text: url.endsWith('/robots.txt') ? 'User-agent: *\nDisallow:' : html })
@@ -168,12 +169,12 @@ describe('the weekly look at LHDN’s table of reliefs', () => {
     expect(await shown()).toEqual(['LHDN changed an amount for 2025: Nursery fees, from 3,000 (restricted) to 30.00 (Restricted)'])
   })
 
-  it('shows changed wording, and sums up many changes in one line', async () => {
+  it('shows embedded amounts and keeps every change', async () => {
     await run(site(table(2025, base)))
     await run(site(table(2025, base.map(([n, a]): Row => [n.replace('dependent relatives', 'dependent relatives (Restricted to RM1,000)'), a]))))
-    expect(await shown()).toEqual(['LHDN changed the wording for 2025: Individual and dependent relatives (Restricted to RM1,000)'])
-    await run(site(table(2025, Array.from({ length: 6 }, (_, i): Row => [`Other relief ${i}`, '1']))))
-    expect(await shown()).toContain('LHDN changed 9 reliefs for 2025')
+    expect(await shown()).toEqual(['LHDN changed an amount for 2025: Individual and dependent relatives (Restricted to RM1,000)'])
+    await run(site(table(2025, [base[0]!, ...Array.from({ length: 6 }, (_, i): Row => [`Other relief ${i}`, '1'])])))
+    expect((await shown()).filter(n => n.includes('added a relief'))).toHaveLength(6)
   })
 
   it('never takes an unreadable page for "nothing changed", and then asks the owner', async () => {
@@ -185,7 +186,7 @@ describe('the weekly look at LHDN’s table of reliefs', () => {
     expect((await ruleUpdates(db, '2026-01-30')).lhdn).toEqual({ checkedOn: '2026-01-01', state: 'refused', due: false })
     expect((await ruleChanges(db, YEAR, '2026-01-31')).reminder).toBe('lhdn')
     // The table from before the trouble is still what the next reading is compared with.
-    expect((await run(site(table(2025, base.slice(1))), '2026-01-31')).added).toBe(1)
+    expect((await run(site(table(2025, base.slice(0, 2))), '2026-01-31')).added).toBe(1)
     expect((await ruleUpdates(db, '2026-01-31')).lhdn).toEqual({ checkedOn: '2026-01-31', state: 'ok', due: false })
   })
 })

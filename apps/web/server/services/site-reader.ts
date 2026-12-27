@@ -18,6 +18,7 @@ export class TooLarge extends Error {}
 
 export const getPage: GetPage = async (url) => {
   const response = await fetch(url, { redirect: 'manual', headers: { 'user-agent': `${CLIENT_NAME}/1.0` }, signal: AbortSignal.timeout(20_000) })
+  if (REFUSALS.has(response.status)) throw new Refused()
   const parts: Uint8Array[] = []
   let size = 0
   const reader = response.body?.getReader()
@@ -40,9 +41,17 @@ export interface Reply { status: number, text: string, bytes: Uint8Array, url: s
 
 /** Reads pages of one site slowly, and only those its robots.txt leaves open. */
 export async function openSite(host: string, get: GetPage, wait: Wait): Promise<(path: string) => Promise<Reply>> {
+  let stopped = false
+  function stop(): never {
+    stopped = true
+    throw new Refused()
+  }
   const visit = async (url: string): Promise<Page> => {
-    const page = await get(url)
-    if (REFUSALS.has(page.status)) throw new Refused()
+    const page = await get(url).catch((error) => {
+      if (error instanceof Refused) stop()
+      throw error
+    })
+    if (REFUSALS.has(page.status)) stop()
     return page
   }
   const robots = await visit(`${host}/robots.txt`)
@@ -50,10 +59,11 @@ export async function openSite(host: string, get: GetPage, wait: Wait): Promise<
   if (robots.status !== 200 && robots.status !== 404) throw new Error('robots.txt unavailable')
 
   return async (path) => {
+    if (stopped) stop()
     let url = new URL(path, host)
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
       if (url.origin !== host) throw new Error('page moved to another site')
-      if (robots.status === 200 && !robotsAllow(robots.text, url.pathname + url.search)) throw new Refused()
+      if (robots.status === 200 && !robotsAllow(robots.text, url.pathname + url.search)) stop()
       await wait(PAUSE_MS)
       const reply = await visit(url.href)
       if (reply.status < 300 || reply.status >= 400 || !reply.location) {
@@ -65,3 +75,12 @@ export async function openSite(host: string, get: GetPage, wait: Wait): Promise<
   }
 }
 export const stateAfter = (error: unknown): WatchState => error instanceof Refused ? 'refused' : 'failed'
+
+/** Open once on first use. Every consumer sees the same robots policy and refusals. */
+export function siteReader(host: string, get: GetPage, wait: Wait) {
+  let site: ReturnType<typeof openSite> | undefined
+  return async (path: string) => {
+    site ??= openSite(host, get, wait)
+    return (await site)(path)
+  }
+}

@@ -17,6 +17,8 @@ import { listFound, lookForMail, lookForPayslips, pickOffers, type FoundReady, t
 import { checkMailbox, keepEach, keptAlready, leaveUnread, readKept, restoreFinds, stopLookingThrough, type KeptOne, type KeptReading } from './mailboxes'
 import { failureOf } from './read-outcome'
 import { readWithProvider, type ReadResult } from './reading'
+import { runWatch } from './rule-watch'
+import { getPage } from './site-reader'
 import { draftFromNotice, draftFromRead, type TextToRead } from './rule-drafts'
 
 /** Everything a job reaches outside the database, so that a test can stand in for each. */
@@ -359,6 +361,11 @@ export function jobKinds(db: Db, deps: JobDeps): JobKinds {
   }
 
   return {
+    'rule-watch': {
+      lane: 'watch', onRestart: 'resume', canStop: false,
+      run: async () => { await runWatch(db, getPage, deps.wait); return null },
+      about: () => ({ kind: 'rule-watch' }),
+    },
     'keep-emails': keepEmails, 'keep-found': keepFound, 'read-documents': readDocuments, 'check-mail': checkMail, 'look-through': lookThrough,
     'search-mail': searchMail, 'rule-draft': ruleDraft, 'backup-test': backupTest, 'backup-run': backupRun, 'backup-connect': backupConnect, 'chat-reply': chatReply,
   }

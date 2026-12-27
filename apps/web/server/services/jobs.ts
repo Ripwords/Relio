@@ -154,7 +154,8 @@ export function createJobs(db: Db, secret: string, kinds: JobKinds) {
       })
       await save()
       const [{ stop } = { stop: false }] = await db.select({ stop: jobs.cancelRequested }).from(jobs).where(eq(jobs.id, row.id))
-      await finish(row.id, stop && kind.canStop ? 'cancelled' : 'done')
+      // Scheduled checks report per source in News. Do not ask the owner to dismiss a routine completion.
+      await finish(row.id, stop && kind.canStop ? 'cancelled' : 'done', undefined, row.kind === 'rule-watch')
     }
     catch (error) {
       // The row stays as it is, to be found when the server starts again.
