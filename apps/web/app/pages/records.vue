@@ -26,7 +26,7 @@ const query = computed(() => ({
 const { data: documents } = await useAsyncData('documents', async () => scope.person.value ? request<DocumentItem[]>('/api/documents', { query: query.value }) : [], { watch: [query] })
 
 /** The chip the person pressed, or the one a link from Home asked for. Until then the page opens on what needs them. */
-const picked = ref<RecordTab | null>(route.query.show === 'payslips' ? 'payslips' : route.query.show === 'needs' ? 'needs' : null)
+const picked = ref<RecordTab | null>(route.query.show === 'payslips' ? 'payslips' : route.query.show === 'transfers' ? 'transfers' : route.query.show === 'needs' ? 'needs' : null)
 const pickedRelief = ref<string | null>(null)
 const pickedMonth = ref<number | null>(null)
 // A search looks through every year, so it starts from everything it found. Another year or person starts afresh.
@@ -47,7 +47,7 @@ const charted = computed(() => !binned.value && !search.value && ['needs', 'all'
   && byMonth(documents.value ?? [], scope.year.value, null).reduce((n, m) => n + m.receipts, 0) >= 3 && spending.value.some(m => m.receipts > 0))
 const monthShown = computed(() => charted.value ? pickedMonth.value : null)
 const reliefName = computed(() => reliefs.value.find(c => c.value === relief.value && c.value !== NO_RELIEF)?.label ?? null)
-const nothing: Record<RecordTab, string> = { needs: 'Nothing needs you', all: 'Nothing', receipts: 'No receipts', payslips: 'No payslips', tax: 'No tax payments', other: 'No other documents' }
+const nothing: Record<RecordTab, string> = { needs: 'Nothing needs you', all: 'Nothing', receipts: 'No receipts', payslips: 'No payslips', transfers: 'No money received', tax: 'No tax payments', other: 'No other documents' }
 
 const openId = computed(() => typeof route.query.document === 'string' ? route.query.document : null)
 const opened = computed(() => documents.value?.find(d => d.id === openId.value))
@@ -250,6 +250,8 @@ const untouched = computed(() => !typed.value && !binned.value && !documents.val
     <!-- Nothing is sent to the AI service until this is pressed. -->
     <ReadManyBox v-if="reading" :label="reading.label" :note="reading.note" :progress="reading.run.progress.value" :stopping="reading.run.stopping.value" @read="reading.run.readAll()" @stop="reading.run.stop()" />
     <RepeatBillsBox v-if="repeats" :offer="repeats" :full="repeatsFull" :busy="busy" :children="view.children" @claim="claimRepeats" />
+    <!-- Money received is asked about by payer, once, and not document by document. -->
+    <TransferGroups v-if="tab === 'transfers' && !binned && !search && scope.person.value" :person-id="scope.person.value.id" :year="view.year" :sources="view.sources" />
     <div v-if="untouched" class="space-y-4 py-10 text-center">
       <p class="text-muted">Nothing for {{ view.year }} yet.</p>
       <UButton to="/add" label="Add a document or income" />

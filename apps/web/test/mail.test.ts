@@ -5,7 +5,7 @@ import { PDFDocument } from '@napi-rs/canvas'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Db } from '../db/client'
-import { claims, documentPay, documents, mailboxes, mailFinds, mailFolders, mailYears } from '../db/schema'
+import { claims, documentPay, documents, mailboxes, mailFinds, mailFolders, mailRelooks, mailYears, transfers } from '../db/schema'
 import { ReadingFailed } from '../server/lib/ai-service'
 import type { AskModel } from '../server/lib/ask-model'
 import type { JudgeMail, Verdict } from '../server/lib/judge-mail'
@@ -13,7 +13,8 @@ import { fileNames, foldersToRead, MailFailed, receivedIn, searchDays, type Mail
 import { htmlText, mailPdf, openMail } from '../server/lib/mail-content'
 import { likelyTax } from '../server/lib/mail-rules'
 import { pdfText } from '../server/lib/pdf-text'
-import type { Vault } from '../server/services/documents'
+import { openDocument, type Vault } from '../server/services/documents'
+import { decryptText } from '../server/utils/encryption'
 import { addFilePassword, listFilePasswords, rememberPassword, removeFilePassword, restoreFilePassword, type SavedPassword } from '../server/services/file-passwords'
 import { todayInMalaysia } from '../server/services/common'
 import {
@@ -34,6 +35,16 @@ function pdf(line: string): Buffer {
   const page = doc.beginPage(595, 842)
   page.font = '14px Helvetica'
   page.fillText(line, 40, 60)
+  doc.endPage()
+  return doc.close()
+}
+
+/** One line of text under another, as a bank's advice is laid out. */
+function pdfOf(lines: string[]): Buffer {
+  const doc = new PDFDocument()
+  const page = doc.beginPage(595, 842)
+  page.font = '12px Helvetica'
+  lines.forEach((line, i) => page.fillText(line, 40, 60 + i * 20))
   doc.endPage()
   return doc.close()
 }
@@ -317,7 +328,7 @@ describe('a connected mailbox', () => {
     inbox(receipt('Your receipt'))
     await check()
     const [id = ''] = await waiting()
-    expect(await keepFinds(db, vault, [id], deps())).toEqual({ kept: [id], gone: 0, locked: 0, toRead: [id], elsewhere: [], years: [] })
+    expect(await keepFinds(db, vault, [id], deps())).toEqual({ kept: [id], gone: 0, locked: 0, toRead: [id], elsewhere: [], years: [], received: [] })
     expect(await db.select().from(documents)).toMatchObject([{ personId: me, fileName: 'Your receipt.pdf', year: 2026 }])
     expect(await finds()).toEqual([])
     expect(await readKept(db, vault, id, laptop, TODAY)).toEqual({ claims: 1, unread: 0, elsewhere: [], years: [2026] })
@@ -439,7 +450,7 @@ describe('a connected mailbox', () => {
     await expect(viewFind(db, KEY, ids[0]!, mail.with)).rejects.toThrow('could not be reached')
     mail.fails = null
     mail.folders.INBOX!.mail = []
-    expect(await keepFinds(db, vault, ids, deps())).toEqual({ kept: [], gone: 1, locked: 0, toRead: [], elsewhere: [], years: [] })
+    expect(await keepFinds(db, vault, ids, deps())).toEqual({ kept: [], gone: 1, locked: 0, toRead: [], elsewhere: [], years: [], received: [] })
     await expect(viewFind(db, KEY, ids[0]!, mail.with)).rejects.toThrow('no longer in the mailbox')
     expect(await waiting()).toEqual(ids)
   })
@@ -530,7 +541,7 @@ describe('a connected mailbox', () => {
     await check()
     const ids = await waiting()
     await keepFinds(db, vault, ids, deps(false))
-    expect(await keepFinds(db, vault, ids, deps(false))).toEqual({ kept: [], gone: 0, locked: 0, toRead: [], elsewhere: [], years: [] })
+    expect(await keepFinds(db, vault, ids, deps(false))).toEqual({ kept: [], gone: 0, locked: 0, toRead: [], elsewhere: [], years: [], received: [] })
     expect(await dismissFinds(db, KEY, ids, false)).toEqual([])
     await restoreFinds(db, KEY, ids)
     expect((await db.select().from(documents))[0]?.binnedAt).not.toBeNull()
@@ -643,7 +654,7 @@ describe('a connected mailbox', () => {
       inbox(slip('May'))
       await check(judged(pay).judge)
       const ids = await waiting()
-      expect(await keepFinds(db, vault, ids, deps())).toEqual({ kept: ids, gone: 0, locked: 1, toRead: [], elsewhere: [], years: [2026] })
+      expect(await keepFinds(db, vault, ids, deps())).toEqual({ kept: ids, gone: 0, locked: 1, toRead: [], elsewhere: [], years: [2026], received: [] })
     })
   })
 
@@ -658,7 +669,7 @@ describe('a connected mailbox', () => {
       await lookThroughYear(db, 2024, TODAY)
       expect((await earlierMail(db, TODAY)).choices).toEqual([2025, 2023])
       await removeMailbox(db, box)
-      expect(await earlierMail(db, TODAY)).toEqual({ choices: [], running: [], looked: [], stuck: [] })
+      expect(await earlierMail(db, TODAY)).toEqual({ choices: [], running: [], looked: [], stuck: [], again: [] })
     })
 
     it('refuses a year without rules, a year to come, and says nothing new for a year already followed', async () => {
@@ -678,7 +689,7 @@ describe('a connected mailbox', () => {
       expect(await subjects()).toEqual(['Receipt first day', 'Receipt last day', 'Receipt now'])
       expect(mail.opened).not.toContain('Receipt 2024')
       expect((await finds()).find(f => f.subject === 'Receipt last day')?.sentOn).toBe('2025-12-31')
-      expect(await earlierMail(db, TODAY)).toEqual({ choices: [2024, 2023], running: [], looked: [2025], stuck: [] })
+      expect(await earlierMail(db, TODAY)).toEqual({ choices: [2024, 2023], running: [], looked: [2025], stuck: [], again: [] })
       // Nothing is listed again once a year is done.
       const listed = mail.listed.length
       expect(await check()).toEqual({ found: 0, problem: null })
@@ -773,13 +784,13 @@ describe('a connected mailbox', () => {
         expect((await checkBox(box))?.found).toBe(1)
         expect(await earlierMail(db, TODAY)).toEqual({
           choices: [2024, 2023], running: [{ year: 2025, done: 1, of: 2, reachedOn: null }], looked: [],
-          stuck: [{ id: second, address: 'other@example.org', problem: 'signIn' }],
+          stuck: [{ id: second, address: 'other@example.org', problem: 'signIn' }], again: [],
         })
         other.fails = null
         await connect('other@example.org')
         expect((await checkBox(second))?.found).toBe(1)
         expect(await subjects()).toEqual(['Receipt mine', 'Receipt theirs'])
-        expect(await earlierMail(db, TODAY)).toEqual({ choices: [2024, 2023], running: [], looked: [2025], stuck: [] })
+        expect(await earlierMail(db, TODAY)).toEqual({ choices: [2024, 2023], running: [], looked: [2025], stuck: [], again: [] })
       })
 
       it('offers a year again for a mailbox connected later, and then starts only that one', async () => {
@@ -812,6 +823,119 @@ describe('a connected mailbox', () => {
       expect(yearLine({ year: 2025, done: 1, of: 3, reachedOn: null })).toBe('2025: 1 of 3 mailboxes done')
       expect(yearLine({ year: 2025, done: 2, of: 3, reachedOn: '2025-03-09' })).toBe('2025: 2 of 3 mailboxes done, the other reached March')
       expect(yearLine({ year: 2025, done: 2, of: 3, reachedOn: '2024-12-30' })).toBe('2025: 2 of 3 mailboxes done')
+    })
+  })
+
+  describe('money received by bank transfer', () => {
+    const ADVICE = ['CREDIT ADVICE', 'Originator Name : CONTOSO SDN BHD', 'Reference No : INV-2026-011', 'Amount : MYR 464.00', 'Value Date : 26/11/2026', 'Beneficiary Account No : 1234567890123']
+    const BODY = 'A transaction amounting to MYR 464.00 for DFT Credit Advice, performed via Example Bank Corporate Banking has been successfully credited to your Account No. 1234567890123 on 26/11/2026 17:13:53.'
+    const bank = 'Example Bank <no-reply@e-services.bank.example>'
+    const advice = (subject = 'DFT IBG CREDIT ADVICE', lines = ADVICE): Sent => ({ from: bank, subject, date: '2026-11-26', body: BODY, file: { name: 'Advice.pdf', bytes: pdfOf(lines) } })
+    /** Marks the folder as read to the end, the way a check with the old rules left it. */
+    const alreadyPassed = () => db.insert(mailFolders).values({ mailboxId: box, path: 'INBOX', uidValidity: '1', lastUid: mail.folders.INBOX!.mail.length })
+    const relook = (year = 2026) => db.insert(mailRelooks).values({ mailboxId: box, year })
+
+    it('is picked out and read on this server, without asking an AI service, and never keeps the whole account number', async () => {
+      inbox(advice(), { from: bank, subject: 'IBG Debit Advice', body: 'MYR 50.00 has been debited' }, { from: bank, subject: 'Your OTP is 123456' })
+      const { asked, judge } = judged()
+      expect(await check(judge)).toEqual({ found: 1, problem: null })
+      expect(asked).toEqual([])
+      expect(mail.opened).toEqual(['DFT IBG CREDIT ADVICE'])
+      expect(await finds()).toMatchObject([{ what: 'credit', payer: 'CONTOSO SDN BHD', payerKey: 'contoso', totalSen: RM(464), creditedOn: '2026-11-26', relief: null }])
+      const [row] = await db.select().from(mailFinds)
+      expect(decryptText(row!.content!, KEY)).not.toContain('1234567890123')
+      expect(decryptText(row!.content!, KEY)).toContain('"accountLast4":"0123"')
+      const shown = await viewFind(db, KEY, row!.id, mail.with)
+      expect(shown.text).toContain('•••• 0123')
+      expect(shown.text).not.toContain('1234567890123')
+    })
+
+    it('becomes a record of money received when kept, and nothing is counted or sent to be read', async () => {
+      inbox(advice())
+      await check()
+      const [id = ''] = await waiting()
+      const kept = await keepFinds(db, vault, [id], deps())
+      const [doc] = await db.select().from(documents)
+      expect(kept).toMatchObject({ kept: [id], toRead: [], received: [doc?.id] })
+      expect(doc).toMatchObject({ kind: 'transfer', vendor: 'CONTOSO SDN BHD', totalSen: RM(464), documentDate: '2026-11-26', year: 2026 })
+      expect(decryptText(doc!.readText!, KEY)).not.toContain('1234567890123')
+      expect(await db.select().from(transfers)).toMatchObject([{ documentId: doc?.id, reference: 'INV-2026-011', accountLast4: '0123', what: null, sourceId: null }])
+      expect((await yearView(db, me, 2026, TODAY)).sources).toEqual([])
+      // Putting the email back takes the record with it.
+      await restoreFinds(db, KEY, [id])
+      expect((await db.select().from(documents))[0]?.binnedAt).not.toBeNull()
+    })
+
+    it('keeps an email with no file as its own words, read the same way, with the account cut to four digits', async () => {
+      inbox({ from: bank, subject: 'DFT IBG CREDIT ADVICE', date: '2026-11-26', body: BODY })
+      await check(null)
+      expect(await finds()).toMatchObject([{ what: 'credit', payer: null, payerKey: null, totalSen: RM(464) }])
+      await keepFinds(db, vault, await waiting(), deps(false))
+      const [doc] = await db.select().from(documents)
+      expect(doc).toMatchObject({ kind: 'transfer', vendor: null, totalSen: RM(464), documentDate: '2026-11-26' })
+      expect(decryptText(doc!.readText!, KEY)).not.toContain('1234567890123')
+      const { bytes } = await openDocument(db, vault, doc!.id)
+      expect(await pdfText(bytes)).not.toContain('1234567890123')
+      expect(await pdfText(bytes)).toContain('0123')
+    })
+
+    it('shows up once after an upgrade, in mail that was already gone through, without opening anything twice', async () => {
+      inbox({ subject: 'Receipt A' }, advice(), { subject: 'Receipt for a sofa' }, advice('Payment Advice from Contoso'), { subject: 'Lunch?' })
+      // What the old rules made of it: one receipt found, one judged to be nothing, and the bank's notices never opened.
+      await db.insert(mailFolders).values({ mailboxId: box, path: 'INBOX', uidValidity: '1', lastUid: 0 })
+      mail.folders.INBOX!.mail.splice(1, 1)
+      mail.folders.INBOX!.mail.splice(2, 1)
+      await check(judged(yes, { what: null, vendor: null, totalSen: null, reliefCode: null }).judge)
+      expect((await finds()).map(f => f.subject)).toEqual(['Receipt A'])
+      mail.folders.INBOX!.mail.splice(1, 0, advice())
+      mail.folders.INBOX!.mail.splice(3, 0, advice('Payment Advice from Contoso'))
+      mail.folders.INBOX!.uidValidity = '1'
+      await db.update(mailFolders).set({ lastUid: 5 })
+      mail.opened = []
+      expect(await check()).toEqual({ found: 0, problem: null })
+
+      await relook()
+      expect((await earlierMail(db, TODAY)).again).toEqual([2026])
+      const { asked, judge } = judged()
+      expect(await check(judge)).toEqual({ found: 2, problem: null })
+      // Only the notices were opened: not the receipt that is waiting, and not the one judged to be nothing.
+      expect(mail.opened).toEqual(['DFT IBG CREDIT ADVICE', 'Payment Advice from Contoso'])
+      expect(asked).toEqual([])
+      expect((await finds()).map(f => f.what).sort()).toEqual(['credit', 'credit', 'receipt'])
+      expect((await earlierMail(db, TODAY)).again).toEqual([])
+      // Done once: nothing is listed, opened or found again.
+      const listed = mail.listed.length
+      mail.opened = []
+      expect(await check()).toEqual({ found: 0, problem: null })
+      expect(mail.listed).toHaveLength(listed)
+      expect(mail.opened).toEqual([])
+      expect(await finds()).toHaveLength(3)
+    })
+
+    it('does not ask again about a notice that was already decided', async () => {
+      inbox(advice('Credit Advice one'), advice('Credit Advice two'), advice('Credit Advice three'))
+      await check()
+      const idOf = async (subject: string) => (await finds()).find(f => f.subject === subject)?.id ?? ''
+      const [one, two] = [await idOf('Credit Advice one'), await idOf('Credit Advice two')]
+      await keepFinds(db, vault, [one], deps())
+      await dismissFinds(db, KEY, [two], false)
+      mail.opened = []
+      await relook()
+      expect(await check()).toEqual({ found: 0, problem: null })
+      expect(mail.opened).toEqual([])
+      expect((await finds()).map(f => f.subject)).toEqual(['Credit Advice three'])
+      expect((await aside()).map(f => f.subject)).toEqual(['Credit Advice two'])
+      expect((await db.select().from(mailRelooks))[0]?.doneAt).not.toBeNull()
+    })
+
+    it('looks again through an earlier year that was gone through, and through no year that was not', async () => {
+      inbox({ ...advice('Credit Advice 2025'), date: '2025-06-01' }, { ...advice('Credit Advice 2024'), date: '2024-06-01' })
+      await alreadyPassed()
+      await relook(2025)
+      await db.insert(mailYears).values({ mailboxId: box, year: 2025, doneAt: new Date() })
+      expect(await check()).toEqual({ found: 1, problem: null })
+      expect((await finds()).map(f => f.subject)).toEqual(['Credit Advice 2025'])
+      expect(mail.opened).toEqual(['Credit Advice 2025'])
     })
   })
 

@@ -3,7 +3,7 @@ import { decisionLabel, emailDecision, emailLines, emailYears, groupEmails, open
 
 let n = 0
 const email = (over: Partial<EmailItem>): EmailItem => ({
-  id: String(n++), sentOn: '2026-03-31', sender: 'hr@example.com', senderName: null, subject: 'PAYSLIP', what: 'pay', vendor: null, totalSen: null, relief: null, files: 1, locked: false, ...over,
+  id: String(n++), sentOn: '2026-03-31', sender: 'hr@example.com', senderName: null, subject: 'PAYSLIP', what: 'pay', vendor: null, totalSen: null, relief: null, files: 1, locked: false, payer: null, payerKey: null, creditedOn: null, said: null, repeat: false, ...over,
 })
 
 describe('emails on the page', () => {
@@ -16,6 +16,25 @@ describe('emails on the page', () => {
       ['Payslips', 2, null], ['Tax and contributions', 1, null], ['Donations', 1, null], ['Sports and gym', 1, 300_00], ['Lifestyle', 2, 120_50],
     ])
     expect(groupEmails([])).toEqual([])
+  })
+
+  it('groups money received by payer, counts a repeated notice once, and says what to do only once', () => {
+    const credit = (over: Partial<EmailItem>): EmailItem => email({ what: 'credit', subject: 'DFT IBG CREDIT ADVICE', payer: 'CONTOSO DIGITAL SDN BHD', payerKey: 'contoso digital', ...over })
+    const groups = groupEmails([
+      credit({ totalSen: 464_00, creditedOn: '2026-03-26' }), credit({ totalSen: 480_00, creditedOn: '2026-02-26', payer: 'Contoso Digital Sdn. Bhd.' }),
+      credit({ totalSen: 480_00, creditedOn: '2026-02-26', repeat: true }),
+      credit({ totalSen: 350_00, payer: 'FABRIKAM EVENTS', payerKey: 'fabrikam events', said: 'side' }), credit({ totalSen: 120_00, payer: null, payerKey: null }),
+      credit({ totalSen: 90_00, payer: 'TAILSPIN STORE', payerKey: 'tailspin store' }), email({}),
+    ])
+    expect(groups.map(g => [g.title, g.counted, g.totalSen])).toEqual([
+      ['Payslips', undefined, null], ['CONTOSO DIGITAL SDN BHD', '· 3 transfers', 944_00], ['FABRIKAM EVENTS', '· 1 transfer', 350_00],
+      ['Money received · payer not read', '· 1 transfer', 120_00], ['TAILSPIN STORE', '· 1 transfer', 90_00],
+    ])
+    expect(groups.map(g => g.hint).slice(1)).toEqual([
+      'Money received. Keep these, then say once for each payer what the money is. None of it is income until you do.',
+      'Money received. Suggested · same payer as before: income from side work. Nothing counts until you confirm it.', 'Money received', 'Money received',
+    ])
+    expect(emailLines(groups[1]!.finds[2]!)).toEqual({ lead: '26 Feb 2026', detail: 'Same as another notice, counted once · DFT IBG CREDIT ADVICE' })
   })
 
   it('keeps each year apart, newest first, so that nothing from another year is kept unnoticed', () => {

@@ -24,7 +24,7 @@ const tick = (finds: EmailItem[], on: boolean): void => { unticked.value = tickA
       <label class="flex size-11 shrink-0 cursor-pointer items-center justify-center"><UCheckbox size="xl" :model-value="headBox" :disabled="busy" :aria-label="`Tick all in ${name}`" @update:model-value="on => tick(group.finds, on === true)" /></label>
       <div class="value-row with-action grow px-2 py-2">
         <div class="min-w-0 wrap-anywhere">
-          <component :is="namedYear ? 'h3' : 'h2'" class="font-semibold text-highlighted">{{ group.title }}&nbsp;<span class="font-normal text-muted">{{ group.finds.length }}</span></component>
+          <component :is="namedYear ? 'h3' : 'h2'" class="font-semibold text-highlighted">{{ group.title }}&nbsp;<span class="font-normal text-muted">{{ group.counted ?? group.finds.length }}</span></component>
           <p class="text-sm text-muted">{{ group.hint }}</p>
         </div>
         <span v-if="group.totalSen !== null && group.finds.length > 1" class="money font-semibold text-highlighted">{{ rm(group.totalSen) }}</span>

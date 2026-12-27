@@ -318,6 +318,15 @@ function income({ year, today, view, documents: all }: Looked): Finding[] {
   const { sources } = view
   const yearEnd = `${year}-12-31`
   const until = today < yearEnd ? today : yearEnd
+  const { transfers } = view
+  if (transfers.count) {
+    const from = transfers.payers === 1 && transfers.largest?.payer ? ` from ${transfers.largest.payer}` : transfers.payers > 1 ? ` from ${transfers.payers} payers` : ''
+    found.push({
+      kind: 'transfersUnsorted', severity: 'fix', title: 'Money received not sorted',
+      detail: `${counted(transfers.count, 'transfer')}${from}, ${inAll(transfers.count, transfers.sen)}: say whether ${transfers.count === 1 ? 'it is' : 'they are'} income. Nothing is counted until you do.`,
+      items: all.filter(d => d.role === 'transferToSort').map(documentItem), action: { label: 'Say what they are', to: '/income#received' },
+    })
+  }
   for (const source of sources.filter(s => s.basis === 'unknown')) {
     found.push({
       kind: 'incomeAmountMissing', severity: 'fix', title: 'Income with no amount',

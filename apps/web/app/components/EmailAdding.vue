@@ -93,6 +93,8 @@ onUnmounted(() => clearInterval(timer))
     </ul>
     <UButton label="Connect another mailbox" color="neutral" variant="outline" class="mt-3" @click="start" />
 
+    <!-- After an upgrade that finds a new kind of email, mail already gone through is checked once more for it. Nothing to press. -->
+    <p v-if="mailboxes?.length && earlier?.again.length" class="mt-5 text-sm text-muted">Checking mail from {{ earlier.again.join(', ') }} once more for money received from a bank. It happens with the hourly checks, and nothing you already decided is asked again.</p>
     <div v-if="mailboxes?.length && earlier && (earlier.choices.length || earlier.running.length || earlier.looked.length)" class="mt-5 space-y-2">
       <form v-if="year !== undefined" class="space-y-2" @submit.prevent="lookThrough">
         <!-- The label sits over both, or its width would push the button away from the list. -->

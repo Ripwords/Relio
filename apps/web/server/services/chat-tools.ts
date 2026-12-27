@@ -247,8 +247,12 @@ async function yearTold({ db, personId, today }: ToolContext, year: number) {
       sourceId: s.id, kind: s.kind, name: s.name, startDate: s.startDate, endDate: s.endDate, monthlyPay: ringgit(s.monthlySen),
       totalForYear: ringgit(s.sen), totalIs: s.basis,
       entered: { total: ringgit(s.figures.totalSen), pcb: ringgit(s.figures.pcbSen), epf: ringgit(s.figures.epfSen), socso: ringgit(s.figures.socsoSen) },
-      payments: s.events.map(e => ({ kind: e.kind, label: e.label, date: e.date, amount: ringgit(e.amountSen) })),
+      payments: s.events.map(e => ({ kind: e.kind, label: e.label, date: e.date, amount: ringgit(e.amountSen), ...(e.documentId ? { from: 'a bank transfer the person accepted', documentId: e.documentId } : {}) })),
+      ...(s.basis === 'entered' && s.entriesSen !== null && s.entriesSen !== s.sen ? { paymentsAddUpTo: ringgit(s.entriesSen), note: 'the total the person typed is used, not the payments' } : {}),
     })),
+    moneyReceivedNotSorted: view.transfers.count
+      ? { transfers: view.transfers.count, total: ringgit(view.transfers.sen), payers: view.transfers.payers, is: 'not income until the person says what it is on the Income page', largestPayer: view.transfers.largest?.payer ?? null }
+      : null,
     children: children.map(c => ({ childId: c.id, name: c.name, birthDate: c.birthDate, education: c.education, sharePercent: c.shares[personId] ?? 0 })),
     claims: view.claims.map(c => ({
       claimId: c.id, code: c.code, name: c.name, label: c.note, amount: ringgit(c.amountSen), for: c.claimant, childId: c.childId,

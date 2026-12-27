@@ -93,7 +93,7 @@ After a year ends, Home keeps opening on that year until you mark it as filed or
 
 1. Open **Add**.
 2. Press **Take a photo** or **Choose files**. You can choose several files at once. On a computer, when the receipt or PDF is on your phone, press **Add from your phone** instead. See [Add from your phone](#add-from-your-phone).
-3. Open the document in **Records**. Under **What is it?**, choose **Receipt**, **Income**, **Tax payment** or **Other**. **Tax payment** is for proof of tax you paid to LHDN, such as a PCB or CP500 payment receipt.
+3. Open the document in **Records**. Under **What is it?**, choose **Receipt**, **Income**, **Tax payment**, **Money received** or **Other**. **Tax payment** is for proof of tax you paid to LHDN, such as a PCB or CP500 payment receipt. **Money received** is a bank's notice that a transfer reached your account. Relio chooses it by itself when it can read such a notice, in a file you add here or in Chat, and it is [not income until you say so](#side-work-paid-by-bank-transfer).
 4. Check **From**, **Date on it**, **Total** and **Tax year**, then press **Save details**. This saves the document details only.
 5. For a receipt, check **Tax relief**. A confirmed claim shows, for example, **Counts under Lifestyle · RM 25** or **Not counted · Lifestyle · RM 25**. A line under it gives the reason when there is one, such as "Needs an answer before it counts", "Counts only if it is for your child" or "This relief is at its limit". Press the claim to open it.
    - To start a new claim, press **Claim a relief with this** under **Not used for a relief yet**.
@@ -184,6 +184,7 @@ What to know about the key:
 | **All** | Every document, and your income entries such as pay changes and bonuses |
 | **Receipts** | Receipts, whether a relief uses them or not |
 | **Payslips** | Payslips, EA forms and other proof of income |
+| **Money received** | A bank's notices of transfers into your account, with the payers still to sort above the list. See [Side work paid by bank transfer](#side-work-paid-by-bank-transfer) |
 | **Tax payments** | Proof of tax paid to LHDN: what you marked as **Tax payment**, and anything from LHDN that you have not marked as a receipt or as income and that no claim uses |
 | **Other** | Anything you marked as **Other** |
 
@@ -196,6 +197,7 @@ A chip with nothing under it is left out. Under **Receipts**, a second row has o
 | **Sort this** | Open it and choose what it is under **What is it?**, or [let AI sort several at once](#find-a-document) |
 | **No relief yet** | A receipt no claim uses. Open it and press **Claim a relief with this**, or mark it as **Other** if it is not for a relief. Bills you get every month can be [claimed together](#bills-you-claim-the-same-way) |
 | **Confirm claim** | A suggested claim is waiting. Open it, check the claim and press **Confirm**, or [confirm several together](#confirm-suggested-claims) on Home |
+| **Say what it is** | Money received that nobody has sorted. Open **Money received**, or the Income page, and answer for its payer: side work, pay from a job, or not income |
 | **File damaged** | Add the same file again from the original, or restore a backup |
 | **Possible duplicate · 2 copies** | It looks like another document you have. Open it and say which to keep. The copies of one bill are listed together and only the first carries this mark, with how many there are. The others say **Another copy**. See [Possible duplicates](#possible-duplicates) |
 
@@ -326,7 +328,7 @@ Open it and press **Move to bin**. It stays in the bin for 30 days and is then d
 
 ## Find documents in your email
 
-This is optional. Relio can look through a mailbox every hour for payslips, receipts, donations, and insurance and tax statements, then ask which to keep. It works with any mailbox that allows IMAP.
+This is optional. Relio can look through a mailbox every hour for payslips, receipts, donations, insurance and tax statements, and [money received from a bank](#money-received-from-a-bank), then ask which to keep. It works with any mailbox that allows IMAP.
 
 1. In **Settings → Documents**, press **Email** to connect your first mailbox. If you already have one, open **Email** and press **Connect another mailbox**.
 2. If you have added your spouse, choose whose mailbox it is. What it finds goes to that person's records.
@@ -371,6 +373,18 @@ When more than one year is waiting, each year's heading has a tick box and says 
 - When files go to another year's records than this one, the message says how many went to each: "12 files to 2025, 30 to 2026".
 - **Undo**, in the message that appears, puts everything back as it was.
 - **Skip this sender**, inside an email, sets aside everything from that address, now and later. To undo it, open **Settings → Documents → Email**, press the mailbox and choose **Show again**.
+
+### Money received from a bank
+
+If you are paid by bank transfer, such as for part-time or freelance work, the bank's email is the only record of it. Relio picks out emails that say money came in: a credit advice (such as "DFT IBG CREDIT ADVICE"), "has been credited to your account", "funds received", "you have received RM", DuitNow, IBG, GIRO, RENTAS and telegraphic transfers coming in, a remittance or payment advice, and the same in Malay ("makluman kredit", "wang masuk", "telah dikreditkan"). Money going out, debit advices, TAC and OTP codes, card payments, statements and loan notices are left alone. Payslips and tax letters are still found as what they are.
+
+From the attached PDF, or the email's own words when there is no PDF, your own server reads **who paid, how much, the day it was credited and the reference**. A notice read in full this way is not sent to your AI service. Of the account the money reached, only the **last 4 digits** are kept and shown ("•••• 3344"), in Relio's fields and in the text it stores and shows. The bank's own PDF is kept as it arrived, so opening that file shows what the bank printed.
+
+On the list of emails, money received is **grouped by payer**: "Contoso Digital Sdn Bhd · 6 transfers" with their total. A notice the bank sent twice says "Same as another notice, counted once" and is left out of the total. Keep them like any other email.
+
+**Keeping them adds nothing to your income.** A transfer can be a refund, a loan or your own money. The message after keeping has **Say what they are**, which opens [Income](#side-work-paid-by-bank-transfer), where you answer once for each payer.
+
+**Mail from before this was added.** When Relio is upgraded to a version that finds money received, every connected mailbox is checked once more for it, for the years it has already been through. You press nothing: it runs with the hourly checks, after new mail, and **Settings → Documents → Email** says which years are being checked. Only subject lines and file names are listed again. An email is opened only if it now looks like money received and is not already on your list, kept or set aside, so nothing is fetched twice and nothing you decided is asked again. What it finds shows on Home as emails to look at, as usual.
 
 ### Files that need a password
 
@@ -515,6 +529,31 @@ What to know:
 - **Equipment is not a cost.** A laptop, camera or other thing you keep using is claimed another way (capital allowance), which Relio does not work out. Entering it as a cost makes the loss too big.
 - **What is left of a loss** after it uses up the year's income can be set against business income in later years. Relio does not do this for you, so keep the figure.
 - If you have no amounts yet, save it without any. Relio will ask later.
+
+### Side work paid by bank transfer
+
+When you keep a bank's notice of [money received](#money-received-from-a-bank), or add one yourself under **Add**, it shows on **Income** under **Money received**, and Home says how many transfers there are to sort. Nothing is income until you say so.
+
+![Money received on the Income page, one payer open](images/income-transfers.png)
+
+Transfers are grouped by payer, and you are asked **once for each payer**: "What is the money from Contoso Digital Sdn Bhd?"
+
+- **Income from side work.** Freelance or part-time work. Choose the side work it belongs to, or **New side work**, which is named after the payer (you can change the name) and asks whether you do it regularly, as for any [side work](#side-gigs-and-freelance-work). Each transfer becomes a payment dated the day it was credited.
+- **Pay from a job.** Your salary reaching the bank. The notice is kept with the job as proof and **adds nothing**: that pay is already counted from your monthly pay, payslips or EA form, so the same money is never counted twice.
+- **Not income.** A refund, a gift, a loan, or your own money moved between accounts. It stays in Records and is not counted.
+
+Untick any transfer that is different, then press the one button: **Add 6 transfers as income · RM 2,784**, **Keep 6 transfers as proof of pay** or **Mark 6 transfers as not income**. The message that follows has **Undo**, which puts them back to waiting and removes a side work it had just added.
+
+- **Your answer is remembered for that payer.** Their later transfers arrive as "Suggested · same payer as before" and come first on the list. They still wait for your press, and **Change** asks again. Nothing is ever added by itself.
+- **One transfer that is different.** Press a transfer to open it. You can see its date, reference and the last 4 digits of the account, open its document, and give that one transfer its own answer, or press **Ask me again** to put it back to waiting. What you said about the payer stays for the rest. Sorted transfers are under **Money received, sorted**.
+- **A payer that could not be read** is asked about each time. Open the transfer's document in Records and type who paid under **From**. A transfer whose **amount or date was not read**, such as one in another currency, cannot be added as income until you type them there.
+- **The same notice twice**, such as an email and its reminder, is marked as a [possible duplicate](#possible-duplicates) and counted once.
+- **The date decides the year**: a transfer credited on 1 January counts in the new year.
+- If you change a kept notice's amount or date in Records, its payment follows. Moving the document to the bin removes its payment.
+
+On the income's card, the payments are listed **by month** under **From bank transfers**. Press a month to see its transfers, and press one to open its document. The year's amount is their sum, unless you typed a total: then the card says "6 transfers add up to RM 2,784; you entered RM 3,000" and your total is used until you press **Use the transfers**, which you can undo.
+
+Relio reads single notices of money received. **A full bank statement is not imported**: it is kept as a document, and its lines are not turned into transfers.
 
 ### Other income
 
@@ -958,6 +997,7 @@ The reply shows one list. Each row says what was found in one line, with the num
 | Claims from before your family changed | Claims answered "Me" before you had a spouse or a child. See [When you marry or have a child](#when-you-marry-or-have-a-child) |
 | A relief your spouse should claim | A relief either of you can claim saves more tax on the other's return |
 | Repeat bill with a month missing | An issuer billed you in four months or more, and one or two months in between have no bill |
+| Money received not sorted | Notices of money received are waiting for you to say whether they are income. See [Side work paid by bank transfer](#side-work-paid-by-bank-transfer) |
 | Income with no amount | A job or side income has no amount for the year |
 | Payslips that belong to no job | Payslips have been read for an employer you have no job for, so none of their pay counts. See [Add your income](#add-your-income) |
 | Side work not marked regular or one-off | This decides whether you file Form B or BE |

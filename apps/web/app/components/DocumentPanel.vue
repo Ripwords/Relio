@@ -113,7 +113,7 @@ const choice = computed(() => copies.length ? duplicateChoice(item, copies) : nu
 /** One solid button at a time: settle the copies, else confirm what waits or start the first claim, else save. */
 const primary = computed(() => choice.value && choice.value.action !== 'none' ? 'duplicate' : relief.value?.lead ?? 'save')
 const several = computed(() => copies.length > 1)
-const what = computed(() => item.kind === 'income' ? 'pay document' : 'bill')
+const what = computed(() => item.kind === 'income' ? 'pay document' : item.kind === 'transfer' ? 'notice' : 'bill')
 /** The copies a confirmed claim uses, with what for. They are the ones that stay, so they are named first. */
 const claimedFor = computed(() => {
   const to = choice.value
@@ -311,9 +311,10 @@ async function different(others: DocumentItem[]): Promise<void> {
       </section>
       <form ref="fields" class="space-y-4" @submit.prevent="act(save, 'Saved')">
         <UFormField label="What is it?">
-          <URadioGroup v-model="form.kind" orientation="horizontal" :ui="{ fieldset: 'flex-wrap gap-y-2' }" :items="[{ label: 'Receipt', value: 'receipt' }, { label: 'Income', value: 'income' }, { label: 'Tax payment', value: 'tax' }, { label: 'Other', value: 'other' }]" />
+          <URadioGroup v-model="form.kind" orientation="horizontal" :ui="{ fieldset: 'flex-wrap gap-y-2' }" :items="[{ label: 'Receipt', value: 'receipt' }, { label: 'Income', value: 'income' }, { label: 'Tax payment', value: 'tax' }, { label: 'Money received', value: 'transfer' }, { label: 'Other', value: 'other' }]" />
         </UFormField>
         <p v-if="form.kind === 'tax'" class="text-sm text-muted">Proof of tax paid, never a relief.</p>
+        <p v-else-if="form.kind === 'transfer'" class="text-sm text-muted">A notice that money reached your bank account. It is not income until you say so.</p>
         <UFormField label="From"><UInput v-model="form.vendor" class="w-full" maxlength="120" placeholder="Shop, clinic or employer" /></UFormField>
         <div class="grid gap-4 sm:grid-cols-2">
           <UFormField label="Date on it"><UInput v-model="form.documentDate" type="date" class="w-full" /></UFormField>
@@ -358,6 +359,14 @@ async function different(others: DocumentItem[]): Promise<void> {
             <UButton label="Use as proof" color="neutral" variant="outline" :disabled="!claimId" :loading="busy" @click="claimId && useAsProof({ claimId })" />
           </div>
         </details>
+      </section>
+      <section v-if="item.transfer" class="space-y-3 border-t border-default pt-4">
+        <h3 class="text-sm font-medium text-default">Money received</h3>
+        <p v-if="item.transfer.reference || item.transfer.accountLast4" class="text-sm wrap-anywhere text-muted">{{ [item.transfer.reference ? `Reference ${item.transfer.reference}` : '', item.transfer.accountLast4 ? `to account •••• ${item.transfer.accountLast4}` : ''].filter(Boolean).join(' · ') }}</p>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p class="min-w-0 font-medium text-highlighted [overflow-wrap:anywhere]">{{ item.transfer.what ? answerWords({ what: item.transfer.what, sourceId: item.transfer.sourceId, sourceName: null }, view.sources) : 'Not counted. Nobody has said what this money is.' }}</p>
+          <UButton :to="{ path: '/income', hash: '#received' }" :label="item.transfer.what ? 'Change' : 'Say what it is'" color="neutral" variant="outline" />
+        </div>
       </section>
       <section v-if="income" class="space-y-3 border-t border-default pt-4">
         <h3 class="text-sm font-medium text-default">Income</h3>

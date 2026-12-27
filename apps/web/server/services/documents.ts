@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { findRelief } from '@relio/tax-rules'
 import { and, desc, eq, inArray, isNotNull, isNull, lt, notExists, notInArray, sql } from 'drizzle-orm'
 import type { Db } from '../../db/client'
-import { claims, deletionLog, documentDistinct, documentLinks, documentPay, documents, holds, incomeSources, type TypedField } from '../../db/schema'
+import { claims, deletionLog, documentDistinct, documentLinks, documentPay, documents, holds, incomeEvents, incomeSources, transfers, type TransferWhat, type TypedField } from '../../db/schema'
 import { BIN_AT_ONCE, copiesOf, pairOf } from '../../shared/duplicates'
 import { TAX_OFFICE, issuerKey, issuerNames } from '../../shared/issuer'
 import { roleOf, type RecordRole } from '../../shared/records'
@@ -136,7 +136,24 @@ export async function saveDetails(db: Db, vault: Vault, id: string, details: Doc
     }
     if (personId && personId !== row.personId) await detach(tx, id)
     await tx.update(documents).set({ ...patch, ...(personId ? { personId } : {}), typedFields: [...typed] }).where(eq(documents.id, id))
+    if (row.kind === 'transfer') await followTransfer(tx, id, { ...row, ...patch }, !!personId && personId !== row.personId)
   })
+}
+
+/**
+ * Keeps a payment that was accepted from a notice of money received true to the notice: a corrected amount or day is the payment's too.
+ * Once the document is no longer money received, has no amount or day left, or is someone else's, the payment is taken away and it waits again.
+ */
+async function followTransfer(tx: Tx, id: string, now: Pick<Row, 'kind' | 'totalSen' | 'documentDate'>, moved: boolean): Promise<void> {
+  if (now.kind === 'transfer' && now.totalSen && now.documentDate && !moved) {
+    await tx.update(incomeEvents).set({ amountSen: now.totalSen, date: now.documentDate }).where(eq(incomeEvents.documentId, id))
+    return
+  }
+  const [paid] = await tx.select({ id: incomeEvents.id }).from(incomeEvents).where(eq(incomeEvents.documentId, id))
+  if (now.kind === 'transfer' && !moved && !paid) return
+  await tx.delete(incomeEvents).where(eq(incomeEvents.documentId, id))
+  await tx.delete(documentLinks).where(and(eq(documentLinks.documentId, id), isNotNull(documentLinks.sourceId)))
+  await tx.update(transfers).set({ what: null, sourceId: null, decidedAt: null }).where(eq(transfers.documentId, id))
 }
 
 /** Claims and income belong to one person, so a document that moves to another leaves them behind. */
@@ -187,6 +204,8 @@ export interface DocumentItem {
   sources: { id: string, name: string }[]
   /** The figures last read from a payslip or EA form. Null for anything that is not income. */
   pay: Omit<typeof documentPay.$inferSelect, 'documentId' | 'readAt'> | null
+  /** For a notice of money received: what else it says, and what the person accepted it as. Null for anything else. */
+  transfer: { reference: string | null, accountLast4: string | null, what: TransferWhat | null, sourceId: string | null } | null
   /** What it is to the person: what it proves, or what it still needs from them. */
   role: RecordRole
   /** The reliefs its claims are under, each once, as the year's rules name them. */
@@ -205,6 +224,9 @@ export interface DocumentItem {
 const plainMoney = new Intl.NumberFormat('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 export const listDocuments = (db: Tx, vault: Vault, filter: DocumentFilter): Promise<DocumentItem[]> => list(db, vault, filter)
+
+/** These documents of a person, whatever year each is filed under, as Records lists them. */
+export const documentsById = (db: Tx, personId: string, ids: readonly string[]): Promise<DocumentItem[]> => ids.length ? list(db, null, { personId, ids }) : Promise.resolve([])
 
 /** One year of a person's documents as Records lists them. Nothing is searched, so nothing is decrypted. */
 export const documentsIn = (db: Tx, personId: string, year: number): Promise<DocumentItem[]> => list(db, null, { personId, year })
@@ -242,6 +264,10 @@ async function list(db: Tx, vault: Vault | null, filter: DocumentFilter): Promis
     .where(inArray(documentLinks.documentId, rows.map(r => r.id)))
   const payOf = new Map((await db.select().from(documentPay).where(inArray(documentPay.documentId, kept.filter(r => r.kind === 'income').map(r => r.id))))
     .map(({ documentId, readAt: _, ...figures }) => [documentId, figures]))
+  const received = kept.filter(r => r.kind === 'transfer').map(r => r.id)
+  const transferOf = new Map((received.length ? await db.select().from(transfers).where(inArray(transfers.documentId, received)) : [])
+    // One whose income was removed since is waiting again.
+    .map(({ documentId, reference, accountLast4, what, sourceId }) => [documentId, { reference, accountLast4, ...(what !== null && what !== 'none' && sourceId === null ? { what: null, sourceId: null } : { what, sourceId }) }]))
   const rulesOf = new Map(await Promise.all([...new Set(rows.map(r => r.year))].map(async year => [year, await rulesIn(db, year)] as const)))
   const reliefName = (year: number, code: string): string => {
     const rules = rulesOf.get(year)
@@ -277,6 +303,7 @@ async function list(db: Tx, vault: Vault | null, filter: DocumentFilter): Promis
       claims: own.flatMap(l => (l.claimId && l.code && l.status ? [{ id: l.claimId, code: l.code, status: l.status }] : [])),
       sources: own.flatMap(l => (l.sourceId && l.sourceName ? [{ id: l.sourceId, name: l.sourceName }] : [])),
       pay: payOf.get(r.id) ?? null,
+      transfer: r.kind === 'transfer' ? transferOf.get(r.id) ?? { reference: null, accountLast4: null, what: null, sourceId: null } : null,
       issuer: key ? { key, name: issuers.get(key) ?? key } : null,
     }
     return { ...item, role: roleOf(item), reliefs: [...new Set(item.claims.map(c => c.code))].map(code => ({ code, name: reliefName(r.year, code) })) }
@@ -289,7 +316,7 @@ async function list(db: Tx, vault: Vault | null, filter: DocumentFilter): Promis
     .innerJoin(documents, eq(documents.id, documentDistinct.a)).where(eq(documents.personId, filter.personId))
   const copies = copiesOf(kept.map((r) => {
     const key = issuerKey(from(r))
-    return { id: r.id, kind: r.kind, documentDate: r.documentDate, totalSen: r.totalSen, issuer: key ? { key } : null, pay: payOf.get(r.id) ?? null }
+    return { id: r.id, kind: r.kind, documentDate: r.documentDate, totalSen: r.totalSen, issuer: key ? { key } : null, pay: payOf.get(r.id) ?? null, reference: transferOf.get(r.id)?.reference ?? null }
   }), different.map(({ a, b }) => [a, b] as const))
   return listed.map(item => ({ ...item, duplicateOf: copies.get(item.id) ?? [] }))
 }
@@ -321,6 +348,13 @@ export async function takeBackDocuments(tx: Tx, ids: string[]): Promise<void> {
   if (!ids.length) return
   const linked = tx.select({ id: documentLinks.claimId }).from(documentLinks).where(inArray(documentLinks.documentId, ids))
   await tx.delete(claims).where(and(eq(claims.status, 'suggested'), inArray(claims.id, linked)))
+  // Money received that was accepted from them goes back too: the payments it became, the proof it was attached as, and the answer itself.
+  const received = (await tx.select({ id: transfers.documentId }).from(transfers).where(inArray(transfers.documentId, ids))).map(t => t.id)
+  if (received.length) {
+    await tx.delete(incomeEvents).where(inArray(incomeEvents.documentId, received))
+    await tx.delete(documentLinks).where(and(inArray(documentLinks.documentId, received), isNotNull(documentLinks.sourceId)))
+    await tx.update(transfers).set({ what: null, sourceId: null, decidedAt: null }).where(inArray(transfers.documentId, received))
+  }
   await tx.update(documents).set({ binnedAt: new Date() }).where(inArray(documents.id, ids))
 }
 

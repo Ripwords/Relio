@@ -90,6 +90,9 @@ const partial = computed(() => sources.value.some(s => s.basis === 'unknown'))
       <p class="mt-1 text-sm text-muted">Your payslips show {{ view.jobOffers.length === 1 ? 'a job that is' : 'jobs that are' }} not recorded here. Add one and its pay, rises, bonuses and tax come from them. Nothing counts until you press, and you can undo it.</p>
       <JobOffers class="mt-3" :offers="view.jobOffers" :person-id="scope.person.value.id" :today="scope.today.value" :solid="!sources.length" />
     </section>
+    <!-- Money received leads while any of it waits: saying what it is can add an income, so it comes before the list of them. -->
+    <TransferGroups :person-id="scope.person.value.id" :year="view.year" :sources="sources" />
+
     <div v-if="!sources.length" class="flex flex-col items-start gap-4">
       <p class="text-muted">{{ view.jobOffers.length ? 'Or add each job, side gig and freelance project yourself.' : 'Add each job, side gig and freelance project, and Relio adds them together.' }}</p>
       <UButton :label="view.jobOffers.length ? 'Add income another way' : 'Add income'" size="lg" :color="view.jobOffers.length ? 'neutral' : 'primary'" :variant="view.jobOffers.length ? 'outline' : 'solid'" @click="openAdd('add')" />

@@ -1,8 +1,9 @@
 import { filePremium, rulesFor, type Insured, type PremiumKind } from '@relio/tax-rules'
 import { and, eq, isNotNull } from 'drizzle-orm'
 import type { Db } from '../../db/client'
-import { claims, documentLinks, documentPay, documents, type PayForm } from '../../db/schema'
+import { claims, documentLinks, documentPay, documents, transfers, type PayForm } from '../../db/schema'
 import type { AskModel, ModelAnswer } from '../lib/ask-model'
+import { creditIn, maskAccounts, type CreditRead } from '../lib/credit-text'
 import { photoForReader } from '../lib/photo'
 import { pdfLock } from '../lib/pdf-text'
 import { TAX_OFFICE, issuerKey } from '../../shared/issuer'
@@ -61,8 +62,11 @@ export async function readDocument(db: Db, vault: Vault, id: string, today: stri
   }
   const details = receiptDetails(contents.text, today)
   const text = contents.text.trim()
+  const credit = creditIn(text, today)
   await db.transaction(async (tx) => {
     const row = await lockDocument(tx, id)
+    // Money received, unless the person already said it is something else.
+    if (credit && (row.kind === null || row.kind === 'transfer')) return keepCredit(tx, vault, row, credit, today, text)
     const documentDate = row.documentDate ?? details.documentDate
     await updateDocument(tx, vault, id, {
       year: await yearFor(tx, row, { documentDate }, today),
@@ -72,6 +76,43 @@ export async function readDocument(db: Db, vault: Vault, id: string, today: stri
       ...(text ? { readText: text } : {}),
     })
   })
+}
+
+/**
+ * Files a document as money received, with what its notice says: who paid, how much and when become the document's own details,
+ * which the person can correct, and anything they typed stays. The text is kept with every account number cut to its last four digits.
+ * Nothing is counted: it waits for the person to say what the money is.
+ */
+async function keepCredit(tx: Tx, vault: Vault, row: Row, credit: CreditRead, today: string, text?: string): Promise<void> {
+  const kept = <F extends 'vendor' | 'documentDate' | 'totalSen'>(field: F, read: Row[F]): Row[F] => row.typedFields.includes(field) ? row[field] ?? read : read ?? row[field]
+  const documentDate = kept('documentDate', credit.creditedOn)
+  await updateDocument(tx, vault, row.id, {
+    kind: 'transfer', vendor: kept('vendor', credit.payer), totalSen: kept('totalSen', credit.amountSen), documentDate,
+    year: await yearFor(tx, row, { documentDate }, today),
+    ...(text ? { readText: maskAccounts(text) } : {}),
+  })
+  const read = { reference: credit.reference, accountLast4: credit.accountLast4 }
+  // A later reading that finds less leaves what the last one found.
+  const set = Object.fromEntries(Object.entries(read).filter(([, value]) => value !== null))
+  await tx.insert(transfers).values({ documentId: row.id, ...read }).onConflictDoUpdate({ target: transfers.documentId, set: { documentId: row.id, ...set } })
+}
+
+/**
+ * Files a document kept from an email that was sorted as money received, when reading the file itself did not say so: an email with
+ * no file, or a file with nothing to read. What the email said fills only what is still empty.
+ */
+export async function fileAsCredit(db: Db, vault: Vault, id: string, credit: CreditRead, today: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    const row = await lockDocument(tx, id)
+    if (row.kind !== null && row.kind !== 'transfer') return
+    await keepCredit(tx, vault, row, { ...credit, payer: row.vendor ?? credit.payer, amountSen: row.totalSen ?? credit.amountSen, creditedOn: row.documentDate ?? credit.creditedOn }, today)
+  })
+}
+
+/** Whether a document is money received with nothing left for a reading to find. An AI service has nothing to add to it, so it is not sent one. */
+export async function isReadCredit(db: Db, id: string): Promise<boolean> {
+  const row = await rowOf(db, id)
+  return row.kind === 'transfer' && !!row.totalSen && row.documentDate !== null && row.vendor !== null
 }
 
 /** Every way of adding a document ends here: keep it, then read what this server can read by itself. */
@@ -200,6 +241,13 @@ export async function readWithProvider(db: Db, vault: Vault, id: string, ask: As
     const readAs = insurance && answer.kind === 'other' ? 'receipt' : answer.kind
     // What the tax office sends is proof of tax paid, never something bought. Only the person can say it is a receipt.
     const kind = row.kind ?? (readAs === 'receipt' && issuerKey(vendor) === TAX_OFFICE ? 'tax' : readAs)
+    if (kind === 'transfer') {
+      // Who issued a bank's notice is the bank. The payer is who the money came from, and what this server read by itself stays.
+      const last4 = answer.credit?.accountLast4?.replace(/\D/g, '').slice(-4) ?? ''
+      const credit = { payer: answer.credit?.payer?.trim().slice(0, 120) || null, amountSen: read.totalSen, creditedOn: read.documentDate, reference: answer.credit?.reference?.trim().slice(0, 120) || null, accountLast4: last4.length === 4 ? last4 : null }
+      await keepCredit(tx, vault, before, { ...credit, payer: before.vendor ?? credit.payer, amountSen: before.totalSen ?? credit.amountSen, creditedOn: before.documentDate ?? credit.creditedOn }, today)
+      return { year: (await lockDocument(tx, id)).year, kind, code: null, claimIds: [], unfiled: [], premiums: [], pay: null }
+    }
     await updateDocument(tx, vault, id, { year: row.year, vendor, documentDate, totalSen, kind })
 
     const pay = payIn(answer)
