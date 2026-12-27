@@ -1,4 +1,4 @@
-import { day, shortDay } from './format'
+import { day, plural, shortDay } from './format'
 import type { listFinds } from '~~/server/services/mailboxes'
 import type { MailWhat } from '~~/shared/mail'
 
@@ -38,11 +38,47 @@ export function groupEmails(finds: EmailItem[]): EmailGroup[] {
   return groups.sort((a, b) => b.year - a.year || place(a) - place(b) || (b.totalSen ?? 0) - (a.totalSen ?? 0) || a.title.localeCompare(b.title))
 }
 
+export interface EmailYear { year: number, heading: string | null, groups: EmailGroup[], finds: EmailItem[], /** What its groups are and how many each holds, for a year that is folded. */ summary: string }
+
 /** The groups of each year, newest first. A year gets a heading unless everything waiting is from this year. */
-export function emailYears(groups: EmailGroup[], thisYear: number): { year: number, heading: string | null, groups: EmailGroup[] }[] {
+export function emailYears(groups: EmailGroup[], thisYear: number): EmailYear[] {
   const years = [...Map.groupBy(groups, g => g.year)]
   const plain = years.length === 1 && years[0]?.[0] === thisYear
-  return years.map(([year, own]) => ({ year, heading: plain ? null : String(year), groups: own }))
+  return years.map(([year, own]) => ({
+    year, heading: plain ? null : String(year), groups: own, finds: own.flatMap(g => g.finds),
+    summary: own.map(g => `${g.title} ${g.finds.length}`).join(', '),
+  }))
+}
+
+/** The tick box of a group or a year, and how many of its emails are ticked. */
+export function ticksOf(finds: EmailItem[], unticked: ReadonlySet<string>): { box: boolean | 'indeterminate', count: string } {
+  const ticked = finds.filter(f => !unticked.has(f.id)).length
+  if (ticked === finds.length) return { box: true, count: plural(ticked, 'email') }
+  return { box: ticked ? 'indeterminate' : false, count: `${ticked} of ${finds.length} ticked` }
+}
+
+/** Ticks or unticks all of these, and leaves every other email as it was. */
+export function tickAll(unticked: ReadonlySet<string>, finds: EmailItem[], on: boolean): Set<string> {
+  const next = new Set(unticked)
+  for (const { id } of finds) {
+    if (on) next.delete(id)
+    else next.add(id)
+  }
+  return next
+}
+
+/** With several years waiting only the newest is open, so that the page is not hundreds of rows long. What someone opened or folded stays that way. */
+export const openYear = (years: EmailYear[], year: number, chosen: ReadonlyMap<number, boolean>): boolean => chosen.get(year) ?? year === years[0]?.year
+
+/** What the one button does: which emails it keeps, which it sets aside, and how it says so. */
+export function emailDecision(years: EmailYear[], unticked: ReadonlySet<string>): { keep: string[], aside: string[], label: string } {
+  const ids = (finds: EmailItem[], ticked: boolean): string[] => finds.filter(f => unticked.has(f.id) !== ticked).map(f => f.id)
+  const keep = years.flatMap(y => ids(y.finds, true))
+  const from = years.filter(y => ids(y.finds, true).length)
+  // One year waiting is already named by the page, or needs no name at all.
+  const where = years.length < 2 ? '' : from.length === 1 ? ` from ${from[0]?.year}` : ` from ${from.length} years`
+  const aside = years.flatMap(y => ids(y.finds, false))
+  return { keep, aside, label: decisionLabel(keep.length, aside.length, where) }
 }
 
 export const senderLabel = (find: EmailItem): string => find.vendor ?? find.senderName ?? find.sender
@@ -55,7 +91,7 @@ export const emailLines = (find: EmailItem, thisYear = yearOf(find)): { lead: st
     : { lead: senderLabel(find), detail: `${yearOf(find) === thisYear ? shortDay(find.sentOn) : day(find.sentOn)} · ${subject}` }
 }
 
-export function decisionLabel(keep: number, aside: number): string {
-  if (!aside) return `Keep ${keep}`
-  return keep ? `Keep ${keep}, set aside ${aside}` : `Set aside ${aside}`
+export function decisionLabel(keep: number, aside: number, where = ''): string {
+  if (!aside) return `Keep ${keep}${where}`
+  return keep ? `Keep ${keep}${where}, set aside ${aside}` : `Set aside ${aside}`
 }

@@ -14,16 +14,8 @@ const more = computed(() => {
   const locked = hidden.filter(f => f.locked).length
   return `Show ${hidden.length} more${locked ? `, ${locked} locked` : ''}`
 })
-const ticked = computed(() => group.finds.filter(f => !unticked.value.has(f.id)).length)
-const headBox = computed(() => ticked.value === group.finds.length ? true : ticked.value ? 'indeterminate' : false)
-function tick(finds: EmailItem[], on: boolean): void {
-  const next = new Set(unticked.value)
-  for (const { id } of finds) {
-    if (on) next.delete(id)
-    else next.add(id)
-  }
-  unticked.value = next
-}
+const headBox = computed(() => ticksOf(group.finds, unticked.value).box)
+const tick = (finds: EmailItem[], on: boolean): void => { unticked.value = tickAll(unticked.value, finds, on) }
 </script>
 
 <template>
@@ -32,7 +24,8 @@ function tick(finds: EmailItem[], on: boolean): void {
       <label class="flex size-11 shrink-0 cursor-pointer items-center justify-center"><UCheckbox :model-value="headBox" :disabled="busy" :aria-label="`Tick all in ${name}`" @update:model-value="on => tick(group.finds, on === true)" /></label>
       <div class="min-w-0 grow pt-2.5 pl-2">
         <div class="flex items-baseline justify-between gap-3">
-          <h2 class="min-w-0 font-semibold text-highlighted">{{ group.title }} <span class="font-normal text-muted">{{ group.finds.length }}</span></h2>
+          <!-- The number stays with the last word of the name, so that it never stands alone on a second line. -->
+          <component :is="namedYear ? 'h3' : 'h2'" class="min-w-0 font-semibold text-highlighted">{{ group.title }}&nbsp;<span class="font-normal text-muted tabular-nums">{{ group.finds.length }}</span></component>
           <span v-if="group.totalSen !== null && group.finds.length > 1" class="shrink-0 font-semibold whitespace-nowrap text-highlighted tabular-nums">{{ rm(group.totalSen) }}</span>
         </div>
         <p class="text-sm text-muted">{{ group.hint }}</p>
