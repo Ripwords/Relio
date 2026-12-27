@@ -5,7 +5,8 @@ import { todayInMalaysia } from '../../../services/common'
 
 export default defineEventHandler(async (event) => {
   const message = await bodyOf(event, zSendMessage)
-  const using = { db: getDb(), vault: vault(), service: await requireReader(), today: todayInMalaysia() }
+  const db = getDb()
+  const using = { db, vault: vault(), service: await requireReader(), today: todayInMalaysia(), backup: () => backupNow(db) }
   return createUIMessageStreamResponse({
     stream: await sendMessage(using, idOf(event), message),
     headers: { 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' },

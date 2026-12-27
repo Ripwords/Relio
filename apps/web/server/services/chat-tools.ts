@@ -8,6 +8,8 @@ import { isError } from 'h3'
 import { z } from 'zod/v4'
 import type { Db } from '../../db/client'
 import { claims, documentLinks, documents, people } from '../../db/schema'
+import { CHECK_KINDS, ITEMS_TOLD, checksSummary, nothingFound, type ChecksResult, type Finding } from '../../shared/checks'
+import { noIdeas, savingsTotal, type Savings } from '../../shared/savings'
 import type { ClaimsResult, ClaimSuggestion, DocumentResult, Done, IncomeChange, IncomeResult, NewIncome, NotCounted, ToolProblem } from '../../shared/chat'
 import { claimantsFor, claimHousehold } from '../../shared/claimants'
 import { ReadingFailed } from '../lib/ai-service'
@@ -15,6 +17,7 @@ import type { AskModel } from '../lib/ask-model'
 import { senFrom } from '../lib/receipt-text'
 import { describeError } from '../utils/describe-error'
 import { decryptText } from '../utils/encryption'
+import type { BackupState } from './backup-status'
 import { addClaim, checkClaimable, householdForClaims, type ClaimRow } from './claims'
 import { refuse } from './common'
 import type { Vault } from './documents'
@@ -23,6 +26,8 @@ import type { ChildInYear } from './people'
 import { readWithProvider } from './reading'
 import { offReason, rulesOrRefuse } from './rules'
 import { claimChoices, claimNames, yearView } from './year'
+import { checkYear } from './year-checks'
+import { savingsFor } from './year-savings'
 
 export interface ToolContext {
   db: Db
@@ -35,6 +40,8 @@ export interface ToolContext {
   files: ReadonlyMap<string, string>
   /** Claims whose cards are in this chat. */
   shown: Set<string>
+  /** How the last backup went, asked only when a year is checked. Left out where there is no backup to ask about. */
+  backup?: () => Promise<BackupState>
 }
 
 /** Insurance is split by rules, so it is never filed from an amount alone. */
@@ -261,6 +268,16 @@ async function yearTold({ db, personId, today }: ToolContext, year: number) {
   }
 }
 
+/** What the model is told of a check: each finding with a few of the things it is about, and how many more there are. */
+const findingsTold = (year: number, findings: Finding[]) => ({
+  year,
+  summary: findings.length ? checksSummary(findings) : nothingFound(year),
+  findings: findings.map(({ kind, severity, title, detail, items, action }) => ({
+    kind, severity, title, detail, about: items.slice(0, ITEMS_TOLD).map(i => i.label), more: Math.max(0, items.length - ITEMS_TOLD), solvedAt: action.label,
+  })),
+  note: 'The page already lists every finding with its link, most urgent first. Do not repeat the list. Nothing was changed.',
+})
+
 /** The text cannot close its own tags, so what follows them is never taken for the app's words. */
 const asData = (text: string): string => `<document>\n${text.replace(/<\s*\/?\s*document[^>]*>/gi, '').slice(0, MAX_TEXT)}\n</document>`
 
@@ -372,6 +389,39 @@ export function chatTools(context: ToolContext) {
       inputSchema: z.object({ year: z.number().int() }),
       run: async ({ year }): Promise<{ output: Done, told: unknown }> => ({ told: await yearTold(context, year), output: { done: true } }),
       later: () => ({ note: 'These figures may have changed. Look again before you use them.' }),
+    }),
+    check_year: define({
+      description: `Checks one year's records for problems, by fixed rules, and changes nothing: possible duplicate documents and claims, missing or disagreeing payslips, claims that do not count or are over a limit, receipts and suggestions still waiting, gaps in repeat bills and in income, and housekeeping such as an unfiled return, unread documents, email and backups. Use it when the person asks whether anything is wrong or missing, to check or review their year, about duplicates or missing payslips, and always before you say a year is ready to file. Leave out "only" to run every check.`,
+      inputSchema: z.object({
+        year: z.number().int(),
+        only: z.array(z.enum(CHECK_KINDS)).nullish().describe('Only these checks, when the person asked about one thing. duplicateDocuments, duplicateClaims and payslipsDisagree for duplicates. missingPayslips, noPayslips, payslipFiguresMissing and payslipTotalsDiffer for payslips.'),
+      }),
+      run: async ({ year, only }): Promise<{ output: ChecksResult, told: unknown }> => {
+        const findings = await checkYear(db, personId, year, { today: context.today, backup: await context.backup?.(), ...(only?.length ? { only } : {}) })
+        return {
+          told: findingsTold(year, findings),
+          output: { year, findings: findings.map(({ kind, severity, title, detail, action }) => ({ kind, severity, title, detail, action })) },
+        }
+      },
+      later: ({ year, findings }) => ({ year, found: findings.map(f => f.title), note: 'These findings may have changed. Check again before you use them.' }),
+    }),
+    find_savings: define({
+      description: 'Works out lawful ways to pay less tax for one year, each with the tax it saves as the app works it out: claims and bills already on record, reliefs with room left, top-ups such as PRS, extra EPF and SSPN, and for a couple a joint return, which of them should claim a child or a relief, and what is over a limit. It changes nothing. Use it when the person asks how to pay less tax, to optimise, what to buy or top up before the year ends, or whether to file jointly or separately.',
+      inputSchema: z.object({ year: z.number().int() }),
+      run: async ({ year }): Promise<{ output: Savings, told: unknown }> => {
+        const output = await savingsFor(db, personId, year, context.today)
+        return {
+          output,
+          told: {
+            year,
+            ideas: output.ideas.map(({ kind, title, detail, savesSen, needs, by, action }) => ({ kind, title, detail, saves: ringgit(savesSen), needs, by, doneAt: action.label })),
+            together: savingsTotal(output) ?? (output.ideas.length ? null : output.notes[0] ?? noIdeas(year)),
+            notes: output.notes,
+            note: 'The page already lists every idea with its saving and link, most saved first. Do not repeat the list or add up savings yourself. Nothing was changed.',
+          },
+        }
+      },
+      later: ({ year, ideas }) => ({ year, ideas: ideas.map(i => i.title), note: 'These figures may have changed. Work them out again before you use them.' }),
     }),
     read_document: define({
       description: 'Reads a file attached in this conversation. It files what it finds as suggestions, and shows you the details and text.',

@@ -97,7 +97,7 @@ describe('chat replies', () => {
     expect(sent[0]?.redirect).toBe('error')
     expect(sent[0]?.messages[0]).toMatchObject({ role: 'system' })
     for (const words of ['2026-12-25', 'Aina', (await claimChoices(db, 2026))[0]!.code]) expect(sent[0]?.raw).toContain(words)
-    expect(sent[0]?.tools).toHaveLength(6)
+    expect(sent[0]?.tools).toHaveLength(8)
   })
 
   it.each<[ServiceModel['kind'], string, string]>([

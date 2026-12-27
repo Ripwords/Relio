@@ -861,8 +861,8 @@ Say what happened in your own words, and Chat works out what to record. It needs
 ![An insurance statement split into its parts in Chat](images/chat.png)
 
 1. Open **Chat**. If you have a spouse in Relio or more than one year, choose the person and the year.
-2. Press one of the suggestions to start, or type a message, such as "I was promoted in July, from RM5,500 to RM6,500 a month" or "I bought a laptop for RM3,500". Press Enter to send, or Shift and Enter for a new line.
-3. To add photos or PDFs, press the paperclip, paste them or drop them on the box. They are saved in **Records** when you send.
+2. Press one of the suggestions to start, such as **Check my year** or **Pay less tax**, or type a message, such as "I was promoted in July, from RM5,500 to RM6,500 a month" or "I bought a laptop for RM3,500". Press Enter to send, or Shift and Enter for a new line.
+3. To add photos or PDFs, press the paperclip, paste them into the box, or drag them from your computer and drop them anywhere on the Chat page. While you drag files over the page it says **Drop to add**. Each file shows under the box with an **x** to remove it. Dropping or pasting does not send anything: press **Send** when the message is ready. A file that is not a photo or PDF is left out and named under the box, and the others are still added. They are saved in **Records** when you send.
 4. Check what it suggests. Nothing counts until you accept it.
 
 A message can have up to 4,000 characters and 10 files. If a file cannot be added, nothing is sent and your message stays in the box.
@@ -884,6 +884,74 @@ A message can have up to 4,000 characters and 10 files. If a file cannot be adde
 **Past chats.** **New chat** starts again. **Past chats** opens or deletes earlier ones. Deleting a chat keeps its documents, its claims and any income you added. Income suggestions you have not added go with it.
 
 Chats are not part of **Download everything**. They are in the [server backup](../README.md#back-up).
+
+### Check your year
+
+Ask "Is anything wrong?", "Check my year", "Am I missing anything?", "Any duplicates?" or "Any missing payslips?", or press **Check my year** in a new chat. Chat also checks before it tells you a year is ready to file.
+
+![What a check of a year found, in Chat](images/chat-checks.png)
+
+Relio runs the checks itself, by fixed rules, on what is recorded. The AI service only chooses to run them and says what matters most. A check changes nothing.
+
+The reply shows one list. Each row says what was found in one line, with the numbers, and opens the page where you solve it. **Fix first** changes your tax or is wrong. **Worth a look** may be fine. **Good to know** needs nothing unless it surprises you. When nothing is found, the reply says "Nothing to fix" for that year.
+
+| It says | It means |
+|---|---|
+| Documents that may be kept twice | Two documents look like the same bill, such as the PDF from an email and a photo of the paper. See [Possible duplicates](#possible-duplicates) |
+| Claims that may be entered twice | Two claims have the same relief, amount and date, or use copies of one document, or were typed twice with no document |
+| Payslips that disagree | One month has two payslips that look like one read twice with different figures. See [Two payslips for one month](#two-payslips-for-one-month) |
+| Payslips missing | A month inside the job has no payslip, though other months have. This month is not missing yet |
+| Job with no payslips | A job with no payslip at all and no EA form |
+| Payslip figures missing | PCB, EPF or SOCSO is on some payslips of a job and not on others |
+| Payslips differ from recorded pay | A full year of payslips adds up to more than RM 1 away from the EA form's PCB, EPF or SOCSO, or more than 2% away from its pay. Before the EA form, the payslips show pay or bonuses that are not recorded |
+| Suggested claims not confirmed | Claims are waiting, so they do not count yet |
+| Claims that need who they were for | A claim cannot count until you say who it was for |
+| Confirmed claims that count for nothing | A confirmed claim does not meet its relief's conditions, or its relief is switched off |
+| Claims over a relief's limit | More is claimed than the limit lets count. Nothing needs doing |
+| Unclaimed bills with room left | Bills from an issuer you always claim one way are waiting, and that relief has room |
+| Receipts with no claim | Receipts kept with no claim |
+| Claims with no document | A confirmed claim has no receipt attached. LHDN can ask for it |
+| Claims from before your family changed | Claims answered "Me" before you had a spouse or a child. See [When you marry or have a child](#when-you-marry-or-have-a-child) |
+| A relief your spouse should claim | A relief either of you can claim saves more tax on the other's return |
+| Repeat bill with a month missing | An issuer billed you in four months or more, and one or two months in between have no bill |
+| Income with no amount | A job or side income has no amount for the year |
+| Side work not marked regular or one-off | This decides whether you file Form B or BE |
+| EA form not entered | The year is over and a job still uses an estimate |
+| No income after a job ended | A job ended more than a month ago and nothing is recorded after it |
+| Side income with nothing to show | Side or other income is one typed total, with no payments or documents |
+| Two jobs at the same time | Two jobs overlap by more than a month. This is fine if you held both |
+| Questions not answered | An answer Relio needs for a relief is missing |
+| Details copied from an earlier year | Your details were carried over and not checked |
+| Return not marked as filed | The filing date has passed. It also says so for last year |
+| Records changed after filing | The records no longer match what you filed |
+| Files that no longer open | A file is damaged |
+| Documents not read or sorted | Documents still to sort, or pay documents whose figures were never read, such as a locked PDF |
+| Email cannot be read, Email not checked lately | Relio cannot sign in to a mailbox, or has not checked it for 3 days |
+| The last backup failed, Backups have stopped | See [the server backup](../README.md#back-up) |
+
+### Pay less tax
+
+Ask "How can I pay less tax?", "What should I buy before year end?" or "Joint or separate?", or press **Pay less tax** in a new chat.
+
+![Ways to pay less tax, in Chat](images/chat-savings.png)
+
+Relio works out every saving itself: it works your year out again with one thing changed, and shows the difference in tax. The AI service only explains the list. Nothing is claimed or changed. Each row says what to do, what it needs and by when, with the tax it saves on the right, and opens the page where you do it.
+
+| Idea | What it is |
+|---|---|
+| Confirm your suggested claims | What the claims still waiting would take off |
+| Claim bills already in Records | Waiting bills from an issuer you always claim one way, where the relief has room |
+| Everyday spending, such as **Gym or sports** or **Dentist** | A relief with room left. Shown only while the year is still running, with 31 December as the last day |
+| The same, for a year that is over | Only as a document you may already have. Relio never suggests spending more for a year that has ended |
+| **Private retirement scheme**, **Extra EPF**, **SSPN education savings** | Money you can still put away this year, and what locks it |
+| File one joint return | Both ways are worked out. Shown when one return is lower than two |
+| Change who claims a child | The split between the two of you that gives the lowest tax together |
+| Let your spouse claim a relief | A relief either of you can claim that saves more on the other return. Only the one who paid can claim it |
+| Move what is over a limit | The part over your limit would count on your spouse's return, if your spouse paid it |
+
+Ideas worth less than RM 10 are left out. At most eight are shown, and ideas that cost nothing are never left out. The savings usually overlap, because each one takes the same top slice of your income, so the line under the list gives what all of them save together instead of a sum. Spend or put money away only if you meant to anyway: a relief gives back part of what you pay, never all of it.
+
+A filed year gets no ideas. If something was left out, amend the return on MyTax.
 
 ### How insurance is split
 

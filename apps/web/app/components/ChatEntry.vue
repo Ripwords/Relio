@@ -11,7 +11,7 @@ const { message, findings, view, writing } = defineProps<{
   /** Still being written, so a card without a state is new, not removed. */
   writing: boolean
 }>()
-const emit = defineEmits<{ open: [documentId: string] }>()
+const emit = defineEmits<{ open: [documentId: string], year: [year: number] }>()
 const words = computed(() => wordsIn(message))
 const claims = computed(() => (findings?.claims ?? []).filter(c => !writing || view?.claims.some(s => s.id === c.claimId)))
 const incomes = computed(() => (findings?.incomes ?? []).flatMap(id => view?.incomes.find(i => i.id === id) ?? []))
@@ -32,6 +32,8 @@ const incomes = computed(() => (findings?.incomes ?? []).flatMap(id => view?.inc
     <p v-if="words" class="whitespace-pre-wrap wrap-anywhere">{{ words }}</p>
     <ChatClaims v-if="claims.length || findings?.notCounted.length" :person-id="personId" :year="year" :claims="claims" :states="view?.claims ?? []" :not-counted="findings?.notCounted ?? []" />
     <ChatIncome v-if="incomes.length" :incomes="incomes" />
+    <ChatSavings v-for="(result, i) in findings?.savings" :key="`s${i}`" :result="result" @open="y => emit('year', y)" />
+    <ChatChecks v-for="(result, i) in findings?.checks" :key="i" :result="result" @open="y => emit('year', y)" />
     <p v-for="line in findings?.unread" :key="line" class="text-sm text-muted wrap-anywhere">{{ line }}</p>
     <p v-if="message.metadata?.stopped" class="text-sm text-muted">You stopped this reply.</p>
     <p v-else-if="message.metadata?.problem" class="text-sm text-error">{{ message.metadata.problem }}</p>

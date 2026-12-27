@@ -13,7 +13,14 @@ function attach(all: File[] | undefined): void {
 /** The box takes only the files it accepts, and does not say what it dropped. */
 const refused = ref<string | null>(null)
 const check = (list: FileList | undefined): void => { refused.value = unreadable([...list ?? []]) }
-const problem = computed(() => overLimit(text.value) ?? leftOut.value ?? refused.value)
+/** Files dropped anywhere else on the page join the message, as if dropped on the box. */
+const prompt = useTemplateRef('prompt')
+const dragging = useFileDrop((dropped) => {
+  refused.value = unreadable(dropped)
+  attach([...files.value, ...dropped.filter(readable)])
+}, () => (prompt.value?.$el as HTMLElement | undefined) ?? null)
+/** A drop can be both over the limit and hold a file that cannot be read: each is said. */
+const problem = computed(() => overLimit(text.value) ?? ([refused.value, leftOut.value].filter(Boolean).join(' ') || null))
 const ready = computed(() => !overLimit(text.value) && (!!text.value.trim() || !!files.value.length))
 function submit(): void {
   if (busy || !ready.value) return
@@ -30,7 +37,7 @@ defineExpose({ pick })
 <template>
   <div class="space-y-2" @drop.capture="check($event.dataTransfer?.files)" @paste.capture="check($event.clipboardData?.files)">
     <UChatPrompt
-      v-model="text" :files="files" accept="image/jpeg,image/png,image/heic,image/heif,application/pdf,.heic,.heif" :status="busy ? 'streaming' : 'ready'"
+      ref="prompt" v-model="text" :files="files" accept="image/jpeg,image/png,image/heic,image/heif,application/pdf,.heic,.heif" :status="busy ? 'streaming' : 'ready'"
       placeholder="Say what you earned or paid" aria-label="Message" :maxrows="8" :autofocus="false" class="rounded-[14px] bg-default p-2" :ui="{ body: 'px-1' }"
       @update:files="attach" @submit="submit"
     >
@@ -48,6 +55,13 @@ defineExpose({ pick })
         <UButton v-else key="send" type="submit" icon="i-lucide-arrow-up" aria-label="Send" :disabled="!ready" />
       </template>
     </UChatPrompt>
+    <div v-if="dragging" class="pointer-events-none fixed inset-0 z-50 p-3" aria-hidden="true">
+      <div class="flex size-full flex-col items-center justify-center gap-2 rounded-[14px] border-2 border-dashed border-primary bg-default/90 text-highlighted">
+        <UIcon name="i-lucide-file-plus" class="size-8 text-primary" />
+        <p class="text-lg font-medium">Drop to add</p>
+        <p class="text-sm text-muted">Photos and PDFs join your message. Nothing is sent yet.</p>
+      </div>
+    </div>
     <p v-if="problem" class="text-sm text-error wrap-anywhere" role="alert">{{ problem }}</p>
     <p v-if="service" class="text-sm text-muted">What you type and attach, and the records it checks, go to {{ service }}, chosen in Settings. Files are kept in Records.</p>
   </div>
