@@ -2,10 +2,10 @@ import { and, asc, count, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
 import type { Db } from '../../db/client'
 import { documentDistinct, documentLinks, documentPay, documents, incomeEvents, incomeSources } from '../../db/schema'
 import { paidApart, paidOutDiffers, pairOf } from '../../shared/duplicates'
-import { payChanges, payWrites, type PayLine } from '../../shared/pay-levels'
+import { gapWrites, payChanges, payGap, payWrites, type PayGap, type PayLine, type PayWrites } from '../../shared/pay-levels'
 import { PAY_FIGURES, disagreeLine, totalsOffer, type PayFigure, type PayFigures } from '../../shared/payslip-totals'
 import { canonical, found, refuse, type Tx } from './common'
-import { lockSource, setSourceYear, sourcesIn } from './income'
+import { lockSource, setSourceYear, sourcesIn, type SourceInYear } from './income'
 
 /** Every amount added up. Null when there is none, or when any of them is not known. */
 const sum = (amounts: (number | null)[]): number | null => amounts.length ? amounts.reduce<number | null>((n, a) => n === null || a === null ? null : n + a, 0) : null
@@ -274,29 +274,52 @@ const payEvents = (tx: Tx, sourceId: string): Promise<PayEvent[]> =>
   tx.select({ id: incomeEvents.id, kind: incomeEvents.kind, date: incomeEvents.date, amountSen: incomeEvents.amountSen, label: incomeEvents.label }).from(incomeEvents)
     .where(and(eq(incomeEvents.sourceId, sourceId), inArray(incomeEvents.kind, ['rate', 'bonus']))).orderBy(asc(incomeEvents.date), asc(incomeEvents.id))
 
+type Looked = { slips: JobPayslips, inYear: SourceInYear }
+
 /**
- * Records the pay levels and bonuses a job's payslips show, because the person pressed for exactly these lines.
- * Each line must still be what the payslips and the records give, or nothing is written: the check and the write are one step,
- * with the job held, so nothing typed in between is written over. A pay line is only taken away when a line the person saw replaces it.
+ * Writes pay from a job's payslips in one step: the job is held while `plan` checks that what the person saw is still what the
+ * payslips and the records give, so nothing typed in between is written over. `plan` answers null when it is not, and nothing is written.
  */
-export async function usePayslipPay(db: Db, sourceId: string, year: number, today: string, taken: readonly PayLine[]): Promise<TakenPay> {
+async function takePay(db: Db, sourceId: string, year: number, today: string, plan: (looked: Looked) => PayWrites | null): Promise<TakenPay> {
   return db.transaction(async (tx) => {
     const { personId, kind } = await lockSource(tx, sourceId)
     if (kind !== 'job') throw refuse('Only a job has payslips.')
-    if (!taken.length) throw refuse('Choose at least one line to use.')
     const slips = (await payslipMonths(tx, personId, year, today)).find(j => j.sourceId === sourceId)
     const inYear = (await sourcesIn(tx, personId, year)).find(s => s.id === sourceId)
-    const shown = slips && inYear ? payChanges(year, slips.months, inYear, slips.over)?.lines ?? [] : []
+    const writes = slips && inYear ? plan({ slips, inYear }) : null
+    if (!writes) throw refuse('Your payslips or your pay changed since. Check it again, then use it.', 409)
+    const before = await payEvents(tx, sourceId)
+    if (writes.remove.length) await tx.delete(incomeEvents).where(and(eq(incomeEvents.sourceId, sourceId), inArray(incomeEvents.id, writes.remove)))
+    if (writes.add.length) await tx.insert(incomeEvents).values(writes.add.map(e => ({ sourceId, kind: e.kind, date: e.date, amountSen: e.amountSen })))
+    return { before, after: await payEvents(tx, sourceId) }
+  })
+}
+
+/**
+ * Records the pay levels and bonuses a job's payslips show, because the person pressed for exactly these lines.
+ * Each line must still be what the payslips and the records give, or nothing is written.
+ * A pay line is only taken away when a line the person saw replaces it.
+ */
+export async function usePayslipPay(db: Db, sourceId: string, year: number, today: string, taken: readonly PayLine[]): Promise<TakenPay> {
+  if (!taken.length) throw refuse('Choose at least one line to use.')
+  return takePay(db, sourceId, year, today, ({ slips, inYear }) => {
+    const shown = payChanges(year, slips.months, inYear, slips.over)?.lines ?? []
     const stale = taken.some((line) => {
       const now = shown.find(l => l.key === line.key)
       return !now?.differs || canonical(now) !== canonical(line)
     })
-    if (!slips || !inYear || stale) throw refuse('Your payslips or your pay changed since. Check the list again, then use it.', 409)
-    const { remove, add } = payWrites(year, slips.months, inYear, slips.over, new Set(taken.map(l => l.key)))
-    const before = await payEvents(tx, sourceId)
-    if (remove.length) await tx.delete(incomeEvents).where(and(eq(incomeEvents.sourceId, sourceId), inArray(incomeEvents.id, remove)))
-    if (add.length) await tx.insert(incomeEvents).values(add.map(e => ({ sourceId, kind: e.kind, date: e.date, amountSen: e.amountSen })))
-    return { before, after: await payEvents(tx, sourceId) }
+    return stale ? null : payWrites(year, slips.months, inYear, slips.over, new Set(taken.map(l => l.key)))
+  })
+}
+
+/**
+ * Records each payslip month of a job with irregular pay as it was paid, because the person pressed for exactly these totals and months.
+ * The months without a payslip keep the pay recorded for them. Refused when the payslips and the records no longer give what was seen.
+ */
+export async function usePayslipMonths(db: Db, sourceId: string, year: number, today: string, seen: PayGap): Promise<TakenPay> {
+  return takePay(db, sourceId, year, today, ({ slips, inYear }) => {
+    const now = payGap(year, slips.months, inYear)
+    return now && canonical(now) === canonical(seen) ? gapWrites(year, slips.months, inYear) : null
   })
 }
 

@@ -1,7 +1,7 @@
 import type { DocumentItem } from '~~/server/services/documents'
 import type { JobPayslips, PayslipMonth } from '~~/server/services/payslips'
 import type { YearView } from '~~/server/services/year'
-import type { PayLine } from '../../shared/pay-levels'
+import type { PayGap, PayLine } from '../../shared/pay-levels'
 import { PAY_FIGURES, disagreeWhat, type PayFigure, type TotalsOffer } from '../../shared/payslip-totals'
 import { monthName, plural, rm, shortDay } from './format'
 
@@ -86,6 +86,16 @@ export function takenLine(lines: readonly Pick<PayLine, 'kind' | 'month' | 'amou
   if (only && !more.length) return payLineText(only)
   const bonuses = lines.filter(l => l.kind === 'bonus').length
   return listed([...(lines.length > bonuses ? [plural(lines.length - bonuses, 'pay line')] : []), ...(bonuses ? [plural(bonuses, 'bonus', 'bonuses')] : [])], 'and')
+}
+
+/** For pay too irregular to have levels: what the payslips add up to, and what the records give for the same months. "So far" until no more are coming. */
+export const payGapLine = (gap: Pick<PayGap, 'payslipsSen' | 'recordedSen' | 'bonuses'>, over: boolean): string =>
+  `Payslips${over ? '' : ' so far'}: ${whole(gap.payslipsSen)}. Typed pay${gap.bonuses ? ' and bonuses give' : ' gives'} ${whole(gap.recordedSen)} for those months.`
+
+/** What was taken, for the message that offers Undo: the one month by name, or how many. */
+export function gapTakenLine({ months }: Pick<PayGap, 'months'>): string {
+  const [only, ...more] = months
+  return only && !more.length ? `Pay for ${monthName(only.month)}` : `Pay for ${plural(months.length, 'month')}`
 }
 
 /** Ends a sentence that closes with a name, without a second full stop after "Sdn. Bhd.". */

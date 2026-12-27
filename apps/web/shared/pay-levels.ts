@@ -189,8 +189,11 @@ function compare(year: number, months: readonly SlipMonth[], source: Source, ove
     if (!held(extra.month)) continue
     const inMonth = bonuses.filter(b => b.date.slice(0, 7) === firstDay(extra.month).slice(0, 7))
     const sum = inMonth.reduce((n, b) => n + b.amountSen, 0)
-    // Recorded already: one bonus of about this much, or bonuses that add up to it or more.
-    const known = inMonth.some(b => near(b.amountSen, extra.amountSen)) || (inMonth.length > 0 && (near(sum, extra.amountSen) || sum > extra.amountSen))
+    // Recorded already as that month's own pay, which taking an irregular job's payslip amounts leaves: a bonus on top would count it twice.
+    const [paid, gross] = [payAt(recorded, extra.month), months[extra.month - 1]?.grossSen]
+    const asPay = paid !== undefined && gross !== null && gross !== undefined && near(paid, gross)
+    // Or as a bonus: one of about this much, or bonuses that add up to it or more.
+    const known = asPay || inMonth.some(b => near(b.amountSen, extra.amountSen)) || (inMonth.length > 0 && (near(sum, extra.amountSen) || sum > extra.amountSen))
     const [only] = inMonth
     const corrects = !known && inMonth.length === 1 && only ? only : null
     // Beside several smaller bonuses, only what they leave out is added.
@@ -233,4 +236,91 @@ export function payChanges(year: number, months: readonly SlipMonth[], source: S
 /** What taking the lines named in `take`, or all of them, would write. */
 export function payWrites(year: number, months: readonly SlipMonth[], source: Source, over: boolean, take?: ReadonlySet<string>): PayWrites {
   return silent(source) ? { remove: [], add: [] } : compare(year, months, source, over, take).writes
+}
+
+/** What a job's payslips add up to against what is recorded for the same months, when the pay moves too much to have levels. */
+export interface PayGap {
+  /** The pay before anything was taken off, over the payslips of the months compared. */
+  payslipsSen: number
+  /** What the pay lines give for those months, with the bonuses recorded in them. */
+  recordedSen: number
+  /** A bonus is recorded in one of those months, so the line names bonuses too. */
+  bonuses: boolean
+  /** The months whose pay would be recorded as paid, 1 for January: each payslip month whose recorded pay is something else. */
+  months: { month: number, amountSen: number }[]
+}
+
+/**
+ * Two payslips that differ could be a rise or a one-off, which the third settles. Three with no two in a row alike is the fewest
+ * that shows pay which keeps moving, such as commission.
+ */
+const GAP_SLIPS = 3
+
+const DAY = 86_400_000
+const dayOf = (date: string): number => Date.parse(date) / DAY
+
+function gap(year: number, months: readonly SlipMonth[], source: Source): { shown: PayGap, writes: PayWrites } | null {
+  // Without a pay line there is nothing to compare with, and no pay for the other months to stay at.
+  if (silent(source) || !source.pay.length) return null
+  const slips = months.flatMap((m, i) => m.state === 'found' && m.grossSen !== null && m.grossSen > 0 ? [{ month: i + 1, grossSen: m.grossSen }] : [])
+  if (slips.length < GAP_SLIPS || payLevels(months, false).levels.length) return null
+
+  const firstDay = (month: number): string => month > 12 ? `${year + 1}-01-01` : `${year}-${String(month).padStart(2, '0')}-01`
+  const lastDay = (month: number): string => new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10)
+  const periods = payPeriods(source.pay, source.startDate, source.endDate)
+  /** The monthly pay in force on a day, as recorded. */
+  const was = (day: string): number | undefined => periods.find(p => p.from <= day && (p.to === null || p.to >= day))?.line.monthlySen
+  /** What the pay lines give for a whole month, by the day when the pay changed inside it. */
+  const payIn = (month: number): number => {
+    const [first, last] = [dayOf(firstDay(month)), dayOf(lastDay(month))]
+    return Math.round(periods.reduce((sen, p) => {
+      const days = Math.min(last, p.to === null ? last : dayOf(p.to)) - Math.max(first, dayOf(p.from)) + 1
+      return days > 0 ? sen + (p.line.monthlySen * days) / (last - first + 1) : sen
+    }, 0))
+  }
+  const bonusIn = (month: number): number => source.events.filter(e => e.kind === 'bonus' && e.date.slice(0, 7) === firstDay(month).slice(0, 7)).reduce((n, b) => n + b.amountSen, 0)
+
+  // A part month the job starts or ends with is paid by the day, which a monthly amount cannot say, so it stays as it is.
+  const whole = slips.filter(({ month }) => source.startDate <= firstDay(month) && (source.endDate === null || source.endDate >= lastDay(month)))
+    // A payslip month is its pay and any bonus in it, so a bonus already recorded there is not counted again as pay.
+    .map(({ month, grossSen }) => ({ month, grossSen, paySen: payIn(month), bonusSen: bonusIn(month), amountSen: Math.max(0, grossSen - bonusIn(month)) }))
+  const take = whole.filter(m => m.paySen !== m.amountSen)
+  const payslipsSen = whole.reduce((n, m) => n + m.grossSen, 0)
+  const recordedSen = whole.reduce((n, m) => n + m.paySen + m.bonusSen, 0)
+  if (!take.length || near(payslipsSen, recordedSen)) return null
+
+  // Each month taken gets a pay line of its own, and the pay recorded before picks up again after it, and before the first of them.
+  const taken = new Set(take.map(m => m.month))
+  const kept = source.pay.filter(r => !take.some(m => r.from >= firstDay(m.month) && r.from <= lastDay(m.month)))
+  const add = take.map(m => ({ kind: 'rate' as const, date: firstDay(m.month), amountSen: m.amountSen }))
+  const back = (day: string): void => {
+    const sen = was(day)
+    if (sen !== undefined) add.push({ kind: 'rate', date: day, amountSen: sen })
+  }
+  for (const { month } of take) {
+    const next = firstDay(month + 1)
+    if (!taken.has(month + 1) && (source.endDate === null || source.endDate >= next) && !kept.some(r => r.from === next)) back(next)
+  }
+  const first = [...kept.map(r => r.from), ...add.map(a => a.date)].sort()[0]
+  // The first pay line also covers the days before it, so a month's line must not become the first.
+  if (first !== undefined && first > source.startDate && !kept.some(r => r.from === first)) back(source.startDate)
+
+  return {
+    shown: { payslipsSen, recordedSen, bonuses: whole.some(m => m.bonusSen > 0), months: take.map(({ month, amountSen }) => ({ month, amountSen })) },
+    writes: { remove: source.pay.filter(r => !kept.includes(r)).map(r => r.id), add: add.sort((a, b) => a.date.localeCompare(b.date)) },
+  }
+}
+
+/**
+ * For a job with three payslips or more and no pay level among them: what they add up to and what the records give for the same
+ * months, when the two are further apart than `near` allows, the same 2% or RM 50 that makes two months the same pay. Null otherwise,
+ * so it is never shown beside the list of levels, nor once the EA form's total is in use.
+ */
+export function payGap(year: number, months: readonly SlipMonth[], source: Source): PayGap | null {
+  return gap(year, months, source)?.shown ?? null
+}
+
+/** What recording the payslip months as paid would write. Nothing when there is no gap to close. */
+export function gapWrites(year: number, months: readonly SlipMonth[], source: Source): PayWrites {
+  return gap(year, months, source)?.writes ?? { remove: [], add: [] }
 }

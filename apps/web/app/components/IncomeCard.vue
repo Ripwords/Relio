@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { SourceInYear } from '~~/server/services/income'
 import type { AcceptedTotals, DocumentPair, JobPayslips, TakenPay } from '~~/server/services/payslips'
-import { payChanges, payLevels } from '~~/shared/pay-levels'
+import { payChanges, payGap, payLevels, type PayGap, type PayLine } from '~~/shared/pay-levels'
 import { disagreeLine, totalsOffer } from '~~/shared/payslip-totals'
 import { payIn } from '~~/shared/pay'
 
@@ -68,25 +68,34 @@ const withAllowances = computed(() => {
   const levels = payslips ? payLevels(payslips.months, payslips.over).levels : []
   return fresh.value.some(l => l.kind === 'pay' && levels.some(level => level.month === l.month && level.basicSen !== null && level.basicSen < l.amountSen))
 })
+/** Pay too irregular to have levels, such as commission: only what the payslips add up to against the records, never beside the list of levels. */
+const gap = computed(() => payslips && !changes.value ? payGap(year, payslips.months, source) : null)
 /** Taking only some of the lines is the quiet way: until it is asked for, one press takes them all. */
 const choosing = ref(false)
 const left = ref<string[]>([])
 const taking = computed(() => fresh.value.filter(l => !choosing.value || !left.value.includes(l.key)))
 const tick = (key: string, on: boolean): void => { left.value = on ? left.value.filter(k => k !== key) : [...left.value, key] }
 const toast = useToast()
-/** Records the lines the person is looking at, in one step. Undo puts the job's pay lines and bonuses back exactly as they were. */
-async function usePay(): Promise<void> {
-  const lines = taking.value
-  if (!lines.length) return
+/** Records what the person is looking at, in one step. Undo puts the job's pay lines and bonuses back exactly as they were. */
+async function takePay(seen: { lines: PayLine[] } | { gap: PayGap }, what: string): Promise<boolean> {
   let taken: TakenPay | undefined
-  if (!await act(async () => { taken = await send<TakenPay>(`/api/income/${source.id}/pay`, 'POST', { year, lines }) })) return
-  choosing.value = false
-  left.value = []
+  if (!await act(async () => { taken = await send<TakenPay>(`/api/income/${source.id}/pay`, 'POST', { year, ...seen }) })) return false
   const [id, back] = [`payslip-pay-${source.id}-${Date.now()}`, taken]
-  toast.add({ id, title: 'Pay updated from your payslips', description: endSentence(`${takenLine(lines)}, for ${source.name}`), color: 'success', icon: 'i-lucide-check', duration: 10_000, actions: [{
+  toast.add({ id, title: 'Pay updated from your payslips', description: endSentence(`${what}, for ${source.name}`), color: 'success', icon: 'i-lucide-check', duration: 10_000, actions: [{
     label: 'Undo', size: 'md' as const, color: 'neutral' as const, variant: 'outline' as const,
     onClick: () => { toast.remove(id); if (back) void act(() => send(`/api/income/${source.id}/pay`, 'PUT', { ...back }), 'Put back as it was') },
   }] })
+  return true
+}
+async function usePay(): Promise<void> {
+  const lines = taking.value
+  if (!lines.length || !await takePay({ lines }, takenLine(lines))) return
+  choosing.value = false
+  left.value = []
+}
+/** Records each payslip month as it was paid. The months without a payslip keep the typed pay. */
+async function useMonths(): Promise<void> {
+  if (gap.value) await takePay({ gap: gap.value }, gapTakenLine(gap.value))
 }
 /** Counts the totals the person is looking at. Undo puts back exactly what was there, which may be nothing. */
 async function countTotals(): Promise<void> {
@@ -160,6 +169,12 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
         <UButton v-if="fresh.length > 1 && !choosing" label="Choose which" color="neutral" variant="link" class="px-0" @click="choosing = true" />
       </div>
       <p class="text-sm text-muted"><template v-if="withAllowances">Monthly pay includes allowances. </template>{{ choosing ? 'Only the ticked lines are recorded' : 'Nothing changes until you press' }}, and you can undo it.</p>
+    </section>
+    <!-- Irregular pay has no levels to list: one line with the two totals, and one press to record the payslip months as paid. -->
+    <section v-else-if="gap" class="flex flex-col items-start gap-2 rounded-lg bg-elevated p-3" :aria-label="`Pay from the payslips of ${source.name}`">
+      <h3 class="text-sm font-medium text-highlighted">From your payslips</h3>
+      <p class="min-w-0 text-sm break-words text-default">{{ payGapLine(gap, payslips?.over ?? false) }}</p>
+      <UButton label="Use payslip amounts" variant="soft" :loading="busy" @click="useMonths" />
     </section>
 
     <div v-if="lines.length">

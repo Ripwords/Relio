@@ -392,6 +392,18 @@ To take only some of the lines, press **Choose which**, untick the ones to leave
 - A month whose payslips [disagree](#two-payslips-for-one-month), or whose payslip shows no pay before deductions, is left out. With two jobs, each is compared with its own payslips.
 - It says nothing once the EA form's total is in use, because your monthly pay and bonuses are no longer counted then. [Using the payslip totals](#use-the-payslip-totals) does not stop it: those fill in only tax, EPF and SOCSO, and your income is still worked out from your pay lines and bonuses.
 
+**When the pay is different every month.** Pay that moves a lot from month to month, such as commission, has no monthly pay to find, so Relio lists no pay lines for that job. Instead, once the job has three payslips and what they add up to is not what your records give for the same months, the card shows one line under **From your payslips**, such as "Payslips so far: RM 41,200. Typed pay gives RM 40,000 for those months." It says "so far" until no more payslips are coming.
+
+Press **Use payslip amounts** to record each of those months as it was paid: every payslip month gets a pay line of its own, such as "1 Mar to 31 Mar" at RM 3,900 a month, and the months without a payslip keep the pay you typed. A message offers **Undo** for about 10 seconds, which puts the job's pay lines and bonuses back exactly as they were.
+
+- **Only months with a payslip are compared**, payslips against your pay lines for those same months, so a year that is still running is never compared with a whole year.
+- **It says nothing within 2%** of what your records give, or RM 50 if that is more. This is the same margin that makes two months the same pay.
+- **It needs three payslips.** Two that differ could be a pay rise or a one-off, and the list of pay lines handles those once the third arrives. The line and the list are never shown together.
+- **A bonus you recorded in one of those months** is part of what your records give, and the line then says "Typed pay and bonuses give". It stays a bonus: only the rest of that month's payslips is recorded as its pay, so nothing is counted twice. A month recorded this way is not offered as a bonus later either.
+- **When the next payslip arrives**, the line comes back if the totals are apart again, and pressing records only the new month.
+- **A part month** the job starts or ends with is left as it is, and so is a job with no monthly pay entered yet: enter one first.
+- It says nothing once the EA form's total is in use.
+
 ### A bonus
 
 Press **Bonus** on the job's card and enter the date it was paid, or take it [from your payslips](#pay-and-bonuses-from-your-payslips). It counts in the year it was paid, so a bonus paid on 1 January belongs to the new year. This is true even if you have left the job.
