@@ -1,4 +1,5 @@
-import { day, shortDay } from './format'
+import type { PayPeriod } from '../../shared/pay'
+import { day, monthName, plural, shortDay } from './format'
 
 /** A date box can hold a year that is still being typed, such as 0002. */
 export const isDay = (date: string): boolean => date >= '1960-01-01'
@@ -7,6 +8,27 @@ export const isDay = (date: string): boolean => date >= '1960-01-01'
 export function periodText(from: string, to: string | null, year: number): string {
   const words = (date: string): string => date.startsWith(`${year}-`) ? shortDay(date) : day(date)
   return to === null ? `from ${words(from)}` : from === to ? words(from) : `${words(from)} to ${words(to)}`
+}
+
+/** Pay lines that each cover one whole month of the year, such as payslip months recorded as paid. */
+export interface MonthsPaid { ids: string[], first: number, last: number, totalSen: number }
+
+/** Three or more whole single months read as one row, so a year of commission is not twelve rows. Fewer stay ordinary lines. */
+export function monthsPaid(year: number, periods: PayPeriod<{ id: string, monthlySen: number }>[]): MonthsPaid | null {
+  const whole = periods.flatMap(({ line, from, to }) => {
+    const month = Number(from.slice(5, 7))
+    const end = `${from.slice(0, 8)}${String(new Date(Date.UTC(year, month, 0)).getUTCDate()).padStart(2, '0')}`
+    return from === `${year}-${from.slice(5, 7)}-01` && to === end ? [{ id: line.id, month, sen: line.monthlySen }] : []
+  })
+  const [first, last] = [whole[0], whole.at(-1)]
+  if (whole.length < 3 || !first || !last) return null
+  return { ids: whole.map(m => m.id), first: first.month, last: last.month, totalSen: whole.reduce((sum, m) => sum + m.sen, 0) }
+}
+
+/** "January to November", or with the count in front when months between them are not part of it. */
+export function monthsPaidText({ ids, first, last }: MonthsPaid): string {
+  const span = `${monthName(first)} to ${monthName(last)}`
+  return ids.length === last - first + 1 ? span : `${plural(ids.length, 'month')}, ${span}`
 }
 
 export const incomeBasis = {

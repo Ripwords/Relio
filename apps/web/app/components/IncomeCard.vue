@@ -18,8 +18,13 @@ const all = ref(false)
 const kind = computed(() => source.kind === 'job' ? 'Job' : source.kind === 'other' ? 'Other income'
   : source.isRegular === null ? 'Side work' : source.isRegular ? 'Regular side work' : 'One-off work')
 interface Line { id: string, action: IncomeAction, text: string, detail: string | null, amount: string }
+/** Whole single months, such as payslip months recorded as paid, fold into one row that opens. */
+const months = computed(() => source.kind === 'job' ? monthsPaid(year, payIn(year, source)) : null)
+const monthsOpen = ref(false)
 const lines = computed((): Line[] => [
-  ...payIn(year, source).map(({ line, from, to }): Line => ({ id: line.id, action: 'pay', text: periodText(from, to, year).replace(/^f/, 'F'), detail: null, amount: `${rm(line.monthlySen)} a month` })),
+  ...payIn(year, source).map(({ line, from, to }): Line => months.value?.ids.includes(line.id)
+    ? { id: line.id, action: 'pay', text: monthName(Number(from.slice(5, 7))), detail: null, amount: rm(line.monthlySen) }
+    : { id: line.id, action: 'pay', text: periodText(from, to, year).replace(/^f/, 'F'), detail: null, amount: `${rm(line.monthlySen)} a month` }),
   ...source.events.filter(e => e.kind !== 'rate').map((e): Line => ({
     id: e.id, action: e.kind === 'bonus' ? 'bonus' : e.kind === 'cost' ? 'cost' : 'payment',
     text: e.label ?? incomeEvent[e.kind].label, detail: e.label && e.kind === 'cost' ? `${shortDay(e.date)}, cost` : shortDay(e.date),
@@ -180,14 +185,23 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
     <div v-if="lines.length">
       <UButton v-if="hidden" :label="`Show ${hidden} earlier`" color="neutral" variant="link" class="px-0" @click="all = true" />
       <ul class="divide-y divide-default border-y border-default">
-        <li v-for="line in lines.slice(hidden)" :key="line.id">
-          <button type="button" class="flex min-h-11 w-full items-center gap-3 py-2 text-left" @click="emit('open', line.action, line.id)">
-            <span class="min-w-0 grow"><span class="block break-words">{{ line.text }}</span><span v-if="line.detail" class="block text-sm text-muted">{{ line.detail }}</span></span>
-            <span class="shrink-0 whitespace-nowrap tabular-nums">{{ line.amount }}</span>
-            <UIcon name="i-lucide-pencil" class="size-4 shrink-0 text-dimmed" />
-            <span class="sr-only">Change</span>
-          </button>
-        </li>
+        <template v-for="line in lines.slice(hidden)" :key="line.id">
+          <li v-if="months && line.id === months.ids[0]">
+            <button type="button" class="flex min-h-11 w-full items-center gap-3 py-2 text-left" :aria-expanded="monthsOpen" @click="monthsOpen = !monthsOpen">
+              <span class="min-w-0 grow"><span class="block break-words">{{ monthsPaidText(months) }}</span><span class="block text-sm text-muted">Month by month</span></span>
+              <span class="shrink-0 whitespace-nowrap tabular-nums">{{ rm(months.totalSen) }}</span>
+              <UIcon :name="monthsOpen ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" class="size-4 shrink-0 text-dimmed" />
+            </button>
+          </li>
+          <li v-if="!months?.ids.includes(line.id) || monthsOpen">
+            <button type="button" class="flex min-h-11 w-full items-center gap-3 py-2 text-left" :class="months?.ids.includes(line.id) ? 'pl-4' : ''" @click="emit('open', line.action, line.id)">
+              <span class="min-w-0 grow"><span class="block break-words">{{ line.text }}</span><span v-if="line.detail" class="block text-sm text-muted">{{ line.detail }}</span></span>
+              <span class="shrink-0 whitespace-nowrap tabular-nums">{{ line.amount }}</span>
+              <UIcon name="i-lucide-pencil" class="size-4 shrink-0 text-dimmed" />
+              <span class="sr-only">Change</span>
+            </button>
+          </li>
+        </template>
       </ul>
     </div>
 
