@@ -1,6 +1,6 @@
 {
   "id": "d9f3f45d-b03c-4fb3-b005-858670b9d374",
-  "prevId": "2b4ccc02-a78b-44b2-9785-072a78ea7a3e",
+  "prevId": "7dd4f13a-b951-4e5c-8fdf-ac7f6407648b",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -88,6 +88,74 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.backup_destination": {
+      "name": "backup_destination",
+      "schema": "",
+      "columns": {
+        "only": {
+          "name": "only",
+          "type": "boolean",
+          "primaryKey": true,
+          "notNull": true,
+          "default": true
+        },
+        "provider": {
+          "name": "provider",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "detail": {
+          "name": "detail",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "encrypted_settings": {
+          "name": "encrypted_settings",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "connected_at": {
+          "name": "connected_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "test_requested_at": {
+          "name": "test_requested_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tested_at": {
+          "name": "tested_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "test_problem": {
+          "name": "test_problem",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "backup_destination_only": {
+          "name": "backup_destination_only",
+          "value": "\"backup_destination\".\"only\""
+        }
+      },
       "isRLSEnabled": false
     },
     "public.chat_messages": {
@@ -767,6 +835,31 @@
           "primaryKey": false,
           "notNull": false
         },
+        "basic_sen": {
+          "name": "basic_sen",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "employer_tax_no": {
+          "name": "employer_tax_no",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "employer_epf_no": {
+          "name": "employer_epf_no",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "details_read": {
+          "name": "details_read",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "read_at": {
           "name": "read_at",
           "type": "timestamp with time zone",
@@ -966,6 +1059,74 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.file_password_uses": {
+      "name": "file_password_uses",
+      "schema": "",
+      "columns": {
+        "document_id": {
+          "name": "document_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "password_id": {
+          "name": "password_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "file_password_uses_password": {
+          "name": "file_password_uses_password",
+          "columns": [
+            {
+              "expression": "password_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "file_password_uses_document_id_documents_id_fk": {
+          "name": "file_password_uses_document_id_documents_id_fk",
+          "tableFrom": "file_password_uses",
+          "tableTo": "documents",
+          "columnsFrom": [
+            "document_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "file_password_uses_password_id_file_passwords_id_fk": {
+          "name": "file_password_uses_password_id_file_passwords_id_fk",
+          "tableFrom": "file_password_uses",
+          "tableTo": "file_passwords",
+          "columnsFrom": [
+            "password_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.file_passwords": {
       "name": "file_passwords",
       "schema": "",
@@ -995,6 +1156,25 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "last_used_at": {
+          "name": "last_used_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "counted": {
+          "name": "counted",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "removed_at": {
+          "name": "removed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
