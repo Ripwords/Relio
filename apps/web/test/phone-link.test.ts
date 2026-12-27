@@ -18,8 +18,8 @@ import { addChild, addTaxpayer } from '../server/services/people'
 import { addPhoneKey } from '../server/services/phone-keys'
 import { checkPhoneLink, openPhoneLink, startFile, stopPhoneLink, watchPhoneLink, type PhoneLinkView } from '../server/services/phone-links'
 import * as input from '../server/utils/input'
-import { publicOrigin } from '../server/utils/public-origin'
 import { signSession } from '../server/utils/session'
+import { signInConfig } from '../server/utils/sign-in-config'
 import { arrivedWords, LINK_BUSY, LINK_CAP_MS, LINK_ENDED, LINK_FULL, LINK_IDLE_MS, LINK_MAX_FILES, LINK_MAX_TRIES, notSendable, openFor, phoneAddress, phoneUrl, sentWords, statusWords, tokenIn } from '../shared/phone-link'
 import { emptyTables, testDb } from './db'
 
@@ -137,8 +137,8 @@ describe('opening a link for a phone', () => {
     expect((await make(me, 2026, 'https://relio.example')).url).toMatch(/^https:\/\/relio\.example\/phone#/)
     vi.stubEnv('PUBLIC_URL', 'https://tax.example/')
     expect((await make(me, 2026, 'http://localhost:3000')).url).toMatch(/^https:\/\/tax\.example\/phone#/)
-    expect(publicOrigin({ PUBLIC_URL: ' https://tax.example ' })).toBe('https://tax.example')
-    for (const value of [undefined, '', 'tax.example', 'https://tax.example/app', 'ftp://tax.example', 'https://user@tax.example']) expect(publicOrigin({ PUBLIC_URL: value })).toBeNull()
+    expect(signInConfig({ PUBLIC_URL: ' https://tax.example ' }).publicOrigin).toBe('https://tax.example')
+    for (const value of [undefined, '', 'tax.example', 'https://tax.example/app', 'ftp://tax.example', 'https://user@tax.example']) expect(signInConfig({ PUBLIC_URL: value }).publicOrigin).toBeNull()
   })
 
   it('shows no code for an address a phone cannot open, and says what to do', async () => {
@@ -394,7 +394,8 @@ describe('what a link can do', () => {
       if (response.status !== 401) open.push(`${method} ${path} ${response.status}`)
     }
     // The key route has its own keys, and tells this one it does not work.
-    expect(open.sort()).toEqual(['GET /api/health 200', 'POST /api/from-phone 411', 'POST /api/from-phone/check 200', 'POST /api/login 200'])
+    // Signing in has to be reachable signed out. Each of those checks its own proof, and none takes a link.
+    expect(open.sort()).toEqual(['GET /api/auth/google 200', 'GET /api/auth/google/callback 200', 'GET /api/auth/ways 200', 'GET /api/health 200', 'POST /api/auth/passkey/options 200', 'POST /api/auth/passkey/verify 200', 'POST /api/from-phone 411', 'POST /api/from-phone/check 200', 'POST /api/login 200'])
     for (const path of ['/', '/records', '/settings', '/add', `/phone/${token}`]) expect((await fetch(origin + path, { redirect: 'manual', headers: { 'relio-link': token } })).status).toBe(302)
     // In the address instead of the header, it is not a link.
     expect((await fetch(`${origin}/api/from-phone/check?link=${token}`, { method: 'POST', headers: { 'sec-fetch-site': 'same-origin' } })).status).toBe(410)
