@@ -183,6 +183,13 @@
       "when": 1798364139713,
       "tag": "0025_oneoff_dates",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798367148197,
+      "tag": "0026_mail_picks",
+      "breakpoints": true
     }
   ]
 }

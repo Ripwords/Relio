@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { onlyMailLinks } from '~~/shared/mail-link'
+
 const { busy, stopping, service } = defineProps<{ busy: boolean, stopping: boolean, /** Named before the first message, and not again. */ service: string | null }>()
-const emit = defineEmits<{ send: [], stop: [] }>()
+const emit = defineEmits<{ send: [], stop: [], /** Links to emails, to fetch from the person's mailbox. They are not sent as a message. */ fetch: [links: string] }>()
 const text = defineModel<string>('text', { required: true })
 const files = defineModel<File[]>('files', { required: true })
 
@@ -22,10 +24,14 @@ const dragging = useFileDrop((dropped) => {
 /** A drop can be both over the limit and hold a file that cannot be read: each is said. */
 const problem = computed(() => overLimit(text.value) ?? ([refused.value, leftOut.value].filter(Boolean).join(' ') || null))
 const ready = computed(() => !overLimit(text.value) && (!!text.value.trim() || !!files.value.length))
+/** Only links to emails, and no file: the emails are fetched from the mailbox, and nothing goes to the AI service. */
+const mailLinks = computed(() => !files.value.length && onlyMailLinks(text.value))
 function submit(): void {
   if (busy || !ready.value) return
   leftOut.value = refused.value = null
-  emit('send')
+  if (!mailLinks.value) return emit('send')
+  emit('fetch', text.value.trim())
+  text.value = ''
 }
 
 const paperclip = useTemplateRef('paperclip')
@@ -52,6 +58,7 @@ defineExpose({ pick })
       <template #footer="{ open }">
         <UButton ref="paperclip" icon="i-lucide-paperclip" color="neutral" variant="ghost" aria-label="Attach photos or PDFs" @click="refused = null; open()" />
         <UButton v-if="busy" key="stop" icon="i-lucide-square" color="neutral" variant="soft" aria-label="Stop" :disabled="stopping" @click="emit('stop')" />
+        <UButton v-else-if="mailLinks" key="fetch" type="submit" icon="i-lucide-mail-search" :label="text.trim().split(/\s+/).length > 1 ? 'Fetch these emails' : 'Fetch this email'" />
         <UButton v-else key="send" type="submit" icon="i-lucide-arrow-up" aria-label="Send" :disabled="!ready" />
       </template>
     </UChatPrompt>
@@ -62,6 +69,7 @@ defineExpose({ pick })
         <p class="text-sm text-muted">Photos and PDFs join your message. Nothing is sent yet.</p>
       </div>
     </div>
+    <p v-if="mailLinks" class="text-sm text-muted">Relio fetches it from your mailbox for you to keep. The link is not sent as a message.</p>
     <p v-if="problem" class="text-sm text-error wrap-anywhere" role="alert">{{ problem }}</p>
     <p v-if="service" class="text-sm text-muted">What you type and attach, and the records it checks, go to {{ service }}, chosen in Settings. Files are kept in Records.</p>
   </div>

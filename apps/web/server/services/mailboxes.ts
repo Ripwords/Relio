@@ -3,7 +3,7 @@ import { ruleYears } from '@relio/tax-rules'
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or } from 'drizzle-orm'
 import { isError } from 'h3'
 import type { Db } from '../../db/client'
-import { documents, mailboxes, mailFinds, mailFolders, mailSkips, mailYears, payerAnswers, type YearMark } from '../../db/schema'
+import { documents, mailboxes, mailFinds, mailFolders, mailPicks, mailSkips, mailYears, payerAnswers, type YearMark } from '../../db/schema'
 import { issuerKey } from '../../shared/issuer'
 import type { MailProblem, MailWhat, YearProgress } from '../../shared/mail'
 import { ReadingFailed } from '../lib/ai-service'
@@ -13,6 +13,7 @@ import type { JudgeMail, Verdict } from '../lib/judge-mail'
 import { MailFailed, type MailReader, type MailSummary, type WithMail } from '../lib/mail'
 import { mailPdf, openMail, type OpenedMail } from '../lib/mail-content'
 import { likelyTax } from '../lib/mail-rules'
+import { pickMatches, senderOf, type PickRule } from '../lib/mail-search'
 import { receiptDetails } from '../lib/receipt-text'
 import { sniff } from '../lib/sniff'
 import { decryptText, encryptText } from '../utils/encryption'
@@ -26,7 +27,7 @@ import { claimChoices } from './year'
 type Box = typeof mailboxes.$inferSelect
 
 /** What is remembered about an email that may matter. */
-interface Find {
+export interface Find {
   folder: string
   uid: number
   uidValidity: string
@@ -48,14 +49,14 @@ export const MOST_PER_CHECK = 200
 /** How many emails of an earlier year are listed in one go. */
 const LISTED_AT_ONCE = 500
 const LEASE_MS = 10 * 60_000
-const PROBLEMS = {
+export const PROBLEMS = {
   signIn: 'The mail server did not accept this address and password.',
   unreachable: 'The mail server could not be reached. Check its name and try again.',
 } as const
 
-const keyOf = (box: Box, folder: string, uidValidity: string, { messageId, uid }: MailSummary): string =>
+export const keyOf = (box: Pick<Box, 'id'>, folder: string, uidValidity: string, { messageId, uid }: Pick<MailSummary, 'messageId' | 'uid'>): string =>
   createHash('sha256').update(messageId ?? `${box.id}\n${folder}\n${uidValidity}\n${uid}`).digest('hex')
-export const senderOf = (from: string): string => (/<([^<>]+)>\s*$/.exec(from)?.[1] ?? from).trim().toLowerCase()
+export { senderOf }
 
 export interface NewMailbox { personId: string, address: string, host: string, password: string }
 
@@ -73,14 +74,16 @@ export async function addMailbox(db: Db, secret: string, input: NewMailbox, with
 }
 
 export async function listMailboxes(db: Db, now = new Date()) {
-  const [rows, skips] = await Promise.all([
+  const [rows, skips, picks] = await Promise.all([
     db.select().from(mailboxes).orderBy(asc(mailboxes.createdAt), asc(mailboxes.id)),
     db.select().from(mailSkips).orderBy(asc(mailSkips.sender)),
+    db.select().from(mailPicks).orderBy(asc(mailPicks.sender)),
   ])
   return rows.map(({ id, personId, address, host, problem, since, checkedAt, busyUntil }) => ({
     id, personId, address, host, problem, since, checkedAt: checkedAt?.toISOString() ?? null,
     checking: busyUntil !== null && busyUntil > now,
     skipped: skips.filter(s => s.mailboxId === id).map(s => ({ id: s.id, sender: s.sender })),
+    picked: picks.filter(p => p.mailboxId === id).map(p => ({ id: p.id, sender: p.sender, words: p.words })),
   }))
 }
 
@@ -90,6 +93,19 @@ export async function removeMailbox(db: Db, id: string): Promise<void> {
 }
 export async function unskipSender(db: Db, id: string): Promise<void> {
   await db.delete(mailSkips).where(eq(mailSkips.id, id))
+}
+
+/** From now on the hourly check lists this sender's mail, whatever it looks like. Asking for a sender again replaces the words. A skip of the same sender ends. */
+export async function pickSender(db: Db, mailboxId: string, { sender, words }: PickRule, what: MailWhat): Promise<string> {
+  found((await db.select({ id: mailboxes.id }).from(mailboxes).where(eq(mailboxes.id, mailboxId)))[0], 'mailbox')
+  const values = { sender: sender.trim().toLowerCase(), words: words?.trim().toLowerCase() || null, what }
+  await db.delete(mailSkips).where(and(eq(mailSkips.mailboxId, mailboxId), eq(mailSkips.sender, values.sender)))
+  const [row] = await db.insert(mailPicks).values({ mailboxId, ...values })
+    .onConflictDoUpdate({ target: [mailPicks.mailboxId, mailPicks.sender], set: { words: values.words, what } }).returning({ id: mailPicks.id })
+  return found(row, 'rule').id
+}
+export async function unpickSender(db: Db, id: string): Promise<void> {
+  await db.delete(mailPicks).where(eq(mailPicks.id, id))
 }
 
 /** A new year's rules can arrive after its first receipts, so those are sorted by the year before. */
@@ -150,10 +166,13 @@ export async function checkMailbox(db: Db, secret: string, id: string, { withMai
   let opened = 0
   let problem: MailProblem | null = null
   const passwords = await passwordsFor(db, secret, box.personId)
+  const picks = await db.select().from(mailPicks).where(eq(mailPicks.mailboxId, id))
 
   /** Opens an email that may matter and is not known yet. 'full' when this check has opened all it may, so the email waits for the next. */
   async function look(mail: MailReader, folder: string, uidValidity: string, message: MailSummary): Promise<'passed' | 'opened' | 'full'> {
-    const guess = likelyTax(message)
+    // A sender the person asked for is picked up without any sign.
+    const pick = picks.find(p => pickMatches(p, message))
+    const guess = likelyTax(message) ?? pick?.what ?? null
     const sender = senderOf(message.from)
     if (!guess || (sender === box!.address && !message.to.includes(box!.address))) return 'passed'
     if (opened >= MOST_PER_CHECK) return 'full'
@@ -170,8 +189,10 @@ export async function checkMailbox(db: Db, secret: string, id: string, { withMai
     // An email too broken to open is passed over, or every later check would stop at it too.
     const content = await openWithSaved(db, secret, box!.personId, source, passwords).catch(() => null)
     const judged = content && await verdictOn(content, guess, yearOf(message.sentOn), db, judge, today)
+    // An AI service cannot see into a locked file, which a payslip often is, so its "nothing" about one is not a no. Nor is it about a sender the person asked for.
+    const stands = content && judged && !judged.what && (pick || (guess === 'pay' && content.files.some(f => f.locked)))
     // Money received is never collected by a check, whatever an AI service makes of an email picked out for something else.
-    const verdict = judged && judged.what === 'credit' && guess !== 'credit' ? { ...judged, what: null } : judged
+    const verdict = stands ? { ...judged, what: guess } : judged && judged.what === 'credit' && guess !== 'credit' ? { ...judged, what: null } : judged
     if (content && verdict?.what) {
       const { what, vendor, totalSen, reliefCode, credit } = verdict
       const find: Find = {
@@ -296,10 +317,10 @@ export async function earlierMail(db: Db, today: string): Promise<EarlierMail> {
 export const mailboxesToCheck = async (db: Db): Promise<string[]> =>
   (await db.select({ id: mailboxes.id }).from(mailboxes).where(or(isNull(mailboxes.problem), ne(mailboxes.problem, 'signIn'))).orderBy(asc(mailboxes.createdAt))).map(b => b.id)
 
-const readFind = (content: string | null, secret: string): Find => JSON.parse(decryptText(found(content ?? undefined, 'email'), secret)) as Find
+export const readFind = (content: string | null, secret: string): Find => JSON.parse(decryptText(found(content ?? undefined, 'email'), secret)) as Find
 
 /** The name a sender goes by, when there is one. */
-const nameOf = (from: string): string | null => /^(.*?)\s*<[^<>]+>\s*$/.exec(from)?.[1]?.replace(/^"|"$/g, '').trim() || null
+export const nameOf = (from: string): string | null => /^(.*?)\s*<[^<>]+>\s*$/.exec(from)?.[1]?.replace(/^"|"$/g, '').trim() || null
 
 export async function listFinds(db: Db, secret: string, personId: string) {
   const rows = await db.select().from(mailFinds)

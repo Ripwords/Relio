@@ -374,6 +374,45 @@ When more than one year is waiting, each year's heading has a tick box and says 
 - **Undo**, in the message that appears, puts everything back as it was.
 - **Skip this sender**, inside an email, sets aside everything from that address, now and later. To undo it, open **Settings → Documents → Email**, press the mailbox and choose **Show again**.
 
+### When something was missed
+
+The hourly check goes by signs in the sender, subject and file names, so an email that shows none of them is passed over: a payslip sent as "Monthly statement" with a file named by a staff number, for example. You do not have to download it and add it by hand. Relio can look for it in your mailboxes, in **every** folder, including the archive, Spam and Trash that the hourly check leaves out.
+
+**A payslip for a month that shows as missing.** On the job's card on the Income page, press **Look in my email** beside "Missing: …". With several months missing the button is **Look for all 3 in my email** and covers them in one go. The same search opens from **Payslips missing** under **To do** on Home and in [Check your year](#check-your-year). Relio goes by the payslips of that job you already kept: who sent them, how their subject and files are named, the month written the ways payroll systems write it (May 2026, Mei 2026, 05/2026, 2026-05), and the weeks after the month in which such an email arrives.
+
+![Emails found for three missing months, the likely ones ticked](images/email-look.png)
+
+1. Look at the list. Each row shows the sender, the date, the subject and the names of the attached files. Only emails from the same sender that are named like your other payslips are ticked. Press a row to read the email before you decide.
+2. Tick or untick, then press **Keep N**. The emails are kept like any other: their files go to Records and are read, and the month fills in on the Income page. **Undo** in the message puts everything back.
+
+- **Set aside earlier** marks an email you set aside before. Tick it to keep it after all.
+- **Already in Records** marks one that is kept but was not read as a payslip, with **Open** to go to its file. Press **Read the details for me** there.
+- **Nothing found** says where Relio looked, such as "Looked in 9 folders in 2 mailboxes", and offers **Search by sender or subject** and **Add the file**. If you have the PDF, dropping it on Add or into Chat always works.
+- A mailbox Relio can no longer sign in to is not searched. The list says so, with **Enter the password**.
+
+**Anything else.** At the bottom of the email page, open **Look for an email**. Type the sender, the subject or a word from the email, choose a month if you know it, and press **Look**. The same list appears, with nothing ticked.
+
+**A link to the email.** If you have the email open in your webmail, copy its address from the browser and paste it into the same box. Relio goes straight to that email: the row says **Found in** and the mailbox, with the date, the subject and the attached files, and **Keep 1** keeps it. Paste several links at once, one to a line, and they are found together and kept with one **Keep N**. This is the quick way to bring in a handful of bank notices: a kept notice of money received goes to [Money received](#money-received-from-a-bank) on the Income page, where you say who paid.
+
+- **A Gmail link** works whichever view you copied it from (inbox, a search, a label). Which Google account the link was opened in does not matter: Relio asks each connected Gmail mailbox, and the first that has the conversation shows it. A conversation with several emails lists each of them.
+- **A Roundcube link** (the webmail of most hosting companies) to one email works for the connected mailbox on the same site, or for your only mailbox that is not Gmail.
+- A Gmail search link without an email in it is searched by its words.
+- Relio never opens the link. It reads the number of the email from the link itself and asks your mail server for that email.
+
+The same box is on the **Add** page as **Paste an email link**, and in **Chat**: paste nothing but the link into the message box and the send button becomes **Fetch this email**. The link is not sent as a message.
+
+When a link leads nowhere, one line says why, and you can search by sender or subject in the same box:
+
+| It says | What it means |
+|---|---|
+| That link does not point to one email. | It is the address of a list or of some other page. Open the email itself and copy the address again. |
+| No connected mailbox can open that link. | It is a Gmail link and no Gmail mailbox is connected, or it is from a webmail Relio has no mailbox for. **Connect a mailbox** is beside it. |
+| The email in that link was not found in your mailboxes. | It is in a mailbox that is not connected, or it was deleted for good. |
+
+**So that it is not missed next month.** When you keep an email Relio would not have recognised, it offers once, right after keeping: **Always pick up mail like this from** that sender. Press **Always pick up** and the hourly check lists that sender's mail from then on, when its subject has the same words, whatever the files are called. To stop it, open **Settings → Documents → Email**, press the mailbox and choose **Remove** under **Senders you always pick up**. It is never offered for a bank's notice of money received, since most of those are not income: look for such a notice here when you want one, and keep it.
+
+A search is shown only to you. Nothing in it goes to an AI service until you keep an email, and what you type is not written to any log. One search shows at most 50 emails.
+
 ### Money received from a bank
 
 **Relio does not collect a bank's notices of money received from your mailbox.** Most money that reaches an account is not income: a refund, someone paying you back, a gift, a loan, or your own money moved between accounts. Collected by themselves, such notices fill the list with transfers that have nothing to do with tax. So a credit advice, "has been credited to your account", an incoming DuitNow or IBG and the like stay in your mailbox, both at the hourly check and when you look through another year. Payslips and tax letters are still found as what they are.
@@ -412,9 +451,9 @@ Open **Settings → Documents → File passwords**. With no saved passwords, thi
 
 To change a password, remove it and add the new one.
 
-**With or without AI.** Relio first picks likely emails by their sender, subject and file names, on your own server. With AI reading on, only those are sent to the service to sort, with their text and the text of their attachments. It drops receipts that fit no relief. Without it, every likely email is listed, so expect more that do not matter.
+**With or without AI.** Relio first picks likely emails by their sender, subject and file names, on your own server. With AI reading on, only those are sent to the service to sort, with their text and the text of their attachments. It drops receipts that fit no relief. A payslip whose file is locked is listed even when the service sees nothing in it, because the service cannot see into the file. Without it, every likely email is listed, so expect more that do not matter.
 
-**What Relio does to your mailbox.** It only reads. It does not mark emails as read, move, delete or send them, and it skips Spam, Trash, Drafts and Sent. The password is stored encrypted. An app password itself allows more than reading, so remove it in your Google account if you stop using it.
+**What Relio does to your mailbox.** It only reads. It does not mark emails as read, move, delete or send them. The hourly check skips Spam, Trash, Drafts and Sent. Only a [search you start yourself](#when-something-was-missed) looks in Spam, Trash and Sent too. The password is stored encrypted. An app password itself allows more than reading, so remove it in your Google account if you stop using it.
 
 **A work mailbox** may belong to your employer. Check that they allow this, above all with AI reading on, because an invoice to a client can look like a receipt.
 
@@ -601,7 +640,7 @@ Once [AI has read](#let-ai-read-a-receipt) at least one payslip for a job, its c
 | Dashed outline | A payslip is expected and none has been read |
 | Faint | None is expected: before you started, after you left, or this month and later, since a payslip comes at the end of its month |
 
-The line underneath counts them and adds up what was taken from your pay, such as "9 of 12 payslips · tax RM 2,857.50 · EPF RM 6,930 · SOCSO RM 374.85", and the next line names the gaps, such as "Missing: May, September". If a payslip you have is listed as missing, it has not been read yet: use [Read N payslips](#find-a-document) in Records. A figure is added up only when every payslip counted shows it. If one month's payslip lacks it, the figure is not in the line, and the card says which, such as "Tax is missing on December's payslip, so it is left out" (see [Use the payslip totals](#use-the-payslip-totals)).
+The line underneath counts them and adds up what was taken from your pay, such as "9 of 12 payslips · tax RM 2,857.50 · EPF RM 6,930 · SOCSO RM 374.85", and the next line names the gaps, such as "Missing: May, September". With a mailbox connected, **Look in my email** beside it searches your mailboxes for those months' payslips and lets you keep them from there: see [When something was missed](#when-something-was-missed). If a payslip you have is listed as missing, it has not been read yet: use [Read N payslips](#find-a-document) in Records. A figure is added up only when every payslip counted shows it. If one month's payslip lacks it, the figure is not in the line, and the card says which, such as "Tax is missing on December's payslip, so it is left out" (see [Use the payslip totals](#use-the-payslip-totals)).
 
 A payslip counts for the job you choose under **Proof for income you already entered** when you press **Use as proof**. One you have not done that for counts for the job you had that month, as long as you had only one. With two jobs in the same month, Relio goes by the **employer's number** printed on the payslip (the employer's income tax number, which starts with E, or its EPF number): the payslip counts for the job whose other payslips carry the same number. A payslip with a number Relio has not seen before counts for the one job of that month it knows no number for, as long as every other job of that month is known by a different number. So a second job you start while still in the first needs no job chosen: the first job's number is known from the months you held it alone. If two jobs ran side by side from the start, use one payslip of each as proof, and the rest follow. A payslip with no number still needs its job chosen, and so does one with a new number when Relio knows a number for every job of that month, or for fewer than all but one. If the payslips placed with one job this way carry two different numbers, one of them is some other employer's, and Relio places none of them. A payslip you matched to a job yourself is never moved. If one number turns up on the payslips of two jobs, or one job's payslips carry two different numbers, Relio matches nothing by number for them and leaves it to you. EA forms are not counted here.
 
@@ -1039,7 +1078,7 @@ The reply shows one list. Each row says what was found in one line, with the num
 | Documents that may be kept twice | Two documents look like the same bill, such as the PDF from an email and a photo of the paper. See [Possible duplicates](#possible-duplicates) |
 | Claims that may be entered twice | Two claims have the same relief, amount and date, or use copies of one document, or were typed twice with no document |
 | Payslips that disagree | One month has two payslips that look like one read twice with different figures. See [Two payslips for one month](#two-payslips-for-one-month) |
-| Payslips missing | A month inside the job has no payslip, though other months have. This month is not missing yet |
+| Payslips missing | A month inside the job has no payslip, though other months have. This month is not missing yet. With a mailbox connected, the row opens [a search of your email](#when-something-was-missed) for those months |
 | Job with no payslips | A job with no payslip at all and no EA form |
 | Payslip figures missing | PCB, EPF or SOCSO is on some payslips of a job and not on others |
 | Payslips differ from recorded pay | A full year of payslips adds up to more than RM 1 away from the EA form's PCB, EPF or SOCSO, or more than 2% away from its pay. Before the EA form, the payslips show pay or bonuses that are not recorded |
@@ -1172,7 +1211,7 @@ Settings has three groups: **Documents**, **Tax return** and **Safety**. Each ro
 
 **Documents**
 
-- **Email** shows the latest check or a problem. Press a mailbox to check it now, manage skipped senders or disconnect. A mailbox Relio can no longer sign in to has **Enter the password** beside it. **Look through another year** covers every mailbox. See [Find documents in your email](#find-documents-in-your-email).
+- **Email** shows the latest check or a problem. Press a mailbox to check it now, manage skipped senders and [senders you always pick up](#when-something-was-missed), or disconnect. A mailbox Relio can no longer sign in to has **Enter the password** beside it. **Look through another year** covers every mailbox. See [Find documents in your email](#find-documents-in-your-email).
 - **Phone** opens **Show the code**, iPhone keys and **Set up sharing from your phone**. See [Add from your phone](#add-from-your-phone).
 - **File passwords** shows how many are saved. See [Saved file passwords](#saved-file-passwords).
 - **AI reading** shows the service in use. See [Let AI read a receipt](#let-ai-read-a-receipt).

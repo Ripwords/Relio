@@ -98,6 +98,9 @@ class FakeMail {
       const sent = Object.values(this.folders).flatMap(f => f.mail).find((m, i) => this.summary(m, i).messageId === id)
       return sent ? this.source(sent) : null
     },
+    everyFolder: async () => Object.keys(this.folders),
+    gmail: false,
+    find: async () => ({ uidValidity: '', messages: [], more: false }),
   }
 
   with: WithMail = async (_account, use) => {

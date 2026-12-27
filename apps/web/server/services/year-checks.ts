@@ -101,6 +101,8 @@ interface Looked {
   today: string
   view: YearView
   documents: DocumentItem[]
+  /** The person has a mailbox connected, so what is missing can be looked for there. */
+  hasMail: boolean
 }
 
 function duplicateDocuments({ view, documents: all }: Looked): Finding[] {
@@ -151,7 +153,7 @@ function duplicateClaims({ view, documents: all }: Looked, distinct: ReadonlySet
   }]
 }
 
-function payslips({ year, view, documents: all }: Looked): Finding[] {
+function payslips({ year, view, documents: all, hasMail }: Looked): Finding[] {
   const found: Finding[] = []
   const byId = new Map(all.map(d => [d.id, d]))
   for (const job of view.payslips) {
@@ -176,7 +178,8 @@ function payslips({ year, view, documents: all }: Looked): Finding[] {
       found.push({
         kind: 'missingPayslips', severity: quiet, title: 'Payslips missing',
         detail: `${source.name}: no payslip for ${months(missing)} (${job.found} of ${job.expected} kept).`,
-        items, action: { label: 'Add payslips', to: '/add' },
+        // The payslips kept say who sends them and how they are named, so the mailbox can be asked for these months.
+        items, action: hasMail ? { label: 'Look in my email', to: `/emails?job=${source.id}&months=${missing.map(m => `${year}-${String(m).padStart(2, '0')}`).join(',')}` } : { label: 'Add payslips', to: '/add' },
       })
     }
     // With the EA form in, payslips add nothing.
@@ -509,10 +512,10 @@ function backups(backup: BackupState | undefined): Finding[] {
  */
 export async function checkYear(db: Db, personId: string, year: number, { today, now = new Date(), backup, only }: CheckWith): Promise<Finding[]> {
   const view = await yearView(db, personId, year, today)
-  const looked: Looked = { year, today, view, documents: await documentsIn(db, personId, year) }
+  const boxes = (await listMailboxes(db, now)).filter(box => box.personId === personId)
+  const looked: Looked = { year, today, view, documents: await documentsIn(db, personId, year), hasMail: boxes.length > 0 }
   const distinct = new Set((await db.select({ a: documentDistinct.a, b: documentDistinct.b }).from(documentDistinct)
     .innerJoin(documents, eq(documents.id, documentDistinct.a)).where(eq(documents.personId, personId))).map(({ a, b }) => `${a} ${b}`))
-  const boxes = (await listMailboxes(db, now)).filter(box => box.personId === personId)
   const found = [
     ...duplicateDocuments(looked), ...duplicateClaims(looked, distinct), ...payslips(looked),
     ...claims(looked, await repeatHabits(db, personId, year)), ...repeatBills(looked), ...income(looked), ...housekeeping(looked),
