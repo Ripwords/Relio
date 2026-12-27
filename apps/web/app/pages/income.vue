@@ -6,6 +6,7 @@ useHead({ title: 'Income · Relio' })
 const route = useRoute()
 const scope = await useScope()
 const { view } = await useYear(scope)
+await useProof(scope)
 if (!scope.person.value) await navigateTo('/')
 
 const kinds = [

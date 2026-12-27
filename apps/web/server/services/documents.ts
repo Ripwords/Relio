@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { findRelief } from '@relio/tax-rules'
-import { and, desc, eq, inArray, isNotNull, isNull, lt, notExists, notInArray, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNotNull, isNull, lt, ne, notExists, notInArray, or, sql } from 'drizzle-orm'
 import type { Db } from '../../db/client'
 import { claims, deletionLog, documentDistinct, documentLinks, documentPay, documentReadings, documents, holds, incomeEvents, incomeSources, transfers, type TransferWhat, type TypedField } from '../../db/schema'
 import { BIN_AT_ONCE, copiesOf, pairOf } from '../../shared/duplicates'
@@ -177,11 +177,21 @@ export async function linkToClaim(db: Tx, documentId: string, claimId: string): 
   await db.update(documents).set({ kind: 'receipt' }).where(eq(documents.id, documentId))
 }
 
-export async function linkToSource(db: Tx, documentId: string, sourceId: string): Promise<void> {
+/**
+ * Uses a document as proof for an income. A payslip or an EA form is one employer's, so it is proof for one income at a time:
+ * attached to two jobs, a payslip would be counted in both. Giving one to an income takes it off any other, and returns the incomes
+ * it was taken off. Any other document can prove several.
+ */
+export async function linkToSource(db: Tx, documentId: string, sourceId: string): Promise<string[]> {
   const [source] = await db.select({ personId: incomeSources.personId }).from(incomeSources).where(and(eq(incomeSources.id, sourceId), isNull(incomeSources.removedAt)))
   await sameOwner(db, documentId, found(source, 'income'))
+  const [pay] = await db.select({ form: documentPay.form }).from(documentPay).where(eq(documentPay.documentId, documentId))
+  const replaced = pay && pay.form !== 'other'
+    ? await db.delete(documentLinks).where(and(eq(documentLinks.documentId, documentId), isNotNull(documentLinks.sourceId), ne(documentLinks.sourceId, sourceId))).returning({ sourceId: documentLinks.sourceId })
+    : []
   await db.insert(documentLinks).values({ documentId, sourceId }).onConflictDoNothing()
   await db.update(documents).set({ kind: 'income' }).where(eq(documents.id, documentId))
+  return replaced.flatMap(r => r.sourceId ?? [])
 }
 
 export interface DocumentFilter {
@@ -205,6 +215,11 @@ export interface DocumentItem {
   damaged: boolean
   claims: { id: string, code: string, status: 'suggested' | 'confirmed' }[]
   sources: { id: string, name: string }[]
+  /**
+   * Exactly what it supports on the income side: an income in general, or one payment or cost of it. `auto`: the matching linked it.
+   * `added`: the payment was added from this notice of money received, so taking the proof off takes the payment away too.
+   */
+  supports: Support[]
   /** The figures last read from a payslip or EA form. Null for anything that is not income. */
   pay: Omit<typeof documentPay.$inferSelect, 'documentId' | 'readAt'> | null
   /** How the last reading failed, when it did: the kind of failure and the day, never anything the document says. Null for one that was read, or never tried. */
@@ -224,6 +239,12 @@ export interface DocumentItem {
    * They are looked for among everything the person keeps: one filed under another year, or one a search left out of the list, is named too.
    */
   duplicateOf: string[]
+}
+
+export interface Support {
+  sourceId: string, sourceName: string
+  event: { id: string, kind: 'paid' | 'cost' | 'rate' | 'bonus', date: string, amountSen: number, label: string | null } | null
+  auto: boolean, added: boolean
 }
 
 const plainMoney = new Intl.NumberFormat('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -264,9 +285,20 @@ async function list(db: Tx, vault: Vault | null, filter: DocumentFilter): Promis
   if (!rows.length) return []
   const links = await db.select({
     documentId: documentLinks.documentId, claimId: claims.id, code: claims.code, status: claims.status,
-    sourceId: incomeSources.id, sourceName: incomeSources.name,
+    sourceId: incomeSources.id, sourceName: incomeSources.name, eventId: documentLinks.eventId, auto: documentLinks.auto,
   }).from(documentLinks).leftJoin(claims, eq(claims.id, documentLinks.claimId)).leftJoin(incomeSources, and(eq(incomeSources.id, documentLinks.sourceId), isNull(incomeSources.removedAt)))
     .where(inArray(documentLinks.documentId, rows.map(r => r.id)))
+  // The payments and costs it is proof for, and the payment that was added from it when it is a notice of money received.
+  const eventIds = links.flatMap(l => l.eventId ?? [])
+  const figures = await db.select({
+    id: incomeEvents.id, kind: incomeEvents.kind, date: incomeEvents.date, amountSen: incomeEvents.amountSen, label: incomeEvents.label,
+    documentId: incomeEvents.documentId, sourceId: incomeSources.id, sourceName: incomeSources.name,
+  }).from(incomeEvents).innerJoin(incomeSources, and(eq(incomeSources.id, incomeEvents.sourceId), isNull(incomeSources.removedAt)))
+    .where(or(inArray(incomeEvents.documentId, rows.map(r => r.id)), ...(eventIds.length ? [inArray(incomeEvents.id, eventIds)] : [])))
+  const supportOf = (figure: typeof figures[number], auto: boolean, added: boolean): Support => ({
+    sourceId: figure.sourceId, sourceName: figure.sourceName, auto, added,
+    event: { id: figure.id, kind: figure.kind, date: figure.date, amountSen: figure.amountSen, label: figure.label },
+  })
   const payOf = new Map((await db.select().from(documentPay).where(inArray(documentPay.documentId, kept.filter(r => r.kind === 'income').map(r => r.id))))
     .map(({ documentId, readAt: _, ...figures }) => [documentId, figures]))
   const readingOf = new Map((await db.select().from(documentReadings).where(inArray(documentReadings.documentId, rows.map(r => r.id))))
@@ -309,6 +341,11 @@ async function list(db: Tx, vault: Vault | null, filter: DocumentFilter): Promis
       binnedAt: r.binnedAt?.toISOString() ?? null, damaged: r.damagedAt !== null,
       claims: own.flatMap(l => (l.claimId && l.code && l.status ? [{ id: l.claimId, code: l.code, status: l.status }] : [])),
       sources: own.flatMap(l => (l.sourceId && l.sourceName ? [{ id: l.sourceId, name: l.sourceName }] : [])),
+      supports: [
+        ...own.flatMap((l): Support[] => l.sourceId && l.sourceName && !l.eventId ? [{ sourceId: l.sourceId, sourceName: l.sourceName, event: null, auto: false, added: false }] : []),
+        ...own.flatMap(l => figures.filter(f => f.id === l.eventId).map(f => supportOf(f, l.auto, false))),
+        ...figures.filter(f => f.documentId === r.id).map(f => supportOf(f, false, true)),
+      ],
       pay: payOf.get(r.id) ?? null,
       reading: readingOf.get(r.id) ?? null,
       transfer: r.kind === 'transfer' ? transferOf.get(r.id) ?? { reference: null, accountLast4: null, what: null, sourceId: null } : null,

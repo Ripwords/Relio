@@ -106,7 +106,7 @@ After a year ends, Home keeps opening on that year until you mark it as filed or
    - If one receipt covers two reliefs, such as life and medical insurance, open **More**. Under **Covers another relief?**, press **Add a claim**.
    - If you already entered the claim, open **More**, choose it under **Proof for a claim you already entered** and press **Use as proof**. Claims with no document yet are listed first.
 
-For a payslip or EA form, choose the job under **Proof for income you already entered** and press **Use as proof**. If it says **No income entered yet**, press **Add income** first. A tax payment or anything under **Other** needs nothing more. A tax payment is kept as proof and adds nothing to your tax paid. Enter the amount under [Income](#monthly-tax-deductions-pcb) or [instalments](#instalments-paid-to-lhdn-cp500).
+For a payslip or EA form, choose the job under **Proof for income you already entered** and press **Use as proof**. If it says **No income entered yet**, press **Add income** first. For an invoice or a statement, the same list also offers the payments of exactly its amount, such as "Freelance design · payment 9 Nov · RM 6,120", so it can be proof for that one payment. A tax payment or anything under **Other** needs nothing more. A tax payment is kept as proof and adds nothing to your tax paid. Enter the amount under [Income](#monthly-tax-deductions-pcb) or [instalments](#instalments-paid-to-lhdn-cp500).
 
 Relio accepts JPEG, PNG and HEIC photos and PDFs, up to 25 MB each. If a PDF contains text, your own server looks for the date and total and fills them in. Check them, because they can be wrong. If the document has a MyInvois QR code, **Check the e-invoice with LHDN** opens the official copy. For a photo or a scanned PDF, type the details yourself or [let AI read it](#let-ai-read-a-receipt).
 
@@ -115,6 +115,31 @@ Relio accepts JPEG, PNG and HEIC photos and PDFs, up to 25 MB each. If a PDF con
 Adding the same file twice keeps one copy. Relio opens the one you have, and says whose records and which year it is in. The same bill in two different files, such as the PDF from an email and a photo of the paper, is kept as two documents. Relio marks them as a [possible duplicate](#possible-duplicates) so that the bill is not claimed twice.
 
 **Keep the paper originals too.** Relio's copy does not replace them.
+
+### What a document is proof for
+
+Open a document in Records. Under **Tax relief** and **Income** it lists exactly what it supports, each on its own line: "Counts under Lifestyle · RM 129", "Proof for Freelance design · payment 9 Nov · RM 6,120", or "Proof for" an income in general, such as a job and its EA form. The name of the income is a link to that income on the Income page, so you can check before you decide.
+
+**When a line is wrong.** Press the **×** at the end of the line (**Remove as proof**). The document stops being proof for that claim, income or payment. Nothing else changes: no amount, no claim and no document is removed, and the panel says so with **Undo**, which puts back exactly what was there. There are two things that follow, because they are the same answer:
+
+- **A bank notice that added a payment.** The line says "Removing this also removes the RM 464 payment it added". The payment goes, the notice waits under [Money received](#side-work-paid-by-bank-transfer) again, and **Undo** brings both back.
+- **A payslip.** It is no longer counted for that job under [Which payslips you have](#which-payslips-you-have), even if that is the only job you had that month. The pay, tax, EPF and SOCSO you already accepted from your payslips stay as they are: they are your figures. Check the job's card afterwards.
+
+**To move it to the right income**, remove the wrong line, choose the right income and press **Use as proof**. A payslip or EA form is one employer's, so it is proof for one income at a time: while it has one, the list is called **Belongs to another income?**, and **Move it there** takes it off the old income and puts it on the new one in one step. Any other document can be proof for several incomes or payments, and one payment can have several documents.
+
+**Whose it is.** With more than one taxpayer, **Whose is it** moves a document to the other person's records. It leaves behind the claims and income it was proof for.
+
+Relio remembers what you took off: it never links or offers that document for that figure again by itself. Linking it yourself is always possible.
+
+### Documents linked by themselves
+
+Every payment, cost and claim shows its document one press away: the last column of its row is a document icon, which opens it. When a figure has no document, Relio looks through your records for it. It goes by the fields kept from the document, to the sen, and never by a guess:
+
+- **Linked automatically.** There is exactly one document with the same amount whose number is in what you wrote on the figure ("Freelance invoice 000004" and invoice 000004), or failing that exactly one with the same amount, a fitting date and the same payer or shop. An invoice fits a payment made on its date or up to 90 days later, a receipt fits a cost within 3 days, and a receipt fits a claim of the year it is filed under. The row says **Linked to its document automatically** with **Undo** the first time you see it.
+- **Possible proof.** Two documents fit equally, or one fits only by amount and date. Nothing is linked. The row names the likeliest one with **Link**, and **Choose another** opens the rest.
+- **No document.** Press the paperclip to pick one from Records, the likely ones first, or to add a new one.
+
+A link is evidence only. It never changes an amount, a total or your tax. A document that is already proof for another payment, or a receipt another claim already uses, is offered but never linked by itself. A bank notice is never matched to a payment you typed: it becomes a payment of its own under Money received.
 
 ### Add from your phone
 
@@ -582,7 +607,7 @@ Choose **Freelance or side gigs**. Say what you do and whether it is regular or 
 
 Then choose how to enter the money:
 
-- **Each payment and cost**: a date, an amount and, if you like, what it was for. Relio takes the costs off the payments. Use **Add payment** and **Add cost** on the card as the year goes on.
+- **Each payment and cost**: a date, an amount and, if you like, what it was for. Relio takes the costs off the payments. Use **Add payment** and **Add cost** on the card as the year goes on. Write the invoice number in what it was for, and Relio [links the invoice by itself](#documents-linked-by-themselves). Each row ends in its document, or in a paperclip to attach one.
 - **I only know the total**: one figure for the year, after costs.
 
 If you enter both, the total is used and the card says so. Press **Use payments and costs** to go back to them.
@@ -673,7 +698,7 @@ Once [AI has read](#let-ai-read-a-receipt) at least one payslip for a job, its c
 
 The count beside **Payslips** shows how many expected months have been read. Look under the months for totals for tax (PCB), EPF and SOCSO and any gaps such as "Missing: May, September". With a mailbox connected, **Look in my email** beside it searches your mailboxes for those months' payslips and lets you keep them from there: see [When something was missed](#when-something-was-missed). If a payslip you have is listed as missing, it has not been read yet: use [Read N payslips](#find-a-document) in Records. A figure is added up only when every payslip counted shows it. If one month's payslip lacks it, the figure is not in the line, and the card says which, such as "Tax is missing on December's payslip, so it is left out" (see [Use the payslip totals](#use-the-payslip-totals)).
 
-A payslip counts for the job you choose under **Proof for income you already entered** when you press **Use as proof**. One you have not done that for counts for the job you had that month, as long as you had only one. With two jobs in the same month, Relio goes by the **employer's number** printed on the payslip (the employer's income tax number, which starts with E, or its EPF number): the payslip counts for the job whose other payslips carry the same number. A payslip with a number Relio has not seen before counts for the one job of that month it knows no number for, as long as every other job of that month is known by a different number. So a second job you start while still in the first needs no job chosen: the first job's number is known from the months you held it alone. If two jobs ran side by side from the start, use one payslip of each as proof, and the rest follow. A payslip with no number still needs its job chosen, and so does one with a new number when Relio knows a number for every job of that month, or for fewer than all but one. If the payslips placed with one job this way carry two different numbers, one of them is some other employer's, and Relio places none of them. A payslip you matched to a job yourself is never moved. If one number turns up on the payslips of two jobs, or one job's payslips carry two different numbers, Relio matches nothing by number for them and leaves it to you. EA forms are not counted here.
+A payslip counts for the job you choose under **Proof for income you already entered** when you press **Use as proof**, and for that job only: giving it to another job moves it. One you [took off a job](#what-a-document-is-proof-for) is not counted for that job again. One you have not done that for counts for the job you had that month, as long as you had only one. With two jobs in the same month, Relio goes by the **employer's number** printed on the payslip (the employer's income tax number, which starts with E, or its EPF number): the payslip counts for the job whose other payslips carry the same number. A payslip with a number Relio has not seen before counts for the one job of that month it knows no number for, as long as every other job of that month is known by a different number. So a second job you start while still in the first needs no job chosen: the first job's number is known from the months you held it alone. If two jobs ran side by side from the start, use one payslip of each as proof, and the rest follow. A payslip with no number still needs its job chosen, and so does one with a new number when Relio knows a number for every job of that month, or for fewer than all but one. If the payslips placed with one job this way carry two different numbers, one of them is some other employer's, and Relio places none of them. A payslip you matched to a job yourself is never moved. If one number turns up on the payslips of two jobs, or one job's payslips carry two different numbers, Relio matches nothing by number for them and leaves it to you. EA forms are not counted here.
 
 ### Two payslips for one month
 
@@ -826,6 +851,7 @@ Relio goes only by claims you answered when everyone possible now was already po
 A claim with no document says "Still needs: official receipt" on the Year page, or names the other document it needs. Press the claim to open it. You can then:
 
 - Press **Add the receipt** and take a photo or choose a file. It is attached to the claim, and you are back on the Year page. If [AI reading](#let-ai-read-a-receipt) also suggests a claim from it, Relio opens the document in Records and says so. Remove the suggested claim if it is for the same spending.
+- Press **Link** beside **Possible proof**, when Relio found a receipt in Records for the same amount. A receipt that is certainly the claim's is [linked by itself](#documents-linked-by-themselves).
 - Choose a document under **Or use one already in Records** and press **Attach**. Documents used for nothing come first. Payslips, tax documents and damaged files are not listed.
 
 A claim marked **Not counted** says why: it names the condition that is not met, such as the child's age, or says that the relief does not exist that year, that you switched it off, or that a question still needs an answer. Relio asks for its receipt only if it could count.

@@ -5,6 +5,7 @@ import { yearBars } from '~~/shared/year-summary'
 useHead({ title: 'Year · Relio' })
 const scope = await useScope()
 const { view } = await useYear(scope)
+await useProof(scope)
 if (!scope.person.value) await navigateTo('/')
 
 /** Several years are worked out for this, so it is asked for after the page is up, and only here. */

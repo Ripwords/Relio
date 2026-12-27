@@ -41,6 +41,8 @@ const source = computed(() => {
     : { to: { path: '/add', query: { claim: claim.id } }, icon: 'i-lucide-camera', label: `Add a document for ${claim.name}, ${title.value}` }
 })
 /** The proof it still needs can be added now, or be one already in Records. Those are looked up only once the claim is opened. */
+const proof = proofOf(() => claim.id)
+const attaching = ref(false)
 const inRecords = ref<DocumentItem[]>([])
 const documentId = ref<string>()
 watch(editing, async (open) => {
@@ -79,6 +81,7 @@ async function remove(): Promise<void> {
         </span>
       </button>
       <UButton class="suggestion-source" :icon="source.icon" :to="source.to" :aria-label="source.label" color="neutral" variant="ghost" />
+      <ProofHint v-if="proof" v-model:open="attaching" class="suggestion-extra" :class="{ 'pl-4': label }" :proof="proof" :target="{ claimId: claim.id }" :what="`${claim.name}, ${title}, ${rm(claim.amountSen)}`" :person-id="view.person.id" :year="view.year" kind="claim" />
       <ClaimantNotice v-if="blocked && claim.claimantProblem" class="suggestion-extra" :class="{ 'pl-4': label }" :problem="claim.claimantProblem" :year="view.year" />
     </template>
     <UModal v-model:open="editing" title="Change this claim" :description="claim.name">

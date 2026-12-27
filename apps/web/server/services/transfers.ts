@@ -1,7 +1,7 @@
-import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, isNull, ne } from 'drizzle-orm'
 import { isError } from 'h3'
 import type { Db } from '../../db/client'
-import { documentLinks, incomeEvents, incomeSources, payerAnswers, sourceYears, transfers, type TransferWhat } from '../../db/schema'
+import { documentLinks, documentRefusals, incomeEvents, incomeSources, payerAnswers, sourceYears, transfers, type TransferWhat } from '../../db/schema'
 import { groupTransfers, isRead, sumOf, type PayerAnswer, type TransferGroup, type TransferItem } from '../../shared/transfers'
 import { found, refuse, type Tx } from './common'
 import { documentsById, documentsIn, type DocumentItem } from './documents'
@@ -151,7 +151,13 @@ export async function acceptTransfers(db: Db, personId: string, documentIds: rea
         }
         counted.add(item.documentId)
       }
-      if (said.what === 'job' && sourceId) await tx.insert(documentLinks).values({ documentId: item.documentId, sourceId }).onConflictDoNothing()
+      if (said.what === 'job' && sourceId) {
+        // A notice is pay from one job: attached to another before, by hand, it moves here and is not proof for both.
+        await tx.delete(documentLinks).where(and(eq(documentLinks.documentId, item.documentId), isNotNull(documentLinks.sourceId), ne(documentLinks.sourceId, sourceId)))
+        await tx.insert(documentLinks).values({ documentId: item.documentId, sourceId }).onConflictDoNothing()
+        // The person's own answer wins over an earlier "not this document".
+        await tx.delete(documentRefusals).where(and(eq(documentRefusals.documentId, item.documentId), eq(documentRefusals.sourceId, sourceId)))
+      }
       const decided = { what: said.what, sourceId, decidedAt: new Date() }
       await tx.insert(transfers).values({ documentId: item.documentId, ...decided }).onConflictDoUpdate({ target: transfers.documentId, set: decided })
       result.accepted.push({ documentId: item.documentId, what: said.what, sourceId })

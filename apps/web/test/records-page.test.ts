@@ -16,7 +16,7 @@ let n = 0
 function doc(over: Partial<DocumentItem> = {}): DocumentItem {
   const item = {
     id: String(n++), year: 2026, fileName: 'E-receipt.pdf', mime: 'application/pdf', kind: 'receipt' as const, vendor: null, documentDate: '2026-03-12', totalSen: 16_50, invoiceUrl: null,
-    receivedOn: '2026-03-13', binnedAt: null, damaged: false, claims: [], sources: [], pay: null, reliefs: [], issuer: null, duplicateOf: [], ...over,
+    receivedOn: '2026-03-13', binnedAt: null, damaged: false, claims: [], sources: [], supports: [], pay: null, reliefs: [], issuer: null, duplicateOf: [], ...over,
   }
   return { ...item, role: over.role ?? roleOf(item) }
 }
@@ -418,18 +418,31 @@ describe('what the open document proves', () => {
 
   it('shows income and the income picker only when available', () => {
     expect(documentProof(doc({ sources: [source] }), 'income', year([first]))).toEqual({
-      relief: null, income: { sources: [source], choices: [] },
+      relief: null, income: { sources: [source], supports: [], choices: [], figures: [], moves: false },
     })
   })
 
   it('keeps the income section for a pay document with no income to choose, so it can say what to do', () => {
-    expect(documentProof(doc(), 'income', { ...year(), sources: [] })).toEqual({ relief: null, income: { sources: [], choices: [] } })
+    expect(documentProof(doc(), 'income', { ...year(), sources: [] })).toEqual({ relief: null, income: { sources: [], supports: [], choices: [], figures: [], moves: false } })
     expect(documentProof(doc(), 'receipt', { ...year(), sources: [] }).income).toBeNull()
   })
 
   it('does not offer again the income a pay document is already proof for', () => {
     const other = { id: 'side', name: 'Freelance design' }
-    expect(documentProof(doc({ sources: [source] }), 'income', { ...year(), sources: [source, other] }).income).toEqual({ sources: [source], choices: [other] })
+    expect(documentProof(doc({ sources: [source] }), 'income', { ...year(), sources: [source, other] }).income).toEqual({ sources: [source], supports: [], choices: [other], figures: [], moves: false })
+  })
+
+  it('offers the payments of exactly its amount, and moves a payslip instead of adding a second income', () => {
+    const event = { id: 'e1', kind: 'paid' as const, date: '2026-11-09', amountSen: 16_50, label: 'Invoice 000004', documentId: null }
+    const off = { ...event, id: 'e2', amountSen: 16_51 }
+    const fromNotice = { ...event, id: 'e3', documentId: 'notice' }
+    const view = { ...year(), sources: [{ ...source, events: [event, off, fromNotice] }] }
+    expect(documentProof(doc({ kind: 'other' }), 'other', view).income).toMatchObject({ figures: [{ sourceId: source.id, sourceName: source.name, event }], moves: false })
+    // One it is already proof for is not offered again.
+    const mine = { sourceId: source.id, sourceName: source.name, event, auto: false, added: false }
+    expect(documentProof(doc({ kind: 'other', supports: [mine] }), 'other', view).income).toMatchObject({ supports: [mine], figures: [] })
+    const pay = { form: 'payslip' as const, period: '2026-03', year: 2026, employer: null, grossSen: null, pcbSen: null, epfSen: null, socsoSen: null, basicSen: null, employerTaxNo: null, employerEpfNo: null, detailsRead: true, typed: false }
+    expect(documentProof(doc({ kind: 'income', pay, sources: [source] }), 'income', view).income).toMatchObject({ moves: true, figures: [] })
   })
 
   it('lists the claims that have no document yet first, since they are the ones that need proof', () => {

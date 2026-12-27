@@ -194,8 +194,8 @@ export function spendLine(months: readonly MonthSpend[], year: number, relief: s
 
 /** The edited kind decides what can be added. What the document already proves stays visible. */
 export function documentProof(
-  item: Pick<DocumentItem, 'claims' | 'reliefs' | 'sources'>, kind: DocumentItem['kind'] | undefined,
-  view: { year: number, off: readonly string[], claims: JudgedClaim[], confirmed: { claims: YearView['confirmed']['claims'], reliefs: Parameters<typeof reliefFull>[0] }, sources: DocumentItem['sources'] },
+  item: Pick<DocumentItem, 'claims' | 'reliefs' | 'sources'> & Partial<Pick<DocumentItem, 'supports' | 'totalSen' | 'pay'>>, kind: DocumentItem['kind'] | undefined,
+  view: { year: number, off: readonly string[], claims: JudgedClaim[], confirmed: { claims: YearView['confirmed']['claims'], reliefs: Parameters<typeof reliefFull>[0] }, sources: (DocumentItem['sources'][number] & { events?: YearView['sources'][number]['events'] })[] },
 ) {
   const used = new Set(item.claims.map(c => c.id))
   // A claim filed under another year has a name but no assessment or editor in this view.
@@ -224,12 +224,20 @@ export function documentProof(
   const first = kind === 'receipt' && !used.size
   const another = kind === 'receipt' && used.size > 0
   const more = another || choices.length > 0
+  const supports = item.supports ?? []
   const incomes = kind === 'income' ? view.sources.filter(s => !item.sources.some(mine => mine.id === s.id)) : []
+  /** A payslip or EA form is one employer's: it is proof for one income at a time, so choosing another moves it. */
+  const moves = !!item.pay && item.pay.form !== 'other' && item.sources.length > 0
+  // The payments and costs of this year for exactly its amount, which it is not yet proof for: the ones it most likely proves.
+  const wanted = kind === 'receipt' ? 'cost' : kind === 'transfer' || kind === 'tax' || moves ? null : 'paid'
+  const figures = item.totalSen == null || !wanted ? [] : view.sources.flatMap(s => (s.events ?? [])
+    .filter(e => e.kind === wanted && e.amountSen === item.totalSen && !e.documentId && !supports.some(mine => mine.event?.id === e.id))
+    .map(event => ({ sourceId: s.id, sourceName: s.name, event })))
   /** The one thing to do next, when there is one: confirm what waits, or start the first claim. */
   const lead = waiting.length ? 'confirm' as const : first ? 'claim' as const : null
   return {
     relief: first || more || lines.length ? { first, another, more, lead, confirmed, waiting, choices } : null,
-    income: kind === 'income' || item.sources.length ? { sources: item.sources, choices: incomes } : null,
+    income: kind === 'income' || supports.length || item.sources.length || figures.length ? { sources: item.sources, supports, choices: incomes, figures, moves } : null,
   }
 }
 
