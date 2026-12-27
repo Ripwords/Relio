@@ -6,7 +6,7 @@ const zLabel = z.string().trim().max(120).nullable()
 const figure = zSen.nullable().optional()
 const Body = z.object({
   personId: zId, kind: z.enum(['job', 'side', 'other']), name: zName, startDate: zDate.nullable().optional(), endDate: zDate.nullable().optional(),
-  monthlySen: figure, isRegular: zAnswer.optional(), oneOffReason: zNote.optional(),
+  monthlySen: figure, isRegular: zAnswer.optional(), isBusiness: zAnswer.optional(), oneOffReason: zNote.optional(),
   pay: z.array(z.object({ from: zDate, monthlySen: zSen })).max(100).optional(),
   bonuses: z.array(z.object({ date: zDate, amountSen: zSen })).max(100).optional(),
   entries: z.array(z.object({ kind: z.enum(['paid', 'cost']), date: zDate, amountSen: zSen, label: zLabel })).max(500).optional(),

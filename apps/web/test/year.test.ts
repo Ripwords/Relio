@@ -39,7 +39,7 @@ describe('a year with several incomes', () => {
     await addEvent(db, next.id, { kind: 'rate', date: '2026-10-01', amountSen: RM(7000) })
     await addEvent(db, next.id, { kind: 'bonus', date: '2026-12-01', amountSen: RM(2000) })
     await addEvent(db, next.id, { kind: 'bonus', date: '2027-01-01', amountSen: RM(9999) })
-    await addSource(db, { personId: id, kind: 'side', name: 'Design work', startDate: '2026-03-01', isRegular: true, year: 2026, totalSen: RM(4000) })
+    await addSource(db, { personId: id, kind: 'side', name: 'Design work', startDate: '2026-03-01', isRegular: true, isBusiness: true, year: 2026, totalSen: RM(4000) })
     const view = await yearView(db, id, 2026, TODAY)
     // 30,000 + 18,000 + 21,000 + 12,000 + 2,000 + 4,000
     expect(view.confirmed.incomeSen).toBe(RM(87_000))
@@ -76,7 +76,7 @@ describe('a year with several incomes', () => {
     const id = await single()
     await job(id, 'Employer', '2026-01-01', 7000)
     expect((await yearView(db, id, 2026, TODAY)).asideSen).toBe(0)
-    await addSource(db, { personId: id, kind: 'side', name: 'Design work', startDate: '2026-03-01', isRegular: true, year: 2026, totalSen: RM(6000) })
+    await addSource(db, { personId: id, kind: 'side', name: 'Design work', startDate: '2026-03-01', isRegular: true, isBusiness: true, year: 2026, totalSen: RM(6000) })
     await addSource(db, { personId: id, kind: 'other', name: 'Rent', startDate: '2026-03-01', year: 2026, totalSen: RM(4000) })
     // 75,000 is taxed at 4,650 and 85,000 at 6,550.
     expect((await yearView(db, id, 2026, TODAY)).asideSen).toBe(RM(1900))
@@ -87,7 +87,7 @@ describe('a year with several incomes', () => {
     await job(id, 'Employer', '2026-01-01', 7000)
     const before = (await yearView(db, id, 2026, TODAY)).confirmed.taxSen
     const spent = (name: string, isRegular: boolean) => addSource(db, {
-      personId: id, kind: 'side', name, startDate: '2026-03-01', isRegular,
+      personId: id, kind: 'side', name, startDate: '2026-03-01', isRegular, isBusiness: isRegular || null,
       entries: [{ kind: 'paid', date: '2026-03-01', amountSen: RM(1000) }, { kind: 'cost', date: '2026-03-02', amountSen: RM(11000) }],
     })
     await spent('One wedding', false)

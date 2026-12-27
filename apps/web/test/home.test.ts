@@ -47,7 +47,7 @@ describe('what is next in the cycle', () => {
   })
   it('uses the dates of Form B for regular side work, with no EA form to wait for', async () => {
     const id = await person()
-    await addSource(db, { personId: id, kind: 'side', name: 'Shop', startDate: '2026-01-01', isRegular: true, entries: [{ kind: 'paid', date: '2026-03-01', amountSen: RM(40_000), label: null }] })
+    await addSource(db, { personId: id, kind: 'side', name: 'Shop', startDate: '2026-01-01', isRegular: true, isBusiness: true, entries: [{ kind: 'paid', date: '2026-03-01', amountSen: RM(40_000), label: null }] })
     const view = await yearView(db, id, 2026, '2027-05-01')
     expect(view.form).toBe('B')
     const found = cycleSteps(view, '2027-05-01')

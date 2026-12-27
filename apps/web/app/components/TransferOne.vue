@@ -8,7 +8,7 @@ const emit = defineEmits<{ done: [] }>()
 const { act, busy } = useAct()
 const toast = useToast()
 const choice = ref<Choice | null>(null)
-const start = transfer.what ? { what: transfer.what, sourceId: transfer.sourceId, sourceName: null, isRegular: null } : null
+const start = transfer.what ? { what: transfer.what, sourceId: transfer.sourceId, sourceName: null, isRegular: null, isBusiness: null } : null
 const now = computed(() => transfer.what ? answerWords({ what: transfer.what, sourceId: transfer.sourceId, sourceName: null }, sources) : null)
 const same = computed(() => !!choice.value && choice.value.what === transfer.what && (choice.value.sourceId ?? null) === transfer.sourceId)
 const ids = [transfer.documentId]

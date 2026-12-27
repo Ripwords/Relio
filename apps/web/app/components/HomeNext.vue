@@ -22,6 +22,7 @@ const over = computed(() => today > lastSpendingDay(view.year))
           <span class="block" :class="i === 0 ? 'font-medium text-highlighted' : 'text-default'">{{ label }}</span>
           <span v-if="step.key !== 'late' && step.days <= 30" class="block text-sm text-muted">{{ day(step.date) }}</span>
           <span v-if="note" class="block text-sm text-muted">{{ note }}</span>
+          <FormWhy v-if="step.key === 'due' || step.key === 'late'" :view="view" />
           <span v-if="(step.key === 'due' || step.key === 'late') && view.filing" class="flex flex-wrap gap-x-4">
             <NuxtLink to="/year#file" class="inline-block py-1 text-sm font-medium text-primary">See the figures to file</NuxtLink>
             <a v-if="step.key === 'due'" :href="`/api/reminder?person=${view.person.id}&year=${view.year}`" class="inline-block py-1 text-sm text-default underline decoration-muted underline-offset-4">Add to calendar</a>

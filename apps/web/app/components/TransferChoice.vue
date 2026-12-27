@@ -2,13 +2,14 @@
 import type { TransferWhat } from '~~/db/schema'
 import type { SourceInYear } from '~~/server/services/income'
 import type { Choice } from '~~/server/services/transfers'
+import { sideFlags, sideWorkOf, type SideWork } from '~~/shared/side-work'
 import { WHAT_LABEL, type PayerAnswer } from '~~/shared/transfers'
 
 const { payer, sources, start = null, one = false } = defineProps<{
   payer: string | null
   sources: readonly Pick<SourceInYear, 'id' | 'kind' | 'name'>[]
   /** What was said before, to begin from. Nothing is chosen without it. */
-  start?: Pick<PayerAnswer, 'what' | 'sourceId' | 'sourceName' | 'isRegular'> | null
+  start?: Pick<PayerAnswer, 'what' | 'sourceId' | 'sourceName' | 'isRegular' | 'isBusiness'> | null
   /** The question is about one transfer, not everything from this payer. */
   one?: boolean
 }>()
@@ -22,7 +23,7 @@ const what = ref<TransferWhat | undefined>(start?.what)
 const side = ref<string | undefined>(start?.what === 'side' ? start.sourceId ?? NEW : undefined)
 const job = ref<string | undefined>(start?.what === 'job' ? start.sourceId ?? undefined : undefined)
 const name = ref(start?.what === 'side' && !start.sourceId ? start.sourceName ?? payer ?? '' : payer ?? '')
-const regular = ref<'yes' | 'no' | undefined>(start?.isRegular == null ? undefined : start.isRegular ? 'yes' : 'no')
+const work = ref<SideWork | undefined>(start ? sideWorkOf(start) ?? undefined : undefined)
 /** With no side work yet there is nothing to choose between: it is added new. */
 const into = computed(() => sides.value.length ? side.value : NEW)
 const fromJob = computed(() => jobs.value.length === 1 ? jobs.value[0]?.id : job.value)
@@ -32,7 +33,7 @@ watchEffect(() => {
     : what.value === 'job' ? (fromJob.value ? { what: 'job', sourceId: fromJob.value } : null)
       : what.value !== 'side' || !into.value ? null
           : into.value !== NEW ? { what: 'side', sourceId: into.value }
-              : name.value.trim() && regular.value ? { what: 'side', sourceId: null, name: name.value.trim(), isRegular: regular.value === 'yes' } : null
+              : name.value.trim() && work.value ? { what: 'side', sourceId: null, name: name.value.trim(), ...sideFlags(work.value) } : null
 })
 
 const items = computed(() => [
@@ -51,9 +52,7 @@ const items = computed(() => [
       </UFormField>
       <template v-if="into === NEW">
         <UFormField label="Name of the side work" help="It is added to your income under this name."><UInput v-model="name" class="w-full" maxlength="120" /></UFormField>
-        <UFormField label="Do you do this regularly?" help="Regular paid work counts as a business for tax, even before you register one.">
-          <URadioGroup v-model="regular" :items="[{ label: 'Yes, regularly', value: 'yes' }, { label: 'No, it was a one-off', value: 'no' }]" />
-        </UFormField>
+        <SideWorkChoice v-model="work" :job="false" />
       </template>
     </template>
     <template v-else-if="what === 'job'">

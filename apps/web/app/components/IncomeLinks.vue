@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { YearView } from '~~/server/services/year'
+import { sideWorkOf } from '~~/shared/side-work'
 
 const { view, showBasis = false } = defineProps<{ view: YearView, showBasis?: boolean }>()
 const links = computed(() => incomeOrder(view.sources).map((source) => {
@@ -9,7 +10,7 @@ const links = computed(() => incomeOrder(view.sources).map((source) => {
     details.push(source.endDate ? `Job to ${source.endDate.startsWith(String(view.year)) ? shortDay(source.endDate) : day(source.endDate)}` : 'Job')
     if (slips?.expected) details.push(`${slips.found} of ${plural(slips.expected, 'payslip')}`)
   }
-  else if (source.kind === 'side') details.push(source.isRegular === false ? 'One-off work' : 'Side work')
+  else if (source.kind === 'side') details.push({ oneOff: 'One-off work', ongoing: 'Ongoing work', business: 'Business', none: 'Side work' }[sideWorkOf(source) ?? 'none'])
   else details.push('Other income')
   if (showBasis || source.basis === 'unknown') details.push(incomeBasis[source.basis])
   return { source, detail: details.join(' · ') }

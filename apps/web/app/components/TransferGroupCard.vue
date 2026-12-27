@@ -22,7 +22,7 @@ const worth = computed(() => sumOf(group.waiting) ? rm(sumOf(group.waiting)) : '
 const typed = ref<Choice | null>(null)
 const changing = ref(false)
 const asking = computed(() => !group.answer || changing.value || (group.answer.what === 'job' && !group.answer.sourceId))
-const choice = computed((): Choice | null => asking.value ? typed.value : group.answer && { what: group.answer.what, sourceId: group.answer.sourceId, name: group.answer.sourceName, isRegular: group.answer.isRegular })
+const choice = computed((): Choice | null => asking.value ? typed.value : group.answer && { what: group.answer.what, sourceId: group.answer.sourceId, name: group.answer.sourceName, isRegular: group.answer.isRegular, isBusiness: group.answer.isBusiness })
 
 const unticked = ref(new Set<string>())
 const ticked = computed(() => group.waiting.filter(t => !unticked.value.has(t.documentId)))

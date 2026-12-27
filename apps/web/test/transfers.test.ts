@@ -89,7 +89,7 @@ describe('money received by bank transfer', () => {
     const { made } = await acceptTransfers(db, personId, ids)
     const later = await received('Contoso Sdn Bhd', '2026-12-24', 480, 'INV-7')
     const [group] = await groups()
-    expect(group?.answer).toEqual({ what: 'side', sourceId: made[0], sourceName: CONTOSO, isRegular: true })
+    expect(group?.answer).toEqual({ what: 'side', sourceId: made[0], sourceName: CONTOSO, isRegular: true, isBusiness: null })
     expect(group?.waiting.map(t => t.documentId)).toEqual([later])
     expect((await sources())[0]?.sen).toBe(RM(2784))
     expect(await waitingTransfers(db, personId, 2026)).toMatchObject({ count: 1, sen: RM(480), unanswered: 0 })

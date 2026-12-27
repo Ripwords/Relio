@@ -5,6 +5,7 @@ import type { FigureProof } from '~~/server/services/proof'
 import { payChanges, payGap, payLevels, type PayGap, type PayLine } from '~~/shared/pay-levels'
 import { disagreeLine, totalsOffer } from '~~/shared/payslip-totals'
 import { payIn } from '~~/shared/pay'
+import { SIDE_WORK_NAME, countsAsBusiness, sideWorkOf } from '~~/shared/side-work'
 import { countOf, transferMonths } from '~~/shared/transfers'
 
 export type IncomeAction = 'pay' | 'bonus' | 'leftJob' | 'payment' | 'cost' | 'edit'
@@ -18,7 +19,7 @@ const { act, busy } = useAct()
 const all = ref(false)
 
 const kind = computed(() => source.kind === 'job' ? 'Job' : source.kind === 'other' ? 'Other income'
-  : source.isRegular === null ? 'Side work' : source.isRegular ? 'Regular side work' : 'One-off work')
+  : (w => w ? SIDE_WORK_NAME[w] : 'Side work')(sideWorkOf(source)))
 const oneOff = computed(() => source.kind === 'side' && source.isRegular === false)
 /** The dates of side or other income, when it has any of its own: one-off work only once the person gave them. */
 const runs = computed(() => source.kind === 'job' || (oneOff.value && !source.hasDates) ? null : runsText(source.startDate, source.endDate))
@@ -391,7 +392,7 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
       <p v-else class="text-sm text-muted">The total you entered is used. The payments and costs above are not counted.</p>
       <UButton :label="onlyTransfers ? 'Use the transfers' : `Use payments and costs (${rm(Math.max(0, source.entriesSen ?? 0))})`" color="neutral" variant="outline" :loading="busy" @click="useEntries" />
     </div>
-    <p v-else-if="source.basis === 'entries' && (source.entriesSen ?? 0) < 0" class="text-sm text-muted">Costs are {{ rm(-(source.entriesSen ?? 0)) }} more than payments. {{ lossText(source.kind === 'side' && source.isRegular === true) }}</p>
+    <p v-else-if="source.basis === 'entries' && (source.entriesSen ?? 0) < 0" class="text-sm text-muted">Costs are {{ rm(-(source.entriesSen ?? 0)) }} more than payments. {{ lossText(countsAsBusiness(source)) }}</p>
     <p v-else-if="source.basis === 'ea' && lines.length" class="text-sm text-muted">The EA form total is used, so the pay and bonuses above are not added to it.</p>
 
     <NuxtLink to="#income-overview" class="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary">

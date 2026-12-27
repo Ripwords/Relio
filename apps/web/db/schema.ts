@@ -71,8 +71,10 @@ export const incomeSources = pgTable('income_sources', {
   name: text('name').notNull(),
   startDate: date('start_date', { mode: 'string' }).notNull(),
   endDate: date('end_date', { mode: 'string' }),
-  /** Side income only. Null until answered. */
+  /** Side income only: whether the work goes on, as opposed to a one-off. Null until answered. */
   isRegular: boolean('is_regular'),
+  /** Ongoing side income only: whether the person calls it a business. Null until they say, which no form is taken from. */
+  isBusiness: boolean('is_business'),
   oneOffReason: text('one_off_reason'),
   /** One-off work only: the person gave its From and To, so it is listed in every year they touch and not only where its money is. */
   hasDates: boolean('has_dates').notNull().default(false),
@@ -260,6 +262,8 @@ export const payerAnswers = pgTable('payer_answers', {
   sourceId: uuid('source_id').references(() => incomeSources.id, { onDelete: 'cascade' }),
   /** For side work still to be added: whether it is regular. Null until answered. */
   isRegular: boolean('is_regular'),
+  /** For ongoing side work still to be added: whether it is a business. Null until answered. */
+  isBusiness: boolean('is_business'),
   createdAt: createdAt(),
 }, t => [primaryKey({ columns: [t.personId, t.payerKey] })])
 

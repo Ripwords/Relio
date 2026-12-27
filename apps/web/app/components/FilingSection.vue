@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { YearView } from '~~/server/services/year'
 import type { FigureRow } from '~/utils/figures'
+import { formWords } from '~~/shared/side-work'
 
 const { view, today } = defineProps<{ view: YearView, today: string }>()
 const emit = defineEmits<{ filing: [] }>()
@@ -66,7 +67,8 @@ async function closed(): Promise<void> {
       <p class="min-w-0">{{ view.filed.settledSen < 0 ? `You received a refund of ${rm(-view.filed.settledSen)}.` : `You paid ${rm(view.filed.settledSen)}.` }}</p>
       <UButton label="Undo" color="neutral" variant="ghost" class="-mr-2" :loading="busy" @click="undo" />
     </div>
-    <p class="text-sm text-muted">For Form {{ view.form }}, in the order MyTax asks. Press an amount to copy it. Only confirmed claims are counted.</p>
+    <FormWhy :view="view" />
+    <p class="text-sm text-muted">For {{ formWords(view) }}, in the order MyTax asks. Press an amount to copy it. Only confirmed claims are counted.</p>
     <p v-if="uncounted" class="text-sm text-warning">{{ uncounted }}. The tax would be about {{ rmAbout(view.possible.taxSen) }}.</p>
     <p v-if="together" class="text-sm">{{ together }}</p>
     <section v-for="(group, g) in groups" :key="g" class="text-sm">

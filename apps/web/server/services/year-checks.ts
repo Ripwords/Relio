@@ -11,6 +11,7 @@ import { near, payChanges, payGap } from '../../shared/pay-levels'
 import { PAY_FIGURES, disagreeWhat, type PayFigure } from '../../shared/payslip-totals'
 import { READ_PROBLEMS, problemCount } from '../../shared/read-problems'
 import { habitFor } from '../../shared/repeat-bills'
+import { formWords, isUnsorted } from '../../shared/side-work'
 import type { BackupState } from './backup-status'
 import { documentsIn, type DocumentItem } from './documents'
 import type { SourceInYear } from './income'
@@ -372,10 +373,10 @@ function income({ year, today, view, documents: all }: Looked): Finding[] {
       items: [incomeItem(source)], action: { label: 'Enter it', to: `/income?change=${source.kind === 'job' ? 'pay' : 'payment'}&source=${source.id}` },
     })
   }
-  for (const source of sources.filter(s => s.kind === 'side' && s.isRegular === null)) {
+  for (const source of sources.filter(isUnsorted)) {
     found.push({
-      kind: 'sideWorkUnsorted', severity: 'fix', title: 'Side work not marked regular or one-off',
-      detail: `${source.name}: say whether you do it regularly, which decides the form you file.`,
+      kind: 'sideWorkUnsorted', severity: 'fix', title: 'Side work: how it is paid not answered',
+      detail: `${source.name}: say how you are paid for it. That decides whether it is a job, a business on Form B, or other income on Form BE.`,
       items: [incomeItem(source)], action: { label: 'Answer', to: `/income?change=edit&source=${source.id}` },
     })
   }
@@ -450,7 +451,7 @@ function housekeeping({ year, view, documents: all }: Looked): Finding[] {
   if (view.filing === 'late') {
     found.push({
       kind: 'notFiled', severity: 'fix', title: 'Return not marked as filed',
-      detail: `Form ${view.form} for ${year} was due by ${dayWords(view.dueOnline ?? view.due)} and is not marked as filed.`, items: [], action: file,
+      detail: `${formWords(view)} for ${year} was due by ${dayWords(view.dueOnline ?? view.due)} and is not marked as filed.`, items: [], action: file,
     })
   }
   if (view.unfiledYear) {

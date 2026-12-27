@@ -12,6 +12,7 @@ import { claimantsIn, claimsIn, usualAmounts } from './claims'
 import { isError } from 'h3'
 import { addChildReason, answerKeys, canConfirm, familyReason, openToOthers, spouseReason, claimHousehold, resolveClaimant, standing, type ClaimHousehold } from '../../shared/claimants'
 import { waitingCounts } from '../../shared/records'
+import { countsAsBusiness, isBusiness, isUnsorted } from '../../shared/side-work'
 import { usualWho, type Suggested, type UsualAmount } from '../../shared/suggestions'
 import { canonical, yearOf, type Tx } from './common'
 import { documentsIn, keptTwice, unsortedDocuments } from './documents'
@@ -125,6 +126,12 @@ export interface YearView {
   /** The part of the higher estimate that is there because of income no monthly tax is taken from. */
   asideSen: number
   form: 'BE' | 'B'
+  /** The entry marked as a business, which is why the form is B. Null on Form BE. */
+  formBecause: { id: string, name: string } | null
+  /** Side work whose kind was never chosen. While there is one, the form is not settled: it is BE unless that entry is a business. */
+  formOpen: { id: string, name: string } | null
+  /** When Form B is due for this year, whichever form the year is on. */
+  dueForB: string
   due: string
   dueOnline: string | null
   /** Whether the return can be filed now. Null before the year ends, while its rules are not law, and once it is filed. */
@@ -191,15 +198,18 @@ export interface Prepared {
   usual: UsualAmount[]
 }
 
-/** Regular side work is a business, which Form BE has no place for. */
-/** Regular paid work is a business for tax. */
-const isBusiness = (s: SourceInYear): boolean => s.kind === 'side' && s.isRegular === true
-
+/** Only side work the person marked as a business moves the year to Form B. Work whose kind is not chosen yet never does. */
 export const formFor = (sources: SourceInYear[]): 'B' | 'BE' => sources.some(isBusiness) ? 'B' : 'BE'
+
+type Named = { id: string, name: string }
+const named = (s?: SourceInYear): Named | null => s ? { id: s.id, name: s.name } : null
+/** The entry that puts the year on Form B, and the one whose kind was never chosen, which leaves the form open. */
+export const formWhy = (sources: SourceInYear[]): { formBecause: Named | null, formOpen: Named | null } =>
+  ({ formBecause: named(sources.find(isBusiness)), formOpen: named(sources.find(isUnsorted)) })
 
 /** Businesses whose costs came to more than their payments. A total typed by hand is never a loss. */
 const lossOf = (sources: SourceInYear[]): number =>
-  sources.filter(s => isBusiness(s) && s.basis === 'entries').reduce((n, s) => n + Math.max(0, -(s.entriesSen ?? 0)), 0)
+  sources.filter(s => countsAsBusiness(s) && s.basis === 'entries').reduce((n, s) => n + Math.max(0, -(s.entriesSen ?? 0)), 0)
 
 const totalOf = (sources: SourceInYear[], pick: (s: SourceInYear) => boolean): number =>
   sources.filter(pick).reduce((n, s) => n + s.sen, 0)
@@ -336,8 +346,8 @@ export async function prepare(db: Db, personId: string, year: number, refused: R
     year,
     income: {
       employmentSen: totalOf(sources, s => s.kind === 'job'),
-      businessSen: totalOf(sources, isBusiness),
-      otherSen: totalOf(sources, s => s.kind !== 'job' && !isBusiness(s)),
+      businessSen: totalOf(sources, countsAsBusiness),
+      otherSen: totalOf(sources, s => s.kind !== 'job' && !countsAsBusiness(s)),
     },
     ...(lossSen > 0 ? { businessLossSen: lossSen } : {}),
     maritalStatus: answers.maritalStatus,
@@ -425,7 +435,7 @@ function nextStep(view: Omit<YearView, 'next'>): NextStep {
   if (!view.sources.length) return { kind: 'addIncome' }
   const unknown = view.sources.find(s => s.basis === 'unknown')
   if (unknown) return { kind: unknown.kind === 'job' ? 'payMissing' : 'sideIncomeMissing', sourceId: unknown.id, name: unknown.name }
-  const unsorted = view.sources.find(s => s.kind === 'side' && s.isRegular === null)
+  const unsorted = view.sources.find(isUnsorted)
   if (unsorted) return { kind: 'regularMissing', sourceId: unsorted.id, name: unsorted.name }
   // One with nobody it could be for cannot be confirmed, so it does not hold the next step back.
   const waiting = view.claims.filter(c => c.status === 'suggested' && canConfirm(c, view.off)).length
@@ -488,7 +498,7 @@ export async function yearView(db: Db, personId: string, year: number, today: st
     balance: paidSen === null ? null : { lowSen: Math.min(possible.taxSen, confirmed.taxSen) - paidSen, highSen: confirmed.taxSen - paidSen },
     missingPcb: jobs.filter(s => s.figures.pcbSen === null).map(({ id, name }) => ({ id, name })),
     asideSen: Math.max(0, confirmed.taxSen - assess(rules, { ...input, businessLossSen: 0, income: { ...input.income, businessSen: 0, otherSen: 0 } }).taxSen),
-    form, due: rules.filing[form].due, dueOnline: rules.filing[form].online,
+    form, ...formWhy(sources), dueForB: rules.filing.B.due, due: rules.filing[form].due, dueOnline: rules.filing[form].online,
     filing: filing || !sources.length || rules.status !== 'law' || today <= `${year}-12-31` ? null : today > (rules.filing[form].online ?? rules.filing[form].due) ? 'late' : 'open',
     unfiledYear: await neverFiled(db, personId, year - 1, today) ? year - 1 : null,
     missingEa: today > `${year}-12-31` ? jobs.filter(s => s.basis !== 'ea' || awaited.some(key => s.figures[key] === null)).map(({ id, name }) => ({ id, name })) : [],

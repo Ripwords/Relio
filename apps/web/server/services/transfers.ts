@@ -8,7 +8,7 @@ import { documentsById, documentsIn, type DocumentItem } from './documents'
 import { addEvent, addSource, removeEvent } from './income'
 
 /** What the person says money is. Side work with no `sourceId` is added as a new income called `name`. */
-export interface Choice { what: TransferWhat, sourceId?: string | null, name?: string | null, isRegular?: boolean | null }
+export interface Choice { what: TransferWhat, sourceId?: string | null, name?: string | null, isRegular?: boolean | null, isBusiness?: boolean | null }
 
 const itemOf = (d: DocumentItem): TransferItem & { payerKey: string | null } => ({
   documentId: d.id, payer: d.vendor, payerKey: d.issuer?.key ?? null, amountSen: d.totalSen, date: d.documentDate,
@@ -18,9 +18,9 @@ const itemOf = (d: DocumentItem): TransferItem & { payerKey: string | null } => 
 
 async function answersOf(db: Tx, personId: string): Promise<Map<string, PayerAnswer>> {
   // An income that was removed takes no more payments: the answer stands, and side work is added again under the payer's name.
-  const rows = await db.select({ key: payerAnswers.payerKey, what: payerAnswers.what, sourceId: incomeSources.id, isRegular: payerAnswers.isRegular, payerName: payerAnswers.payerName, sourceName: incomeSources.name })
+  const rows = await db.select({ key: payerAnswers.payerKey, what: payerAnswers.what, sourceId: incomeSources.id, isRegular: payerAnswers.isRegular, isBusiness: payerAnswers.isBusiness, payerName: payerAnswers.payerName, sourceName: incomeSources.name })
     .from(payerAnswers).leftJoin(incomeSources, and(eq(incomeSources.id, payerAnswers.sourceId), isNull(incomeSources.removedAt))).where(eq(payerAnswers.personId, personId))
-  return new Map(rows.map(({ key, what, sourceId, isRegular, payerName, sourceName }) => [key, { what, sourceId, sourceName: sourceName ?? (what === 'side' ? payerName : null), isRegular }]))
+  return new Map(rows.map(({ key, what, sourceId, isRegular, isBusiness, payerName, sourceName }) => [key, { what, sourceId, sourceName: sourceName ?? (what === 'side' ? payerName : null), isRegular, isBusiness }]))
 }
 
 /** The money received that is filed under one year, by payer, with what the person said about each payer. Nothing here is income by itself. */
@@ -67,7 +67,11 @@ async function checkChoice(db: Tx, personId: string, { what, sourceId, name }: C
 export async function answerPayer(db: Db, personId: string, payerKey: string, payerName: string, choice: Choice): Promise<void> {
   if (!payerKey) throw refuse('The payer could not be read, so there is nobody to remember this for. Open the document and type who paid.')
   await checkChoice(db, personId, { ...choice, name: choice.name ?? payerName })
-  const values = { payerName: (choice.name?.trim() || payerName).slice(0, 120), what: choice.what, sourceId: choice.what === 'none' ? null : choice.sourceId ?? null, isRegular: choice.what === 'side' && !choice.sourceId ? choice.isRegular ?? null : null }
+  const fresh = choice.what === 'side' && !choice.sourceId
+  const values = {
+    payerName: (choice.name?.trim() || payerName).slice(0, 120), what: choice.what, sourceId: choice.what === 'none' ? null : choice.sourceId ?? null,
+    isRegular: fresh ? choice.isRegular ?? null : null, isBusiness: fresh && choice.isRegular === true ? choice.isBusiness ?? null : null,
+  }
   await db.insert(payerAnswers).values({ personId, payerKey, ...values }).onConflictDoUpdate({ target: [payerAnswers.personId, payerAnswers.payerKey], set: values })
 }
 
@@ -136,7 +140,7 @@ export async function acceptTransfers(db: Db, personId: string, documentIds: rea
         try {
           if (!sourceId) {
             const name = (choice ? choice.name : answers.get(key)?.sourceName)?.trim() || item.payer || 'Side work'
-            sourceId = (await addSource(tx as Db, { personId, kind: 'side', name: name.slice(0, 120), startDate: item.date, isRegular: said.isRegular ?? null })).id
+            sourceId = (await addSource(tx as Db, { personId, kind: 'side', name: name.slice(0, 120), startDate: item.date, isRegular: said.isRegular ?? null, isBusiness: said.isBusiness ?? null })).id
             added.set(choice ? '' : key, sourceId)
             result.made.push(sourceId)
             if (!choice) await tx.update(payerAnswers).set({ sourceId }).where(and(eq(payerAnswers.personId, personId), eq(payerAnswers.payerKey, key)))

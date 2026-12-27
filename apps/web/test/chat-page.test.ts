@@ -77,9 +77,9 @@ describe('income in words', () => {
   })
   it('shows a few entries, and folds many under their count and total', () => {
     const side: NewIncome = { ...fresh, source: 'side', isRegular: true, entries: [paid(200000, 'Logo'), { ...paid(15000, 'Fonts'), kind: 'cost' }] }
-    expect(words(side)).toEqual({ title: 'Acme, side income', lines: ['Started 1 Jan 2026', 'Regular work', 'Logo: RM 2,000 on 12 Mar 2026', 'Cost, Fonts: RM 150 on 12 Mar 2026'], entries: null })
+    expect(words(side)).toEqual({ title: 'Acme, side income', lines: ['Started 1 Jan 2026', 'Ongoing work', 'Logo: RM 2,000 on 12 Mar 2026', 'Cost, Fonts: RM 150 on 12 Mar 2026'], entries: null })
     const long = words({ ...side, entries: [...side.entries, paid(100000), paid(100000)] })
-    expect(long.lines).toEqual(['Started 1 Jan 2026', 'Regular work'])
+    expect(long.lines).toEqual(['Started 1 Jan 2026', 'Ongoing work'])
     expect(long.entries?.summary).toBe('3 payments and 1 cost, RM 3,850 after costs')
     expect(long.entries?.lines).toHaveLength(4)
     expect(words({ ...side, entries: Array.from({ length: 4 }, () => paid(1000)) }).entries?.summary).toBe('4 payments, RM 40')

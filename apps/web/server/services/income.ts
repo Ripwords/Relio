@@ -28,6 +28,8 @@ export interface NewSource {
   /** Jobs: figures from the EA form. */
   figures?: { year: number } & YearFigures
   isRegular?: boolean | null
+  /** Ongoing side work: whether the person said it is a business. Left out, it is asked. */
+  isBusiness?: boolean | null
   oneOffReason?: string | null
   /** Side and other income: separate payments and costs. */
   entries?: IncomeEntry[]
@@ -93,6 +95,7 @@ export async function addSource(db: Db, input: NewSource): Promise<Source> {
     const [row] = await tx.insert(incomeSources).values({
       personId: input.personId, kind, name, startDate, endDate,
       isRegular: kind === 'side' ? input.isRegular ?? null : null,
+      isBusiness: kind === 'side' && input.isRegular === true ? input.isBusiness ?? null : null,
       oneOffReason: kind === 'side' ? input.oneOffReason ?? null : null,
     }).returning()
     const source = found(row, 'income')
@@ -104,7 +107,7 @@ export async function addSource(db: Db, input: NewSource): Promise<Source> {
   })
 }
 
-export type SourcePatch = Partial<Pick<Source, 'name' | 'startDate' | 'endDate' | 'isRegular' | 'oneOffReason' | 'hasDates'>>
+export type SourcePatch = Partial<Pick<Source, 'name' | 'startDate' | 'endDate' | 'isRegular' | 'isBusiness' | 'oneOffReason' | 'hasDates'>>
 
 /** One-off work whose dates the person typed. They are kept as typed: payments outside them show as outside, and move nothing. */
 const keepsDates = (source: Pick<Source, 'kind' | 'isRegular' | 'hasDates'>): boolean => source.kind === 'side' && source.isRegular === false && source.hasDates
@@ -117,7 +120,38 @@ export async function updateSource(db: Db, id: string, patch: SourcePatch): Prom
       const first = earliest(await entryDates(tx, id))
       if (first && first < next.startDate) throw refuse(`The first payment or cost is dated ${first}. The start cannot be after it.`)
     }
-    await tx.update(incomeSources).set(patch).where(eq(incomeSources.id, id))
+    // Only ongoing side work is or is not a business, so the answer does not outlive a change to anything else.
+    const isBusiness = next.kind === 'side' && next.isRegular === true ? next.isBusiness : null
+    await tx.update(incomeSources).set({ ...patch, ...(patch.isRegular !== undefined || patch.isBusiness !== undefined ? { isBusiness } : {}) }).where(eq(incomeSources.id, id))
+  })
+}
+
+/**
+ * Side work that is paid through a payroll is a job. The entry becomes one: each payment stays, as pay received on its date,
+ * and a total typed for a year stays as that year's pay. Costs stay recorded and stop counting, because a job has none.
+ */
+export async function sideToJob(db: Db, id: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    const source = await lockSource(tx, id)
+    if (source.kind !== 'side') throw refuse('Only side work can be turned into a job.')
+    const paid = await tx.select().from(incomeEvents).where(and(eq(incomeEvents.sourceId, id), eq(incomeEvents.kind, 'paid')))
+    // Money from a job that came by bank transfer is proof only, so payments accepted from transfers cannot become pay.
+    if (paid.some(e => e.documentId !== null)) throw refuse('Some of its payments were accepted from bank transfers, and a job does not count transfers. Take those transfers back under Money received first, or add the job as a new income.')
+    await tx.update(incomeEvents).set({ kind: 'bonus' }).where(and(eq(incomeEvents.sourceId, id), eq(incomeEvents.kind, 'paid')))
+    const first = earliest(paid.map(e => e.date))
+    await tx.update(incomeSources).set({ kind: 'job', ...(first && first < source.startDate ? { startDate: first } : {}) }).where(eq(incomeSources.id, id))
+  })
+}
+
+/** Undo of `sideToJob`, for a job nothing was added to since: it is side work again, with the answers, payments and costs it had. */
+export async function jobToSide(db: Db, id: string, startDate: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    const source = await lockSource(tx, id)
+    if (source.kind !== 'job') throw refuse('This is not a job.')
+    const [rate] = await tx.select().from(incomeEvents).where(and(eq(incomeEvents.sourceId, id), eq(incomeEvents.kind, 'rate'))).limit(1)
+    if (rate) throw refuse('It has monthly pay now, so it stays a job.')
+    await tx.update(incomeEvents).set({ kind: 'paid' }).where(and(eq(incomeEvents.sourceId, id), eq(incomeEvents.kind, 'bonus')))
+    await tx.update(incomeSources).set({ kind: 'side', startDate }).where(eq(incomeSources.id, id))
   })
 }
 
@@ -248,6 +282,8 @@ export interface SourceInYear {
   startDate: string
   endDate: string | null
   isRegular: boolean | null
+  /** Ongoing side work: whether the person calls it a business. Null until they say. */
+  isBusiness: boolean | null
   oneOffReason: string | null
   /** One-off work: the person gave its dates, so it is listed in every year they touch. */
   hasDates: boolean
@@ -329,14 +365,15 @@ export async function sourcesIn(db: Tx, personId: string, year: number): Promise
     if (!active) return []
     return [{
       id: source.id, kind: source.kind, name: source.name, startDate: source.startDate, endDate: source.endDate,
-      isRegular: source.isRegular, oneOffReason: source.oneOffReason, hasDates: source.hasDates,
+      isRegular: source.isRegular, isBusiness: source.isBusiness, oneOffReason: source.oneOffReason, hasDates: source.hasDates,
       outside: source.kind !== 'job' && !byMoney && !within,
       years: source.kind === 'job' ? [] : yearsCounted(entries, totals.filter(t => t.sourceId === source.id)),
       paidCount: entries.filter(e => e.kind === 'paid').length,
       sen, basis, entriesSen,
       monthlySen: rates.filter(r => yearOf(r.date) <= year).at(-1)?.amountSen ?? rates[0]?.amountSen ?? null,
       pay: rates.map(r => ({ id: r.id, from: r.date, monthlySen: r.amountSen })),
-      events: own.filter(e => yearOf(e.date) === year).map(({ id, kind, date, amountSen, label, documentId }) => ({ id, kind, date, amountSen, label, documentId })),
+      // A job that was side work before keeps that work's costs, which a job neither shows nor counts.
+      events: own.filter(e => yearOf(e.date) === year && !(source.kind === 'job' && isEntry(e.kind))).map(({ id, kind, date, amountSen, label, documentId }) => ({ id, kind, date, amountSen, label, documentId })),
       figures: {
         totalSen: row?.totalSen ?? null, pcbSen: row?.pcbSen ?? null,
         epfSen: row?.epfSen ?? null, socsoSen: row?.socsoSen ?? null,
