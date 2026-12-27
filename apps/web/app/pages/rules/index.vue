@@ -47,7 +47,7 @@ const foundIn = (count: number): string => count ? `${plural(count, 'change')} t
       <ul class="divide-y divide-default">
         <li v-for="d in drafts" :key="d.id">
           <NuxtLink :to="`/rules/drafts/${d.id}`" class="value-row with-action min-h-14 py-2">
-            <span class="col-span-2 min-w-0"><span class="block text-highlighted wrap-anywhere">{{ d.title }}</span><span class="block text-sm text-muted">{{ d.year }}, {{ foundIn(d.proposals.length).toLowerCase() }}</span></span>
+            <span class="col-span-2 min-w-0"><span class="block text-highlighted wrap-anywhere">{{ d.title }}</span><span class="block text-sm text-muted">{{ d.year }}, {{ d.superseded ? 'out of date' : foundIn(d.proposals.length).toLowerCase() }}</span></span>
             <UIcon name="i-lucide-chevron-right" class="size-5 shrink-0 text-dimmed" />
           </NuxtLink>
         </li>

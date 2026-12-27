@@ -226,7 +226,7 @@ describe('checking proposals', () => {
     expect(check(gone, 'Something else').reason).toBe('The quoted words are not in the document.')
   })
   it('checks the figures of rebates, donations, new home prices and shares in wording', () => {
-    const words = 'The rebate is RM500 and the limit is 12% of income, or RM8,000 for a home of up to RM900,000.'
+    const words = 'The rebate is RM500 and the limit is 12% of income. First home loan interest is limited to RM8,000 for a home of up to RM900,000.'
     const why = (p: Partial<Proposal>): string | undefined => check(proposal(p), words).reason
     expect(why({ code: 'REBATES', rebates: [{ part: 'self', amount: 600, quote: words }] })).toBe('The figure RM 600 is not in the quoted words.')
     expect(why({ code: 'DONATIONS', donations: { percent: 15, quote: words } })).toBe('The figure 15% is not in the quoted words.')
@@ -271,7 +271,7 @@ describe('checking proposals', () => {
   })
   it('changes rates, rebates, donations and home price limits', () => {
     const text = 'The rate on chargeable income exceeding RM35,000 is 5 per cent. A new rate of 32% applies to income exceeding RM3,000,000. '
-      + 'The rebate is increased to RM500 for an individual. Approved donations are limited to 12% of income. The limit is RM8,000 for a home of up to RM500,000.'
+      + 'The rebate is increased to RM500 for an individual. Approved donations are limited to 12% of income. First home loan interest is limited to RM8,000 for a home of up to RM500,000.'
     const rates = proposal({ code: 'TAX_RATES', rates: [{ above: 35_000, percent: 5, quote: text.split('. ')[0]! }, { above: 3_000_000, percent: 32, quote: text.split('. ')[1]! }] })
     expect(check(rates, text).edit?.value).toEqual([...rules.bands.map(b => b.fromSen === 3_500_000 ? { ...b, rateBp: 500 } : b), { fromSen: 300_000_000, rateBp: 3200 }])
     expect(check(proposal({ code: 'TAX_RATES', rates: [{ above: 4_000_000, percent: 32, quote: text.split('. ')[1]! }] }), text).reason).toBe('The figure RM 4,000,000 is not in the quoted words.')
@@ -332,6 +332,77 @@ describe('checking proposals', () => {
     // Claude models up to 5.5 take at most 16.
     expect(unions).toBeLessThanOrEqual(16)
     expect(proposalSchema.safeParse(proposal()).success).toBe(true)
+  })
+})
+
+describe('a quoted figure must be about the relief it changes', () => {
+  const y25 = get(2025)
+  const NOT_ABOUT = 'The quoted words do not show that this is about this relief.'
+  const self = (amount: number, quote: string, text = quote) => check(proposal({ code: 'SELF_AND_DEPENDENTS', limits: [limit(amount, quote)] }), text, y25)
+  const childcare = 'Child care fees to a registered child care centre / kindergarten for a child aged 6 years and below: 3,000 (Restricted)'
+  const selfRow = 'Individual and dependent relatives: 9,000'
+
+  it('refuses the figure of another relief, however real the quote', () => {
+    expect(self(3000, childcare).reason).toBe(NOT_ABOUT)
+    expect(self(3000, 'Child care fees are RM3,000').reason).toBe(NOT_ABOUT)
+  })
+  it('takes a row that names the relief beside the amount it has now', () => {
+    expect(self(10000, 'Individual and dependent relatives: from 9,000 to 10,000').edit?.value).toMatchObject({ cap: rm(10000) })
+    const care = proposal({ code: 'CHILDCARE', limits: [limit(2500, `${childcare.replace('3,000', 'from 3,000')} to 2,500 (Restricted)`)] })
+    expect(check(care, care.limits[0]!.quote, y25).edit?.value).toMatchObject({ cap: rm(2500) })
+  })
+  it('wants them in the same row, not anywhere in the quote', () => {
+    const table = `${selfRow}\n${childcare}`
+    expect(self(3000, `${selfRow} ${childcare}`, table).reason).toBe(NOT_ABOUT)
+    // The amount now and the new figure in one row, but that row never names the relief.
+    expect(self(10000, 'The limit is raised from 9,000 to 10,000 next year').reason).toBe(NOT_ABOUT)
+  })
+  it('takes the whole name alone, unless another relief is named beside it', () => {
+    expect(self(10000, 'Relief for yourself and dependent relatives is RM10,000.').edit?.value).toMatchObject({ cap: rm(10000) })
+    expect(self(10000, 'Relief for yourself, dependent relatives and breastfeeding equipment is RM10,000.').reason).toBe(NOT_ABOUT)
+    expect(self(10000, 'Self relief is RM10,000.').reason).toBe(NOT_ABOUT)
+  })
+  it('keeps two reliefs with the same amount apart', () => {
+    const row = 'Disabled child: from 8,000 to 9,000'
+    const child = (code: string) => check(proposal({ code, limits: [{ ...limit(9000, row), kind: 'perDependent' }] }), row, y25)
+    expect(child('CHILD_TERTIARY').reason).toBe(NOT_ABOUT)
+    expect(child('CHILD_DISABLED').edit?.value).toMatchObject({ cap: { kind: 'perDependent', sen: 900_000 } })
+  })
+  it('refuses the figure a change starts from', () => {
+    const before = 'The figure RM 8,000 is given by the quoted words as the one before the change, not after it.'
+    expect(self(8000, 'Individual and dependent relatives: from 8,000 to 9,000').reason).toBe(before)
+    expect(self(8000, 'Individual and dependent relatives: from 8,000 (Restricted) to 9,000 (Restricted)').reason).toBe(before)
+    expect(self(8000, 'Pelepasan individu dan saudara tanggungan: daripada RM8,000 kepada RM9,000').reason).toBe(before)
+  })
+  it('refuses words that start from another figure than the relief has now', () => {
+    expect(self(10000, 'Relief for yourself and dependent relatives: from 8,000 to 10,000').reason).toBe('The quoted words change a figure of RM 8,000, which is not what this relief has now.')
+    // A smaller limit inside the row is not the amount that changes.
+    const row = 'Expenses for parents and grandparents: 1. Medical treatment, dental treatment and carer expenses 2. Complete medical examination (Restricted to 1,000): from 8,000 (Restricted) to 8,500 (Restricted)'
+    expect(check(proposal({ code: 'MEDICAL_DENTAL', limits: [limit(8500, row)] }), row, y25).reason).toBe('The quoted words change a figure of RM 8,000, which is not what this relief has now.')
+    expect(check(proposal({ code: 'PARENTS_MEDICAL', limits: [limit(8500, row)] }), row, y25).edit?.value).toMatchObject({ cap: rm(8500) })
+  })
+  it('gives a row to the relief it fits best when two have the same amount', () => {
+    const row = 'Disabled husband / wife: from 6,000 to 6,500'
+    const at = (code: string) => check(proposal({ code, limits: [limit(6500, row)] }), row, y25)
+    expect(at('DISABLED_EQUIPMENT').reason).toBe(NOT_ABOUT)
+    expect(at('DISABLED_SPOUSE').edit?.value).toMatchObject({ cap: rm(6500) })
+  })
+  it('refuses a year read as ringgit, and one group of a spaced figure read as the whole', () => {
+    expect(self(2025, 'Yourself and dependent relatives, for year of assessment 2025').reason).toBe('The figure RM 2,025 is not in the quoted words.')
+    expect(self(3, 'Yourself and dependent relatives: RM3 000').reason).toBe('The figure RM 3 is not in the quoted words.')
+    expect(self(3000, 'Yourself and dependent relatives: RM3 000').edit?.value).toMatchObject({ cap: rm(3000) })
+    expect(self(2345, 'Yourself and dependent relatives: RM3,000').reason).toBe('The figure RM 2,345 is not in the quoted words.')
+  })
+  it('never switches a relief off on words about another', () => {
+    const off = (code: string, words: string) => check(proposal({ action: 'off', code, offQuote: words }), words, y25)
+    expect(off('SELF_AND_DEPENDENTS', childcare).reason).toBe(NOT_ABOUT)
+    expect(off('SELF_AND_DEPENDENTS', 'The relief for lifestyle purchases is abolished.').reason).toBe(NOT_ABOUT)
+    expect(off('CHILDCARE', childcare).edit).toMatchObject({ action: 'off' })
+  })
+  it('checks each home price limit the same way', () => {
+    const home = (words: string) => check(proposal({ code: 'HOUSING_LOAN_INTEREST', limits: [{ kind: 'byPropertyPrice', homeUpTo: 500_000, amount: 8000, quote: words }] }), words, y25)
+    expect(home('The limit is RM8,000 for a home of up to RM500,000.').reason).toBe(NOT_ABOUT)
+    expect(home('Housing loan interest for a home of up to RM500,000: from RM7,000 to RM8,000.').edit).toBeDefined()
   })
 })
 

@@ -31,3 +31,5 @@ export const zRuleChange: z.ZodType<RuleChange, z.ZodTypeDef, unknown> = z.discr
 ])
 
 export const zTargets = z.object({ targets: z.array(zTarget).min(1).max(100) })
+/** `version` is what the preview of these very targets gave. */
+export const zApproval = zTargets.extend({ version: z.string().min(1).max(128) })

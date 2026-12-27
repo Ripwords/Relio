@@ -211,3 +211,22 @@ describe('tax', () => {
     expect(assess(rules(2026), { ...p, income: { ...p.income, businessSen: RM(-20000) } }).incomeSen).toBe(RM(100000))
   })
 })
+
+// LHDN Public Ruling 5/2026, paragraph 6.9.3(b): for YA 2025 to 2027, money taken out to pay for a child's studies at
+// diploma level or above is left out of the net deposit. Its example in the YA2025 Form B notes (H13): RM8,500 put in,
+// RM3,000 taken out for university registration and RM2,000 for something else, so RM6,500 is allowed.
+describe('SSPN net deposit', () => {
+  const putIn = 8500
+  const takenOut = [{ rm: 3000, forHigherStudies: true }, { rm: 2000, forHigherStudies: false }]
+  it.each([2025, 2026, 2027])('gives the official example RM6,500 in YA%i when the withdrawal for studies is left out, as the rules say', (year) => {
+    const net = putIn - takenOut.filter(w => !w.forHigherStudies).reduce((sum, w) => sum + w.rm, 0)
+    expect(net).toBe(6500)
+    const kid = child('k', `${year - 19}-03-01`, { education: 'tertiaryLocal' })
+    const r = assess(rules(year), person(year, 100000, { dependents: [kid], claims: [claim('SSPN', net, { claimant: 'child', dependentId: 'k' })] }))
+    expect(relief(r, 'SSPN')).toMatchObject({ claimedSen: RM(6500), allowedSen: RM(6500), leftSen: RM(1500) })
+    // Taking every withdrawal off, as the rules said before, gave RM3,000 less relief.
+    const before = assess(rules(year), person(year, 100000, { dependents: [kid], claims: [claim('SSPN', putIn - 5000, { claimant: 'child', dependentId: 'k' })] }))
+    expect(r.reliefSen - before.reliefSen).toBe(RM(3000))
+  })
+})
+
