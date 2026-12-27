@@ -8,8 +8,16 @@ interface Copy {
   totalSen: number | null
   issuer: { key: string } | null
   pay: { form: string, period: string | null } & Record<PaidFigure, number | null> | null
-  /** The reference printed on a notice of money received. Two notices with different references are two payments, whatever else matches. */
+  /**
+   * A number printed on it that names this one paper: the policy, certificate, statement, receipt or invoice number of a receipt, or
+   * the reference on a notice of money received. Two that each print one, and not the same one, are two papers, whatever else matches.
+   */
   reference?: string | null
+  /**
+   * The amounts of the claims made from it, suggested or confirmed. Two documents whose claims each add up to the document's total,
+   * in different amounts, are two papers: two policies from one insurer can cost the same in all, split differently.
+   */
+  claimed?: readonly number[]
 }
 
 /** A bill and its photo can carry dates this far apart: the day it was issued and the day it was paid. */
@@ -65,6 +73,19 @@ interface Keyed {
    * Null when there is none, and always without an issuer, a total and a date.
    */
   regularFrom: number | null
+  /** Its reference, written one way however it was spaced or cased. Null without one. */
+  reference: string | null
+  /** The amounts its claims split its total into, smallest first, as one text. Null when it has no claims, or they do not add up to its total. */
+  split: string | null
+}
+
+/**
+ * How a document's total is split over its claims. Only a split that adds up to the total counts: an amount misread on one copy,
+ * a claim somebody changed, or a claim for part of a bill no longer adds up, so it never makes two papers of one.
+ */
+function splitOf({ totalSen, claimed }: Copy): string | null {
+  if (!claimed?.length || !totalSen || claimed.reduce((sum, sen) => sum + sen, 0) !== totalSen) return null
+  return [...claimed].sort((a, b) => a - b).join(' ')
 }
 
 function keyed(copy: Copy): Keyed {
@@ -76,6 +97,8 @@ function keyed(copy: Copy): Keyed {
     pay: kind === 'income' && pay !== null && pay.form !== 'EA' && pay.period !== null && issuer !== null ? JSON.stringify([pay.form, pay.period, issuer.key]) : null,
     bill: issuer !== null && copy.totalSen && copy.documentDate !== null ? JSON.stringify([issuer.key, copy.totalSen]) : null,
     regularFrom: null,
+    reference: copy.reference?.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '') || null,
+    split: splitOf(copy),
   }
 }
 
@@ -116,8 +139,12 @@ function regularApart(a: Keyed, b: Keyed): boolean {
   return early.regularFrom !== null && late.day !== null && late.day - early.regularFrom <= FAR_DAYS
 }
 
-/** Two notices of money received that each print a reference, and not the same one. */
-const otherPayment = (a: Keyed, b: Keyed): boolean => !!a.copy.reference && !!b.copy.reference && a.copy.reference.trim().toLowerCase() !== b.copy.reference.trim().toLowerCase()
+/**
+ * Two documents that show they are two papers: each prints a reference, and not the same one, or each is split over its claims
+ * in its own way. One that shows neither is still held against the other.
+ */
+const otherPaper = (a: Keyed, b: Keyed): boolean =>
+  (a.reference !== null && b.reference !== null && a.reference !== b.reference) || (a.split !== null && b.split !== null && a.split !== b.split)
 
 /** How many days lie between the dates of two documents. Null when either has none. */
 const daysApart = (a: Keyed, b: Keyed): number | null => a.day === null || b.day === null ? null : Math.abs(a.day - b.day)
@@ -128,7 +155,7 @@ const daysApart = (a: Keyed, b: Keyed): number | null => a.day === null || b.day
  */
 function canBeOne(a: Keyed, b: Keyed): boolean {
   const apart = daysApart(a, b)
-  if ((apart !== null && apart > FAR_DAYS) || otherPayment(a, b)) return false
+  if ((apart !== null && apart > FAR_DAYS) || otherPaper(a, b)) return false
   // Two payslips for one month look alike themselves, whatever dates and totals are on them.
   if (regularApart(a, b) && (a.pay === null || a.pay !== b.pay)) return false
   return a.copy.issuer === null || b.copy.issuer === null || a.copy.issuer.key === b.copy.issuer.key
@@ -136,7 +163,7 @@ function canBeOne(a: Keyed, b: Keyed): boolean {
 
 function alike(a: Keyed, b: Keyed): boolean {
   const apart = daysApart(a, b)
-  if ((apart !== null && apart > FAR_DAYS) || otherPayment(a, b)) return false
+  if ((apart !== null && apart > FAR_DAYS) || otherPaper(a, b)) return false
   // A bonus paid in the same month has a payslip of its own.
   if (a.pay !== null && a.pay === b.pay && a.copy.pay && b.copy.pay && !paidApart({ ...a.copy.pay, totalSen: a.total }, { ...b.copy.pay, totalSen: b.total })) return true
   if (a.total === null || a.total !== b.total || apart === null || apart > NEAR_DAYS) return false
@@ -188,6 +215,7 @@ const nameOf = (one: string, other: string): string => Object.values(pairOf(one,
  * The same total from the same issuer on four or more dates within seven days is a regular bill, such as daily parking: two of its
  * receipts are held against each other only when they have the same date, or when no seven days that hold both hold four of its dates.
  * Three dates or fewer in a week are still held against each other. A document that names no issuer is no part of that.
+ * Two documents that each print a reference, and not the same one, or whose claims split the same total differently, are two papers.
  * Each is listed with the others it looks like itself, in the order given. Pairs the person said are different are left out.
  * This is the pairs only. What is shown and settled as one bill is `copiesOf`.
  */
@@ -241,7 +269,7 @@ export function copyGroups(items: readonly { id: string, duplicateOf: readonly s
  * The copies of each document's bill, in the order given: the others it looks like, and the ones tied to it through those, as long as
  * the document itself can be the same bill as each. Three copies dated the 1st, the 4th and the 7th name each other, whether or not
  * they name the issuer, though the first and the last were never matched. A document is never named when the person said the two are
- * different, when its date is more than seven days from this one's, when the two name different issuers, or when the two are receipts
+ * different, when the two show they are two papers by their references or by how their claims split the total, when its date is more than seven days from this one's, when the two name different issuers, or when the two are receipts
  * of a regular bill with different dates, however many copies lie between them. A regular bill is the same total from the same named
  * issuer on four or more dates inside seven days that hold both documents: fewer dates than that are copies like any others.
  * A bill paid every day is not one bill, and a photo that names nobody does not make one bill of two issuers'.

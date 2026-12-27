@@ -65,6 +65,7 @@ const Answer = z.object({
   date: z.string().nullable().describe('The date of payment or issue, as YYYY-MM-DD. For a yearly statement, the last day of the year it covers. Malaysian documents print the day first.'),
   total: z.string().nullable().describe('The final amount paid, digits only, such as 1234.50.'),
   currency: z.string().nullable().describe('The three-letter currency code. RM is MYR.'),
+  reference: printed('For a receipt: the one number printed on it that tells this document from another one like it, copied exactly. For an insurance or takaful statement, the policy or certificate number. Otherwise the receipt, invoice, bill or statement number. Never an account, customer, membership, identity card, phone or tax registration number. Null when none is printed, and for any other document.'),
   reliefCode: z.string().nullable().describe('The code of the one relief this receipt most likely fits, or null when none fits. Null for insurance, which goes in premiums.'),
   premiums: z.preprocess(v => v ?? [], z.array(Premium)).describe('Insurance and takaful premiums paid, one entry for each cover or rider with a price of its own. Empty for any other document, and for a quotation. Never enter the same premium twice: a total of premiums already listed is not another premium. Where both yearly and monthly amounts are printed, give only the yearly amount.'),
   pay: z.preprocess(v => v ?? null, Pay.nullable()).describe('The figures on a payslip or EA form. Null for any other document.'),

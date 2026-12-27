@@ -285,6 +285,66 @@ describe('a year with thousands of documents', () => {
   })
 })
 
+describe('two papers that show they are different', () => {
+  const insurer = { key: 'contoh life' }
+  /** A yearly premium statement: one policy's premiums, which add up to its total. */
+  const statement = (over: Partial<Copy> = {}): Copy => doc({ issuer: insurer, documentDate: '2025-12-31', totalSen: 2400_00, ...over })
+  const [lifeAndMedical, educationAndMedical] = [[900_10, 1499_90], [1100_40, 1299_60]]
+
+  it('are two policies when their premiums are split differently, though the insurer, the date and the total are the same', () => {
+    const items = [statement({ claimed: lifeAndMedical }), statement({ claimed: educationAndMedical })]
+    expect(pairs(items)).toEqual([[], []])
+    expect([...copiesOf(items).values()].flat()).toEqual([])
+  })
+
+  it('are still held against each other when the split is the same, in whatever order, or when either has no claims', () => {
+    expect(pairs([statement({ claimed: lifeAndMedical }), statement({ claimed: [...lifeAndMedical].reverse() })])).toEqual([[1], [0]])
+    expect(pairs([statement({ claimed: lifeAndMedical }), statement()])).toEqual([[1], [0]])
+    expect(pairs([statement({ claimed: lifeAndMedical }), statement({ claimed: [] })])).toEqual([[1], [0]])
+    expect(pairs([statement(), statement()])).toEqual([[1], [0]])
+  })
+
+  it('never goes by a split that does not add up to the total: one amount misread on a photo is still the same paper', () => {
+    expect(pairs([statement({ claimed: lifeAndMedical }), statement({ claimed: [900_10, 1499_40] })])).toEqual([[1], [0]])
+    // A claim somebody changed, or one for part of the bill only, says nothing either.
+    expect(pairs([doc({ claimed: [25_00] }), doc({ claimed: [20_00] })])).toEqual([[1], [0]])
+    expect(pairs([doc({ claimed: [25_00] }), doc({ claimed: [25_00] })])).toEqual([[1], [0]])
+  })
+
+  it('are different when each prints a reference, and not the same one', () => {
+    const items = [statement({ reference: 'POL-1001' }), statement({ reference: 'POL-1002' })]
+    expect(pairs(items)).toEqual([[], []])
+    expect([...copiesOf(items).values()].flat()).toEqual([])
+  })
+
+  it('are still held against each other with the same reference, however it is spaced or cased, or when only one was read', () => {
+    expect(pairs([statement({ reference: 'POL-1001' }), statement({ reference: 'pol 1001' })])).toEqual([[1], [0]])
+    expect(pairs([statement({ reference: 'POL-1001' }), statement()])).toEqual([[1], [0]])
+    expect(pairs([statement({ reference: 'POL-1001' }), statement({ reference: null })])).toEqual([[1], [0]])
+    // A reference of nothing but punctuation is no reference.
+    expect(pairs([statement({ reference: 'POL-1001' }), statement({ reference: ' - ' })])).toEqual([[1], [0]])
+  })
+
+  it('are different by either sign alone, and one paper with one reference and one split is still one paper', () => {
+    expect(pairs([statement({ reference: 'POL-1001', claimed: lifeAndMedical }), statement({ reference: 'POL-1002', claimed: lifeAndMedical })])).toEqual([[], []])
+    expect(pairs([statement({ reference: 'POL-1001', claimed: lifeAndMedical }), statement({ reference: 'POL-1001', claimed: lifeAndMedical })])).toEqual([[1], [0]])
+  })
+
+  it('does not tie two policies through a photo that looks like both', () => {
+    // The photo has no claims and no reference, so it may be either statement. The two statements are never each other's copy.
+    const items = [statement({ claimed: lifeAndMedical }), statement({ issuer: null }), statement({ claimed: educationAndMedical })]
+    expect(pairs(items)).toEqual([[1], [0, 2], [1]])
+    const copies = copiesOf(items)
+    expect(items.map(d => (copies.get(d.id) ?? []).map(id => items.findIndex(i => i.id === id)))).toEqual([[1], [0, 2], [1]])
+  })
+
+  it('leaves two policies apart however the list is ordered, and compares nothing twice', () => {
+    const items = [statement({ claimed: educationAndMedical }), statement({ claimed: lifeAndMedical })]
+    expect(pairs(items)).toEqual([[], []])
+    expect([...candidatePairs(items)]).toEqual([[0, 1]])
+  })
+})
+
 describe('a pair of documents', () => {
   it('is stored one way round, whichever was named first', () => {
     expect(pairOf('b', 'a')).toEqual({ a: 'a', b: 'b' })

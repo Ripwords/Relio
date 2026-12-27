@@ -222,6 +222,23 @@ describe('reading a stored document', () => {
   const answer = { kind: 'receipt', vendor: 'Sentosa Dental', date: '2026-04-03', total: '250.00', currency: 'MYR', reliefCode: 'MEDICAL_DENTAL', premiums: [], pay: null } as const
   const ask = (over: Partial<Awaited<ReturnType<AskModel>>> = {}): AskModel => async () => ({ ...answer, ...over })
 
+  it('keeps the number printed on a receipt, and a later reading that finds none leaves it', async () => {
+    const id = await add(await receipt())
+    await readWithProvider(db, vault, id, ask(), TODAY)
+    // Read before the number was kept: reading it again fills it in.
+    expect(await row()).toMatchObject({ kind: 'receipt', reference: null })
+    await readWithProvider(db, vault, id, ask({ reference: '  INV-20481  ' }), TODAY)
+    expect(await row()).toMatchObject({ reference: 'INV-20481' })
+    await readWithProvider(db, vault, id, ask({ reference: null }), TODAY)
+    expect(await row()).toMatchObject({ reference: 'INV-20481' })
+  })
+
+  it('keeps no such number for anything that is not a receipt', async () => {
+    const id = await add(await receipt())
+    await readWithProvider(db, vault, id, ask({ kind: 'other', reliefCode: null, reference: 'REF-1' }), TODAY)
+    expect(await row()).toMatchObject({ kind: 'other', reference: null })
+  })
+
   it('fills in self when reading a single person’s dental receipt with no children', async () => {
     await savePersonYear(db, person, 2026, { maritalStatus: 'single' })
     await readWithProvider(db, vault, await add(await receipt()), ask(), TODAY)

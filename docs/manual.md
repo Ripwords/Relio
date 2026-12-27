@@ -343,6 +343,13 @@ Two documents are never marked when either has no total (or a total of RM 0) or 
 
 **A regular bill is not a duplicate.** When the same amount from the same issuer is on four or more different dates within 7 days, such as RM 5 parking every working day, Relio takes it as a bill that comes again. Two of its receipts with different dates are then not marked, as long as both fall inside one such stretch of 7 days: the four dates count the two receipts' own. Two receipts with the same date are always marked. Fewer than four dates in a week stay marked, because that is also what one bill kept several times looks like: a bill, its payment slip and a photo dated the 1st, the 4th and the 7th, a bill with a photo dated a day later and a second bill that week, or a weekly fee with a copy dated a day late. A class twice a week is marked for the same reason. Press **They are different** once for such a pair and it is not asked again. The mark follows what is kept now: when a fourth date arrives in the same week the marks on the earlier three clear by themselves, and they come back if one of the four goes to the bin. A document that names no issuer is not part of this, and is compared as before.
 
+**Two different papers are not a duplicate.** Two statements from one insurer for two policies can have the same date and the same total. Relio does not mark two receipts when they show they are two papers:
+
+- **Each has its own number.** When [AI reading](#let-ai-read-a-receipt) finds the number printed on a receipt or statement, such as a policy, certificate, receipt or invoice number, Relio keeps it. Two documents that each have one, and not the same one, are different. Spaces, dashes and capital letters do not matter. The number is only compared and is not shown. A document read before Relio kept this number has none until you press **Read the details for me** on it again.
+- **Their claims split the total differently.** When the claims on each document, suggested or confirmed, add up to that document's total, and the amounts are not the same on both, they are different. A statement of RM 2,400 with premiums of RM 900.10 and RM 1,499.90 is not the one with RM 1,100.40 and RM 1,299.60. This needs no second reading, so it also works for documents you already have.
+
+When only one of the two has a number, or only one has claims, they are compared as before. Claims that do not add up to the document's total say nothing either, because an amount misread on one copy looks the same. A mark that is still wrong takes one press: open either document and press **They are different**.
+
 Documents in the bin are not compared, and one person's documents are never compared with another's. A bill kept three or more times, such as one email forwarded several times, is listed together, and you choose in one notice which copies go to the bin.
 
 The same bill filed under two different years is marked too, such as a December bill filed under last year and its photo added in January under this year: claiming it in both years would also count it twice. A search does not change this. A document you found by searching shows its notice even when the search did not find the other copy.
@@ -360,7 +367,8 @@ If the other copy is already used for a claim you confirmed and this one is not,
 
 - you said the two are different, even if a third document looks like both,
 - their dates are more than 7 days apart, however many copies lie between them, or
-- they name two different issuers. A photo that names nobody can be a copy of either, and does not make the two copies of each other, or
+- they name two different issuers. A photo that names nobody can be a copy of either, and does not make the two copies of each other,
+- they show they are two papers, by their own numbers or by how their claims split the total (see **Two different papers are not a duplicate** above), or
 - they are receipts of a [regular bill](#possible-duplicates) with different dates: the same amount from the same issuer on four or more dates within 7 days that include both.
 
 So each document has its own list. With a month of RM 5 parking photos that name no issuer, one for every day, the photo of the 10th lists the ones from the 3rd to the 17th and no others, and the month is never one group. When the receipts name the operator, none of them is marked.

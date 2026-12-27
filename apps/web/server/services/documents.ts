@@ -104,6 +104,7 @@ export interface DocumentPatch {
   totalSen?: number | null
   readText?: string | null
   invoiceUrl?: string | null
+  reference?: string | null
 }
 
 /** Holds the row until the transaction ends, so what is read here is still true when it is written. */
@@ -270,7 +271,7 @@ export interface DocumentFound { personId: string, item: DocumentItem }
 const listedColumns = {
   id: documents.id, year: documents.year, fileName: documents.fileName, mime: documents.mime, kind: documents.kind, vendor: documents.vendor,
   documentDate: documents.documentDate, totalSen: documents.totalSen, invoiceUrl: documents.invoiceUrl, receivedAt: documents.receivedAt,
-  binnedAt: documents.binnedAt, damagedAt: documents.damagedAt,
+  binnedAt: documents.binnedAt, damagedAt: documents.damagedAt, reference: documents.reference,
 }
 type Listed = Pick<Row, keyof typeof listedColumns>
 
@@ -359,9 +360,19 @@ async function list(db: Tx, vault: Vault | null, filter: DocumentFilter): Promis
   // and a search must not hide the notice of a document it finds. Confirming a claim asks this same list, so the two never disagree.
   const different = await db.select({ a: documentDistinct.a, b: documentDistinct.b }).from(documentDistinct)
     .innerJoin(documents, eq(documents.id, documentDistinct.a)).where(eq(documents.personId, filter.personId))
+  // What each receipt's claims split its total into: two policies from one insurer can cost the same in all.
+  const claimed = new Map<string, number[]>()
+  const receipts = kept.filter(r => r.kind === 'receipt').map(r => r.id)
+  const amounts = receipts.length
+    ? await db.select({ documentId: documentLinks.documentId, amountSen: claims.amountSen }).from(documentLinks)
+        .innerJoin(claims, eq(claims.id, documentLinks.claimId)).where(inArray(documentLinks.documentId, receipts))
+    : []
+  for (const { documentId, amountSen } of amounts) claimed.set(documentId, [...claimed.get(documentId) ?? [], amountSen])
   const copies = copiesOf(kept.map((r) => {
     const key = issuerKey(from(r))
-    return { id: r.id, kind: r.kind, documentDate: r.documentDate, totalSen: r.totalSen, issuer: key ? { key } : null, pay: payOf.get(r.id) ?? null, reference: transferOf.get(r.id)?.reference ?? null }
+    // The number that names one paper: a receipt's own, or the reference on a notice of money received.
+    const reference = r.kind === 'receipt' ? r.reference : transferOf.get(r.id)?.reference ?? null
+    return { id: r.id, kind: r.kind, documentDate: r.documentDate, totalSen: r.totalSen, issuer: key ? { key } : null, pay: payOf.get(r.id) ?? null, reference, claimed: claimed.get(r.id) ?? [] }
   }), different.map(({ a, b }) => [a, b] as const))
   return listed.map(item => ({ ...item, duplicateOf: copies.get(item.id) ?? [] }))
 }
