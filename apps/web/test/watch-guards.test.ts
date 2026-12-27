@@ -7,6 +7,7 @@ import { lawOf, reviewLaw, watchLaw } from '../server/services/rule-law'
 import { lhdnNotice, ruleUpdates, watchLhdn, watchRules, type GetPage } from '../server/services/rule-updates'
 import { getSetting, setSetting } from '../server/services/settings'
 import { emptyTables, testDb } from './db'
+import { ministryPage } from './fixtures/ministry'
 
 const fixture = (file: string) => readFileSync(`test/fixtures/${file}`, 'utf8')
 const en = fixture('reliefs-en.html')
@@ -135,10 +136,11 @@ it('recognises an employee scheme and a renamed link, rejects HTTP 200 error pag
   const link = '<a href="/portal/pdf/cukai/dasar-terkini/esos.pdf">Additional Flexibility Tax Treatment Of Employee Share Option Scheme (ESOS)</a>'
   expect(taxLinks(link, 'https://www.mof.gov.my/portal/en')).toHaveLength(1)
   const check = (name: string) => watchRules(db, async url => ok(url.endsWith('.txt') ? '' : name
-    ? `<title>${url.endsWith('en') ? 'Ministry of Finance Official Portal' : 'Policy Updates'}</title><nav>${'<a href="/">Home</a>'.repeat(30)}</nav><a href="/doc">${name}</a>` : '<main>Maintenance</main>'), wait, now)
+    ? ministryPage(`<a href="/doc">${name}</a>`, url.endsWith('en')) : '<main>Maintenance</main>'), wait, now)
   expect((await check('Belanjawan 2027')).added).toBe(0)
   expect((await check('BELANJAWAN  2027')).added).toBe(0)
   expect((await check('Belanjawan 2028')).added).toBe(1)
+  expect((await check('Revised publication')).added).toBe(1)
   expect((await check('')).state).toBe('failed')
 })
 
@@ -244,4 +246,11 @@ it('keeps the original attempt and success dates when a current installation res
   await initialiseSchedule(db, now)
   expect(await watchDue(db, now)).toBe(true)
   expect((await news()).sources[0]).toMatchObject({ attempted: checkedAt, succeeded: checkedAt, outcome: 'ok' })
+})
+
+it('rejects a challenge with a genuine Ministry header, navigation links and footer', async () => {
+  const result = await watchRules(db, async url => ok(url.endsWith('txt') ? '' :
+    ministryPage('Please wait', url.endsWith('en')).replace('Home</a>', 'Home</a><a href="/tax">Income tax</a>')), wait, now)
+  expect(result.state).toBe('failed')
+  expect((await news()).sources.slice(0, 2).map(s => s.outcome)).toEqual(['failed', 'failed'])
 })

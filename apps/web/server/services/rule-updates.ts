@@ -4,7 +4,7 @@ import { desc, eq, inArray, isNull } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db } from '../../db/client'
 import { claims, incomeSources, ruleNotices, settings } from '../../db/schema'
-import { SuspectTable, reliefNews, reliefYears, sameName, sameRow, taxLinks, type ReliefRow } from '../lib/official-pages'
+import { SuspectTable, reliefNews, reliefYears, sameName, sameRow, ministryLinks, type ReliefRow } from '../lib/official-pages'
 import { found, refuse, todayInMalaysia, type Tx } from './common'
 import { lawNews, lawReviews } from './rule-law'
 import { getSetting, setSetting } from './settings'
@@ -86,7 +86,7 @@ const PAGES = ['/portal/en', '/portal/en/tax/policy-updates']
 const LHDN_HOST = 'https://www.hasil.gov.my'
 const LHDN_PAGE = '/en/individu/pelepasan-cukai/'
 
-const watchSchema = z.object({ checkedAt: z.string(), state: stateSchema, known: z.array(z.string()) })
+const watchSchema = z.object({ checkedAt: z.string(), state: stateSchema, known: z.array(z.string()), tracked: z.record(z.array(z.string())).optional() })
 type Watch = z.infer<typeof watchSchema>
 async function watchState(db: Db): Promise<Watch | null> {
   const stored = await getSetting(db, 'rulesWatch')
@@ -172,6 +172,7 @@ export interface WatchResult { state: WatchState, added: number }
 export async function watchRules(db: Db, get: GetPage, wait: Wait, now = new Date()): Promise<WatchResult> {
   const before = await watchState(db)
   const known = new Set(before?.known)
+  const tracked = { ...before?.tracked }
   let state: WatchState = 'ok'
   let added = 0
   const site = siteReader(HOST, get, wait)
@@ -180,11 +181,9 @@ export async function watchRules(db: Db, get: GetPage, wait: Wait, now = new Dat
     let result: WatchState = 'ok'
     try {
       const page = await site(path)
-      const expected = index === 0 ? /<title>\s*Ministry of Finance Official Portal\s*<\/title>/i : /<title>\s*Policy Updates\s*<\/title>/i
-      if (page.status !== 200 || !expected.test(page.text) || !/<nav\b/i.test(page.text)
-        || (page.text.match(/<a\s[^>]*href=/gi)?.length ?? 0) < 20) throw new Error('unexpected ministry page')
-      const links = taxLinks(page.text, page.url)
-      if (!links.length) throw new Error('missing tax links')
+      if (page.status !== 200) throw new Error('page unavailable')
+      const links = ministryLinks(page.text, page.url, index === 0, tracked[path] ?? [])
+      tracked[path] = links.map(link => link.url)
       const normal = (s: string) => s.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim()
       for (const link of links) {
         const [old] = await db.select().from(ruleNotices).where(eq(ruleNotices.url, link.url))
@@ -202,7 +201,7 @@ export async function watchRules(db: Db, get: GetPage, wait: Wait, now = new Dat
     }
     await recordCheck(db, source, now, result)
   }
-  await setSetting(db, 'rulesWatch', JSON.stringify({ checkedAt: now.toISOString(), state, known: [...known] } satisfies Watch))
+  await setSetting(db, 'rulesWatch', JSON.stringify({ checkedAt: now.toISOString(), state, tracked, known: [...known] } satisfies Watch))
   return { state, added }
 }
 

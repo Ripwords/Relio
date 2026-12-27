@@ -49,19 +49,32 @@ const ABOUT_INCOME_TAX = new RegExp([
 export interface FoundLink { url: string, title: string }
 
 /** Links to other government pages whose words are about personal income tax. */
-export function taxLinks(html: string, page: string): FoundLink[] {
+export function taxLinks(html: string, page: string, tracked: ReadonlySet<string> = new Set()): FoundLink[] {
   const found = new Map<string, FoundLink>()
   for (const [, attributes = '', inner = ''] of html.matchAll(/<a\s([^>]{1,2000})>([\s\S]{0,4000}?)<\/a>/gi)) {
     const [, double, single] = /(?:^|\s)href\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attributes) ?? []
     const title = decoded(inner.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim()
-    if (!ABOUT_INCOME_TAX.test(title) || !URL.canParse(decoded(double ?? single ?? ''), page)) continue
+    if (!title || !URL.canParse(decoded(double ?? single ?? ''), page)) continue
     const url = new URL(decoded(double ?? single ?? ''), page)
     if (url.protocol !== 'https:' || url.username || url.port || !/(?:^|\.)gov\.my$/.test(url.hostname)) continue
     url.hash = ''
-    if (url.href === page || found.has(url.href)) continue
+    if (url.href === page || found.has(url.href) || !(ABOUT_INCOME_TAX.test(title) || tracked.has(url.href))) continue
     found.set(url.href, { url: url.href, title })
   }
   return [...found.values()]
+}
+
+/** A portal error can still show every navigation and footer link. Count
+ * distinct destinations in the publication area alone (70 and 18 observed). */
+export function ministryLinks(html: string, page: string, home: boolean, tracked: string[]) {
+  const expected = home ? /<title>\s*Ministry of Finance Official Portal\s*<\/title>/i : /<title>\s*Policy Updates\s*<\/title>/i
+  const body = /<div\b[^>]*\bid=["']sp-page-builder["'][^>]*>([\s\S]*?)\bid=["']sp-footer["']/i.exec(html)?.[1]
+  if (!body || !expected.test(html) || !/<nav\b/i.test(html)) throw new Error('unexpected ministry page')
+  const urls = new Set([...body.matchAll(/<a\s[^>]*?\bhref=["']([^"']+)["']/gi)].map(m => m[1]))
+  if (urls.size < (home ? 30 : 10)) throw new Error('short publication list')
+  const links = taxLinks(body, page, new Set(tracked))
+  if (!links.length) throw new Error('missing tax links')
+  return links
 }
 
 // ---- LHDN's table of reliefs

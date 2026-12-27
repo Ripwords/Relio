@@ -12,6 +12,7 @@ import {
 } from '../server/services/rule-updates'
 import { getSetting } from '../server/services/settings'
 import { emptyTables, testDb } from './db'
+import { ministryPage } from './fixtures/ministry'
 
 const YEAR = 2026
 const TODAY = '2026-12-25'
@@ -77,8 +78,8 @@ describe('the weekly look at mof.gov.my', () => {
   const run = (get: GetPage) => watchRules(db, get, async ms => waits.push(ms))
   const shown = async () => (await ruleUpdates(db, TODAY)).notices.map(n => n.title)
   const robots = ok('User-agent: *\nDisallow: /cache/')
-  const ministry = (content: string) => ok(`<title>Ministry of Finance Official Portal</title><nav>${'<a href="/">Home</a>'.repeat(25)}</nav>${content}`)
-  const policy = ok(ministry(link(1)).text.replace('Ministry of Finance Official Portal', 'Policy Updates'))
+  const ministry = (content: string) => ok(ministryPage(content, true))
+  const policy = ok(ministryPage(link(1), false))
 
   it('treats the first look as old news and shows only what is added later', async () => {
     waits.length = 0
