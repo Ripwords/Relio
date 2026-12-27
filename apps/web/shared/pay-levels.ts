@@ -126,7 +126,8 @@ interface Rate { id: string | null, from: string, monthlySen: number }
 /**
  * Compares what the payslips show with the pay lines and bonuses recorded, and works out what taking some of it would write.
  * Levels are taken in order over the pay lines as they stand after the one before. A level not taken keeps the pay recorded
- * for its months, even when an earlier level that was taken would otherwise run on into them.
+ * for its months, even when an earlier level that was taken would otherwise run on into them. The first level reaches back over
+ * the part month the job started with.
  */
 function compare(year: number, months: readonly SlipMonth[], source: Source, over: boolean, take: ReadonlySet<string> | undefined): { lines: PayLine[], writes: PayWrites } {
   const { levels, extras } = payLevels(months, over)
@@ -148,10 +149,21 @@ function compare(year: number, months: readonly SlipMonth[], source: Source, ove
   const recorded: Rate[] = source.pay.map(({ id, from, monthlySen }) => ({ id, from, monthlySen }))
   let rates = recorded
   const lines: PayLine[] = []
+  /**
+   * The month the first level really starts in. A job that began inside the month before paid part of a month there, at the same
+   * monthly pay, so the level runs from the job's first day. Only that one month, and only when its payslip paid less.
+   */
+  const startsIn = (level: PayLevel): number => {
+    const before = months[level.month - 2]
+    const partMonth = level === levels[0] && level.month > 1 && source.startDate > firstDay(level.month - 1) && source.startDate < firstDay(level.month)
+      && before?.state === 'found' && before.grossSen !== null && before.grossSen < level.monthlySen
+    return partMonth ? level.month - 1 : level.month
+  }
   for (const level of levels) {
     const key = `pay:${level.month}`
-    const span = Array.from({ length: level.last - level.month + 1 }, (_, i) => level.month + i).filter(held)
-    const start = source.startDate > firstDay(level.month) ? source.startDate : firstDay(level.month)
+    const from = startsIn(level)
+    const span = Array.from({ length: level.last - from + 1 }, (_, i) => from + i).filter(held)
+    const start = source.startDate > firstDay(from) ? source.startDate : firstDay(from)
     const first = span[0]
     if (first === undefined) continue
     const typed = [...new Set(span.map(m => payAt(recorded, m)).filter((sen): sen is number => sen !== undefined && !matches(sen, level)))]

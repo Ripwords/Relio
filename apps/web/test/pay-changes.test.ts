@@ -187,6 +187,30 @@ describe('which job a payslip is for, from the employer\u2019s number on it', ()
     expect(await both(contoso, fabrikam)).toEqual(['ffmmmmmmoooo', 'fmfmmmmmoooo'])
   })
 
+  it('gives a payslip with a number not seen before to the one job of that month whose number is not known', async () => {
+    // The first job had three months alone, so its number is known. The second started in April, and nothing of it was attached.
+    const contoso = await job({ startDate: '2025-01-01' })
+    const fabrikam = await job({ name: 'Fabrikam Bhd', startDate: '2026-04-10' })
+    for (let m = 1; m <= 6; m++) await slip(month(m), { taxNo: E1 })
+    for (let m = 4; m <= 6; m++) await slip(month(m), { taxNo: E2, gross: 3200 })
+    expect(await both(contoso, fabrikam)).toEqual(['ffffffmmoooo', 'ooofffmmoooo'])
+    // Without a number of its own it could be either job's, and with the other job's number unknown too there is nothing to go by.
+    await slip('2026-07')
+    expect(await both(contoso, fabrikam)).toEqual(['ffffffmmoooo', 'ooofffmmoooo'])
+    // A second new number that month: one of the two is some other employer's, so none of them is placed.
+    await slip('2026-05', { taxNo: 'E9300000000', gross: 900 })
+    expect(await both(contoso, fabrikam)).toEqual(['ffffffmmoooo', 'ooommmmmoooo'])
+  })
+
+  it('places nothing that way with three jobs in the month and two of them unknown', async () => {
+    const contoso = await job({ startDate: '2025-01-01' })
+    const fabrikam = await job({ name: 'Fabrikam Bhd', startDate: '2026-04-10' })
+    const adatum = await job({ name: 'Adatum', startDate: '2026-04-01' })
+    for (let m = 1; m <= 4; m++) await slip(month(m), { taxNo: E1 })
+    await slip('2026-04', { taxNo: E2 })
+    expect(await both(contoso, fabrikam, adatum)).toEqual(['ffffmmmmoooo', 'ooommmmmoooo', 'ooommmmmoooo'])
+  })
+
   it('matches on the EPF number too, and learns from a payslip of another year or of a month with one job', async () => {
     const contoso = await job({ startDate: '2025-01-01' })
     const fabrikam = await job({ name: 'Fabrikam Bhd', startDate: '2026-02-01' })

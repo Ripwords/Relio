@@ -3,7 +3,7 @@ import type { JobPayslips, PayslipMonth } from '~~/server/services/payslips'
 import type { YearView } from '~~/server/services/year'
 import type { PayLine } from '../../shared/pay-levels'
 import { PAY_FIGURES, disagreeWhat, type PayFigure, type TotalsOffer } from '../../shared/payslip-totals'
-import { day, monthName, plural, rm } from './format'
+import { monthName, plural, rm, shortDay } from './format'
 
 type Pay = NonNullable<DocumentItem['pay']>
 
@@ -74,14 +74,22 @@ export function missingMonths({ months }: Pick<JobPayslips, 'months'>): string |
 /** One thing the payslips show: a monthly pay with the month it starts, or the day when the job started inside the month, or a bonus with its month. */
 export const payLineText = (line: Pick<PayLine, 'kind' | 'month' | 'amountSen' | 'date'>): string => line.kind === 'bonus'
   ? `Bonus ${rm(line.amountSen)} in ${monthName(line.month)}`
-  : `${rm(line.amountSen)} a month from ${line.date.endsWith('-01') ? monthName(line.month) : day(line.date)}`
+  : `${rm(line.amountSen)} a month from ${line.date.endsWith('-01') ? monthName(line.month) : shortDay(line.date)}`
 
 /** How a line stands to the records: already there, new, or in place of what was entered, which is named so nothing is written over unseen. */
 export const payLineNote = (line: Pick<PayLine, 'differs' | 'replaces'>): string => !line.differs ? 'Recorded'
   : line.replaces.length ? `Replaces ${listed(line.replaces.map(rm), 'and')}` : 'New'
 
-/** What was taken, for the message that offers Undo. */
-export const takenLine = (lines: readonly Pick<PayLine, 'kind' | 'month' | 'amountSen' | 'date'>[]): string => lines.map(payLineText).join(' \u00B7 ')
+/** What was taken, for the message that offers Undo: the one line as the card words it, or how many of each, since the card now lists them. */
+export function takenLine(lines: readonly Pick<PayLine, 'kind' | 'month' | 'amountSen' | 'date'>[]): string {
+  const [only, ...more] = lines
+  if (only && !more.length) return payLineText(only)
+  const bonuses = lines.filter(l => l.kind === 'bonus').length
+  return listed([...(lines.length > bonuses ? [plural(lines.length - bonuses, 'pay line')] : []), ...(bonuses ? [plural(bonuses, 'bonus', 'bonuses')] : [])], 'and')
+}
+
+/** Ends a sentence that closes with a name, without a second full stop after "Sdn. Bhd.". */
+export const endSentence = (text: string): string => /[.!?]$/.test(text) ? text : `${text}.`
 
 const figureName: Record<PayFigure, string> = { pcbSen: 'tax', epfSen: 'EPF', socsoSen: 'SOCSO' }
 const listed = (words: string[], last: string): string => words.length > 1 ? `${words.slice(0, -1).join(', ')} ${last} ${words.at(-1)}` : words[0] ?? ''

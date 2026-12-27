@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { SourceInYear } from '~~/server/services/income'
 import type { AcceptedTotals, DocumentPair, JobPayslips, TakenPay } from '~~/server/services/payslips'
-import { payChanges } from '~~/shared/pay-levels'
+import { payChanges, payLevels } from '~~/shared/pay-levels'
 import { disagreeLine, totalsOffer } from '~~/shared/payslip-totals'
 import { payIn } from '~~/shared/pay'
 
@@ -63,6 +63,11 @@ const added = computed(() => payslips ? addedLine(payslips) : null)
 /** The pay levels and bonuses the payslips show, when the records say something else. Nothing changes until the person presses for it. */
 const changes = computed(() => payslips ? payChanges(year, payslips.months, source, payslips.over) : null)
 const fresh = computed(() => changes.value?.lines.filter(l => l.differs) ?? [])
+/** A pay line offered is more than the basic salary its payslips print, which is often the figure a person typed: say why once. */
+const withAllowances = computed(() => {
+  const levels = payslips ? payLevels(payslips.months, payslips.over).levels : []
+  return fresh.value.some(l => l.kind === 'pay' && levels.some(level => level.month === l.month && level.basicSen !== null && level.basicSen < l.amountSen))
+})
 /** Taking only some of the lines is the quiet way: until it is asked for, one press takes them all. */
 const choosing = ref(false)
 const left = ref<string[]>([])
@@ -78,7 +83,7 @@ async function usePay(): Promise<void> {
   choosing.value = false
   left.value = []
   const [id, back] = [`payslip-pay-${source.id}-${Date.now()}`, taken]
-  toast.add({ id, title: 'Pay updated from your payslips', description: `${takenLine(lines)}, for ${source.name}.`, color: 'success', icon: 'i-lucide-check', duration: 10_000, actions: [{
+  toast.add({ id, title: 'Pay updated from your payslips', description: endSentence(`${takenLine(lines)}, for ${source.name}`), color: 'success', icon: 'i-lucide-check', duration: 10_000, actions: [{
     label: 'Undo', size: 'md' as const, color: 'neutral' as const, variant: 'outline' as const,
     onClick: () => { toast.remove(id); if (back) void act(() => send(`/api/income/${source.id}/pay`, 'PUT', { ...back }), 'Put back as it was') },
   }] })
@@ -90,7 +95,7 @@ async function countTotals(): Promise<void> {
   let previous: AcceptedTotals['previous'] = {}
   if (!await act(async () => { ({ previous } = await send<AcceptedTotals>(`/api/income/${source.id}/payslips`, 'POST', { year, figures: accepted.write })) })) return
   const id = `payslip-totals-${source.id}-${Date.now()}`
-  toast.add({ id, title: `Payslip totals now count for ${year}`, description: `${offerLine({ ...accepted, state: 'use' })}, from ${source.name}.`, color: 'success', icon: 'i-lucide-check', duration: 10_000, actions: [{
+  toast.add({ id, title: `Payslip totals now count for ${year}`, description: endSentence(`${offerLine({ ...accepted, state: 'use' })}, from ${source.name}`), color: 'success', icon: 'i-lucide-check', duration: 10_000, actions: [{
     label: 'Undo', size: 'md' as const, color: 'neutral' as const, variant: 'outline' as const,
     onClick: () => { toast.remove(id); void act(() => send(`/api/income/${source.id}/year/${year}`, 'PUT', previous), 'Put back as it was') },
   }] })
@@ -146,7 +151,7 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
           <UIcon v-else :name="line.differs ? 'i-lucide-plus' : 'i-lucide-check'" class="mt-0.5 size-4 shrink-0" :class="line.differs ? 'text-primary' : 'text-dimmed'" />
           <span class="min-w-0 break-words" :class="line.differs ? 'text-default' : 'text-muted'">
             <span class="tabular-nums" :class="line.differs ? 'font-medium text-highlighted' : ''">{{ payLineText(line) }}</span>
-            <span class="text-muted"> · {{ payLineNote(line) }}</span>
+            {{ ' ' }}<span class="inline-block text-muted">· {{ payLineNote(line) }}</span>
           </span>
         </li>
       </ul>
@@ -154,7 +159,7 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
         <UButton label="Use these" variant="soft" :loading="busy" :disabled="!taking.length" @click="usePay" />
         <UButton v-if="fresh.length > 1 && !choosing" label="Choose which" color="neutral" variant="link" class="px-0" @click="choosing = true" />
       </div>
-      <p class="text-sm text-muted">{{ choosing ? 'Only the ticked lines are recorded.' : 'Nothing changes until you press.' }} You can undo it straight after.</p>
+      <p class="text-sm text-muted"><template v-if="withAllowances">Monthly pay includes allowances. </template>{{ choosing ? 'Only the ticked lines are recorded' : 'Nothing changes until you press' }}, and you can undo it.</p>
     </section>
 
     <div v-if="lines.length">

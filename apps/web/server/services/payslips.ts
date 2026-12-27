@@ -92,7 +92,8 @@ function settle(own: readonly Slip[], saidDifferent: (a: Slip, b: Slip) => boole
 /**
  * Which months of a year each job has a payslip for, from the figures an AI reading kept.
  * A payslip counts for the job it is attached to. One attached to nothing counts for the job the person had that month, when there was only one.
- * Failing that, it counts for the job whose other payslips carry the same employer's number, which tells two jobs held at once apart.
+ * Failing that, it counts for the job whose other payslips carry the same employer's number, which tells two jobs held at once apart,
+ * or for the one job of that month not yet known by a number when every other is known by a different one.
  * Two payslips for one month are added together when they are two payslips, and counted once when one is a copy of the other.
  */
 export async function payslipMonths(db: Tx, personId: string, year: number, today: string): Promise<JobPayslips[]> {
@@ -134,7 +135,7 @@ export async function payslipMonths(db: Tx, personId: string, year: number, toda
    * jobs' payslips teaches nothing, and neither does any number of a job whose payslips carry two numbers of one kind: either the
    * records hold one employer as two jobs or two as one, and that is the person's to sort out, so nothing is matched or merged.
    */
-  const numberJob = (() => {
+  const { numberJob, mixed } = (() => {
     const seen = new Map<string, Set<string>>()
     const kinds = new Map<string, Set<string>>()
     for (const slip of everySlip) {
@@ -147,20 +148,51 @@ export async function payslipMonths(db: Tx, personId: string, year: number, toda
       }
     }
     const mixed = new Set([...kinds].flatMap(([kind, numbers]) => numbers.size > 1 ? [kind.slice(0, -4)] : []))
-    return new Map([...seen].flatMap(([number, of]): [string, string][] => {
-      const [jobId, ...more] = [...of]
-      return jobId === undefined || more.length || mixed.has(jobId) ? [] : [[number, jobId]]
-    }))
+    return {
+      mixed,
+      numberJob: new Map([...seen].flatMap(([number, of]): [string, string][] => {
+        const [jobId, ...more] = [...of]
+        return jobId === undefined || more.length || mixed.has(jobId) ? [] : [[number, jobId]]
+      })),
+    }
+  })()
+  /** The job a payslip's numbers name: every number on it must be known and name the same job. */
+  const named = (slip: Slip): string | undefined => {
+    const numbers = numbersOf(slip)
+    const [jobId, ...more] = [...new Set(numbers.map(number => numberJob.get(number)))]
+    return numbers.length && !more.length ? jobId : undefined
+  }
+  /**
+   * The payslips whose numbers name no job, but leave only one: every other job held that month is known by a different number
+   * of a kind printed on the payslip, and this one is known by none. So the first payslip of a second job needs no attaching.
+   * When the payslips left to one job this way carry two numbers of one kind, one of them is some other employer's, and none is placed.
+   */
+  const leftTo = (() => {
+    const known = new Set([...numberJob].map(([number, jobId]) => `${jobId} ${number.slice(0, 3)}`))
+    const placed = everySlip.flatMap((slip): { slip: Slip, jobId: string }[] => {
+      const { attached, jobIds } = byRule(slip)
+      const kinds = [...new Set(numbersOf(slip).map(number => number.slice(0, 3)))]
+      if (attached || jobIds.length || !kinds.length || named(slip) !== undefined) return []
+      const held = everyJob.filter(j => slip.period !== null && heldIn(j, slip.period))
+      const [only, ...more] = held.filter(j => !kinds.some(kind => known.has(`${j.id} ${kind}`)))
+      return held.length > 1 && only && !more.length && !mixed.has(only.id) ? [{ slip, jobId: only.id }] : []
+    })
+    const numbers = new Map<string, Set<string>>()
+    for (const { slip, jobId } of placed) {
+      for (const number of numbersOf(slip)) {
+        const kind = `${jobId} ${number.slice(0, 3)}`
+        numbers.set(kind, (numbers.get(kind) ?? new Set()).add(number))
+      }
+    }
+    const unsure = new Set([...numbers].flatMap(([kind, of]) => of.size > 1 ? [kind.slice(0, -4)] : []))
+    return new Map(placed.flatMap(({ slip, jobId }): [string, string][] => unsure.has(jobId) ? [] : [[slip.id, jobId]]))
   })()
   const jobsOf = (slip: Slip): string[] => {
     const { attached, jobIds } = byRule(slip)
     // What the person attached stays where they put it, and the only job of a month keeps its payslip.
     if (attached || jobIds.length) return jobs.filter(j => jobIds.includes(j.id)).map(j => j.id)
-    const numbers = numbersOf(slip)
-    const matched = new Set(numbers.map(number => numberJob.get(number)))
-    const [jobId, ...more] = [...matched]
-    // Every number on it must be known and name the same job.
-    return numbers.length && jobId !== undefined && !more.length && jobs.some(j => j.id === jobId) ? [jobId] : []
+    const jobId = named(slip) ?? leftTo.get(slip.id)
+    return jobId !== undefined && jobs.some(j => j.id === jobId) ? [jobId] : []
   }
   const owned = newestFirst.map(slip => ({ slip, jobIds: jobsOf(slip) }))
   const here = (of: readonly Slip[]): string[] => of.filter(s => s.filedUnder === year).map(s => s.id)

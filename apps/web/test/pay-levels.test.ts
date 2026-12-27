@@ -173,8 +173,21 @@ describe('what the payslips show against the pay recorded', () => {
 
   it('starts at the job\u2019s first day when that is inside the month, and offers pay for a job that has none', () => {
     const source = job([], { startDate: '2026-03-18' })
-    expect(said([undefined, undefined, 3160, 7000, 7000, 7000], source)).toEqual(['pay 7000 @2026-04-01'])
     expect(said([undefined, undefined, 7000, 7000, 7000], source)).toEqual(['pay 7000 @2026-03-18'])
+  })
+
+  it('takes the part month a job starts with as the same pay, so the level runs from the job\u2019s first day', () => {
+    const part = [undefined, undefined, 3160, 7000, 7000, 7000]
+    expect(said(part, job([], { startDate: '2026-03-18' }))).toEqual(['pay 7000 @2026-03-18'])
+    // The pay typed for the job is corrected as one line, not split at the first whole month.
+    const typed = job([['2026-03-18', 6500]], { startDate: '2026-03-18' })
+    expect(said(part, typed)).toEqual(['pay 7000 @2026-03-18 replaces 6500'])
+    expect(writes(part, typed)).toEqual({ remove: ['line1'], add: [{ kind: 'rate', date: '2026-03-18', amountSen: RM(7000) }] })
+    expect(changes(part, job([['2026-03-18', 7000]], { startDate: '2026-03-18' }))).toBeNull()
+    // Only the month the job started in, and only when it paid less: a whole first month at other pay says nothing about the level.
+    expect(said([undefined, undefined, 3160, 7000, 7000], job([], { startDate: '2026-03-01' }))).toEqual(['pay 7000 @2026-04-01'])
+    expect(said([undefined, undefined, 9000, 7000, 7000], job([], { startDate: '2026-03-18' }))).toEqual(['pay 7000 @2026-04-01', 'bonus 2000 @2026-03-31'])
+    expect(said([undefined, 3160, undefined, 7000, 7000], job([], { startDate: '2026-02-18' }))).toEqual(['pay 7000 @2026-04-01'])
   })
 
   it('offers a bonus that is not recorded, on the last day of its month', () => {
@@ -223,9 +236,14 @@ describe('what the payslips show against the pay recorded', () => {
     expect(lines.map(l => `${payLineText(l)} \u00B7 ${payLineNote(l)}`)).toEqual([
       'RM 5,000 a month from January \u00B7 Replaces RM 5,800', 'RM 6,200 a month from July \u00B7 Replaces RM 5,800', 'Bonus RM 8,000 in April \u00B7 New',
     ])
-    expect(takenLine(lines.slice(1))).toBe('RM 6,200 a month from July \u00B7 Bonus RM 8,000 in April')
+    // The message that offers Undo stays one short line: a single line as the card words it, several as a count.
+    expect(takenLine(lines.slice(0, 1))).toBe('RM 5,000 a month from January')
+    expect(takenLine(lines.slice(1))).toBe('1 pay line and 1 bonus')
+    expect(takenLine(lines)).toBe('2 pay lines and 1 bonus')
+    expect(takenLine(lines.slice(0, 2))).toBe('2 pay lines')
+    expect(takenLine([lines[2]!, lines[2]!])).toBe('2 bonuses')
     const started = changes([undefined, undefined, 7000, 7000, 7000], job([], { startDate: '2026-03-18' }))?.lines ?? []
-    expect(started.map(payLineText)).toEqual(['RM 7,000 a month from 18 Mar 2026'])
+    expect(started.map(payLineText)).toEqual(['RM 7,000 a month from 18 Mar'])
     expect(payLineNote({ differs: false, replaces: [] })).toBe('Recorded')
     expect(payLineNote({ differs: true, replaces: [RM(5000), RM(7000)] })).toBe('Replaces RM 5,000 and RM 7,000')
   })
