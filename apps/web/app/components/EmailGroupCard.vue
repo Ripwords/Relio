@@ -25,7 +25,7 @@ const tick = (finds: EmailItem[], on: boolean): void => { unticked.value = tickA
       <div class="min-w-0 grow pt-2.5 pl-2">
         <div class="flex items-baseline justify-between gap-3">
           <!-- The number stays with the last word of the name, so that it never stands alone on a second line. -->
-          <component :is="namedYear ? 'h3' : 'h2'" class="min-w-0 font-semibold text-highlighted">{{ group.title }}&nbsp;<span class="font-normal text-muted tabular-nums">{{ group.finds.length }}</span></component>
+          <component :is="namedYear ? 'h3' : 'h2'" class="min-w-0 font-semibold text-highlighted">{{ group.title }}&nbsp;<span class="font-normal text-muted">{{ group.finds.length }}</span></component>
           <span v-if="group.totalSen !== null && group.finds.length > 1" class="shrink-0 font-semibold whitespace-nowrap text-highlighted tabular-nums">{{ rm(group.totalSen) }}</span>
         </div>
         <p class="text-sm text-muted">{{ group.hint }}</p>

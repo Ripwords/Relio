@@ -12,7 +12,7 @@ const ticks = computed(() => ticksOf(year.finds, unticked.value))
     <h2 class="min-w-0 grow">
       <button type="button" class="flex min-h-12 w-full items-center gap-3 rounded-lg py-1 pr-2 pl-2 text-left hover:bg-elevated focus-visible:outline-2 focus-visible:outline-primary" :aria-expanded="open" @click="open = !open">
         <span class="min-w-0 grow">
-          <span class="block"><span class="text-lg font-semibold text-highlighted">{{ year.year }}</span> <span class="whitespace-nowrap text-muted tabular-nums">{{ ticks.count }}</span></span>
+          <span class="block"><span class="text-lg font-semibold text-highlighted">{{ year.year }}</span> <span class="whitespace-nowrap text-muted">{{ ticks.count }}</span></span>
           <span v-if="!open" class="block truncate text-sm text-muted">{{ year.summary }}</span>
         </span>
         <UIcon name="i-lucide-chevron-down" class="size-5 shrink-0 text-dimmed" :class="{ 'rotate-180': open }" />
