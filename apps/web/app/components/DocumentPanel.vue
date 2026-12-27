@@ -184,9 +184,10 @@ async function removeProof(target: Target, name: string, also = ''): Promise<voi
   let taken: TakenProof | undefined
   if (!await act(async () => { taken = await send<TakenProof>(`/api/documents/${item.id}/unlink`, 'POST', target) }) || !taken?.removed) return
   const back = taken
-  // The line was at the bottom of a long panel and what is said about it is at the top, so the panel goes there.
-  void nextTick(() => said.value?.scrollIntoView({ block: 'nearest' }))
   done(`No longer proof for ${name}`, also || ('claimId' in target ? 'The claim stays as it is, without this document.' : 'No amount changed.'), () => send(`/api/documents/${item.id}/unlink-undo`, 'POST', { ...back }))
+  // The line was at the bottom of a long panel and what is said about it is at the top, so the panel goes there.
+  await nextTick()
+  said.value?.scrollIntoView({ block: 'start' })
 }
 const said = useTemplateRef<HTMLElement>('said')
 const supportTarget = (s: Support): Target => s.event ? { eventId: s.event.id } : { sourceId: s.sourceId }
