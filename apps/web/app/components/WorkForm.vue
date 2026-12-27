@@ -28,11 +28,14 @@ const isBlank = (r: ReturnType<typeof row>): boolean => !r.date && r.sen === nul
 const filled = computed(() => rows.value.filter(r => !isBlank(r)))
 const netSen = computed(() => filled.value.reduce((n, r) => n + (r.kind === 'cost' ? -1 : 1) * (r.sen ?? 0), 0))
 const years = computed(() => [...new Set(filled.value.filter(r => isDay(r.date)).map(r => Number(r.date.slice(0, 4))))].sort())
+/** A one-off job paid in parts: a payment left unnamed is saved as the next phase, and the box shows that name. */
+const phaseOf = (r: ReturnType<typeof row>): string | undefined =>
+  regular.value === 'no' && r.kind === 'paid' ? `Phase ${rows.value.filter(x => x.kind === 'paid').indexOf(r) + 1}` : undefined
 const elsewhere = computed(() => years.value.filter(y => y !== year))
 
 async function save(): Promise<void> {
   const separate = by.value === 'entries'
-  const entries = separate ? filled.value.map(r => ({ kind: r.kind, date: r.date, amountSen: r.sen, label: r.label.trim() || null })) : []
+  const entries = separate ? filled.value.map(r => ({ kind: r.kind, date: r.date, amountSen: r.sen, label: r.label.trim() || phaseOf(r) || null })) : []
   const [other] = elsewhere.value
   const ok = await act(() => send('/api/income', 'POST', {
     personId, kind, name: name.value, year, entries, totalSen: separate ? null : total.value,
@@ -71,7 +74,7 @@ async function save(): Promise<void> {
             <UFormField label="Date"><UInput v-model="r.date" type="date" class="w-full" min="1960-01-01" :required="!isBlank(r)" /></UFormField>
             <UFormField label="Amount"><MoneyInput v-model="r.sen" :required="!isBlank(r)" /></UFormField>
           </div>
-          <UFormField label="What was it for?" hint="Optional"><UInput v-model="r.label" class="w-full" maxlength="120" /></UFormField>
+          <UFormField label="What was it for?" hint="Optional"><UInput v-model="r.label" class="w-full" maxlength="120" :placeholder="phaseOf(r)" /></UFormField>
         </fieldset>
         <p class="text-sm text-muted">{{ paidDateHelp(regular === 'yes') }}</p>
         <p v-if="rows.some(r => r.kind === 'cost')" class="text-sm text-muted">For a cost, {{ costDateHelp.replace(/^U/, 'u') }}</p>

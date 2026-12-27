@@ -73,6 +73,8 @@ export const incomeSources = pgTable('income_sources', {
   /** Side income only. Null until answered. */
   isRegular: boolean('is_regular'),
   oneOffReason: text('one_off_reason'),
+  /** One-off work only: the person gave its From and To, so it is listed in every year they touch and not only where its money is. */
+  hasDates: boolean('has_dates').notNull().default(false),
   /** Set while it is removed and can still be put back. It counts for nothing until then. */
   removedAt: at('removed_at'),
   createdAt: createdAt(),

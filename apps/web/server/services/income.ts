@@ -104,13 +104,16 @@ export async function addSource(db: Db, input: NewSource): Promise<Source> {
   })
 }
 
-export type SourcePatch = Partial<Pick<Source, 'name' | 'startDate' | 'endDate' | 'isRegular' | 'oneOffReason'>>
+export type SourcePatch = Partial<Pick<Source, 'name' | 'startDate' | 'endDate' | 'isRegular' | 'oneOffReason' | 'hasDates'>>
+
+/** One-off work whose dates the person typed. They are kept as typed: payments outside them show as outside, and move nothing. */
+const keepsDates = (source: Pick<Source, 'kind' | 'isRegular' | 'hasDates'>): boolean => source.kind === 'side' && source.isRegular === false && source.hasDates
 
 export async function updateSource(db: Db, id: string, patch: SourcePatch): Promise<void> {
   await db.transaction(async (tx) => {
     const next = { ...await lockSource(tx, id), ...patch }
     checkDates(next.startDate, next.endDate)
-    if (patch.startDate !== undefined && next.kind !== 'job') {
+    if (patch.startDate !== undefined && next.kind !== 'job' && !keepsDates(next)) {
       const first = earliest(await entryDates(tx, id))
       if (first && first < next.startDate) throw refuse(`The first payment or cost is dated ${first}. The start cannot be after it.`)
     }
@@ -170,7 +173,7 @@ const entryDates = async (tx: Tx, sourceId: string): Promise<string[]> =>
  * from it moves along, so a mistyped year does not leave empty years behind.
  */
 async function followEntries(tx: Tx, source: Source, was?: string): Promise<void> {
-  if (source.kind === 'job') return
+  if (source.kind === 'job' || keepsDates(source)) return
   const first = earliest(await entryDates(tx, source.id))
   if (!first || (first >= source.startDate && was !== source.startDate)) return
   const startDate = source.endDate !== null && first > source.endDate ? source.endDate : first
@@ -246,6 +249,14 @@ export interface SourceInYear {
   endDate: string | null
   isRegular: boolean | null
   oneOffReason: string | null
+  /** One-off work: the person gave its dates, so it is listed in every year they touch. */
+  hasDates: boolean
+  /** Listed only because it has an amount this year: the year is not within its dates. */
+  outside: boolean
+  /** Side and other income: what each year with an amount counts, oldest first, whatever the year in view. */
+  years: { year: number, sen: number }[]
+  /** Side and other income: how many payments it has in all years. */
+  paidCount: number
   sen: number
   /** `ea`: from the EA form. `entered`: a net figure you typed. `entries`: payments less costs. `estimate`: worked out from pay. */
   basis: 'ea' | 'entered' | 'entries' | 'estimate' | 'unknown'
@@ -270,6 +281,15 @@ export async function sourcesOf(db: Tx, personId: string) {
   return { sources, events, totals }
 }
 
+/** What side or other income counts in each year it has an amount: the total typed for that year, or else its payments less costs. */
+function yearsCounted(entries: SourceEvent[], totals: SourceYear[]): SourceInYear['years'] {
+  const net = new Map<number, number>()
+  for (const e of entries) net.set(yearOf(e.date), (net.get(yearOf(e.date)) ?? 0) + (e.kind === 'cost' ? -e.amountSen : e.amountSen))
+  const typed = new Map(totals.flatMap(t => t.totalSen === null ? [] : [[t.year, t.totalSen] as const]))
+  return [...new Set([...net.keys(), ...typed.keys()])].sort((a, b) => a - b)
+    .map(year => ({ year, sen: typed.get(year) ?? Math.max(0, net.get(year) ?? 0) }))
+}
+
 export async function sourcesIn(db: Tx, personId: string, year: number): Promise<SourceInYear[]> {
   const { sources, events, totals } = await sourcesOf(db, personId)
   return sources.flatMap((source): SourceInYear[] => {
@@ -280,10 +300,13 @@ export async function sourcesIn(db: Tx, personId: string, year: number): Promise
     const inYear = entries.filter(e => yearOf(e.date) === year)
     const entriesSen = inYear.length ? inYear.reduce((n, e) => n + (e.kind === 'cost' ? -e.amountSen : e.amountSen), 0) : null
     const oneOff = source.kind === 'side' && source.isRegular === false
-    const running = oneOff
+    const within = yearOf(source.startDate) <= year && (source.endDate === null || yearOf(source.endDate) >= year)
+    /** One-off work with no dates given belongs to the years its money is in, however long ago it started. */
+    const byMoney = oneOff && !source.hasDates
+    const running = byMoney
       // Once its money is recorded, it belongs only to the years it was paid in.
       ? yearOf(source.startDate) === year && !entries.length && !totals.some(t => t.sourceId === source.id && t.totalSen !== null)
-      : yearOf(source.startDate) <= year && (source.endDate === null || yearOf(source.endDate) >= year)
+      : within
     let sen = row?.totalSen ?? Math.max(0, entriesSen ?? 0)
     let basis: SourceInYear['basis'] = row?.totalSen != null ? 'entered' : entriesSen !== null ? 'entries' : 'unknown'
     let active = running || basis !== 'unknown'
@@ -299,7 +322,11 @@ export async function sourcesIn(db: Tx, personId: string, year: number): Promise
     if (!active) return []
     return [{
       id: source.id, kind: source.kind, name: source.name, startDate: source.startDate, endDate: source.endDate,
-      isRegular: source.isRegular, oneOffReason: source.oneOffReason, sen, basis, entriesSen,
+      isRegular: source.isRegular, oneOffReason: source.oneOffReason, hasDates: source.hasDates,
+      outside: source.kind !== 'job' && !byMoney && !within,
+      years: source.kind === 'job' ? [] : yearsCounted(entries, totals.filter(t => t.sourceId === source.id)),
+      paidCount: entries.filter(e => e.kind === 'paid').length,
+      sen, basis, entriesSen,
       monthlySen: rates.filter(r => yearOf(r.date) <= year).at(-1)?.amountSen ?? rates[0]?.amountSen ?? null,
       pay: rates.map(r => ({ id: r.id, from: r.date, monthlySen: r.amountSen })),
       events: own.filter(e => yearOf(e.date) === year).map(({ id, kind, date, amountSen, label, documentId }) => ({ id, kind, date, amountSen, label, documentId })),

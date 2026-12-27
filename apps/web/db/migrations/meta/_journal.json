@@ -176,6 +176,13 @@
       "when": 1798363367714,
       "tag": "0024_bank_credits",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798364139713,
+      "tag": "0025_oneoff_dates",
+      "breakpoints": true
     }
   ]
 }

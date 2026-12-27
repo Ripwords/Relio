@@ -19,7 +19,10 @@ const toast = useToast()
 const firstPay = kind === 'rate' && (entry ? source.pay[0]?.id === entry.id : !source.pay.length)
 const date = ref(entry?.date ?? (firstPay ? source.startDate : ''))
 const sen = ref(entry?.amountSen ?? null)
-const label = ref(entry?.label ?? '')
+/** A one-off job paid in parts: each payment is the next phase unless the person names it. */
+const phases = source.kind === 'side' && source.isRegular === false && kind === 'paid'
+let phase = source.paidCount + 1
+const label = ref(entry ? entry.label ?? '' : phases ? `Phase ${phase}` : '')
 const isEntry = kind === 'paid' || kind === 'cost'
 const business = source.kind === 'side' && source.isRegular === true
 
@@ -46,7 +49,7 @@ async function save(another = false): Promise<void> {
   if (!another) return emit('done')
   date.value = ''
   sen.value = null
-  label.value = ''
+  label.value = phases ? `Phase ${++phase}` : ''
 }
 // Not a second submit button: Enter would press whichever comes first.
 const form = useTemplateRef('form')
