@@ -288,6 +288,20 @@ export const phoneKeys = pgTable('phone_keys', {
   lastUsedAt: at('last_used_at'),
 }, t => [uniqueIndex('phone_keys_sha256').on(t.sha256)])
 
+/** A way to sign in from one device. Only the public half of the key is stored. */
+export const passkeys = pgTable('passkeys', {
+  id: id(),
+  name: text('name').notNull(),
+  credentialId: text('credential_id').notNull(),
+  publicKey: text('public_key').notNull(),
+  counter: bigint('counter', { mode: 'number' }).notNull(),
+  transports: jsonb('transports').$type<string[]>().notNull().default([]),
+  createdAt: createdAt(),
+  lastUsedAt: at('last_used_at'),
+  /** Set while a removal can still be undone. It no longer signs anyone in. */
+  removedAt: at('removed_at'),
+}, t => [uniqueIndex('passkeys_credential_id').on(t.credentialId)])
+
 export const ruleNotices = pgTable('rule_notices', {
   id: id(),
   url: text('url').notNull().unique(),

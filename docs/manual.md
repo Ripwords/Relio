@@ -32,6 +32,19 @@ To install Relio, back it up or update its tax rules, see the [README](../README
 
 Home then asks for one thing at a time, such as your marital status and your income. Answer what you can. An unanswered question is never treated as a "no".
 
+### Other ways to sign in
+
+The password always works. The sign-in page shows two more buttons only when the person who installed Relio has set them up:
+
+- **Sign in with Google.** Choose your Google account. Only the addresses listed on the server get in. Anyone else sees "This Google account is not allowed here." To add or remove an address, see [Set up Sign in with Google](sign-in-with-google.md).
+- **Sign in with a passkey.** Your device asks for your fingerprint, face or PIN. The button appears once someone has added a passkey, and only when Relio is open at its own HTTPS address. See [what passkeys need](passkeys.md).
+
+To add a passkey, sign in, open **Settings** and press **Add a passkey** under **Sign-in**. Type a name for the device, such as "Laptop", and follow your device's prompt. Add one on each device you use.
+
+Everyone who signs in sees the same records, whichever way they signed in.
+
+If a sign-in fails, the page says why in one line. After 10 failed attempts in 15 minutes, of any kind, it asks you to wait.
+
 ## Find your way around
 
 | Page | What it is for |
@@ -882,7 +895,11 @@ If the Act is listed but something is missing or different, the year stays as it
 - **AI reading.** See [Let AI read a receipt](#let-ai-read-a-receipt).
 - **Tax rules.** Opens the rules behind your estimate. See [See and change the tax rules](#see-and-change-the-tax-rules).
 - **Backup.** Shows when the last backup ran and whether it worked, and keeps a copy away from the server. See [Keep a copy of the backup away from the server](#keep-a-copy-of-the-backup-away-from-the-server). Home also warns you if a backup fails or backups stop. To run or restore one, see [Back up](../README.md#back-up) and [Restore](../README.md#restore).
-- **Sign out.** Do this on a shared computer or phone. Changing the password on the server signs out every device, but does not stop an iPhone key.
+- **Sign-in.** Says how you signed in and which ways in are on. Google shows **On**, **Off** or **Not working** with what to fix, and the addresses allowed to sign in. Those are set on the server, so they cannot be changed here. Below it are the passkeys, each with the day it was added and last used.
+  - **Add a passkey** is shown when Relio is open at its HTTPS address. Otherwise one line says what passkeys need.
+  - **Remove** stops a passkey at once and signs out every device that signed in with it. **Undo** puts it back, for a day. Removing the passkey you signed in with asks first, then signs you out.
+  - Removing a Google address from the server's list signs that person out. Neither changes the password or signs anyone else out.
+- **Sign out.** Do this on a shared computer or phone. Changing the password on the server signs out every device, however it signed in, but does not stop an iPhone key.
 
 ### Keep a copy of the backup away from the server
 

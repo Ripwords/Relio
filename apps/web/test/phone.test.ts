@@ -290,7 +290,8 @@ describe('adding with a phone key', () => {
       const response = await fetch(origin + path, { method, headers: { 'relio-key': key, 'authorization': `Bearer ${key}`, 'cookie': `session=${key}` } })
       if (response.status !== 401) open.push(`${method} ${path}`)
     }
-    expect(open.sort()).toEqual(['GET /api/health', 'POST /api/login', 'POST /api/phone'])
+    // Signing in has to be reachable signed out. Each of these checks its own proof, and none takes a phone key.
+    expect(open.sort()).toEqual(['GET /api/auth/google', 'GET /api/auth/google/callback', 'GET /api/auth/ways', 'GET /api/health', 'POST /api/auth/passkey/options', 'POST /api/auth/passkey/verify', 'POST /api/login', 'POST /api/phone'])
     for (const path of ['/', '/records', '/share', '/settings']) expect((await fetch(origin + path, { redirect: 'manual', headers: { 'relio-key': key } })).status).toBe(302)
     expect((await share([['a.png', png('a')]], { 'cookie': '', 'relio-key': key })).to.pathname).toBe('/login')
   })

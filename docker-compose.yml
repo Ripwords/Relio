@@ -84,6 +84,11 @@ services:
       NUXT_APP_PASSWORD: ${APP_PASSWORD:-}
       NUXT_SESSION_SECRET: ${SESSION_SECRET:-}
       NUXT_SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-}
+      # Optional ways to sign in besides the password. Empty leaves them off.
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      GOOGLE_SIGNIN_CLIENT_ID: ${GOOGLE_SIGNIN_CLIENT_ID:-}
+      GOOGLE_SIGNIN_CLIENT_SECRET: ${GOOGLE_SIGNIN_CLIENT_SECRET:-}
+      ALLOWED_EMAILS: ${ALLOWED_EMAILS:-}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
       # Relio's own registration with each provider, for the off-site copy. Empty means not set up.
       GOOGLE_BACKUP_CLIENT_ID: ${GOOGLE_BACKUP_CLIENT_ID:-}

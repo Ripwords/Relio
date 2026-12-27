@@ -1,9 +1,12 @@
+import { getDb } from '../../db/client'
+import { sessionStands } from '../services/sign-in'
 import { sameSite } from '../utils/same-site'
+import { signInConfig } from '../utils/sign-in-config'
 import { verifySession } from '../utils/session'
 
-const PUBLIC_PATHS = new Set(['/login', '/api/login', '/api/health', '/favicon.svg', '/apple-touch-icon.png', '/icon-192.png', '/icon-512.png', '/icon-maskable-192.png', '/icon-maskable-512.png', '/manifest.webmanifest'])
+const PUBLIC_PATHS = new Set(['/login', '/api/login', '/api/auth/ways', '/api/auth/google', '/api/auth/google/callback', '/api/auth/passkey/options', '/api/auth/passkey/verify', '/api/health', '/favicon.svg', '/apple-touch-icon.png', '/icon-192.png', '/icon-512.png', '/icon-maskable-192.png', '/icon-maskable-512.png', '/manifest.webmanifest'])
 
-export default defineEventHandler((event) => {
+export default defineEventHandler(async (event) => {
   if (!['GET', 'HEAD'].includes(event.method) && !sameSite(event.node.req.headers)) throw createError({ statusCode: 403, statusMessage: 'This request came from another site.' })
   const path = event.path.split('?')[0] ?? ''
   // Built scripts and styles, and the icon server, carry nothing private.
@@ -11,7 +14,12 @@ export default defineEventHandler((event) => {
   // Takes a phone's own key instead of a session, and checks it there.
   if (path === '/api/phone' && event.method === 'POST') return
   const token = getCookie(event, 'session')
-  if (token && verifySession(token, sessionKey())) return
+  const session = token ? verifySession(token, sessionKey()) : null
+  // A session made with Google or a passkey lasts only while that address or passkey is still allowed.
+  if (session && (session.how === 'password' || await sessionStands(getDb(), signInConfig(), session))) {
+    event.context.session = session
+    return
+  }
   if (path.startsWith('/api/')) throw createError({ statusCode: 401, statusMessage: 'Sign in first' })
   // The files cannot wait for a sign-in, so the page says to share them again.
   if (path === '/share' && event.method === 'POST') return sendRedirect(event, '/login?shared=1', 303)

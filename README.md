@@ -126,6 +126,22 @@ For a reverse proxy such as nginx, use these settings.
 
 Then [set up sharing from Android or iPhone](docs/manual.md#add-from-your-phone).
 
+### More ways to sign in
+
+The household password always works and needs no setup. Two more ways are optional. Both need `PUBLIC_URL` in `.env`: the HTTPS address people open Relio at, such as `https://relio.example`, with a name and not an IP address.
+
+| Setting | What to use |
+|---|---|
+| `PUBLIC_URL` | The address people open Relio at. Nothing after the name |
+| `GOOGLE_SIGNIN_CLIENT_ID` | The client ID of a Google "Web application" client made for this install |
+| `GOOGLE_SIGNIN_CLIENT_SECRET` | That client's secret |
+| `ALLOWED_EMAILS` | The only Google addresses that may sign in, separated by commas |
+
+- **Passkeys** work once `PUBLIC_URL` is set. Each person adds their own in **Settings**. See [what passkeys need](docs/passkeys.md).
+- **Sign in with Google** works once all four are set. See [Set up Sign in with Google](docs/sign-in-with-google.md).
+
+Run `docker compose up -d` after changing `.env`. If a setting is missing or wrong, the password still works, and **Settings** says what to fix under **Sign-in**. Everyone who signs in sees the same records, whichever way they came in.
+
 ### Back up
 
 Relio backs up the database and encrypted documents daily at 02:30 by default (`BACKUP_AT`, `TZ=Asia/Kuala_Lumpur`). If the server misses a run, it catches up when it comes back. Check the last run in **Settings** under **Backup**.
@@ -252,6 +268,8 @@ The [GitHub workflow](.github/workflows/web.yml) runs all three checks on pushes
 | [`packages/tax-engine`](packages/tax-engine/) | Tax calculations in whole sen, with no database, clock or network |
 | [`packages/tax-rules`](packages/tax-rules/) | One file per assessment year in `data/` and the schema that checks the rules |
 | [`docs/manual.md`](docs/manual.md) | The user manual |
+| [`docs/sign-in-with-google.md`](docs/sign-in-with-google.md) | Setting up Sign in with Google on your own server |
+| [`docs/passkeys.md`](docs/passkeys.md) | What passkeys need |
 | [`Scripts/build-images.sh`](Scripts/build-images.sh) | Builds the images for a separate server |
 
 The [design](docs/superpowers/specs/2026-12-25-relio-web-design.md) and [implementation plan](docs/superpowers/plans/2026-12-25-relio-web.md) explain the original design decisions.

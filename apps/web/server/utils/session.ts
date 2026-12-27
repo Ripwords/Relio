@@ -3,7 +3,10 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 export const SESSION_TTL_S = 30 * 24 * 60 * 60
 const CLOCK_SKEW_S = 60
 
-export interface SessionPayload {
+/** The password, a Google address or a passkey. `who` names the address or the passkey, so that one of them can be stopped. */
+export type SignedIn = { how: 'password', who: null } | { how: 'google' | 'passkey', who: string }
+
+export type SessionPayload = SignedIn & {
   user: string
   /** Issued-at, unix seconds. */
   iat: number
@@ -19,9 +22,10 @@ function fromB64url(s: string) {
   return Buffer.from(s.replace(/-/g, '+').replace(/_/g, '/') + pad, 'base64')
 }
 
-export function signSession(payload: { user: string }, secret: string, now = Date.now()): string {
+export function signSession(payload: { user: string, how?: 'google' | 'passkey', who?: string }, secret: string, now = Date.now()): string {
   const iat = Math.floor(now / 1000)
-  const full: SessionPayload = { user: payload.user, iat, exp: iat + SESSION_TTL_S }
+  // A password session carries no more than it always did, so one made before this existed reads the same.
+  const full = { user: payload.user, iat, exp: iat + SESSION_TTL_S, ...(payload.how ? { how: payload.how, who: payload.who } : {}) }
   const body = b64url(Buffer.from(JSON.stringify(full)))
   const sig = b64url(createHmac('sha256', secret).update(body).digest())
   return `${body}.${sig}`
@@ -29,9 +33,11 @@ export function signSession(payload: { user: string }, secret: string, now = Dat
 
 function parsePayload(raw: unknown): SessionPayload | null {
   if (typeof raw !== 'object' || raw === null) return null
-  const { user, iat, exp } = raw as Record<string, unknown>
+  const { user, iat, exp, how, who } = raw as Record<string, unknown>
   if (typeof user !== 'string' || typeof iat !== 'number' || typeof exp !== 'number') return null
-  return { user, iat, exp }
+  if (how === undefined && who === undefined) return { user, iat, exp, how: 'password', who: null }
+  if ((how !== 'google' && how !== 'passkey') || typeof who !== 'string' || !who) return null
+  return { user, iat, exp, how, who }
 }
 
 export function verifySession(token: string, secret: string, now = Date.now()): SessionPayload | null {

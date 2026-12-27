@@ -10,6 +10,9 @@ export function problemOf(error: unknown): string {
   return 'Something went wrong. Try again.'
 }
 
+/** True when the server answered with a problem, or could not be reached. */
+export const isFetchProblem = (error: unknown): boolean => error instanceof FetchError
+
 /** A plain string keeps TypeScript from expanding every route for a built-up address. */
 export const send = <T = unknown>(url: string, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', body?: Record<string, unknown> | FormData): Promise<T> =>
   $fetch<T>(url, { method, body })
@@ -18,7 +21,8 @@ export const send = <T = unknown>(url: string, method: 'POST' | 'PUT' | 'PATCH' 
 export function useAct() {
   const toast = useToast()
   const busy = ref(false)
-  async function act(run: () => Promise<unknown>, done?: string): Promise<boolean> {
+  /** `say` may give its own words for a failure, or null to stay silent. Left out, the server's words are used. */
+  async function act(run: () => Promise<unknown>, done?: string, say?: (error: unknown) => string | null | undefined): Promise<boolean> {
     if (busy.value) return false
     busy.value = true
     try {
@@ -32,7 +36,8 @@ export function useAct() {
         await navigateTo('/login')
         return false
       }
-      toast.add({ title: problemOf(error), color: 'error', icon: 'i-lucide-circle-alert' })
+      const said = say?.(error)
+      if (said !== null) toast.add({ title: said ?? problemOf(error), color: 'error', icon: 'i-lucide-circle-alert' })
       return false
     }
     finally { busy.value = false }

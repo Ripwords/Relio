@@ -112,6 +112,8 @@ async function signOut(): Promise<void> {
       <OffsiteBackup />
     </section>
 
+    <SignInSettings />
+
     <UButton label="Sign out" icon="i-lucide-log-out" color="neutral" variant="outline" @click="signOut" />
 
     <UModal :open="adding !== null" :title="adding === 'child' ? 'Add a child' : 'Add your spouse'" :description="adding === 'child' ? 'For the child reliefs.' : 'To compare filing together and separately.'" @update:open="(o: boolean) => { if (!o) adding = null }">
