@@ -1,108 +1,179 @@
-# Relio
+<h1 align="center">Relio</h1>
 
-Relio helps Malaysian individual taxpayers track their tax relief: keep receipts, see what each relief still has room for, and estimate the tax for the year.
+<p align="center">
+  <strong>See how much of each Malaysian tax relief you have left, receipt by receipt.</strong><br>
+  A private, self-hosted app for individual income tax.
+</p>
 
-It is a private app you run on your own server and open in a browser.
+<p align="center">
+  <img src="https://img.shields.io/badge/Nuxt-4-00796b?style=flat-square&amp;logo=nuxt&amp;logoColor=white" alt="Nuxt 4">
+  <img src="https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square&amp;logo=typescript&amp;logoColor=white" alt="TypeScript in strict mode">
+  <img src="https://img.shields.io/badge/PostgreSQL-16-4169E1?style=flat-square&amp;logo=postgresql&amp;logoColor=white" alt="PostgreSQL 16">
+  <img src="https://img.shields.io/badge/Docker-Compose-1d4e89?style=flat-square&amp;logo=docker&amp;logoColor=white" alt="Docker Compose">
+</p>
+
+<p align="center">
+  <a href="docs/manual.md"><strong>Read the user manual</strong></a> ·
+  <a href="#run-it-on-a-server">Run it on a server</a> ·
+  <a href="#back-up">Back up</a> ·
+  <a href="#develop-it">Develop it</a>
+</p>
+
+---
+
+Would next month's gym fee still lower your tax? Open **Year** to see what you've claimed, how close you are to each limit and what you could still save.
+
+Relio keeps your receipts and payslips on your own server. It estimates the year's tax as you go. When it's time to file, it lists the figures in the order MyTax asks for them. **You file on MyTax yourself.**
 
 > [!IMPORTANT]
 > **Estimates only. This is not tax advice.**
 >
-> Every figure this project produces is an estimate. The web app's rules are in `packages/tax-rules/data/`, each with its sources and the date it was checked. Tax rules change, mistakes happen when rules are copied, and your circumstances may not match what the engine models.
+> Every figure is an estimate. The [rules for each year](packages/tax-rules/data/) list their sources and when they were checked. Rules change, mistakes happen and [the estimate may not cover your circumstances](docs/manual.md#what-the-estimate-leaves-out).
 >
 > **Verify against LHDN before you file, and consult a licensed tax agent for anything that matters.**
 
-## Relio for the web
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/add.png" alt="Add a receipt by taking a photo or choosing files, or record a claim before you have the receipt">
+      <h3>Keep the receipt</h3>
+      Snap a photo or add a PDF. If you know what you paid, you can claim it now and attach the receipt later.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/home.png" alt="Home shows a range for the year's tax, explains the lower figure and asks the next question">
+      <h3>See why the estimate changes</h3>
+      When Home shows a range, the lower figure includes expected EPF and SOCSO reliefs and any suggested claims.
+    </td>
+  </tr>
+</table>
 
-One household, one password, one server. It keeps documents and income through the year, estimates tax for assessment years 2023 to 2027, and lists the figures to file. Documents are encrypted on disk. None of your data leaves the server unless you turn on AI, with a service you choose, and then pick a document to read, use the chat, ask it to read a rule change or connect a mailbox.
+## What you can do
 
-**[Read the user manual](docs/manual.md)** for how to use it and what the estimate leaves out.
+- **Keep up with relief changes.** Every Monday, Relio checks LHDN's list of reliefs and looks for tax news from the Ministry of Finance. You [review changes](docs/manual.md#keep-up-with-rule-changes) before applying them.
+- **Keep receipts and payslips for 7 years.** Relio counts from the end of the year you last filed that return. It then asks whether to [keep the documents longer](docs/manual.md#keep-documents-for-7-years) or move them to the bin.
+- **Avoid claiming a bill twice.** Got a PDF by email and took a photo too? Relio flags [possible duplicates](docs/manual.md#possible-duplicates), even across tax years. You choose which copy to keep.
+- **Track a change of job or several jobs at once.** Record pay rises and bonuses against each job. Add payments and costs for [side work](docs/manual.md#side-gigs-and-freelance-work).
+- **See what you might owe or get back.** Enter the tax deducted from pay (PCB) for each job to see the [estimated balance](docs/manual.md#read-the-estimate).
 
-### Run it on a server
+Relio estimates tax for **assessment years 2023 to 2027**. The 2027 rules are provisional. You cannot mark 2027 as filed until Relio has confirmed rules for that year.
 
-You need Docker with Compose. The app, its database and the daily backup run as three containers.
+## Privacy and optional services
 
-1. Copy the settings file, then fill in every `change-me` value and `POSTGRES_PASSWORD`. Use a different secret for each; `openssl rand -hex 32` makes one.
+One household shares one password. Open Relio in a browser on your private network. Documents are encrypted on disk. You can track reliefs and estimate tax without turning on either service.
+
+- **[AI reading](docs/manual.md#let-ai-read-a-receipt)** sends the documents you select to a service you choose. It fills in receipt details, reads pay and deductions from payslips and suggests claims for you to confirm. The same service receives [chat messages, attachments and records used in replies](docs/manual.md#what-chat-sends) and any rule changes you ask it to compare.
+- **[Mailbox checks](docs/manual.md#find-documents-in-your-email)** look for receipts, payslips and statements over IMAP every hour. You choose what to keep. With AI on, Relio sends likely matches to your service for review, even before you choose. It also reads the files you keep.
+
+## Run it on a server
+
+You need Docker with Compose. Run these commands from the root of the repository. Compose sets up the database, then keeps three containers running for the app, PostgreSQL and daily backups.
+
+1. Copy the settings file.
 
    ```bash
    cp .env.example .env
    ```
 
-2. Copy `ENCRYPTION_KEY` and `BACKUP_PASSWORD` somewhere off this server, such as a password manager. Without both, no backup can be opened.
-3. Build and start it:
+   In `.env`, replace every `change-me` value and fill in `POSTGRES_PASSWORD`. Use a different secret for each. Run `openssl rand -hex 32` for each new secret.
+
+   | Setting | What to use |
+   |---|---|
+   | `APP_PASSWORD` | The household sign-in password, at least 10 characters |
+   | `SESSION_SECRET` | At least 32 random characters |
+   | `ENCRYPTION_KEY` | At least 32 random characters to encrypt documents |
+   | `BACKUP_PASSWORD` | A separate password to encrypt backups |
+   | `POSTGRES_PASSWORD` | Letters and digits only |
+
+   Put single quotes around any value containing `$`, `#` or a space. Leave `SESSION_COOKIE_SECURE` empty to follow the request, or set it to `true` or `false` to control whether the sign-in cookie requires HTTPS.
+
+2. **Save `ENCRYPTION_KEY` and `BACKUP_PASSWORD` off the server**, for example in a password manager. Keep both unchanged. You need the password to restore a backup and the key to open the documents.
+
+3. Build and start Relio.
 
    ```bash
    docker compose up -d --build
    ```
 
-The app is now at `http://127.0.0.1:3100`, for that computer only. To update later, pull the new version and run step 3 again.
+Open `http://127.0.0.1:3100` on that computer and sign in with `APP_PASSWORD`. Follow the [first steps](docs/manual.md#start-for-the-first-time). To update, pull the new version and repeat step 3.
 
-#### Build on another computer
+### Build on another computer
 
-The build needs about 4 GB of memory. For a small server, build on another computer and send the images over. This assumes an Intel or AMD server.
+Allow about 4 GB of memory for the build. If your server has less, you can build elsewhere and send the images to it. These steps target an Intel or AMD server.
 
-1. On the computer with this repository, build the three images into `dist/relio-images.tar.gz`:
+1. On the computer with this repository, build all three Relio images into `dist/relio-images.tar.gz`.
 
    ```bash
    Scripts/build-images.sh
    ```
 
-2. Copy that file and `docker-compose.yml` to the server, into one folder. With Dockge, use `stacks/relio`. The first time, also create `.env` there, as in steps 1 and 2 above.
-3. In that folder on the server, load the images and start:
+2. Copy the archive and `docker-compose.yml` into one folder on the server. With Dockge, use `stacks/relio`. The first time, create `.env` there and save your keys as in steps 1 and 2 above.
+3. In that folder on the server, load the images and start Relio.
 
    ```bash
    gunzip -c relio-images.tar.gz | docker load && rm relio-images.tar.gz
    docker compose up -d --no-build
    ```
 
-#### Open it from a phone
+### Open it from a phone
 
-Put it behind HTTPS on a private network such as Tailscale. Don't open it to the internet. If a reverse proxy such as nginx sits in front, set it to:
+Use HTTPS over a private network such as Tailscale. Leave `WEB_BIND` at `127.0.0.1` and `WEB_PORT` at `3100` for the default address. Don't expose Relio to the internet.
 
-- accept uploads of 110 MB (`client_max_body_size 110m`). One document is at most 25 MB, but an Android phone can share several at once. With a lower limit, larger shares fail before they reach Relio
-- wait 5 minutes for an answer (`proxy_read_timeout 300s`), because reading an official PDF is slow
-- pass on `Host` and `X-Forwarded-Proto`
+For a reverse proxy such as nginx, use these settings.
 
-#### Back up
+- Allow uploads of 110 MB (`client_max_body_size 110m`). Each document can be up to 25 MB. Android can share several at once, so a lower limit can block a batch before it reaches Relio.
+- Wait 5 minutes for a response (`proxy_read_timeout 300s`). Reading an official PDF can take time.
+- Pass through `Host` and `X-Forwarded-Proto`.
 
-A backup runs every day at 02:30 (`BACKUP_AT`). It covers the database and the encrypted documents, and keeps 14 daily, 8 weekly and 12 monthly copies in `BACKUP_DIR`. A missed run is made up when the server is back.
+Then [set up sharing from Android or iPhone](docs/manual.md#add-from-your-phone).
 
-That folder is on the same server unless you point it at another disk. For a copy elsewhere, set `BACKUP_OFFSITE_REPOSITORY` to an append-only restic repository. Relio never deletes from it. SFTP is not supported.
+### Back up
+
+Relio backs up the database and encrypted documents daily at 02:30 by default (`BACKUP_AT`, `TZ=Asia/Kuala_Lumpur`). If the server misses a run, it catches up when it comes back. Check the last run in **Settings** under **Backup**.
+
+It keeps 14 daily, 8 weekly and 12 monthly copies in `BACKUP_DIR`. The default, `./backups`, is on the same server. Point it at another disk if you can.
+
+For an off-site copy, set `BACKUP_OFFSITE_REPOSITORY` to an append-only restic repository. In `.env`, fill in only the pair of [credentials](.env.example) your repository uses. Relio never deletes backups from that repository. SFTP is unsupported.
 
 ```bash
 docker compose exec backup backup.sh   # back up now
 docker compose logs backup             # see what happened
 ```
 
-#### Restore
+### Restore
 
-1. On a new server, use the same `ENCRYPTION_KEY` and `BACKUP_PASSWORD`, and copy `BACKUP_DIR` over or add `--offsite` to the commands below. Restore before you start the app for the first time.
-2. Stop the app, choose a backup, restore it and start again:
+1. On a new server, set the original `ENCRYPTION_KEY` and `BACKUP_PASSWORD` in `.env`. Copy over `BACKUP_DIR`, or configure the off-site repository and add `--offsite` to both `restore` commands below. Restore before starting the app for the first time.
+2. Stop the app and backups, then list the available copies.
 
    ```bash
    docker compose stop web backup
    docker compose run --rm restore --list
-   docker compose run --rm restore --snapshot ID   # leave out --snapshot for the latest
+   ```
+
+3. Replace `ID` with the snapshot you want. Omit `--snapshot ID` for the latest. If the database already holds data, the restore stops. Add `--force` only if you intend to replace that data.
+
+   ```bash
+   docker compose run --rm restore --snapshot ID
    docker compose up -d
    ```
 
-If the database already holds data, the restore stops. Add `--force` to replace that data. Afterwards, open a document to confirm the encryption key is the right one: the restore cannot check it.
+4. Open a document to check the encryption key. The restore cannot check it for you.
 
-### Update the tax rules
+## Update the tax rules
 
-You can [change the rules in the app](docs/manual.md#see-and-change-the-tax-rules), by hand or from an official text. Those changes are kept in your database and need no restart.
+You can [edit a rule in Relio](docs/manual.md#see-and-change-the-tax-rules) or ask AI to suggest changes from an announcement or a PDF with selectable text. Preview the effect on your estimate before saving. Changes stay in your database and need no restart.
 
-The rules Relio comes with are files in `packages/tax-rules/data/`. To correct them for everyone, or to add a year:
+To correct the rules that ship with Relio or add an assessment year, follow these steps.
 
-1. Edit the year's file. Cite the source under `sources`, raise `revision` and describe the change in `changes`, or the tests fail.
-2. Update that revision's hash in `packages/tax-rules/test/golden.json`. The failing test shows the new hash.
-3. Run `pnpm test`. The fixed result in `packages/tax-engine/test/version.test.ts` changes with any rule revision, and worked examples that used an old figure need new expected results. Work those out by hand.
-4. Commit, then update the server. If someone changed the same rule in the app, theirs stays in use until they choose.
+1. Edit the year's file in [`packages/tax-rules/data/`](packages/tax-rules/data/). Cite the source under `sources`, raise `revision` and describe the change in `changes`. Register any new year in [`src/index.ts`](packages/tax-rules/src/index.ts).
+2. Update that revision's hash in [`golden.json`](packages/tax-rules/test/golden.json). The failing test shows the new hash.
+3. Run `pnpm test`. Update the fixed result in [`version.test.ts`](packages/tax-engine/test/version.test.ts) for a revised year. Work out new expected results by hand for any examples that used an old figure. Run the tests again.
+4. Commit the change and update the server. If someone edited the same rule in Relio, their version stays in use until they choose between the two.
 
-### Develop it
+## Develop it
 
-You need Node 22 or later, pnpm 10.30.3 and a Postgres 16 database.
+You need Node.js 22 or later, pnpm 10.30.3 and a PostgreSQL 16 database.
 
-1. Install the packages:
+1. Install the packages.
 
    ```bash
    pnpm install
@@ -112,21 +183,21 @@ You need Node 22 or later, pnpm 10.30.3 and a Postgres 16 database.
 
    | Variable | Value |
    |---|---|
-   | `DATABASE_URL` | Postgres address, such as `postgres://user:password@127.0.0.1:5432/relio` |
-   | `NUXT_APP_PASSWORD` | The password you sign in with, at least 10 characters. Changing it signs out every device |
-   | `NUXT_SESSION_SECRET` | Random text, at least 32 characters. `openssl rand -hex 32` makes one |
-   | `ENCRYPTION_KEY` | Different random text, at least 32 characters. Documents saved with one key cannot be opened with another |
-   | `DOCUMENTS_DIR` | Optional. The folder for the encrypted documents. The default is `apps/web/.data/documents` |
-   | `NUXT_SESSION_COOKIE_SECURE` | Optional. `true` or `false` decides whether the sign-in cookie needs HTTPS. By default it follows the address you use |
+   | `DATABASE_URL` | PostgreSQL address, such as `postgres://user:password@127.0.0.1:5432/relio` |
+   | `NUXT_APP_PASSWORD` | Your sign-in password, at least 10 characters. Changing it signs out every device |
+   | `NUXT_SESSION_SECRET` | At least 32 random characters. Generate one with `openssl rand -hex 32` |
+   | `ENCRYPTION_KEY` | A separate random key of at least 32 characters. Keep the same key to open existing documents |
+   | `DOCUMENTS_DIR` | Optional folder for encrypted documents. Defaults to `apps/web/.data/documents` |
+   | `NUXT_SESSION_COOKIE_SECURE` | Optional. Set `true` or `false` to control whether the sign-in cookie needs HTTPS. By default it follows the address you use |
 
-3. Create the tables, then start the app:
+3. Create the tables and start the app.
 
    ```bash
    (cd apps/web && node db/migrate.mjs)
    pnpm dev
    ```
 
-After changing `apps/web/db/schema.ts`, run `pnpm --filter web db:generate` and commit the new migration.
+After editing `apps/web/db/schema.ts`, run `pnpm --filter web db:generate` and commit the new migration.
 
 ### Test it
 
@@ -136,16 +207,19 @@ pnpm test
 pnpm build
 ```
 
-The tests need no database: each file starts its own in-process Postgres. To run one file, use `pnpm --filter web exec vitest run test/year.test.ts`. The same three commands run on GitHub for every push and pull request that touches the web workspace (`.github/workflows/web.yml`).
+The tests need no separate database. Web tests that use PostgreSQL run it in the same process with PGlite. To run one file, use `pnpm --filter web exec vitest run test/year.test.ts`.
 
-### Where things are
+The [GitHub workflow](.github/workflows/web.yml) runs all three checks on pushes and pull requests that touch the web workspace.
+
+## Where things are
 
 | Path | Contents |
 |---|---|
-| `apps/web` | The Nuxt app: `app/` for screens, `server/` for the API and services, `db/` for the schema and migrations |
-| `packages/tax-engine` | The tax calculation. Plain functions with no database, clock or network. Money is whole sen |
-| `packages/tax-rules` | One rule file for each assessment year in `data/`, and the schema that checks them |
-| `docs/manual.md` | The user manual for the web app |
-| `Scripts/build-images.sh` | Builds the images for a server on another computer |
+| [`apps/web`](apps/web/) | Nuxt screens in `app/`, the API and services in `server/`, and the schema and migrations in `db/` |
+| [`apps/backup`](apps/backup/) | Backup schedule, backup and restore scripts |
+| [`packages/tax-engine`](packages/tax-engine/) | Tax calculations in whole sen, with no database, clock or network |
+| [`packages/tax-rules`](packages/tax-rules/) | One file per assessment year in `data/` and the schema that checks the rules |
+| [`docs/manual.md`](docs/manual.md) | The user manual |
+| [`Scripts/build-images.sh`](Scripts/build-images.sh) | Builds the images for a separate server |
 
-The [design](docs/superpowers/specs/2026-12-25-relio-web-design.md) and [plan](docs/superpowers/plans/2026-12-25-relio-web.md) explain why it is built this way.
+The [design](docs/superpowers/specs/2026-12-25-relio-web-design.md) and [implementation plan](docs/superpowers/plans/2026-12-25-relio-web.md) explain the original design decisions.
