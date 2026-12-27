@@ -891,10 +891,10 @@ The daily backup stays on the server. Under **Backup** you can send a copy of it
 1. Under **Keep a copy away from this server**, choose where.
    - **Google Drive.** Relio shows an address and a short code. Open the address on any device, type the code and press Allow. The page moves on by itself.
    - **Dropbox.** Press **Open Dropbox**, press Allow there, then paste the code Dropbox shows and press **Connect**.
-   - **Other storage.** For Backblaze B2, Cloudflare R2 or any S3 storage. Type the address, the bucket, the key ID and the secret key, and press **Connect**. The secret key is hidden as you type; the eye button shows it.
+   - **Other storage.** For Backblaze B2, Cloudflare R2 or any S3 storage. Type the address, the bucket, the key ID and the secret key, and press **Connect**. The secret key is hidden as you type; the eye button shows it. A field that is not right says what it should look like.
 2. Relio sends a test file at once and says how it went. Then it sends the first copy.
 
-A place marked **Not set up on this server** needs a registration that whoever runs the server makes once. **How to set it up** opens the [guide](offsite-backups.md), which also says where to find the keys for other storage.
+Google Drive and Dropbox are offered once whoever runs the server has registered Relio with them. Until then one line under the choices says which is not set up on this server, and **How to set it up** opens the [guide](offsite-backups.md). The guide also says where to find the keys for other storage.
 
 Afterwards one line says where the copy is, when the last one arrived and how large it is, for example "Copy in Google Drive: 27 Dec, 02:41, 1.2 GB." Relio keeps the same copies there as on the server and deletes older ones.
 
@@ -905,9 +905,10 @@ Afterwards one line says where the copy is, when the last one arrived and how la
 | **The bucket was not found** | Press **Enter the keys again** and check the bucket's name and the address |
 | **Storage is full** | Press **Free up space**, or make room where the copy is kept |
 | **Could not reach** the place, or **The copy failed** | Relio tries again every hour. **Try now** does not wait |
+| **The copy did not pass its check** | The copy there is damaged. Delete the folder the line names, where the copy is kept, then press **Try now**. Relio sends a complete fresh copy |
 | **The backup service has not answered** | Whoever runs the server checks that the backup container is running, then press **Try now** |
 
-**Send a test file** checks the connection at any time. **Disconnect** makes Relio forget the sign-in; the copies already there stay until you delete them yourself.
+**Send a test file** checks the connection at any time, and says when the file arrived. **Disconnect** makes Relio forget the sign-in; the copies already there stay until you delete them yourself.
 
 The first time you connect, Relio reminds you that a restore on another server also needs `ENCRYPTION_KEY` and `BACKUP_PASSWORD` from the server's `.env` file. Keep both in a password manager or on paper, then press **I have both**.
 

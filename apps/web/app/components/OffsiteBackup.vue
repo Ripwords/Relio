@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { OFFSITE_GUIDE, OFFSITE_NAMES, offsiteLine, type OffsiteProvider } from '../../shared/offsite'
+import { OFFSITE_GUIDE, OFFSITE_NAMES, notSetUp, offsiteLine, s3Problems, type OffsiteProvider, type S3Form } from '../../shared/offsite'
 
 /**
  * Who: the person who looks after the household's records. Job: keep a copy of the backup somewhere
@@ -8,6 +8,7 @@ import { OFFSITE_GUIDE, OFFSITE_NAMES, offsiteLine, type OffsiteProvider } from 
 const { data: settings, refresh } = await useFetch('/api/settings', { key: 'settings' })
 const { act, busy } = useAct()
 const confirm = useConfirm()
+const toast = useToast()
 const offsite = computed(() => settings.value?.offsite)
 
 /** The step in view while connecting. Null shows the choices, or the line once connected. */
@@ -28,6 +29,9 @@ watch(() => line.value?.tone === 'waiting' && !offsite.value?.inEnv, (waiting) =
 
 const google = ref<{ userCode: string, address: string } | null>(null)
 const googleEnded = ref<'denied' | 'expired' | null>(null)
+/** Why no code could be shown. It stays on screen: it can name a setting to fix. */
+const googleProblem = ref('')
+const starting = ref(false)
 let asking: ReturnType<typeof setTimeout> | undefined
 function stopGoogle(): void {
   clearTimeout(asking)
@@ -46,18 +50,24 @@ async function askGoogle(): Promise<void> {
   catch { if (google.value) asking = setTimeout(askGoogle, 5000) }
 }
 async function startGoogle(): Promise<void> {
+  if (starting.value) return
   stopGoogle()
   googleEnded.value = null
+  googleProblem.value = ''
   step.value = 'google'
-  await act(async () => {
+  starting.value = true
+  try {
     const shown = await $fetch('/api/offsite/google', { method: 'POST' })
     google.value = shown
     asking = setTimeout(askGoogle, shown.interval * 1000)
-  })
+  }
+  catch (error) { googleProblem.value = problemOf(error) }
+  finally { starting.value = false }
 }
 
 const dropboxCode = ref('')
-const s3 = reactive({ endpoint: '', bucket: '', keyId: '', secretKey: '', region: '' })
+const s3 = reactive<S3Form>({ endpoint: '', bucket: '', keyId: '', secretKey: '', region: '' })
+const s3Wrong = ref<ReturnType<typeof s3Problems>>({})
 async function connect(run: () => Promise<unknown>): Promise<void> {
   if (!await act(run)) return
   step.value = null
@@ -65,27 +75,50 @@ async function connect(run: () => Promise<unknown>): Promise<void> {
   s3.secretKey = ''
 }
 const connectDropbox = (): Promise<void> => connect(() => send('/api/offsite/dropbox', 'POST', { code: dropboxCode.value }))
-const connectS3 = (): Promise<void> => connect(() => send('/api/offsite/s3', 'POST', { ...s3, region: s3.region.trim() || null }))
+// A message goes as soon as its field is put right.
+watch(s3, () => {
+  const still = s3Problems(s3)
+  s3Wrong.value = Object.fromEntries(Object.entries(s3Wrong.value).filter(([field]) => field in still))
+})
+async function connectS3(): Promise<void> {
+  s3Wrong.value = s3Problems(s3)
+  if (Object.keys(s3Wrong.value).length) return
+  await connect(() => send('/api/offsite/s3', 'POST', { ...s3, region: s3.region.trim() || null }))
+}
 
 function choose(provider: OffsiteProvider): void {
-  if (provider === 'google') void startGoogle()
-  else step.value = provider
+  if (provider === 'google') { void startGoogle(); return }
+  // Entering the keys again starts from the bucket already in use.
+  const d = offsite.value?.destination
+  if (provider === 's3' && !s3.bucket && d?.provider === 's3') s3.bucket = d.detail ?? ''
+  step.value = provider
 }
 function back(): void {
   stopGoogle()
   step.value = null
 }
-const sendTest = (): Promise<boolean> => act(() => send('/api/offsite/test', 'POST'))
+/** Set by "Send a test file", so that a good answer is said once. A failed one has its own line. */
+const testAsked = ref(false)
+async function sendTest(checking = false): Promise<void> {
+  if (await act(() => send('/api/offsite/test', 'POST'))) testAsked.value = checking
+}
+watch(() => offsite.value?.destination?.test.state, (state, before) => {
+  if (before !== 'waiting' || !testAsked.value) return
+  testAsked.value = false
+  if (state === 'ok') toast.add({ title: 'The test file arrived', color: 'success', icon: 'i-lucide-check', duration: 2500 })
+})
 async function disconnect(): Promise<void> {
   if (await confirm(`Disconnect ${name.value}?`, `Relio stops sending copies there. The copies already in ${name.value} stay until you delete them yourself.`, 'Disconnect')) await act(() => send('/api/offsite', 'DELETE'), 'Disconnected')
 }
 onBeforeUnmount(() => { clearInterval(watching); clearTimeout(asking) })
 
-const choices = computed(() => [
+const all = computed(() => [
   { provider: 'google' as const, hint: 'Sign in with a short code', ready: offsite.value?.providers.google ?? false },
   { provider: 'dropbox' as const, hint: 'Sign in and paste a code', ready: Boolean(offsite.value?.providers.dropboxAddress) },
   { provider: 's3' as const, hint: 'Backblaze B2, Cloudflare R2 or any S3 storage', ready: true },
 ])
+const choices = computed(() => all.value.filter(c => c.ready))
+const missing = computed(() => notSetUp(all.value.filter(c => !c.ready).map(c => c.provider)))
 const tones = { ok: { icon: 'i-lucide-cloud-check', class: 'text-success' }, waiting: { icon: 'i-lucide-loader-circle', class: 'animate-spin text-muted' }, problem: { icon: 'i-lucide-circle-alert', class: 'text-error' } } as const
 </script>
 
@@ -108,10 +141,13 @@ const tones = { ok: { icon: 'i-lucide-cloud-check', class: 'text-success' }, wai
         </ol>
         <div v-else-if="googleEnded" class="space-y-3">
           <p>{{ googleEnded === 'denied' ? 'The sign-in was refused.' : 'The code ran out.' }}</p>
-          <UButton label="Get a new code" :loading="busy" @click="startGoogle" />
+          <UButton label="Get a new code" :loading="starting" @click="startGoogle" />
         </div>
-        <p v-else-if="busy" class="text-muted">Asking Google for a code…</p>
-        <UButton v-else label="Get a code" @click="startGoogle" />
+        <p v-else-if="starting" class="text-muted">Asking Google for a code…</p>
+        <div v-else class="space-y-3">
+          <p v-if="googleProblem" class="text-error" role="alert">{{ googleProblem }}</p>
+          <UButton label="Get a code" @click="startGoogle" />
+        </div>
       </template>
 
       <form v-else-if="step === 'dropbox'" class="space-y-4" @submit.prevent="connectDropbox">
@@ -125,12 +161,12 @@ const tones = { ok: { icon: 'i-lucide-cloud-check', class: 'text-success' }, wai
         <UButton type="submit" label="Connect" :loading="busy" />
       </form>
 
-      <form v-else class="space-y-4" @submit.prevent="connectS3">
-        <UFormField label="Address" hint="The S3 endpoint"><UInput v-model="s3.endpoint" class="w-full" required placeholder="https://s3.example.com" inputmode="url" autocapitalize="none" spellcheck="false" /></UFormField>
-        <UFormField label="Bucket"><UInput v-model="s3.bucket" class="w-full" required autocapitalize="none" spellcheck="false" /></UFormField>
-        <UFormField label="Key ID"><UInput v-model="s3.keyId" class="w-full" required autocomplete="off" autocapitalize="none" spellcheck="false" /></UFormField>
-        <UFormField label="Secret key"><SecretInput v-model="s3.secretKey" class="w-full" required /></UFormField>
-        <UFormField label="Region" hint="Optional"><UInput v-model="s3.region" class="w-full" autocapitalize="none" spellcheck="false" /></UFormField>
+      <form v-else class="space-y-4" novalidate @submit.prevent="connectS3">
+        <UFormField label="Address" hint="The S3 endpoint" :error="s3Wrong.endpoint"><UInput v-model="s3.endpoint" class="w-full" required placeholder="https://s3.example.com" inputmode="url" autocapitalize="none" spellcheck="false" /></UFormField>
+        <UFormField label="Bucket" :error="s3Wrong.bucket"><UInput v-model="s3.bucket" class="w-full" required autocapitalize="none" spellcheck="false" /></UFormField>
+        <UFormField label="Key ID" :error="s3Wrong.keyId"><UInput v-model="s3.keyId" class="w-full" required autocomplete="off" autocapitalize="none" spellcheck="false" /></UFormField>
+        <UFormField label="Secret key" :error="s3Wrong.secretKey"><SecretInput v-model="s3.secretKey" class="w-full" required /></UFormField>
+        <UFormField label="Region" hint="Optional" :error="s3Wrong.region"><UInput v-model="s3.region" class="w-full" autocapitalize="none" spellcheck="false" /></UFormField>
         <div class="flex flex-wrap items-center gap-3">
           <UButton type="submit" label="Connect" :loading="busy" />
           <a :href="`${OFFSITE_GUIDE}#other-storage`" target="_blank" rel="noopener" class="text-sm text-muted underline">Where to find these</a>
@@ -145,13 +181,13 @@ const tones = { ok: { icon: 'i-lucide-cloud-check', class: 'text-success' }, wai
       </div>
       <div v-if="offsite.destination && !offsite.inEnv" class="mt-3 flex flex-wrap gap-2">
         <UButton v-if="line.action?.kind === 'signIn'" :label="offsite.destination.provider === 's3' ? 'Enter the keys again' : 'Sign in again'" :loading="busy" @click="choose(offsite.destination.provider)" />
-        <UButton v-else-if="line.action?.kind === 'retry'" label="Try now" :loading="busy" @click="sendTest" />
+        <UButton v-else-if="line.action?.kind === 'retry'" label="Try now" :loading="busy" @click="sendTest()" />
         <UButton v-else-if="line.action?.kind === 'space'" :to="line.action.url" target="_blank" external label="Free up space" trailing-icon="i-lucide-external-link" />
-        <UButton v-if="line.tone === 'ok'" label="Send a test file" color="neutral" variant="outline" :loading="busy" @click="sendTest" />
+        <UButton v-if="line.tone === 'ok'" label="Send a test file" color="neutral" variant="outline" :loading="busy" @click="sendTest(true)" />
         <UButton label="Disconnect" color="neutral" variant="ghost" @click="disconnect" />
       </div>
       <div v-if="offsite.destination && !offsite.keysNoted" class="mt-4 space-y-3 rounded-xl bg-elevated p-4">
-        <p>To restore on another server you also need <b class="wrap-anywhere">ENCRYPTION_KEY</b> and <b class="wrap-anywhere">BACKUP_PASSWORD</b> from this server's .env file. Keep both in a password manager or on paper, not only here or in {{ name }}.</p>
+        <p>A restore on another server also needs <b class="wrap-anywhere">ENCRYPTION_KEY</b> and <b class="wrap-anywhere">BACKUP_PASSWORD</b> from this server's .env file. Keep both in a password manager or on paper.</p>
         <UButton label="I have both" color="neutral" variant="outline" :loading="busy" @click="act(() => send('/api/offsite/keys-noted', 'POST'))" />
       </div>
     </template>
@@ -161,16 +197,15 @@ const tones = { ok: { icon: 'i-lucide-cloud-check', class: 'text-success' }, wai
       <p class="text-sm text-muted">Encrypted before it leaves. Choose where:</p>
       <ul class="mt-1 divide-y divide-default">
         <li v-for="c in choices" :key="c.provider">
-          <button v-if="c.ready" type="button" class="flex min-h-12 w-full items-center justify-between gap-4 py-2 text-left" @click="choose(c.provider)">
+          <button type="button" class="flex min-h-12 w-full items-center justify-between gap-4 py-2 text-left" @click="choose(c.provider)">
             <span class="min-w-0"><span class="block">{{ OFFSITE_NAMES[c.provider] }}</span><span class="block text-sm text-muted">{{ c.hint }}</span></span>
             <UIcon name="i-lucide-chevron-right" class="size-5 shrink-0 text-dimmed" />
           </button>
-          <div v-else class="flex min-h-12 items-center justify-between gap-4 py-2">
-            <span class="min-w-0"><span class="block text-muted">{{ OFFSITE_NAMES[c.provider] }}</span><span class="block text-sm text-muted">Not set up on this server</span></span>
-            <UButton :to="`${OFFSITE_GUIDE}#${c.provider === 'google' ? 'google-drive' : 'dropbox'}`" target="_blank" external label="How to set it up" trailing-icon="i-lucide-external-link" color="neutral" variant="ghost" class="shrink-0" />
-          </div>
         </li>
       </ul>
+      <p v-if="missing" class="mt-2 text-sm text-muted">
+        {{ missing.text }} <ULink :to="`${OFFSITE_GUIDE}${missing.anchor}`" target="_blank" class="text-primary underline">{{ missing.link }}</ULink>
+      </p>
     </template>
   </div>
 </template>

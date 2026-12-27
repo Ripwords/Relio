@@ -11,6 +11,40 @@ export const OFFSITE_GUIDE = 'https://github.com/Ripwords/Relio/blob/master/docs
 const SPACE: Partial<Record<OffsiteProvider, string>> = { google: 'https://one.google.com/storage', dropbox: 'https://www.dropbox.com/account/plan' }
 /** The backup container looks for a test every few seconds. Past this it is not running. */
 const NO_ANSWER_MS = 90_000
+/** A test file that gets through after a failed copy asks for the copy again. Past this, that copy did not come. */
+const RETRY_MS = 3_600_000
+
+/** The providers that need a registration this server does not have, in one sentence with one guide to open. */
+export function notSetUp(providers: OffsiteProvider[]): { text: string, link: string, anchor: string } | null {
+  const [first, second] = providers
+  if (!first) return null
+  if (second) return { text: `${OFFSITE_NAMES[first]} and ${OFFSITE_NAMES[second]} are not set up on this server.`, link: 'How to set them up', anchor: '' }
+  return { text: `${OFFSITE_NAMES[first]} is not set up on this server.`, link: 'How to set it up', anchor: first === 'google' ? '#google-drive' : '#dropbox' }
+}
+
+/** The address of S3 storage as the backup service needs it, or null when what was typed is not one. */
+export function s3Address(text: string): string | null {
+  const url = URL.canParse(text.trim()) ? new URL(text.trim()) : null
+  if (!url || !['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.search || url.hash || url.pathname !== '/') return null
+  return url.origin
+}
+export const S3_BUCKET = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/
+/** One line with no spaces, so it cannot add a setting of its own. */
+export const S3_KEY = /^[\x21-\x7E]{1,500}$/
+export const S3_REGION = /^[a-z0-9-]{1,40}$/
+
+export interface S3Form { endpoint: string, bucket: string, keyId: string, secretKey: string, region: string }
+
+/** What is wrong with each field of the storage form, for the person filling it in. Empty when the server would accept it. */
+export function s3Problems(form: S3Form): Partial<Record<keyof S3Form, string>> {
+  const wrong: Partial<Record<keyof S3Form, string>> = {}
+  if (form.endpoint.trim().length > 300 || !s3Address(form.endpoint)) wrong.endpoint = 'Type the whole address, such as https://s3.example.com, with nothing after it.'
+  if (!S3_BUCKET.test(form.bucket.trim())) wrong.bucket = 'Use the bucket\'s name: lowercase letters, digits, dots and hyphens.'
+  if (!S3_KEY.test(form.keyId.trim())) wrong.keyId = 'Paste the key ID with no spaces in it.'
+  if (!S3_KEY.test(form.secretKey.trim())) wrong.secretKey = 'Paste the secret key with no spaces in it.'
+  if (form.region.trim() && !S3_REGION.test(form.region.trim())) wrong.region = 'A region looks like eu-central-1. Leave it empty if you are not sure.'
+  return wrong
+}
 
 export interface OffsiteView {
   /** Set in .env by whoever runs the server. It wins over a destination chosen here. */
@@ -20,7 +54,8 @@ export interface OffsiteView {
     /** The bucket, for storage that has one. */
     detail: string | null
     connectedAt: string
-    test: { state: 'waiting', since: string } | { state: 'ok' } | { state: 'failed', problem: OffsiteProblem }
+    /** `at` is when the last test file arrived. */
+    test: { state: 'waiting', since: string } | { state: 'ok', at: string } | { state: 'failed', problem: OffsiteProblem }
   } | null
   /** The latest backup run. */
   run: { finishedAt: string, offsite: 'off' | 'ok' | 'failed', problem: OffsiteProblem | null } | null
@@ -67,7 +102,13 @@ function problemLine(view: OffsiteView, problem: OffsiteProblem): OffsiteLine {
     }
     case 'unreachable': return { tone: 'problem', text: `Could not reach ${where}. Relio tries again every hour.`, action: view.inEnv ? null : retry }
     case 'notFound': return { tone: 'problem', text: 'The bucket was not found. Check its name and the address.', action: provider === 's3' ? { kind: 'signIn' } : null }
-    case 'damaged': return { tone: 'problem', text: `The copy in ${where} did not pass its check. Disconnect, then connect to an empty folder or bucket.`, action: null }
+    case 'damaged': {
+      // Each place keeps the copy in one fixed folder, so a fresh copy needs that folder gone.
+      const folder = provider === 'google' ? 'Delete the folder "Relio backup" there' : provider === 'dropbox' ? 'Delete the folder "backup" in Relio\'s app folder there' : 'Delete the folder "relio" in that bucket'
+      return view.inEnv
+        ? { tone: 'problem', text: `The copy in ${where} did not pass its check. Check it there.`, action: null }
+        : { tone: 'problem', text: `The copy in ${where} did not pass its check. ${folder}, then press Try now.`, action: retry }
+    }
     case 'other': return { tone: 'problem', text: `The copy to ${where} failed. Relio tries again every hour.`, action: view.inEnv ? null : retry }
   }
 }
@@ -90,6 +131,8 @@ export function offsiteLine(view: OffsiteView, now: Date, format: (at: Date) => 
   const run = view.run && Date.parse(view.run.finishedAt) >= since && view.run.offsite !== 'off' ? view.run : null
   const last = view.last && Date.parse(view.last.at) >= since ? view.last : null
   if (run?.offsite === 'failed') {
+    const retried = !view.inEnv && d?.test.state === 'ok' ? Date.parse(d.test.at) : 0
+    if (retried > Date.parse(run.finishedAt) && now.getTime() - retried < RETRY_MS) return { tone: 'waiting', text: `Sending the copy to ${where} again…`, action: null }
     const line = problemLine(view, run.problem ?? 'other')
     return last ? { ...line, text: `${line.text} Last copy: ${format(new Date(last.at))}.` } : line
   }

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Db } from '../db/client'
 import { backupDestination } from '../db/schema'
-import { offsiteLine, size, type OffsiteProblem, type OffsiteView } from '../shared/offsite'
+import { notSetUp, offsiteLine, s3Problems, size, type OffsiteProblem, type OffsiteView } from '../shared/offsite'
 import { createGoogleSignIn, dropboxAddress, exchangeDropboxCode, type Http, type HttpAnswer } from '../server/lib/offsite-sign-in'
 import { backupState, offsiteRun } from '../server/services/backup-status'
 import {
@@ -146,6 +146,30 @@ describe('other storage', () => {
     ]) expect(S3Input.safeParse({ ...good, ...wrong }).success, JSON.stringify(wrong)).toBe(false)
   })
 
+  it('tells the person which field is wrong and what it should look like', () => {
+    const typed = { ...good, region: '' }
+    expect(s3Problems(typed)).toEqual({})
+    expect(s3Problems({ ...typed, endpoint: 's3.us-west-004.backblazeb2.com/relio' })).toEqual({ endpoint: 'Type the whole address, such as https://s3.example.com, with nothing after it.' })
+    expect(s3Problems({ ...typed, bucket: 'My Bucket!' })).toEqual({ bucket: 'Use the bucket\'s name: lowercase letters, digits, dots and hyphens.' })
+    expect(s3Problems({ ...typed, keyId: 'has a space' })).toEqual({ keyId: 'Paste the key ID with no spaces in it.' })
+    expect(s3Problems({ ...typed, secretKey: 'two words' })).toEqual({ secretKey: 'Paste the secret key with no spaces in it.' })
+    expect(s3Problems({ ...typed, region: 'US West' })).toEqual({ region: 'A region looks like eu-central-1. Leave it empty if you are not sure.' })
+    expect(Object.keys(s3Problems({ endpoint: '', bucket: '', keyId: '', secretKey: '', region: '' }))).toEqual(['endpoint', 'bucket', 'keyId', 'secretKey'])
+  })
+
+  it('agrees with what the server accepts, and forgives spaces around a pasted key', () => {
+    for (const change of [
+      {}, { endpoint: ' http://192.168.1.20:9000 ' }, { region: 'eu-central-1' }, { keyId: ' 004abcdef ' }, { secretKey: 'K004secretsecret ' }, { bucket: ' my-relio-copy ' },
+      { endpoint: 's3.example.com' }, { endpoint: 'ftp://s3.example.com' }, { endpoint: 'https://user:pass@s3.example.com' }, { endpoint: 'https://s3.example.com/bucket' },
+      { endpoint: 'https://s3.example.com?x=1' }, { bucket: 'My Bucket' }, { bucket: 'ab' }, { bucket: 'a/b' }, { keyId: '' }, { keyId: 'has space' }, { secretKey: '' }, { region: 'us east' },
+    ]) {
+      const typed = { ...good, region: '', ...change }
+      const accepted = S3Input.safeParse({ ...typed, region: typed.region.trim() || null }).success
+      expect(Object.keys(s3Problems(typed)).length === 0, JSON.stringify(change)).toBe(accepted)
+    }
+    expect(S3Input.parse({ ...good, keyId: ' 004abcdef ', secretKey: 'K004secretsecret\n' })).toMatchObject({ keyId: '004abcdef', secretKey: 'K004secretsecret' })
+  })
+
   it('works out the region from the address', () => {
     expect(s3Region('https://s3.us-west-004.backblazeb2.com')).toBe('us-west-004')
     expect(s3Region('https://0123456789abcdef.r2.cloudflarestorage.com')).toBe('auto')
@@ -213,7 +237,7 @@ describe('the destination', () => {
       await db.update(backupDestination).set({ testedAt: new Date(NOW.getTime() + 4000), testProblem: 'signIn' })
       expect((await offsiteView(db, dir, {})).destination?.test).toEqual({ state: 'failed', problem: 'signIn' })
       await db.update(backupDestination).set({ testProblem: null })
-      expect((await offsiteView(db, dir, {})).destination?.test).toEqual({ state: 'ok' })
+      expect((await offsiteView(db, dir, {})).destination?.test).toEqual({ state: 'ok', at: new Date(NOW.getTime() + 4000).toISOString() })
       await requestTest(db, new Date(NOW.getTime() + 9000))
       expect((await offsiteView(db, dir, {})).destination?.test.state).toBe('waiting')
 
@@ -259,10 +283,19 @@ describe('what the backup service reports', () => {
   })
 })
 
+describe('places this server is not registered with', () => {
+  it('are named in one sentence, with one guide to open', () => {
+    expect(notSetUp([])).toBeNull()
+    expect(notSetUp(['google'])).toEqual({ text: 'Google Drive is not set up on this server.', link: 'How to set it up', anchor: '#google-drive' })
+    expect(notSetUp(['dropbox'])).toEqual({ text: 'Dropbox is not set up on this server.', link: 'How to set it up', anchor: '#dropbox' })
+    expect(notSetUp(['google', 'dropbox'])).toEqual({ text: 'Google Drive and Dropbox are not set up on this server.', link: 'How to set them up', anchor: '' })
+  })
+})
+
 describe('the line about the copy away from this server', () => {
   const at = (date: Date): string => date.toISOString().slice(0, 16)
   const line = (view: Partial<OffsiteView>, now = NOW) => offsiteLine({ inEnv: false, destination: null, run: null, last: null, ...view }, now, at)
-  const google = (test: NonNullable<OffsiteView['destination']>['test'] = { state: 'ok' }): OffsiteView['destination'] =>
+  const google = (test: NonNullable<OffsiteView['destination']>['test'] = { state: 'ok', at: '2026-12-27T02:00:30Z' }): OffsiteView['destination'] =>
     ({ provider: 'google', detail: null, connectedAt: '2026-12-27T02:00:00Z', test })
   const failed = (problem: OffsiteProblem | null) => ({ finishedAt: '2026-12-27T02:30:00Z', offsite: 'failed' as const, problem })
 
@@ -281,7 +314,7 @@ describe('the line about the copy away from this server', () => {
     const last = { at: '2026-12-27T02:41:00Z', bytes: 1_234_000_000 }
     expect(line({ destination: google(), run: { finishedAt: '2026-12-27T02:41:05Z', offsite: 'ok', problem: null }, last }))
       .toEqual({ tone: 'ok', text: 'Copy in Google Drive: 2026-12-27T02:41, 1.2 GB.', action: null })
-    expect(line({ destination: { provider: 's3', detail: 'my-relio-copy', connectedAt: '2026-12-27T02:00:00Z', test: { state: 'ok' } }, last: { ...last, bytes: null } })?.text)
+    expect(line({ destination: { provider: 's3', detail: 'my-relio-copy', connectedAt: '2026-12-27T02:00:00Z', test: { state: 'ok', at: '2026-12-27T02:00:30Z' } }, last: { ...last, bytes: null } })?.text)
       .toBe('Copy in my-relio-copy: 2026-12-27T02:41.')
     expect(line({ inEnv: true, last })?.text).toBe('Copy in the storage set in .env: 2026-12-27T02:41, 1.2 GB.')
     expect(line({ inEnv: true })?.text).toBe('A copy goes to the storage set in .env with the next backup.')
@@ -296,10 +329,25 @@ describe('the line about the copy away from this server', () => {
     expect(line({ destination: google(), run: failed('full') })).toEqual({ tone: 'problem', text: 'Storage is full.', action: { kind: 'space', url: 'https://one.google.com/storage' } })
     expect(line({ destination: { ...google()!, provider: 's3', detail: 'b' }, run: failed('full') })).toMatchObject({ text: 'Storage is full. Free up space where it is kept.', action: null })
     expect(line({ destination: { ...google()!, provider: 's3', detail: 'b' }, run: failed('notFound') })).toMatchObject({ text: 'The bucket was not found. Check its name and the address.', action: { kind: 'signIn' } })
-    expect(line({ destination: google(), run: failed('damaged') })?.action).toBeNull()
+    // A damaged copy is started again: the person deletes it where it is kept, and Relio sends a fresh one.
+    expect(line({ destination: google(), run: failed('damaged') })).toEqual({ tone: 'problem', text: 'The copy in Google Drive did not pass its check. Delete the folder "Relio backup" there, then press Try now.', action: { kind: 'retry' } })
+    expect(line({ destination: { ...google()!, provider: 'dropbox' }, run: failed('damaged') })).toMatchObject({ text: 'The copy in Dropbox did not pass its check. Delete the folder "backup" in Relio\'s app folder there, then press Try now.', action: { kind: 'retry' } })
+    expect(line({ destination: { ...google()!, provider: 's3', detail: 'b' }, run: failed('damaged') })).toMatchObject({ text: 'The copy in b did not pass its check. Delete the folder "relio" in that bucket, then press Try now.', action: { kind: 'retry' } })
     expect(line({ destination: google(), run: failed(null), last: { at: '2026-12-27T02:10:00Z', bytes: 5 } }))
       .toEqual({ tone: 'problem', text: 'The copy to Google Drive failed. Relio tries again every hour. Last copy: 2026-12-27T02:10.', action: { kind: 'retry' } })
     expect(line({ inEnv: true, run: failed('signIn') })).toMatchObject({ text: 'The storage set in .env did not accept its sign-in. Check it there.', action: null })
+  })
+
+  it('waits again once Try now got a test file through, until the copy that follows has run', () => {
+    // The run failed at 02:30. A test file that arrived after it has asked the backup service for the copy again.
+    const tested = (at: string) => google({ state: 'ok', at })
+    expect(line({ destination: tested('2026-12-27T02:59:00Z'), run: failed('unreachable') })).toEqual({ tone: 'waiting', text: 'Sending the copy to Google Drive again…', action: null })
+    expect(line({ destination: tested('2026-12-27T02:59:00Z'), run: failed('damaged'), last: { at: '2026-12-27T02:10:00Z', bytes: 5 } })?.tone).toBe('waiting')
+    // A test from before the failure asked for nothing, and one with no copy after an hour has not been answered.
+    expect(line({ destination: tested('2026-12-27T02:20:00Z'), run: failed('unreachable') })?.tone).toBe('problem')
+    expect(line({ destination: tested('2026-12-27T02:59:00Z'), run: failed('unreachable') }, new Date('2026-12-27T04:00:00Z'))?.tone).toBe('problem')
+    // A target in .env has no test file.
+    expect(line({ inEnv: true, destination: tested('2026-12-27T02:59:00Z'), run: failed('unreachable') })?.tone).toBe('problem')
   })
 
   it('ignores a run and a copy from before this destination was connected', () => {

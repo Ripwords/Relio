@@ -10,7 +10,7 @@ You choose the place in the app, under **Settings**, **Backup**. One place at a 
 | [Dropbox](#dropbox) | Your own Dropbox app, once | Open Dropbox, press Allow, paste a code |
 | [Other storage](#other-storage): Backblaze B2, Cloudflare R2, any S3 storage | Nothing | Paste an address, a bucket and two keys |
 
-Google Drive and Dropbox only let an app in that is registered with them. Relio does not ship a registration, so whoever runs the server makes one. It is free and takes about ten minutes each. Until then the app shows that place as **Not set up on this server**.
+Google Drive and Dropbox only let an app in that is registered with them. Relio does not ship a registration, so whoever runs the server makes one. It is free and takes about ten minutes each. Until then the app does not offer that place. One line under the choices says it is not set up on this server and links to this guide.
 
 iCloud Drive is not supported: Apple offers no sign-in that a server can keep without your main Apple ID password. The closest thing that works is another place from this list.
 
@@ -143,7 +143,8 @@ Relio works the region out from the address. Fill it in only if your storage ref
 - The copy is encrypted with `BACKUP_PASSWORD` before it leaves the server. The provider sees files with random names, their sizes and when they arrived.
 - Relio keeps the same copies there as on the server (14 daily, 8 weekly, 12 monthly) and deletes older ones, so the copy does not grow for ever. The price: anyone who took over the server could delete the copy too. If that matters more to you than the size, use [a target that refuses deletion](#a-target-that-refuses-deletion) instead.
 - Once a week Relio reads part of the copy back and checks it, and all of it within about three months.
-- If a copy fails, Relio says why in **Settings** and on Home, and tries again every hour. **Try now** does not wait for the hour.
+- If a copy fails, Relio says why in **Settings**, warns on Home, and tries again every hour. **Try now** does not wait for the hour.
+- If the weekly check finds the copy damaged, **Settings** names the folder to delete where the copy is kept. Delete it and press **Try now**: Relio sends a complete fresh copy.
 - **Disconnect** makes Relio forget the sign-in. The copies already there stay until you delete the folder or bucket yourself.
 
 ## Keep these two off the server

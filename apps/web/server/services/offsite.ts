@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { Db } from '../../db/client'
 import { backupDestination } from '../../db/schema'
+import { S3_BUCKET, S3_KEY, S3_REGION, s3Address } from '../../shared/offsite'
 import type { OffsiteProvider, OffsiteView } from '../../shared/offsite'
 import type { OAuthClient, OffsiteToken } from '../lib/offsite-sign-in'
 import { encryptText } from '../utils/encryption'
@@ -16,21 +17,20 @@ export function offsiteProviders(env: Env): { google: OAuthClient | null, dropbo
 }
 
 const oneLine = /^[\x20-\x7E]+$/
-const noSpaces = z.string().min(1).max(500).regex(/^[\x21-\x7E]+$/)
-
 export const S3Input = z.object({
   endpoint: z.string().trim().max(300).transform((text, ctx) => {
-    const url = URL.canParse(text) ? new URL(text) : null
-    if (!url || !['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.search || url.hash || url.pathname !== '/') {
+    const address = s3Address(text)
+    if (!address) {
       ctx.addIssue({ code: 'custom', message: 'An address such as https://s3.example.com' })
       return z.NEVER
     }
-    return url.origin
+    return address
   }),
-  bucket: z.string().trim().regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/),
-  keyId: noSpaces,
-  secretKey: noSpaces,
-  region: z.string().trim().regex(/^[a-z0-9-]{1,40}$/).nullish().transform(r => r ?? null),
+  bucket: z.string().trim().regex(S3_BUCKET),
+  // A pasted key often brings a space or a line break with it.
+  keyId: z.string().trim().regex(S3_KEY),
+  secretKey: z.string().trim().regex(S3_KEY),
+  region: z.string().trim().regex(S3_REGION).nullish().transform(r => r ?? null),
 })
 export type S3Details = z.output<typeof S3Input>
 
@@ -97,7 +97,7 @@ export async function offsiteView(db: Db, stateDir: string, env: Env): Promise<O
         connectedAt: row.connectedAt.toISOString(),
         test: row.testedAt === null || (row.testRequestedAt !== null && row.testedAt < row.testRequestedAt)
           ? { state: 'waiting' as const, since: (row.testRequestedAt ?? row.connectedAt).toISOString() }
-          : row.testProblem ? { state: 'failed' as const, problem: row.testProblem } : { state: 'ok' as const },
+          : row.testProblem ? { state: 'failed' as const, problem: row.testProblem } : { state: 'ok' as const, at: row.testedAt.toISOString() },
       }
     : null
   return { inEnv: offsiteInEnv(env), destination, run, last }
