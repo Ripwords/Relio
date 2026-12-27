@@ -47,15 +47,15 @@ If a sign-in fails, the page says why in one line. After 10 failed attempts in 1
 
 ## Find your way around
 
-On a computer, use the top bar. On a phone, **Home**, **Records**, **Add**, **Year** and **Chat** are at the bottom. **Income**, **Emails** and the gear for **Settings** stay at the top.
+On a computer, use the top bar. On a phone, **Home**, **Records**, **Add**, **Income** and **Year** are at the bottom. **Chat**, **Emails** and the gear for **Settings** stay at the top.
 
 | Page | What it is for |
 |---|---|
 | **Home** | Where your tax stands, the dates coming up, your reliefs, your income and what is still to do |
 | **Records** | Every document, by month, with what still needs you first. Income entries are under **All** |
+| **Income** | Jobs, side work and other income for the year |
 | **Year** | Reliefs, claims, income and filing figures for one tax year |
 | **Chat** | Say what you earned or paid, and check what it suggests |
-| **Income** | Jobs, side work and other income for the year |
 | **Emails** | Review what to keep or look for an email |
 | **Add** | New documents and claims, and a way to your income |
 | **Settings** (the gear) | Documents, tax return, safety and sign-out |
@@ -77,7 +77,7 @@ Home is one page about the tax year you are in and the return you file for it ne
 | **Where you stand** | The estimated tax, the tax already taken from your pay, and the likely refund or amount left to pay. When something is missing it says what, and still shows the rest. See [Read the estimate](#read-the-estimate) |
 | **What's next** | The next dates, nearest first, with the days left: the last day to spend for this year's reliefs (31 December), the EA form from your employer (by the end of February), the day e-Filing opens (1 March) and the day your form is due. A date that has passed is dropped. Only steps that apply to you are listed: no EA form step once every job has its figures |
 | **Reliefs** | A bar for each relief you have used, against its limit. Press an eligible relief to start a claim. Until 31 December it says how much room is left and what using it would save, largest saving first. **Show all** opens the rest. Reliefs that need no receipt are added up in one line. A relief with [limits inside](#limits-inside-a-relief) says “left overall · limits inside” and lists each part you used under it with its own bar |
-| **Income** | Each month of the year: pay, bonuses, and side and other income. Months still to come are lighter |
+| **Income** | Monthly pay, bonuses and other income. Future months are lighter. Press a name to check the job or project, or **Manage income** for the overview |
 | **To do** | Press a line to go to the task that needs you |
 
 The filing dates come from the tax rules of the year. Relio asks one question at a time in a box between these parts, and you answer it there. For side work, **Regular** or **One-off** is saved as soon as you press it, and the notice that follows has **Undo**.
@@ -490,7 +490,9 @@ If the password stops working, Home says so under **To do**. In **Settings → D
 
 ## Add your income
 
-Open **Income** in the top bar. You can also get there from Home, Year or **Add**. The total for the year sits above a chart of pay, bonuses and other income by month. If you have several sources of income, press a name below the chart to jump to that job or project. If only a yearly total is available, Relio leaves out the chart.
+Open **Income** in the bottom bar on a phone or the top bar on a computer. The overview shows the year's total, then ongoing jobs, past jobs, side work and other income. Press a name here, on Home or on Year to go straight to that job or project. **Back to overview** returns to the list.
+
+Press **Monthly breakdown** to see pay, bonuses and other income by month. If only a yearly total is available, Relio leaves out the chart.
 
 Press **Add income** and choose **A job**, **Freelance or side gigs** or **Other income**. You stay on the page after saving, so you can add the next one straight away.
 
@@ -504,7 +506,7 @@ Press **Add income** and choose **A job**, **Freelance or side gigs** or **Other
 
 To type the job yourself, press **Add income another way**.
 
-![The Income page](images/income.png)
+![Income overview, job details and payslips](images/income.png)
 
 ### Your job
 
@@ -565,11 +567,11 @@ Press **Use payslip amounts** to record each of those months as it was paid: eve
 
 ### A bonus
 
-Press **Bonus** on the job's card and enter the date it was paid, or take it [from your payslips](#pay-and-bonuses-from-your-payslips). It counts in the year it was paid, so a bonus paid on 1 January belongs to the new year. This is true even if you have left the job.
+Press **Add bonus** under **Pay and bonuses** and enter the date it was paid, or take it [from your payslips](#pay-and-bonuses-from-your-payslips). It counts in the year it was paid, so a bonus paid on 1 January belongs to the new year. This is true even if you have left the job.
 
 ### When you change jobs
 
-1. Press **I left** on the old job's card and enter your last day.
+1. Press **I left this job** on the old job's card and enter your last day.
 2. Press **Add income**, then **A job**, and enter the new employer.
 
 If the two jobs overlap, both count for those days. The old job stays in your records, and Relio will ask for an EA form from each employer. If you have two jobs at once, add each one. Relio adds them together.
@@ -612,7 +614,7 @@ Bank transfers are added by hand. Relio [does not collect them from your mailbox
 
 From a notice, your own server reads **who paid, how much, the day it was credited and the reference**. Of the account the money reached, only the **last 4 digits** are kept and shown ("•••• 3344"), in Relio's fields and in the text it stores. The bank's own file is kept as it arrived, so opening it shows what the bank printed.
 
-A notice you add shows on **Income** under **Money received**, and Home says how many transfers there are to sort. Nothing is income until you say so.
+A notice you add shows on **Income** under **Money received**, and Home says how many transfers there are to sort. If you already have income, press **Money received** to open the list. Nothing is income until you say so.
 
 ![Money received on the Income page, one payer open](images/income-transfers.png)
 
@@ -664,12 +666,12 @@ Once [AI has read](#let-ai-read-a-receipt) at least one payslip for a job, its c
 
 | Box | Meaning |
 |---|---|
-| Filled, with a tick | A payslip for that month is kept and read. Press it to open the payslip in Records |
+| Filled, with a tick | A payslip for that month is kept and read. Press it to open the payslip in Records. **View job** takes you back to the employer |
 | Outlined, with a warning sign | Two payslips for that month [disagree](#two-payslips-for-one-month), so the month is not counted yet |
 | Dashed outline | A payslip is expected and none has been read |
 | Faint | None is expected: before you started, after you left, or this month and later, since a payslip comes at the end of its month |
 
-The line underneath counts them and adds up what was taken from your pay, such as "9 of 12 payslips · tax RM 2,857.50 · EPF RM 6,930 · SOCSO RM 374.85", and the next line names the gaps, such as "Missing: May, September". With a mailbox connected, **Look in my email** beside it searches your mailboxes for those months' payslips and lets you keep them from there: see [When something was missed](#when-something-was-missed). If a payslip you have is listed as missing, it has not been read yet: use [Read N payslips](#find-a-document) in Records. A figure is added up only when every payslip counted shows it. If one month's payslip lacks it, the figure is not in the line, and the card says which, such as "Tax is missing on December's payslip, so it is left out" (see [Use the payslip totals](#use-the-payslip-totals)).
+The count beside **Payslips** shows how many expected months have been read. Look under the months for totals for tax (PCB), EPF and SOCSO and any gaps such as "Missing: May, September". With a mailbox connected, **Look in my email** beside it searches your mailboxes for those months' payslips and lets you keep them from there: see [When something was missed](#when-something-was-missed). If a payslip you have is listed as missing, it has not been read yet: use [Read N payslips](#find-a-document) in Records. A figure is added up only when every payslip counted shows it. If one month's payslip lacks it, the figure is not in the line, and the card says which, such as "Tax is missing on December's payslip, so it is left out" (see [Use the payslip totals](#use-the-payslip-totals)).
 
 A payslip counts for the job you choose under **Proof for income you already entered** when you press **Use as proof**. One you have not done that for counts for the job you had that month, as long as you had only one. With two jobs in the same month, Relio goes by the **employer's number** printed on the payslip (the employer's income tax number, which starts with E, or its EPF number): the payslip counts for the job whose other payslips carry the same number. A payslip with a number Relio has not seen before counts for the one job of that month it knows no number for, as long as every other job of that month is known by a different number. So a second job you start while still in the first needs no job chosen: the first job's number is known from the months you held it alone. If two jobs ran side by side from the start, use one payslip of each as proof, and the rest follow. A payslip with no number still needs its job chosen, and so does one with a new number when Relio knows a number for every job of that month, or for fewer than all but one. If the payslips placed with one job this way carry two different numbers, one of them is some other employer's, and Relio places none of them. A payslip you matched to a job yourself is never moved. If one number turns up on the payslips of two jobs, or one job's payslips carry two different numbers, Relio matches nothing by number for them and leaves it to you. EA forms are not counted here.
 
@@ -727,7 +729,7 @@ Relio keeps estimating EPF and SOCSO until you fill in those two boxes, and Home
 
 ### Correct or remove income
 
-On the Income page, press any pay, bonus, payment or cost to change or remove it. Press **Edit** on a card to change the name, dates and yearly figures. For side work and other income the dates are [From and To](#side-gigs-and-freelance-work).
+On the Income page, press any pay, bonus, payment or cost to change or remove it. Press **Edit** beside the job or project name to change its name, dates and yearly figures. For side work and other income the dates are [From and To](#side-gigs-and-freelance-work).
 
 **Removing one line.** **Remove** asks first. The message afterwards says what was removed, with **Undo**, which puts the same line back.
 
