@@ -9,6 +9,11 @@ export interface MailReader {
   folders(): Promise<string[]>
   /** New mail in a folder, oldest first, and where to go on from next time. */
   newSince(path: string, mark: FolderMark | null, since: string): Promise<FolderMark & { messages: MailSummary[] }>
+  /**
+   * Mail received from one day up to, but not on, another, oldest first and at most so many at a time.
+   * `reached` is where to go on from, and `more` says whether there is anything left after it.
+   */
+  within(path: string, mark: FolderMark | null, days: { since: string, before: string }, most: number): Promise<{ uidValidity: string, messages: MailSummary[], reached: number, more: boolean }>
   open(path: string, uid: number): Promise<Uint8Array | null>
   /** Looks in every folder, because mail gets moved. */
   openById(messageId: string): Promise<Uint8Array | null>
@@ -40,6 +45,19 @@ export function fileNames(part: MessageStructureObject | undefined): string[] {
 
 const day = (date: Date): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }).format(date)
 
+export interface Days { since: string, before?: string }
+const shifted = (date: string, by: number): string => new Date(Date.parse(`${date}T00:00:00Z`) + by * 86_400_000).toISOString().slice(0, 10)
+
+/** A mail server counts days by its own clock, which can be most of a day from Malaysia's. Asking for a day more on each side misses nothing. */
+export const searchDays = ({ since, before }: Days): Days => ({ since: shifted(since, -1), ...(before ? { before: shifted(before, 1) } : {}) })
+
+/** Whether an email arrived within these days in Malaysia, which is what a tax year goes by. */
+export function receivedIn(received: Date | string | undefined, { since, before }: Days): boolean {
+  if (!received) return true
+  const on = day(new Date(received))
+  return on >= since && (!before || on < before)
+}
+
 function summaryOf({ uid, envelope, internalDate, bodyStructure }: FetchMessageObject): MailSummary {
   const from = envelope?.from?.[0]
   const received = internalDate ? new Date(internalDate) : new Date()
@@ -67,6 +85,15 @@ function readerFor(client: ImapFlow): MailReader {
     const message = await client.fetchOne(String(uid), { source: true }, { uid: true })
     return message && message.source ? message.source : null
   }
+  async function summaries(uids: number[], days: Days): Promise<MailSummary[]> {
+    const messages: MailSummary[] = []
+    if (uids.length) {
+      for await (const message of client.fetch(uids, { envelope: true, internalDate: true, bodyStructure: true }, { uid: true })) {
+        if (receivedIn(message.internalDate, days)) messages.push(summaryOf(message))
+      }
+    }
+    return messages.sort((a, b) => a.uid - b.uid)
+  }
   const reader: MailReader = {
     folders: async () => foldersToRead(await client.list()),
     newSince: (path, mark, since) => inFolder(path, async () => {
@@ -76,12 +103,19 @@ function readerFor(client: ImapFlow): MailReader {
       // Read first, so mail that arrives during the search waits for the next check.
       const upTo = box.uidNext - 1
       const from = mark?.uidValidity === uidValidity ? mark.lastUid : 0
-      const uids = (await client.search({ since, ...(from ? { uid: `${from + 1}:*` } : {}) }, { uid: true }) || []).filter(uid => uid > from && uid <= upTo)
-      const messages: MailSummary[] = []
-      if (uids.length) {
-        for await (const message of client.fetch(uids, { envelope: true, internalDate: true, bodyStructure: true }, { uid: true })) messages.push(summaryOf(message))
-      }
-      return { uidValidity, lastUid: Math.max(from, upTo), messages: messages.sort((a, b) => a.uid - b.uid) }
+      const uids = (await client.search({ ...searchDays({ since }), ...(from ? { uid: `${from + 1}:*` } : {}) }, { uid: true }) || []).filter(uid => uid > from && uid <= upTo)
+      return { uidValidity, lastUid: Math.max(from, upTo), messages: await summaries(uids, { since }) }
+    }),
+    within: (path, mark, days, most) => inFolder(path, async () => {
+      const box = client.mailbox
+      if (!box) throw new MailFailed('unreachable')
+      const uidValidity = String(box.uidValidity)
+      const from = mark?.uidValidity === uidValidity ? mark.lastUid : 0
+      // The mail server picks out the days, so a full mailbox is never listed whole.
+      const uids = (await client.search({ ...searchDays(days), ...(from ? { uid: `${from + 1}:*` } : {}) }, { uid: true }) || []).filter(uid => uid > from).sort((a, b) => a - b)
+      const some = uids.slice(0, most)
+      // Where to go on from does not depend on what could be fetched, or an email deleted in between would be asked for again and again.
+      return { uidValidity, messages: await summaries(some, days), reached: some.at(-1) ?? from, more: uids.length > some.length }
     }),
     open: (path, uid) => inFolder(path, () => source(uid)),
     async openById(messageId) {

@@ -44,7 +44,9 @@ Home then asks for one thing at a time, such as your marital status and your inc
 | **Income** (from Home, Year or Add) | Every job, side gig and other income for one year |
 | **Settings** (the gear) | People, keeping documents, your email, adding from your phone, AI reading, tax rules, backup |
 
-If you have added your spouse, choose whose tax you are looking at. If there is more than one year, choose the year too.
+If you have added your spouse, choose whose tax you are looking at. Choose the year too: the list has every year Relio has tax rules for, from the earliest up to this year, newest first, and a later year once something is recorded in it.
+
+**Filling in an earlier year.** Choose the year, even if nothing is in it yet. Home asks for that year's income first, and what you add from there goes to that year. A document goes to the year of the date on it, whichever year is open. To bring in a whole year of payslips and receipts from your mailbox, see [Look through another year](#look-through-another-year).
 
 ![Home with the estimate and the next thing to do](images/home.png)
 
@@ -282,11 +284,27 @@ This is optional. Relio can look through a mailbox every hour for payslips, rece
 
 **Gmail** needs a password made just for Relio, called an app password. Turn on 2-Step Verification in your Google account, [make an app password](https://myaccount.google.com/apppasswords) and paste it into Relio. Google may not offer one for work or school accounts, or with Advanced Protection. It stops working when you change your Google password.
 
-The first check goes back to 1 January of this year. A full mailbox can take several hourly checks. When something is found, Home shows how many emails there are to look at.
+The first check goes back to 1 January of the year you connect the mailbox, and from then on Relio follows new mail. A full mailbox can take several hourly checks. When something is found, Home shows how many emails there are to look at. For mail from before that, see [Look through another year](#look-through-another-year).
+
+### Look through another year
+
+To bring in an earlier year, open **Settings** and, under **Email**, choose the year under **Look through another year** and press **Look through 2025** (the button names the year you chose). When only one year is left to choose, there is just the button.
+
+![Looking through another year, with its progress under the button](images/email-year.png)
+
+- **One press covers every connected mailbox**, yours and your spouse's. What is found in a mailbox goes to the person it belongs to.
+- **Only that year.** Choosing 2023 goes through mail received from 1 January to 31 December 2023, and not 2024 or 2025. The days are Malaysia's, whatever clock your mail server keeps. Start as many years as you like, one after another. The list has every year Relio has tax rules for, up to this year, that some mailbox has not been through. This year is on it only for a mailbox connected in a later year.
+- **It takes a part with each hourly check**, after the new mail, so a long year never holds up today's email. Stopping the server or losing the connection loses nothing: the next check goes on from where it stopped, and an email already found is never listed twice.
+- **Progress** is under the button, one line for each year: "2025: reached March", or with several mailboxes "2025: 1 of 2 mailboxes done, the other reached August". Finished years are listed as "2025, 2024: looked through". **See what was found** opens the emails to go through. A mailbox that cannot be read says why in the list of mailboxes. When its password was refused, "Waiting for" and its address are shown under the progress with **Enter the password**. The other mailboxes carry on.
+- **Pressing again does no harm.** A year that is running or done for a mailbox is not started again for it.
+- **A mailbox you connect later** has not been through the years you started before. Those years are offered again, and pressing starts them for the new mailbox only.
+- **With [AI reading](#let-ai-read-a-receipt) on**, each email that looks like a payslip, receipt or statement is sent to your AI service to sort, as with new mail. A year of email can be many of them, so the line under the button says where they go.
+
+Nothing found counts until you keep it and confirm its claims, the same as with new mail.
 
 ### Go through what was found
 
-Open **Home** and press the line about emails. They are grouped by what they are, such as payslips or insurance, and everything starts ticked.
+Open **Home** and press the line about emails. They are grouped by what they are, such as payslips or insurance, and everything starts ticked. When some are from another year than this one, each year has its own heading, newest first, and its own groups and totals, and a receipt's date shows its year. Emails from two years are never in one group.
 
 ![Emails found, grouped, with one button to keep what is ticked](images/emails.png)
 
@@ -765,7 +783,7 @@ Relio watches for news, but it never changes a rule by itself. News is at the bo
 
 - **People.** Press a name to correct it or the date of birth. You can remove anyone except yourself, but not someone who still has records.
 - **Keeping documents.** See [Keep documents for 7 years](#keep-documents-for-7-years).
-- **Email.** Connects a mailbox, checks it now, or disconnects it, and lists the senders you skip. See [Find documents in your email](#find-documents-in-your-email).
+- **Email.** Connects a mailbox, checks it now, or disconnects it, lists the senders you skip, and looks through another year of email in every mailbox. See [Find documents in your email](#find-documents-in-your-email).
 - **Add from your phone.** Sets up sharing from an Android phone or iPhone, and lists the keys iPhones use. See [Add from your phone](#add-from-your-phone).
 - **AI reading.** See [Let AI read a receipt](#let-ai-read-a-receipt).
 - **Tax rules.** Opens the rules behind your estimate. See [See and change the tax rules](#see-and-change-the-tax-rules).

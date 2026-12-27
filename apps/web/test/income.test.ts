@@ -113,7 +113,12 @@ describe('payments and costs', () => {
   it('puts each entry in the year of its own date', async () => {
     await add({ kind: 'side', name: 'Design', isRegular: true, endDate: '2026-12-31', entries: [paid('2025-12-31', 100), paid('2026-01-01', 200), paid('2027-01-05', 400)] })
     expect(await Promise.all([2025, 2026, 2027].map(async y => (await only(y)).sen))).toEqual([RM(100), RM(200), RM(400)])
-    expect(await yearsFor(db, personId, TODAY)).toEqual([2027, 2026, 2025])
+    expect(await yearsFor(db, personId, TODAY)).toEqual([2027, 2026, 2025, 2024, 2023])
+  })
+
+  it('lets an earlier year with rules be opened before anything is in it, but no year to come', async () => {
+    expect(await yearsFor(db, personId, TODAY)).toEqual([2026, 2025, 2024, 2023])
+    expect((await yearView(db, personId, 2023, TODAY)).next).toEqual({ kind: 'addIncome' })
   })
 
   it('shows a one-off only in the years it was paid', async () => {

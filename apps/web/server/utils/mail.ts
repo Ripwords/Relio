@@ -22,3 +22,10 @@ export async function readKeptMail(): Promise<void> {
 export function checkMailSoon(id: string): void {
   withSafeErrors(() => checkMail(id)).catch(error => console.error('mail: check failed', error instanceof Error ? error.stack : ''))
 }
+
+/** One mailbox after another, as the hourly check does, so that an AI service is not asked by all of them at once. */
+export function checkMailsSoon(ids: string[]): void {
+  void (async () => {
+    for (const id of ids) await withSafeErrors(() => checkMail(id)).catch(error => console.error('mail: check failed', error instanceof Error ? error.stack : ''))
+  })()
+}

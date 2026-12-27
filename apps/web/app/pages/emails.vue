@@ -8,7 +8,8 @@ const { data: mailboxes } = await useFetch('/api/mailboxes', { key: 'mailboxes' 
 const connected = computed(() => mailboxes.value?.some(m => m.personId === scope.person.value?.id))
 const waiting = computed(() => emails.value?.waiting ?? [])
 const aside = computed(() => emails.value?.aside ?? [])
-const groups = computed(() => groupEmails(waiting.value))
+const thisYear = computed(() => Number(scope.today.value.slice(0, 4)))
+const years = computed(() => emailYears(groupEmails(waiting.value), thisYear.value))
 const { decide, busy, progress } = useEmailDecisions()
 const unticked = ref(new Set<string>())
 const keep = computed(() => waiting.value.filter(f => !unticked.value.has(f.id)).map(f => f.id))
@@ -30,9 +31,12 @@ function open(find: EmailItem, isAside: boolean): void {
         :items="scope.people.value.map(p => ({ label: p.name, value: p.id }))" @update:model-value="scope.choosePerson"
       />
     </div>
-    <template v-if="groups.length">
+    <template v-if="years.length">
       <p class="text-sm text-muted">Untick what is not for tax and keep the rest. Copies go to Records, and nothing counts until you confirm it.</p>
-      <EmailGroupCard v-for="group in groups" :key="`${scope.person.value?.id}-${group.key}`" v-model:unticked="unticked" :group="group" :busy="busy" @open="find => open(find, false)" />
+      <template v-for="y in years" :key="y.year">
+        <h2 v-if="y.heading" class="pt-2 text-lg font-semibold text-highlighted">{{ y.heading }}</h2>
+        <EmailGroupCard v-for="group in y.groups" :key="`${scope.person.value?.id}-${group.key}`" v-model:unticked="unticked" :group="group" :this-year="thisYear" :named-year="y.heading !== null" :busy="busy" @open="find => open(find, false)" />
+      </template>
       <div class="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 flex items-center gap-4 rounded-xl border border-accented bg-elevated p-3 shadow-lg sm:bottom-4">
         <p class="hidden min-w-0 grow text-sm text-muted sm:block">{{ leave.length ? 'Unticked emails are set aside. You can bring them back for 30 days.' : 'Everything is ticked.' }}</p>
         <UButton :label="progress ?? decisionLabel(keep.length, leave.length)" size="lg" :color="keep.length ? 'primary' : 'neutral'" class="w-full shrink-0 justify-center sm:w-auto" :loading="busy" @click="decide(keep, leave)" />
@@ -43,7 +47,7 @@ function open(find: EmailItem, isAside: boolean): void {
       <UButton v-if="!connected" to="/settings#email" label="Connect a mailbox" />
     </div>
     <FoldSection v-if="aside.length" :title="`Set aside (${aside.length})`" hint="Open one to bring it back. They leave this list after 30 days.">
-      <ul><li v-for="find in aside" :key="find.id" class="flex"><EmailRow :find="find" @open="open(find, true)" /></li></ul>
+      <ul><li v-for="find in aside" :key="find.id" class="flex"><EmailRow :find="find" :this-year="thisYear" @open="open(find, true)" /></li></ul>
     </FoldSection>
     <USlideover v-model:open="panel" :title="opened?.find.subject || 'No subject'" :ui="{ title: 'wrap-anywhere' }">
       <template #body><EmailDetail v-if="opened && scope.person.value" :key="opened.find.id" :find="opened.find" :aside="opened.aside" :person-id="scope.person.value.id" @close="panel = false" /></template>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-const { group, busy } = defineProps<{ group: EmailGroup, busy: boolean }>()
+const { group, busy, thisYear, namedYear = false } = defineProps<{ group: EmailGroup, busy: boolean, thisYear: number, /** Under a heading with its year, which is then said to those who cannot see the heading. */ namedYear?: boolean }>()
+const name = computed(() => namedYear ? `${group.title}, ${group.year}` : group.title)
 const unticked = defineModel<Set<string>>('unticked', { required: true })
 const emit = defineEmits<{ open: [EmailItem] }>()
 
@@ -26,9 +27,9 @@ function tick(finds: EmailItem[], on: boolean): void {
 </script>
 
 <template>
-  <section class="rounded-xl border border-default py-2" :aria-label="group.title">
+  <section class="rounded-xl border border-default py-2" :aria-label="name">
     <header class="flex items-start gap-1 pr-4 pb-1 pl-1">
-      <label class="flex size-11 shrink-0 cursor-pointer items-center justify-center"><UCheckbox :model-value="headBox" :disabled="busy" :aria-label="`Tick all in ${group.title}`" @update:model-value="on => tick(group.finds, on === true)" /></label>
+      <label class="flex size-11 shrink-0 cursor-pointer items-center justify-center"><UCheckbox :model-value="headBox" :disabled="busy" :aria-label="`Tick all in ${name}`" @update:model-value="on => tick(group.finds, on === true)" /></label>
       <div class="min-w-0 grow pt-2.5 pl-2">
         <div class="flex items-baseline justify-between gap-3">
           <h2 class="min-w-0 font-semibold text-highlighted">{{ group.title }} <span class="font-normal text-muted">{{ group.finds.length }}</span></h2>
@@ -39,8 +40,8 @@ function tick(finds: EmailItem[], on: boolean): void {
     </header>
     <ul>
       <li v-for="find in shown" :key="find.id" class="flex items-center gap-1 pr-2 pl-1">
-        <label class="flex size-11 shrink-0 cursor-pointer items-center justify-center"><UCheckbox :model-value="!unticked.has(find.id)" :disabled="busy" :aria-label="`Keep ${emailLines(find).lead}, ${find.subject || 'no subject'}`" @update:model-value="on => tick([find], on === true)" /></label>
-        <EmailRow :find="find" :faded="unticked.has(find.id)" @open="emit('open', find)" />
+        <label class="flex size-11 shrink-0 cursor-pointer items-center justify-center"><UCheckbox :model-value="!unticked.has(find.id)" :disabled="busy" :aria-label="`Keep ${emailLines(find, thisYear).lead}, ${find.subject || 'no subject'}`" @update:model-value="on => tick([find], on === true)" /></label>
+        <EmailRow :find="find" :this-year="thisYear" :faded="unticked.has(find.id)" @open="emit('open', find)" />
       </li>
     </ul>
     <UButton

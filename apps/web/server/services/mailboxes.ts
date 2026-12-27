@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto'
 import { ruleYears } from '@relio/tax-rules'
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, ne, or } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or } from 'drizzle-orm'
 import { isError } from 'h3'
 import type { Db } from '../../db/client'
-import { documents, mailboxes, mailFinds, mailFolders, mailSkips } from '../../db/schema'
-import type { MailProblem, MailWhat } from '../../shared/mail'
+import { documents, mailboxes, mailFinds, mailFolders, mailSkips, mailYears, type YearMark } from '../../db/schema'
+import type { MailProblem, MailWhat, YearProgress } from '../../shared/mail'
 import { ReadingFailed } from '../lib/ai-service'
 import type { AskModel } from '../lib/ask-model'
 import type { JudgeMail, Verdict } from '../lib/judge-mail'
@@ -41,6 +41,8 @@ interface Find {
 
 /** One check opens at most this many emails, which also limits what an AI service can charge. The next goes on from there. */
 export const MOST_PER_CHECK = 200
+/** How many emails of an earlier year are listed in one go. */
+const LISTED_AT_ONCE = 500
 const LEASE_MS = 10 * 60_000
 const PROBLEMS = {
   signIn: 'The mail server did not accept this address and password.',
@@ -121,6 +123,38 @@ export async function checkMailbox(db: Db, secret: string, id: string, { withMai
   let problem: MailProblem | null = null
   const passwords = await passwordsFor(db, secret, box.personId)
 
+  /** Opens an email that may matter and is not known yet. 'full' when this check has opened all it may, so the email waits for the next. */
+  async function look(mail: MailReader, folder: string, uidValidity: string, message: MailSummary): Promise<'passed' | 'opened' | 'full'> {
+    const guess = likelyTax(message)
+    const sender = senderOf(message.from)
+    if (!guess || (sender === box!.address && !message.to.includes(box!.address))) return 'passed'
+    if (opened >= MOST_PER_CHECK) return 'full'
+    const messageKey = keyOf(box!, folder, uidValidity, message)
+    const [[known], [skipped]] = await Promise.all([
+      db.select({ id: mailFinds.id }).from(mailFinds).where(and(eq(mailFinds.personId, box!.personId), eq(mailFinds.messageKey, messageKey))),
+      db.select({ id: mailSkips.id }).from(mailSkips).where(and(eq(mailSkips.mailboxId, id), eq(mailSkips.sender, sender))),
+    ])
+    if (known || skipped) return 'passed'
+    opened++
+    await db.update(mailboxes).set({ busyUntil: lease() }).where(eq(mailboxes.id, id))
+    const source = await mail.open(folder, message.uid)
+    if (!source) return 'opened'
+    // An email too broken to open is passed over, or every later check would stop at it too.
+    const content = await openMail(source, passwords).catch(() => null)
+    const verdict = content && await verdictOn(content, guess, yearOf(message.sentOn), db, judge, today)
+    if (content && verdict?.what) {
+      const { what, vendor, totalSen, reliefCode } = verdict
+      const find: Find = {
+        folder, uid: message.uid, uidValidity, messageId: message.messageId, from: message.from.slice(0, 300), subject: message.subject.slice(0, 300),
+        what, vendor, totalSen, reliefCode, files: content.files.length, locked: content.files.some(f => f.locked),
+      }
+      const rows = await db.insert(mailFinds).values({ mailboxId: id, personId: box!.personId, messageKey, sentOn: message.sentOn, content: encryptText(JSON.stringify(find), secret) })
+        .onConflictDoNothing().returning({ id: mailFinds.id })
+      added += rows.length
+    }
+    return 'opened'
+  }
+
   async function readFolder(mail: MailReader, folder: string): Promise<void> {
     const at = and(eq(mailFolders.mailboxId, id), eq(mailFolders.path, folder))
     const [mark] = await db.select().from(mailFolders).where(at)
@@ -130,42 +164,47 @@ export async function checkMailbox(db: Db, secret: string, id: string, { withMai
         .onConflictDoUpdate({ target: [mailFolders.mailboxId, mailFolders.path], set: { uidValidity, lastUid: uid } })
     }
     for (const message of messages) {
-      const guess = likelyTax(message)
-      const sender = senderOf(message.from)
-      if (!guess || (sender === box!.address && !message.to.includes(box!.address))) continue
-      if (opened >= MOST_PER_CHECK) return reached(message.uid - 1)
-      const messageKey = keyOf(box!, folder, uidValidity, message)
-      const [[known], [skipped]] = await Promise.all([
-        db.select({ id: mailFinds.id }).from(mailFinds).where(and(eq(mailFinds.personId, box!.personId), eq(mailFinds.messageKey, messageKey))),
-        db.select({ id: mailSkips.id }).from(mailSkips).where(and(eq(mailSkips.mailboxId, id), eq(mailSkips.sender, sender))),
-      ])
-      if (known || skipped) continue
-      opened++
-      await db.update(mailboxes).set({ busyUntil: lease() }).where(eq(mailboxes.id, id))
-      const source = await mail.open(folder, message.uid)
-      if (source) {
-        // An email too broken to open is passed over, or every later check would stop at it too.
-        const content = await openMail(source, passwords).catch(() => null)
-        const verdict = content && await verdictOn(content, guess, yearOf(message.sentOn), db, judge, today)
-        if (content && verdict?.what) {
-          const { what, vendor, totalSen, reliefCode } = verdict
-          const find: Find = {
-            folder, uid: message.uid, uidValidity, messageId: message.messageId, from: message.from.slice(0, 300), subject: message.subject.slice(0, 300),
-            what, vendor, totalSen, reliefCode, files: content.files.length, locked: content.files.some(f => f.locked),
-          }
-          const rows = await db.insert(mailFinds).values({ mailboxId: id, personId: box!.personId, messageKey, sentOn: message.sentOn, content: encryptText(JSON.stringify(find), secret) })
-            .onConflictDoNothing().returning({ id: mailFinds.id })
-          added += rows.length
-        }
-      }
-      await reached(message.uid)
+      const did = await look(mail, folder, uidValidity, message)
+      if (did === 'full') return reached(message.uid - 1)
+      if (did === 'opened') await reached(message.uid)
     }
     await reached(lastUid)
   }
 
+  /** One year of older mail, a part at a time. Every email opened is marked, so stopping anywhere neither leaves one out nor starts again. */
+  async function readYear(mail: MailReader, folders: string[], row: typeof mailYears.$inferSelect): Promise<void> {
+    const days = { since: `${row.year}-01-01`, before: `${row.year + 1}-01-01` }
+    const marks: Record<string, YearMark> = { ...row.folders }
+    let reachedOn = row.reachedOn
+    const mine = and(eq(mailYears.mailboxId, id), eq(mailYears.year, row.year))
+    for (const folder of folders) {
+      while (!marks[folder]?.done) {
+        if (opened >= MOST_PER_CHECK) return
+        await db.update(mailboxes).set({ busyUntil: lease() }).where(eq(mailboxes.id, id))
+        const { uidValidity, messages, reached, more } = await mail.within(folder, marks[folder] ?? null, days, LISTED_AT_ONCE)
+        const at = async (uid: number, done = false): Promise<void> => {
+          marks[folder] = { uidValidity, lastUid: uid, done }
+          await db.update(mailYears).set({ folders: marks, reachedOn }).where(mine)
+        }
+        for (const message of messages) {
+          const did = await look(mail, folder, uidValidity, message)
+          if (did === 'full') return at(message.uid - 1)
+          reachedOn = message.sentOn
+          if (did === 'opened') await at(message.uid)
+        }
+        await at(reached, !more)
+      }
+    }
+    await db.update(mailYears).set({ doneAt: new Date() }).where(mine)
+  }
+
   try {
     await withMail({ host: box.host, address: box.address, password: decryptText(box.encryptedPassword, secret) }, async (mail) => {
-      for (const folder of await mail.folders()) await readFolder(mail, folder)
+      const folders = await mail.folders()
+      for (const folder of folders) await readFolder(mail, folder)
+      // New mail came first, so a long year cannot hold it up. The year gets what is left of this check.
+      const years = await db.select().from(mailYears).where(and(eq(mailYears.mailboxId, id), isNull(mailYears.doneAt))).orderBy(asc(mailYears.createdAt), desc(mailYears.year))
+      for (const row of years) await readYear(mail, folders, row)
     })
   }
   catch (error) {
@@ -176,6 +215,51 @@ export async function checkMailbox(db: Db, secret: string, id: string, { withMai
     await db.update(mailboxes).set({ busyUntil: null, checkedAt: new Date(), problem }).where(eq(mailboxes.id, id))
   }
   return { found: added, problem }
+}
+
+const startOf = (year: number): string => `${year}-01-01`
+/** The years someone can still ask for: with rules, not to come, and not yet gone through in every mailbox. */
+const yearsToOffer = (today: string): number[] => ruleYears().filter(y => y <= yearOf(today)).sort((a, b) => b - a)
+
+/**
+ * Starts going through one year of older mail in every mailbox that neither follows that year already nor was started on it.
+ * Returns the mailboxes it started, so pressing twice starts nothing twice.
+ */
+export async function lookThroughYear(db: Db, year: number, today: string): Promise<string[]> {
+  if (!yearsToOffer(today).includes(year)) throw refuse('Relio has no rules for that year, so it cannot sort its email.')
+  const boxes = await db.select({ id: mailboxes.id }).from(mailboxes).where(gt(mailboxes.since, startOf(year))).orderBy(asc(mailboxes.createdAt))
+  if (!boxes.length) return []
+  const started = await db.insert(mailYears).values(boxes.map(b => ({ mailboxId: b.id, year }))).onConflictDoNothing().returning({ id: mailYears.mailboxId })
+  return boxes.map(b => b.id).filter(id => started.some(s => s.id === id))
+}
+
+export interface EarlierMail {
+  /** Newest first. A year stays on offer until every mailbox has been started on it, so one connected later can catch up. */
+  choices: number[]
+  running: YearProgress[]
+  /** Years asked for that every mailbox is through. */
+  looked: number[]
+  /** Mailboxes with a year to go through that the last check could not read. */
+  stuck: { id: string, address: string, problem: MailProblem }[]
+}
+
+export async function earlierMail(db: Db, today: string): Promise<EarlierMail> {
+  const [boxes, rows] = await Promise.all([
+    db.select().from(mailboxes).orderBy(asc(mailboxes.createdAt), asc(mailboxes.id)),
+    db.select().from(mailYears),
+  ])
+  const result: EarlierMail = { choices: [], running: [], looked: [], stuck: [] }
+  for (const year of yearsToOffer(today)) {
+    const own = rows.filter(r => r.year === year)
+    const lacking = boxes.filter(b => b.since > startOf(year) && !own.some(r => r.mailboxId === b.id))
+    const open = own.filter(r => !r.doneAt)
+    if (lacking.length) result.choices.push(year)
+    if (open.length) result.running.push({ year, done: own.length - open.length, of: own.length, reachedOn: open.length === 1 ? open[0]?.reachedOn ?? null : null })
+    else if (own.length && !lacking.length) result.looked.push(year)
+  }
+  const waiting = new Set(rows.filter(r => !r.doneAt).map(r => r.mailboxId))
+  result.stuck = boxes.flatMap(({ id, address, problem }) => problem && waiting.has(id) ? [{ id, address, problem }] : [])
+  return result
 }
 
 /** A refused password is not tried again by itself: mail servers lock an account after too many. */
@@ -191,10 +275,12 @@ export async function listFinds(db: Db, secret: string, personId: string) {
   const rows = await db.select().from(mailFinds)
     .where(and(eq(mailFinds.personId, personId), inArray(mailFinds.status, ['waiting', 'dismissed']), isNotNull(mailFinds.content)))
     .orderBy(desc(mailFinds.sentOn), desc(mailFinds.createdAt), desc(mailFinds.id))
-  const names = new Map((rows.length ? await reliefsFor(db, Math.max(...rows.map(r => yearOf(r.sentOn)))) : []).map(r => [r.code, r.name]))
+  // A relief can be renamed or dropped between years, so each email gets the name from its own year.
+  const names = new Map<number, Map<string, string>>()
+  for (const year of new Set(rows.map(r => yearOf(r.sentOn)))) names.set(year, new Map((await reliefsFor(db, year)).map(r => [r.code, r.name])))
   const list = (status: 'waiting' | 'dismissed') => rows.filter(r => r.status === status).map(({ id, sentOn, content }) => {
     const { from, subject, what, vendor, totalSen, reliefCode, files, locked } = readFind(content, secret)
-    return { id, sentOn, sender: senderOf(from), senderName: nameOf(from), subject, what, vendor, totalSen, relief: reliefCode ? names.get(reliefCode) ?? null : null, files, locked }
+    return { id, sentOn, sender: senderOf(from), senderName: nameOf(from), subject, what, vendor, totalSen, relief: reliefCode ? names.get(yearOf(sentOn))?.get(reliefCode) ?? null : null, files, locked }
   })
   return { waiting: list('waiting'), aside: list('dismissed') }
 }

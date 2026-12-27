@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { YearView } from '~~/server/services/year'
 
-const { view } = defineProps<{ view: YearView }>()
+const { view, today } = defineProps<{ view: YearView, today: string }>()
+const over = computed(() => today > `${view.year}-12-31`)
 const { act, busy } = useAct()
 const editing = ref<string | null>(null)
 const source = computed(() => view.sources.find(s => s.id === editing.value))
@@ -12,7 +13,7 @@ const next = computed(() => view.next)
   <section v-if="!['confirmClaims', 'sortDocuments', 'done'].includes(next.kind)" class="rounded-xl bg-elevated p-5" aria-label="Next">
     <QuestionForm v-if="next.kind === 'question'" :key="JSON.stringify(next.question)" :question="next.question" :view="view" />
     <div v-else-if="next.kind === 'addIncome'" class="space-y-4">
-      <div><h2 class="font-medium text-highlighted">Add your income for {{ view.year }}</h2><p class="mt-1 text-sm text-muted">A job, side income, or anything else you were paid for.</p></div>
+      <div><h2 class="font-medium text-highlighted">Add your income for {{ view.year }}</h2><p class="mt-1 text-sm text-muted">{{ over ? `A job, side income, or anything else you were paid for in ${view.year}. Its receipts and payslips go in Records.` : 'A job, side income, or anything else you were paid for.' }}</p></div>
       <UButton to="/income?change=add" label="Add income" />
     </div>
     <div v-else-if="next.kind === 'payMissing'" class="space-y-4">
@@ -67,7 +68,7 @@ const next = computed(() => view.next)
     </div>
     <div v-else>
       <h2 class="font-medium text-highlighted">Nothing to do right now</h2>
-      <p class="mt-1 text-sm text-muted">Add receipts as you get them.</p>
+      <p class="mt-1 text-sm text-muted">{{ over ? `Receipts and payslips dated ${view.year} can still be added.` : 'Add receipts as you get them.' }}</p>
     </div>
     <UModal :open="!!source" :title="source?.name" :description="`Figures for ${view.year}`" @update:open="(open: boolean) => { if (!open) editing = null }">
       <template #body><SourceForm v-if="source" :source="source" :year="view.year" ea-open @done="editing = null" /></template>
