@@ -55,7 +55,7 @@ export async function ruleUpdates(db: Db, today: string, all = everyRuleSet()) {
 export async function ruleChanges(db: Db, year: number, today: string, all = everyRuleSet()) {
   await startFrom(db, today, all)
   const rules = found(all.find(r => r.year === year), 'year')
-  const [[source], [claim]] = await Promise.all([db.select({ id: incomeSources.id }).from(incomeSources).limit(1), db.select({ id: claims.id }).from(claims).limit(1)])
+  const [[source], [claim]] = await Promise.all([db.select({ id: incomeSources.id }).from(incomeSources).where(isNull(incomeSources.removedAt)).limit(1), db.select({ id: claims.id }).from(claims).limit(1)])
   if (!source && !claim) {
     // Nothing has been worked out yet, so no change can matter to them.
     await markRulesSeen(db, year, rules.revision, all)

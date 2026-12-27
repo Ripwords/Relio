@@ -6,6 +6,7 @@ const { source, year, eaOpen = false } = defineProps<{ source: SourceInYear, yea
 const emit = defineEmits<{ done: [] }>()
 const { act, busy } = useAct()
 const confirm = useConfirm()
+const toast = useToast()
 
 const figures = ref<EaFigures>({ ...source.figures })
 const name = ref(source.name)
@@ -25,9 +26,24 @@ async function save(): Promise<void> {
   }, 'Saved')
   if (ok) emit('done')
 }
+/** The total this year had, when the field was emptied: saving then takes it away. */
+const clearing = computed(() => source.figures.totalSen !== null && figures.value.totalSen === null ? source.figures.totalSen : null)
+const clearingNote = computed(() => {
+  if (clearing.value === null) return null
+  const then = source.kind === 'job' ? 'Your monthly pay and bonuses are used instead.' : source.entriesSen === null ? `This income then has no amount for ${year}.` : 'Your payments and costs are used instead.'
+  return `Saving removes the ${source.kind === 'job' ? 'EA form total' : 'total'} of ${rm(clearing.value)} for ${year}. ${then}`
+})
+
 async function remove(): Promise<void> {
-  if (!await confirm(`Remove ${source.name}?`, `Its ${source.kind === 'job' ? 'pay, bonuses' : 'payments, costs'} and yearly figures go too, in every year. Documents stay in Records.`, 'Remove')) return
-  if (await act(() => send(`/api/income/${source.id}`, 'DELETE'), 'Removed')) emit('done')
+  const parts = source.kind === 'job' ? 'pay, bonuses' : 'payments, costs'
+  if (!await confirm(`Remove ${source.name}?`, `It stops counting in every year, with its ${parts} and yearly figures. You can put it back from the Income page for 30 days. Documents stay in Records.`, 'Remove')) return
+  if (!await act(() => send(`/api/income/${source.id}`, 'DELETE'))) return
+  const id = `income-removed-${source.id}`
+  toast.add({ id, title: `${source.name} removed`, description: 'It no longer counts in any year.', color: 'success', icon: 'i-lucide-check', duration: 10_000, actions: [{
+    label: 'Undo', size: 'md' as const, color: 'neutral' as const, variant: 'outline' as const,
+    onClick: () => { toast.remove(id); void act(() => send(`/api/income/${source.id}/restore`, 'POST'), 'Put back as it was') },
+  }] })
+  emit('done')
 }
 </script>
 
@@ -46,9 +62,10 @@ async function remove(): Promise<void> {
       <UFormField label="Last day" help="Leave empty if it continues."><UInput v-model="endDate" type="date" class="w-full" :min="startDate" /></UFormField>
     </div>
     <EaFields v-if="source.kind === 'job'" v-model="figures" :year="year" :open="eaOpen" />
-    <div class="flex justify-between gap-2">
-      <UButton label="Remove" color="error" variant="ghost" @click="remove" />
-      <UButton type="submit" label="Save" :loading="busy" />
+    <p v-if="clearingNote" class="text-sm text-muted" aria-live="polite">{{ clearingNote }}</p>
+    <div class="flex justify-end"><UButton type="submit" label="Save" :loading="busy" /></div>
+    <div class="border-t border-default pt-3">
+      <UButton :label="source.kind === 'job' ? 'Remove this job' : 'Remove this income'" icon="i-lucide-trash-2" color="neutral" variant="ghost" class="-ml-2.5" :disabled="busy" @click="remove" />
     </div>
   </form>
 </template>

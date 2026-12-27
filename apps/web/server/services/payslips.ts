@@ -98,7 +98,7 @@ function settle(own: readonly Slip[], saidDifferent: (a: Slip, b: Slip) => boole
  */
 export async function payslipMonths(db: Tx, personId: string, year: number, today: string): Promise<JobPayslips[]> {
   const periods = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`)
-  const everyJob = await db.select().from(incomeSources).where(and(eq(incomeSources.personId, personId), eq(incomeSources.kind, 'job')))
+  const everyJob = await db.select().from(incomeSources).where(and(eq(incomeSources.personId, personId), eq(incomeSources.kind, 'job'), isNull(incomeSources.removedAt)))
     .orderBy(incomeSources.startDate, incomeSources.createdAt, incomeSources.id)
   const jobs = everyJob.filter(j => j.startDate.slice(0, 4) <= String(year) && (j.endDate === null || j.endDate.slice(0, 4) >= String(year)))
   if (!jobs.length) return []
@@ -114,6 +114,7 @@ export async function payslipMonths(db: Tx, personId: string, year: number, toda
   const slips = everySlip.filter(s => s.period?.startsWith(`${year}-`))
   const ids = slips.map(s => s.id)
   const links = everySlip.length
+    // A payslip attached to a job that was removed stays attached to it, so it counts for no other job until that one is put back or deleted for good.
     ? await db.select({ documentId: documentLinks.documentId, sourceId: documentLinks.sourceId }).from(documentLinks)
         .where(and(inArray(documentLinks.documentId, everySlip.map(s => s.id)), isNotNull(documentLinks.sourceId)))
     : []

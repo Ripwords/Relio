@@ -4,7 +4,7 @@ import type { Db } from '../db/client'
 import { documentLinks, documentPay, documents } from '../db/schema'
 import { incomeMonths } from '../app/utils/home'
 import { jobOfferLine } from '../app/utils/payslip'
-import { addSource, removeSource } from '../server/services/income'
+import { addSource, purgeRemovedSources, removeSource, restoreSource } from '../server/services/income'
 import { acceptJobOffer, payslipJobOffers } from '../server/services/payslip-jobs'
 import { addTaxpayer, savePersonYear } from '../server/services/people'
 import { yearView } from '../server/services/year'
@@ -99,7 +99,15 @@ describe('a job offered from payslips that belong to no job', () => {
     expect(y2026.jobOffers).toEqual([])
     expect(await db.select().from(documentLinks)).toHaveLength(33)
 
-    await removeSource(db, sourceId)
+    // Removed, the job can still be put back, so its payslips are not offered as a new job. They are once it is deleted for good.
+    await removeSource(db, sourceId, new Date('2026-11-01T00:00:00Z'))
+    expect(await payslipJobOffers(db, personId)).toEqual([])
+    expect((await yearView(db, personId, 2026, TODAY)).jobOffers).toEqual([])
+    await restoreSource(db, sourceId)
+    expect(await payslipJobOffers(db, personId)).toEqual([])
+    expect(await db.select().from(documentLinks)).toHaveLength(33)
+    await removeSource(db, sourceId, new Date('2026-11-01T00:00:00Z'))
+    expect(await purgeRemovedSources(db, new Date('2026-12-27T00:00:00Z'))).toBe(1)
     expect(await payslipJobOffers(db, personId)).toHaveLength(1)
   })
   it('records each month as paid when the pay has no level', async () => {

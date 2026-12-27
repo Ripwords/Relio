@@ -1,6 +1,6 @@
 import type { EducationLevel, MaritalStatus } from '@relio/tax-rules'
 import { emptyFacts, type Dependent, type Facts, type Property } from '@relio/tax-engine'
-import { and, asc, eq, inArray, or } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, or } from 'drizzle-orm'
 import type { Db } from '../../db/client'
 import { childYears, claims, documents, filings, incomeSources, instalments, people, personYears, priorClaims } from '../../db/schema'
 import { marriedSinceProblem, singleSinceMarriage } from '../../shared/married-since'
@@ -60,7 +60,7 @@ export async function removePerson(db: Db, id: string): Promise<void> {
     // The first person added is the one using the app, as Settings shows it.
     const [you] = await tx.select({ id: people.id }).from(people).orderBy(asc(people.createdAt), asc(people.id)).limit(1)
     if (you?.id === id) throw refuse('You cannot remove yourself.')
-    const [source] = await tx.select({ id: incomeSources.id }).from(incomeSources).where(eq(incomeSources.personId, id)).limit(1)
+    const [source] = await tx.select({ id: incomeSources.id }).from(incomeSources).where(and(eq(incomeSources.personId, id), isNull(incomeSources.removedAt))).limit(1)
     const [claim] = await tx.select({ id: claims.id }).from(claims).where(or(eq(claims.personId, id), eq(claims.childId, id))).limit(1)
     const [document] = await tx.select({ id: documents.id }).from(documents).where(eq(documents.personId, id)).limit(1)
     const [filing] = await tx.select({ year: filings.year }).from(filings).where(eq(filings.personId, id)).limit(1)

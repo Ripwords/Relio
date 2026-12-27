@@ -1,0 +1,1 @@
+ALTER TABLE "income_sources" ADD COLUMN "removed_at" timestamp with time zone;

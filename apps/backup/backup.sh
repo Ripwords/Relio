@@ -20,7 +20,11 @@ problem=
 reason=
 said=
 [ -z "${BACKUP_OFFSITE_REPOSITORY:-}" ] || offsite=failed
-keep='--keep-daily 14 --keep-weekly 8 --keep-monthly 12'
+# What is kept, here and in the place chosen in the app. The last 10 backups however close together, and one an hour for
+# the two days before the newest, so a backup made before a change is not replaced by the next one that day. Older than
+# that: one a day for 14 days, one a week for 8 weeks, one a month for 12 months. Unchanged data is stored once, so the
+# extra backups of a day cost only what changed between them.
+keep='--keep-last 10 --keep-within-hourly 48h --keep-daily 14 --keep-weekly 8 --keep-monthly 12'
 # shellcheck source=apps/backup/offsite-lib.sh
 . offsite-lib.sh
 

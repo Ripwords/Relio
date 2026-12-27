@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { IncomeAction } from '~/components/IncomeCard.vue'
+import type { RemovedSource } from '~~/server/services/income'
 
 useHead({ title: 'Income · Relio' })
 const route = useRoute()
@@ -17,6 +18,12 @@ const entryKind = { pay: 'rate', bonus: 'bonus', payment: 'paid', cost: 'cost' }
 const isEntryAction = (action: string): action is keyof typeof entryKind => action in entryKind
 
 const sources = computed(() => view.value?.sources ?? [])
+/** What this person removed and can still put back. It stays here after the message with Undo has gone. */
+const removedUrl = computed(() => scope.person.value ? `/api/income/removed?person=${scope.person.value.id}` : null)
+const request = useRequestFetch()
+const { data: removed } = await useAsyncData('income-removed', async () => removedUrl.value ? request<RemovedSource[]>(removedUrl.value) : [], { watch: [removedUrl] })
+const { act, busy } = useAct()
+const putBack = (source: RemovedSource) => act(() => send(`/api/income/${source.id}/restore`, 'POST'), `${source.name} is back`)
 const asked = (name: string): string | undefined => {
   const value = route.query[name]
   return typeof value === 'string' ? value : undefined
@@ -104,6 +111,13 @@ const partial = computed(() => sources.value.some(s => s.basis === 'unknown'))
         <UIcon v-if="view.instalmentsSen" name="i-lucide-pencil" class="size-4 shrink-0 text-dimmed" />
       </button>
     </template>
+
+    <section v-if="removed?.length" aria-label="Removed income" class="space-y-1 border-t border-default pt-4">
+      <p v-for="r in removed" :key="r.id" class="flex items-center gap-3 px-4 text-sm text-muted">
+        <span class="min-w-0 grow wrap-anywhere">Removed · {{ r.name }} · kept until {{ day(r.goesOn) }}</span>
+        <UButton label="Undo" color="neutral" variant="link" class="shrink-0" :aria-label="`Undo removing ${r.name}`" :disabled="busy" @click="putBack(r)" />
+      </p>
+    </section>
 
     <!-- A press outside must not throw away a half-filled form. Esc and the close button ask first once something is typed. -->
     <UModal :open="!!form" :title="form?.title" :description="form?.description" :content="{ onPointerDownOutside: (e: Event) => e.preventDefault() }" @update:open="(open: boolean) => { if (!open) leave() }">

@@ -13,6 +13,7 @@ const { source, kind, entry, year } = defineProps<{
 const emit = defineEmits<{ done: [] }>()
 const { act, busy } = useAct()
 const confirm = useConfirm()
+const toast = useToast()
 
 /** The first pay runs from the day the job started, so only its amount is asked. */
 const firstPay = kind === 'rate' && (entry ? source.pay[0]?.id === entry.id : !source.pay.length)
@@ -31,6 +32,8 @@ const period = computed(() => {
   const own = payPeriods(lines, source.startDate, source.endDate).find(p => p.line.id === 'this')
   return own ? periodText(own.from, own.to, year) : null
 })
+/** The pay line that already starts on this date: adding another there takes its place. */
+const replaces = computed(() => kind === 'rate' && !entry ? source.pay.find(p => p.from === date.value) : undefined)
 const countsIn = computed(() => kind !== 'rate' && isDay(date.value) && !date.value.startsWith(`${year}-`) ? date.value.slice(0, 4) : null)
 
 async function save(another = false): Promise<void> {
@@ -52,7 +55,13 @@ async function remove(): Promise<void> {
   if (!entry) return
   const what = { rate: 'monthly pay', bonus: 'bonus', paid: 'payment', cost: 'cost' }[kind]
   if (!await confirm(`Remove this ${what}?`, `${rm(entry.amountSen)}, ${kind === 'rate' ? 'from ' : ''}${day(entry.date)}.`, 'Remove')) return
-  if (await act(() => send(`/api/events/${entry.id}`, 'DELETE'), 'Removed')) emit('done')
+  if (!await act(() => send(`/api/events/${entry.id}`, 'DELETE'))) return
+  const [id, back] = [`entry-removed-${entry.id}`, { kind, date: entry.date, amountSen: entry.amountSen, ...(isEntry ? { label: entry.label } : {}) }]
+  toast.add({ id, title: `${what[0]?.toUpperCase()}${what.slice(1)} removed`, description: endSentence(`${rm(entry.amountSen)}, ${kind === 'rate' ? 'from ' : ''}${day(entry.date)}, for ${source.name}`), color: 'success', icon: 'i-lucide-check', duration: 10_000, actions: [{
+    label: 'Undo', size: 'md' as const, color: 'neutral' as const, variant: 'outline' as const,
+    onClick: () => { toast.remove(id); void act(() => send(`/api/income/${source.id}/events`, 'POST', back), 'Put back as it was') },
+  }] })
+  emit('done')
 }
 </script>
 
@@ -64,9 +73,10 @@ async function remove(): Promise<void> {
     <UFormField :label="amountLabel"><MoneyInput v-model="sen" required :autofocus="firstPay" /></UFormField>
     <UFormField v-if="isEntry" label="What was it for?" hint="Optional"><UInput v-model="label" class="w-full" maxlength="120" /></UFormField>
     <p v-if="period" class="text-sm text-muted" aria-live="polite"><span v-if="sen !== null">{{ rm(sen) }} a month, </span>{{ period }}</p>
+    <p v-if="replaces" class="text-sm text-muted" aria-live="polite">You already have {{ rm(replaces.monthlySen) }} a month from {{ day(replaces.from) }}. Saving replaces it with this amount.</p>
     <p v-if="countsIn" class="text-sm text-muted" aria-live="polite">This counts in {{ countsIn }}, not {{ year }}.</p>
     <div class="flex flex-wrap justify-end gap-2">
-      <UButton v-if="entry" label="Remove" color="error" variant="ghost" class="mr-auto" @click="remove" />
+      <UButton v-if="entry" label="Remove" color="neutral" variant="ghost" class="mr-auto" @click="remove" />
       <UButton v-if="isEntry && !entry" label="Save and add another" color="neutral" variant="outline" :disabled="busy" @click="saveAndAdd" />
       <UButton type="submit" label="Save" :loading="busy" />
     </div>

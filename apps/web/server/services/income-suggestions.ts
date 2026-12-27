@@ -1,4 +1,4 @@
-import { and, asc, eq } from 'drizzle-orm'
+import { and, asc, eq, isNull } from 'drizzle-orm'
 import type { Db } from '../../db/client'
 import { incomeSources, incomeSuggestions } from '../../db/schema'
 import type { IncomeChange, IncomeEntry, IncomeState, NewIncome } from '../../shared/chat'
@@ -64,7 +64,7 @@ async function checkChange(db: Tx, personId: string, change: IncomeChange): Prom
     checkNew(change)
     return change.name
   }
-  const [row] = await db.select().from(incomeSources).where(and(eq(incomeSources.id, change.sourceId), eq(incomeSources.personId, personId)))
+  const [row] = await db.select().from(incomeSources).where(and(eq(incomeSources.id, change.sourceId), eq(incomeSources.personId, personId), isNull(incomeSources.removedAt)))
   const source = found(row, 'income')
   if (change.kind === 'year') {
     const { year, totalSen, pcbSen, epfSen, socsoSen } = change

@@ -172,15 +172,23 @@ case $(tool a 'cat /state/offsite.json') in '{"at":"20'*'Z","bytes":'[1-9]*'}') 
 holds 'the request for a copy is used up' tool a 'test ! -e /state/run-now'
 holds 'part of it was read back this week' tool a 'test "$(cat /state/offsite-checked)" = "$(date +%G-%V)"'
 if cloud cat c:relio-copy/relio/data | grep -aq 'Private Name'; then fail 'it is encrypted there'; else pass 'it is encrypted there'; fi
-there() { tool a "export RCLONE_CONFIG=/run/offsite/t.conf RESTIC_PASSWORD=\$BACKUP_PASSWORD; . offsite-lib.sh; mkdir -p /run/offsite; offsite_settings \$RCLONE_CONFIG && restic -r rclone:relio: $*"; }
 here() { tool a "RESTIC_REPOSITORY=/backups RESTIC_PASSWORD=\$BACKUP_PASSWORD restic $*"; }
 count() { "$1" snapshots --json | tr ',' '\n' | grep -c '"short_id"'; }
+there() { tool a "export RCLONE_CONFIG=/run/offsite/t.conf RESTIC_PASSWORD=\$BACKUP_PASSWORD; . offsite-lib.sh; mkdir -p /run/offsite; offsite_settings \$RCLONE_CONFIG && restic -r rclone:relio: $*"; }
 same 'it holds the same backups as the local copy' "$(count here)" "$(count there)"
 # Every run copies a new backup there. Without pruning, the two runs below would leave two more there than here.
+kept=$(count here)
 add_document a five
 backup a >> "$tmp/log" 2>&1
 backup a >> "$tmp/log" 2>&1
 same 'and is pruned by the same rule' "$(count here)" "$(count there)"
+# One a day would have kept only the first and the newest of them all.
+same 'backups made on the same day are all kept' "$((kept + 2))" "$(count here)"
+# A long run of them is still trimmed: the last 10, the first ever, and one more when the run crosses the hour.
+burst=$(tool a 'eval "$(grep "^keep=" /usr/local/bin/backup.sh)"; export RESTIC_REPOSITORY=/tmp/burst RESTIC_PASSWORD=x; restic init -q; mkdir /tmp/d
+  for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14; do echo $i > /tmp/d/f; restic backup -q --host relio /tmp/d; done
+  restic forget -q --host relio --group-by host $keep --prune; restic snapshots --json | tr "," "\n" | grep -c short_id')
+case $burst in 1[0-2]) pass 'and a burst of them is trimmed to the newest' ;; *) fail "a burst of 14 left $burst" ;; esac
 
 write_env '' "s3:http://$cloud:9000/relio-copy/relio" "AWS_ACCESS_KEY_ID=$key_id
 AWS_SECRET_ACCESS_KEY=$secret"
