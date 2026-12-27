@@ -146,11 +146,11 @@ Run `docker compose up -d` after changing `.env`. If a setting is missing or wro
 
 Relio backs up the database and encrypted documents daily at 02:30 by default (`BACKUP_AT`, `TZ=Asia/Kuala_Lumpur`). If the server misses a run, it catches up when it comes back. Check the last run in **Settings** under **Backup**.
 
-It keeps 14 daily, 8 weekly and 12 monthly copies in `BACKUP_DIR`. The default, `./backups`, is on the same server. Point it at another disk if you can.
+It keeps the last 10 backups, one an hour for the two days before the newest, then one a day for 14 days, one a week for 8 weeks and one a month for 12 months, in `BACKUP_DIR`. A backup you make by hand before a change (`docker compose exec backup backup.sh`) is therefore not replaced by the next one that day. Data that did not change is stored once, so several backups in a day take little more room than one. The default, `./backups`, is on the same server. Point it at another disk if you can.
 
 For a copy away from the server, open **Settings**, **Backup** in the app and choose Google Drive, Dropbox or other storage (Backblaze B2, Cloudflare R2, any S3 storage). Google Drive and Dropbox each need a registration that you make once: follow [Keep a copy of the backup away from the server](docs/offsite-backups.md). The copy is encrypted before it leaves, and sent after every backup.
 
-Relio keeps the same 14 daily, 8 weekly and 12 monthly copies there and deletes older ones, so the copy stays a known size. The price is that someone who took over the server could delete the copy too. To rule that out, set `BACKUP_OFFSITE_REPOSITORY` in `.env` to a restic repository that refuses deletion instead, with the pair of [credentials](.env.example) it uses. It wins over the choice in the app, and Relio never deletes from it. SFTP is unsupported.
+Relio keeps the same copies there as in `BACKUP_DIR` and deletes older ones, so the copy stays a known size. The price is that someone who took over the server could delete the copy too. To rule that out, set `BACKUP_OFFSITE_REPOSITORY` in `.env` to a restic repository that refuses deletion instead, with the pair of [credentials](.env.example) it uses. It wins over the choice in the app, and Relio never deletes from it. SFTP is unsupported.
 
 ```bash
 docker compose exec backup backup.sh   # back up now
