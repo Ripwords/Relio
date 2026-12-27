@@ -335,9 +335,10 @@ For a locked file already in Records, open it and press **Read the details for m
 
 **Settings** lists the passwords Relio has saved under **File passwords**, for each person who has any.
 
-- **What each one is for.** A row says what the password opens, such as "Opens 11 payslips from Contoso Sdn Bhd" or "Opens 3 files", and when it was last used. "No kept file needs it" means it has only opened files in emails, or files that are deleted now. One saved before Relio began counting shows the day it was saved until it opens a file again, and then "Opens 3 files or more".
+- **What each one is for.** A row says what the password opens, such as "Opens 11 payslips from Contoso Sdn Bhd" or "Opens 3 files", and when it was last used. "No kept file needs it" means it has only opened files in emails, or files that are deleted now. One saved before Relio began counting shows the day it was saved until it opens a file again, and then "Opens at least 3 files".
+- **A long list** shows each person's first five. Press **Show N more** under them for the rest.
 - **Show** reveals that one password. **Hide** covers it again.
-- **Remove** stops Relio trying it. Your files are kept locked, exactly as they arrived, so nothing becomes unreadable: what Relio already read from them stays, and it asks for the password again the next time it reads a file that needs it. Press **Undo** in the message to put it back. After that it is deleted for good within a day.
+- **Remove** stops Relio trying it. Your files are kept locked, exactly as they arrived, so nothing becomes unreadable: what Relio already read from them stays, and it asks for the password again the next time it reads a file that needs it. The message names what was removed, and **Undo** in it puts it back. After that it is deleted for good within a day.
 - **Add a password** saves one before its files arrive, for example before you connect a mailbox full of locked payslips. With a spouse, choose whose files it opens. Relio says "Already saved" if it has it.
 
 To change a password, remove it and add the new one.

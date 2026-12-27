@@ -8,7 +8,7 @@ import { drizzle } from 'drizzle-orm/pglite'
 import { migrate } from 'drizzle-orm/pglite/migrator'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { opensLine, usedLine } from '../app/utils/file-passwords'
+import { firstRows, opensLine, usedLine } from '../app/utils/file-passwords'
 import type { Db } from '../db/client'
 import * as schema from '../db/schema'
 import { documentPay, documents, filePasswords } from '../db/schema'
@@ -274,7 +274,9 @@ describe('what a saved password is shown as', () => {
   it('does not guess a count for one saved before counting began', () => {
     expect(opensLine(saved({ counted: false, lastUsedOn: null }))).toBe('Saved on 3 Dec 2026')
     expect(usedLine(saved({ counted: false, lastUsedOn: null }))).toBeNull()
-    expect(opensLine(saved({ counted: false, opens: 3 }))).toBe('Opens 3 files or more')
+    expect(opensLine(saved({ counted: false, opens: 3 }))).toBe('Opens at least 3 files')
+    // The count may be short, and that is said beside the number, not after a long employer name.
+    expect(opensLine(saved({ counted: false, opens: 1, payslips: true, from: 'NORTHWIND LOGISTICS (MALAYSIA) SDN BHD' }))).toBe('Opens at least 1 payslip from NORTHWIND LOGISTICS (MALAYSIA) SDN BHD')
     expect(opensLine(saved({ counted: false, opens: 0 }))).toBe('Saved on 3 Dec 2026')
     expect(usedLine(saved({ counted: false, opens: 0 }))).toBe('Last used 12 Dec 2026')
   })
@@ -284,5 +286,17 @@ describe('what a saved password is shown as', () => {
     expect(opensLine(saved())).toBe('No kept file needs it')
     expect(usedLine(saved())).toBe('Last used 12 Dec 2026')
     expect(usedLine(saved({ opens: 2 }))).toBe('Last used 12 Dec 2026')
+  })
+})
+
+describe('a long list of saved passwords', () => {
+  const rows = (n: number): number[] => Array.from({ length: n }, (_, i) => i)
+  it('shows a short list whole, and never hides just one', () => {
+    expect(firstRows(rows(2), false)).toEqual({ rows: [0, 1], more: 0 })
+    expect(firstRows(rows(6), false)).toEqual({ rows: rows(6), more: 0 })
+  })
+  it('shows the first five of a longer one until asked for the rest', () => {
+    expect(firstRows(rows(26), false)).toEqual({ rows: [0, 1, 2, 3, 4], more: 21 })
+    expect(firstRows(rows(26), true)).toEqual({ rows: rows(26), more: 0 })
   })
 })
