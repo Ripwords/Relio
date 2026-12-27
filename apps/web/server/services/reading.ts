@@ -309,7 +309,9 @@ async function sendToProvider(db: Db, vault: Vault, id: string, ask: AskModel, t
       await keepCredit(tx, vault, before, { ...credit, payer: before.vendor ?? credit.payer, amountSen: before.totalSen ?? credit.amountSen, creditedOn: before.documentDate ?? credit.creditedOn }, today)
       return { year: (await lockDocument(tx, id)).year, kind, code: null, claimIds: [], unfiled: [], premiums: [], pay: null, shortfall: null }
     }
-    await updateDocument(tx, vault, id, { year: row.year, vendor, documentDate, totalSen, kind })
+    // The number that tells this paper from another like it. A later reading that finds none leaves what the last one found.
+    const reference = kind === 'receipt' ? answer.reference?.trim().slice(0, 120) || null : null
+    await updateDocument(tx, vault, id, { year: row.year, vendor, documentDate, totalSen, kind, ...(reference ? { reference } : {}) })
 
     const pay = payIn(answer)
     const kept = pay && { ...pay, period: periodOf(pay, documentDate) }

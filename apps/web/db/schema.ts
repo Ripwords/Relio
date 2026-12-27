@@ -148,6 +148,8 @@ export const documents = pgTable('documents', {
   /** Encrypted text read from the document. */
   readText: text('read_text'),
   invoiceUrl: text('invoice_url'),
+  /** The number printed on a receipt or statement that names this one paper, such as a policy or receipt number, as a reading found it. Only ever compared, to tell two papers from one kept twice. */
+  reference: text('reference'),
   /** Details a person typed or chose. A machine reading never replaces these. */
   typedFields: text('typed_fields').array().$type<TypedField[]>().notNull().default([]),
   receivedAt: at('received_at').notNull().defaultNow(),

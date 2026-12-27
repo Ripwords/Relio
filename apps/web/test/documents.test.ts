@@ -259,6 +259,51 @@ describe('the same bill kept twice', () => {
     expect((await yearView(db, person, 2026, '2026-12-25')).claims.find(c => c.id === waiting.id)?.keptTwice).toBe(pdf)
   })
 
+  describe('two statements from one insurer with the same date and total', () => {
+    const paper = { kind: 'receipt' as const, vendor: 'Contoh Life Berhad', documentDate: '2026-12-31', totalSen: RM(2400) }
+    const statement = async (name: string, over: { reference?: string } = {}): Promise<string> => {
+      const { id } = await save(name)
+      await updateDocument(db, vault, id, { ...paper, ...over })
+      return id
+    }
+    const premium = (documentId: string, code: string, amountSen: number) =>
+      addClaim(db, { personId: person, year: 2026, code, amountSen, claimant: 'self', status: 'suggested', documentIds: [documentId] })
+    const flagged = async () => (await yearView(db, person, 2026, '2026-12-31')).claims.filter(c => c.keptTwice).length
+
+    it('are two policies when their premiums are split differently: nothing is asked, and each claim confirms in one go', async () => {
+      const [first, second] = [await statement('policy one'), await statement('policy two')]
+      // Before anything is claimed from them, nothing tells them apart.
+      expect(await pairs()).toEqual({ [first]: [second], [second]: [first] })
+      const made = [
+        await premium(first, 'LIFE_INSURANCE', RM(900.1)), await premium(first, 'INSURANCE_EDU_MEDICAL', RM(1499.9)),
+        await premium(second, 'INSURANCE_EDU_MEDICAL', RM(1100.4)), await premium(second, 'INSURANCE_EDU_MEDICAL', RM(1299.6)),
+      ]
+      expect(await pairs()).toEqual({ [first]: [], [second]: [] })
+      expect(await flagged()).toBe(0)
+      for (const claim of made) await confirmClaim(db, claim.id)
+      // Confirmed claims say the same as suggested ones.
+      expect(await pairs()).toEqual({ [first]: [], [second]: [] })
+      expect((await db.select().from(claims)).map(c => c.status)).toEqual(['confirmed', 'confirmed', 'confirmed', 'confirmed'])
+    })
+
+    it('are one statement kept twice when both are split the same way, and both of its claims wait', async () => {
+      const [pdf, photo] = [await statement('from the email'), await statement('photo of the paper')]
+      const made = []
+      for (const id of [pdf, photo]) made.push(await premium(id, 'LIFE_INSURANCE', RM(900.1)), await premium(id, 'INSURANCE_EDU_MEDICAL', RM(1499.9)))
+      expect(await pairs()).toEqual({ [pdf]: [photo], [photo]: [pdf] })
+      expect(await flagged()).toBe(4)
+      await expect(confirmClaim(db, made[0]?.id ?? '')).rejects.toMatchObject({ statusCode: 409 })
+    })
+
+    it('are two papers when each prints its own number, and one paper when the number is the same or only one was read', async () => {
+      const [first, second, unread] = [await statement('policy one', { reference: 'CL-550012' }), await statement('policy two', { reference: 'CL-550047' }), await statement('photo')]
+      const found = await pairs()
+      expect([found[first], found[second], [...found[unread] ?? []].sort()]).toEqual([[unread], [unread], [first, second].sort()])
+      await updateDocument(db, vault, second, { reference: 'cl 550012' })
+      expect(Object.values(await pairs()).map(copies => copies.length)).toEqual([2, 2, 2])
+    })
+  })
+
   it('compares a copy filed under another year too: the list, the year and confirming all say the same', async () => {
     const [pdf, photo] = [(await save('december bill, from the email', 2025)).id, (await save('its photo, added in january', 2026)).id]
     for (const id of [pdf, photo]) await updateDocument(db, vault, id, { kind: 'receipt', vendor: 'Telco Mobile Sdn Bhd', documentDate: '2025-12-30', totalSen: RM(25) })

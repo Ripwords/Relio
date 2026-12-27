@@ -50,7 +50,7 @@ async function scanPdf(shade: number): Promise<Buffer> {
 
 const pay = { employer: 'Contoso Sdn Bhd', employerTaxNo: null, employerEpfNo: null, form: 'payslip', period: '2026-03', year: '2026', gross: '7000.00', basic: '7000.00', pcb: '317.50', epf: '770.00', socso: '41.65' } as const
 const answer = (over: Partial<ModelAnswer> = {}): ModelAnswer =>
-  ({ kind: 'income', vendor: 'Contoso Sdn Bhd', date: '2026-03-31', total: '5870.85', currency: 'MYR', reliefCode: null, premiums: [], pay, credit: null, ...over })
+  ({ kind: 'income', vendor: 'Contoso Sdn Bhd', date: '2026-03-31', total: '5870.85', currency: 'MYR', reference: null, reliefCode: null, premiums: [], pay, credit: null, ...over })
 const says = (over: Partial<ModelAnswer> = {}): AskModel => async () => answer(over)
 const fails = (error: unknown): AskModel => async () => { throw error }
 
