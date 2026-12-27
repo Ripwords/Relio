@@ -6,6 +6,10 @@ const { view, today, later } = defineProps<{ view: YearView, today: string, /** 
 defineEmits<{ open: [year: number] }>()
 const steps = computed(() => cycleSteps(view, today).map(step => ({ step, when: stepWhen(step), ...stepText(step, view) })))
 const over = computed(() => today > lastSpendingDay(view.year))
+const all = ref(false)
+// Keep the nearest date and anything in the next month visible, including overdue returns.
+const upcoming = computed(() => steps.value.filter(({ step }, i) => !i || step.days <= 30))
+const more = computed(() => steps.value.length > upcoming.value.length)
 </script>
 
 <template>
@@ -16,7 +20,7 @@ const over = computed(() => today > lastSpendingDay(view.year))
       <UButton v-if="later" :label="`Open ${later}`" color="neutral" variant="link" class="mt-1 px-0" @click="$emit('open', later)" />
     </template>
     <ol v-else-if="steps.length" class="mt-2 divide-y divide-default">
-      <li v-for="({ step, when, label, note }, i) in steps" :key="step.key" class="grid grid-cols-[5.25rem_minmax(0,1fr)] items-baseline gap-x-3 py-2.5 first:pt-1 last:pb-0">
+      <li v-for="({ step, when, label, note }, i) in all ? steps : upcoming" :key="step.key" class="grid grid-cols-[5.25rem_minmax(0,1fr)] items-baseline gap-x-3 py-2.5 first:pt-1 last:pb-0">
         <span class="tabular-nums" :class="step.key === 'late' ? 'font-semibold text-warning' : i === 0 ? 'text-lg font-semibold text-highlighted' : 'text-muted'">{{ when }}</span>
         <span class="min-w-0">
           <span class="block" :class="i === 0 ? 'font-medium text-highlighted' : 'text-default'">{{ label }}</span>
@@ -32,5 +36,6 @@ const over = computed(() => today > lastSpendingDay(view.year))
       </li>
     </ol>
     <p v-else class="mt-1 text-muted">No date is coming up for {{ view.year }}.</p>
+    <UButton v-if="more" :label="all ? 'Show fewer dates' : 'Show all dates'" :trailing-icon="all ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" :aria-expanded="all" variant="link" class="mt-1 px-0" @click="all = !all" />
   </section>
 </template>
