@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { z as z4 } from 'zod/v4'
-import { NUMBER, hasFigure, plain, quoteProblem, showFigure, toSen, type Unit } from './figures'
+import { figuresIn, hasFigure, passagesOf, plain, quoteProblem, showFigure, sourceOf, toSen, type Source, type Unit } from './figures'
 import { findRelief, flattenReliefs, offCodes } from './find'
 import {
   bandsSchema, claimants, donationsSchema, educationLevels, factKeys, maritalStatuses, rebatesSchema, reliefValueSchema, ruleSetSchema,
@@ -383,8 +383,7 @@ const isDate = (value: string): boolean => z.string().date().safeParse(value).su
 /** The first figure in new wording that neither the quote nor the old wording has. */
 function strayFigure(text: string, quoted: string, old: string): string | null {
   const allowed = [plain(quoted), plain(old)]
-  for (const [found, rm, whole = '', decimals = '', million, percent] of plain(text).matchAll(NUMBER)) {
-    const value = Number((Number(whole.replaceAll(',', '') + decimals) * (million ? 1_000_000 : 1)).toFixed(2))
+  for (const { text: found, value, rm, million, percent } of figuresIn(plain(text))) {
     const known = allowed.some(from => percent
       ? hasFigure(from, value, 'percent')
       : rm || million ? hasFigure(from, value, 'rm') : hasCount(from, value) || hasFigure(from, value, 'rm'))
@@ -409,14 +408,54 @@ const ALL_PARTS: (keyof Proposal)[] = [...RELIEF_PARTS, 'rates', 'rebates', 'don
 const REBATE_KEYS = { self: 'selfSen', spouse: 'spouseSen', incomeLimit: 'chargeableLimitSen' } as const
 const CHECK = 'Check this yourself:'
 
+// ---- Which relief a quote is about
+
+/** Words that say nothing about which relief is meant. */
+const SMALL = new Set([
+  'the', 'and', 'or', 'for', 'to', 'of', 'in', 'a', 'an', 'as', 'is', 'are', 'be', 'was', 'were', 'will', 'has', 'have', 'you', 'your', 'it', 'its', 'on', 'at', 'by',
+  'up', 'per', 'with', 'from', 'that', 'this', 'which', 'who', 'not', 'any', 'all', 'each', 'only', 'also', 'than', 'more', 'less', 'rm', 'relief', 'own',
+])
+/** So "expenses" meets "expense", and "disabled" meets "disable". */
+function stem(word: string): string {
+  let w = word.length > 3 && !word.endsWith('ss') ? word.replace(/s$/, '') : word
+  if (w.length > 5) w = w.replace(/(?:ing|ed)$/, '')
+  return w.length > 4 ? w.replace(/e$/, '') : w
+}
+const wordsIn = (text: string): string[] =>
+  [...new Set((text.toLowerCase().match(/\p{L}+|\d[\d,.]*\d|\d/gu) ?? []).filter(w => !SMALL.has(w)).map(stem))]
+/** The amounts of a limit, in ringgit. */
+const amountsOf = (cap: Cap): number[] => (cap.kind === 'byPropertyPrice' ? cap.tiers.map(t => t.sen) : [cap.sen]).map(sen => sen / 100)
+
+const FROM = /(?:\bfrom|\bdaripada)\s*$/i
+const TO = /^\s*(?:\([^)]*\)\s*)?(?:to|kepada|->|→)\s*$/i
+/** In "from 8,000 to 9,000", the figures a change to `value` starts from: 8,000 for 9,000. */
+function startsOf(passage: string, value: number): number[] {
+  const all = figuresIn(passage)
+  return all.flatMap((f, i) => {
+    const next = all[i + 1]
+    return next?.value === value && FROM.test(passage.slice(0, f.at)) && TO.test(passage.slice(f.end, next.at)) ? [f.value] : []
+  })
+}
+/** The same words give `value` only as what a figure was, never as what it becomes. */
+function isOldFigure(passage: string, value: number): boolean {
+  const all = figuresIn(passage)
+  const found = all.filter(f => !f.percent && !f.year && f.value === value)
+  return found.length > 0 && found.every((f) => {
+    const next = all[all.indexOf(f) + 1]
+    return next !== undefined && FROM.test(passage.slice(0, f.at)) && TO.test(passage.slice(f.end, next.at))
+  })
+}
+
+const NOT_ABOUT = 'The quoted words do not show that this is about this relief.'
+
 /** Works out the new value of one target and collects the quotes that carry it. */
 class Reader {
   readonly quotes: string[] = []
-  constructor(private readonly document: string) {}
+  constructor(private readonly source: Source, private readonly rules: RuleSet) {}
 
   /** The plain form of a quote that is really in the text. */
   quote(words: string): string {
-    const problem = quoteProblem(words, this.document)
+    const problem = quoteProblem(words, this.source.text)
     if (problem) throw new Refusal(problem)
     if (!this.quotes.includes(words)) this.quotes.push(words)
     return plain(words)
@@ -424,6 +463,44 @@ class Reader {
 
   figure(words: string, value: number, unit: Unit): void {
     refuseIf(!hasFigure(this.quote(words), value, unit), `The figure ${showFigure(unit, value)} is not in the quoted words.`)
+  }
+
+  /**
+   * Whether one row or sentence is about this relief and no other. It is when it gives the amount the relief has now and
+   * fits its name better than that of any other relief with the same amount, or when it holds its whole name and no word
+   * of another relief's.
+   */
+  private isAbout(passage: string, relief: ReliefValue, now: number[]): boolean {
+    const words = new Set(wordsIn(passage))
+    const name = wordsIn(relief.name)
+    const own = new Set([...name, ...wordsIn(relief.code.replaceAll('_', ' '))])
+    const others = flattenReliefs(this.rules.reliefs).filter(r => r.code !== relief.code)
+    const fit = (of: string[]): number => of.filter(w => words.has(w)).length / Math.max(1, of.length)
+    // A word of the code alone is the weakest fit there is.
+    const mine = fit(name) || ([...own].some(w => words.has(w)) ? Number.EPSILON : 0)
+    const given = now.filter(amount => hasFigure(passage, amount, 'rm'))
+    const rivals = others.filter(o => amountsOf(o.cap).some(a => given.includes(a)))
+    if (given.length && mine > 0 && rivals.every(o => fit(wordsIn(o.name)) < mine)) return true
+    return name.length > 0 && name.every(w => words.has(w)) && !others.some(o => wordsIn(o.name).some(w => !own.has(w) && words.has(w)))
+  }
+
+  /** A new limit for a relief that is in the rules, which has the amounts `now`. */
+  limit(words: string, value: number, relief: ReliefValue | null, now: number[]): void {
+    this.figure(words, value, 'rm')
+    if (!relief) return
+    const passages = passagesOf(plain(words), this.source).filter(p => hasFigure(p, value, 'rm'))
+    const news = passages.filter(p => !isOldFigure(p, value))
+    refuseIf(!news.length, `The figure ${showFigure('rm', value)} is given by the quoted words as the one before the change, not after it.`)
+    // Words that change another figure are about another relief, or about this one as it no longer is.
+    const fitting = news.filter(p => startsOf(p, value).every(start => now.includes(start)))
+    const [start] = news.flatMap(p => startsOf(p, value))
+    refuseIf(!fitting.length && start !== undefined, `The quoted words change a figure of ${showFigure('rm', start ?? 0)}, which is not what this relief has now.`)
+    refuseIf(!fitting.some(p => this.isAbout(p, relief, now)), NOT_ABOUT)
+  }
+
+  /** Words that end a relief. */
+  ends(words: string, relief: ReliefValue): void {
+    refuseIf(!passagesOf(this.quote(words), this.source).some(p => this.isAbout(p, relief, amountsOf(relief.cap))), NOT_ABOUT)
   }
 
   /** "Above 35,000" is also printed as "from 35,001". */
@@ -475,7 +552,9 @@ function newBands(read: Reader, bands: RuleSet['bands'], rates: Proposal['rates'
   return [...next].map(([fromSen, rateBp]) => ({ fromSen, rateBp })).sort((a, b) => a.fromSen - b.fromSen)
 }
 
-function newCap(read: Reader, old: Cap | null, limits: Proposal['limits']): Cap {
+/** `relief` is the one whose limit this is, or null for a new one. */
+function newCap(read: Reader, relief: ReliefValue | null, limits: Proposal['limits']): Cap {
+  const old = relief?.cap ?? null
   const [first] = limits
   if (!first) {
     if (!old) throw new Refusal('A new relief needs one limit.')
@@ -488,7 +567,7 @@ function newCap(read: Reader, old: Cap | null, limits: Proposal['limits']): Cap 
     refuseIf(limits.length > 1 || first.homeUpTo !== null, 'This relief has only one limit.')
     const sen = toSen(first.amount)
     if (old && 'sen' in old && old.sen === sen) return old
-    read.figure(first.quote, first.amount, 'rm')
+    read.limit(first.quote, first.amount, relief, old ? amountsOf(old) : [])
     return { kind, sen }
   }
   const tiers = new Map(old?.kind === 'byPropertyPrice' ? old.tiers.map(t => [t.maxPriceSen, t.sen]) : [])
@@ -497,7 +576,7 @@ function newCap(read: Reader, old: Cap | null, limits: Proposal['limits']): Cap 
     const before = tiers.get(toSen(homeUpTo))
     if (before === toSen(amount)) continue
     if (before === undefined) read.figure(words, homeUpTo, 'rm')
-    read.figure(words, amount, 'rm')
+    read.limit(words, amount, relief, before === undefined ? [] : [before / 100])
     tiers.set(toSen(homeUpTo), toSen(amount))
   }
   return { kind, tiers: [...tiers].map(([maxPriceSen, sen]) => ({ maxPriceSen, sen })).sort((a, b) => a.maxPriceSen - b.maxPriceSen) }
@@ -543,7 +622,7 @@ function newEligibility(read: Reader, old: Predicate | undefined, { claimants: w
 
 function newRelief(read: Reader, old: ReliefValue | null, code: string, proposal: Proposal): ReliefValue {
   once(proposal.wording.map(w => w.part))
-  const cap = newCap(read, old?.cap ?? null, proposal.limits)
+  const cap = newCap(read, old, proposal.limits)
   const perChild = !old && cap.kind === 'perDependent'
   const text: Partial<Record<'name' | 'covers' | 'notes', string>> = { name: old?.name, covers: old?.covers, notes: old?.notes }
   for (const { part, text: next, quote: words } of proposal.wording) {
@@ -584,10 +663,10 @@ function shapeProblem(proposal: Proposal): string | null {
 }
 
 /** Null when nothing would change. */
-function draftFrom(rules: RuleSet, shipped: RuleSet, proposal: Proposal, document: string, taken: Set<string>): EditDraft | null {
+function draftFrom(rules: RuleSet, shipped: RuleSet, proposal: Proposal, source: Source, taken: Set<string>): EditDraft | null {
   const problem = shapeProblem(proposal)
   if (problem) throw new Refusal(problem)
-  const read = new Reader(document)
+  const read = new Reader(source, rules)
   const { action, parent } = proposal
   const name = proposal.wording.find(w => w.part === 'name')?.text.trim() ?? ''
   const target = action === 'add' ? ownCode(name, taken) : proposal.code ?? ''
@@ -605,7 +684,7 @@ function draftFrom(rules: RuleSet, shipped: RuleSet, proposal: Proposal, documen
     refuseIf(!isRelief(target), 'Only a relief can be switched off.')
     if (isOff) return null
     if (!proposal.offQuote) throw new Refusal('It does not quote the words that end this relief.')
-    read.quote(proposal.offQuote)
+    if (old && 'code' in old) read.ends(proposal.offQuote, old)
     return { ...draft, value: null }
   }
   refuseIf(isOff, 'This relief is switched off. Switch it on first.')
@@ -644,12 +723,12 @@ function draftFrom(rules: RuleSet, shipped: RuleSet, proposal: Proposal, documen
  */
 export function checkProposals(rules: RuleSet, proposals: readonly Proposal[], text: string, shipped: RuleSet = rules): CheckedProposals {
   const result: CheckedProposals = { accepted: [], refused: [], unchanged: [] }
-  const document = plain(text)
+  const source = sourceOf(text)
   const taken = new Set([rules, shipped].flatMap(r => flattenReliefs(r.reliefs)).map(r => r.code))
   const seen = new Set<string>()
   for (const proposal of proposals) {
     const drafted = attempt(() => {
-      const draft = draftFrom(rules, shipped, proposal, document, taken)
+      const draft = draftFrom(rules, shipped, proposal, source, taken)
       refuseIf(draft && seen.has(draft.target), 'Another proposal changes the same rule.')
       return draft
     })
