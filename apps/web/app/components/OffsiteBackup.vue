@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { JobView } from '~~/shared/jobs'
 import { OFFSITE_GUIDE, OFFSITE_NAMES, notSetUp, offsiteKept, offsiteLine, s3Problems, type OffsiteProvider, type S3Form } from '../../shared/offsite'
 
 /**
@@ -7,6 +8,7 @@ import { OFFSITE_GUIDE, OFFSITE_NAMES, notSetUp, offsiteKept, offsiteLine, s3Pro
  */
 const { data: settings, refresh } = await useFetch('/api/settings', { key: 'settings' })
 const { act, busy } = useAct()
+const jobs = useJobs()
 const confirm = useConfirm()
 const toast = useToast()
 const offsite = computed(() => settings.value?.offsite)
@@ -113,7 +115,7 @@ function back(): void {
 /** Set by "Send a test file", so that a good answer is said once. A failed one has its own line. */
 const testAsked = ref(false)
 async function sendTest(checking = false): Promise<void> {
-  if (await act(() => send('/api/offsite/test', 'POST'))) testAsked.value = checking
+  if (await act(async () => { jobs.quiet(await send<JobView>('/api/offsite/test', 'POST')) })) testAsked.value = checking
 }
 watch(() => offsite.value?.destination?.test.state, (state, before) => {
   if (before !== 'waiting' || !testAsked.value) return

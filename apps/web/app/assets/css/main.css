@@ -38,7 +38,9 @@
   --row-gap: 0.5rem;
   --header-height: 3.75rem;
   --page-top: 1.25rem;
-  --nav-height: calc(3.5625rem + env(safe-area-inset-bottom));
+  /* The bottom bar of a phone, and with it the line that says what Relio is going on with. */
+  --nav-base: calc(3.5625rem + env(safe-area-inset-bottom));
+  --nav-height: calc(var(--nav-base) + var(--jobs-height, 0px));
 }
 .dark {
   --canvas: #111113;
@@ -106,7 +108,7 @@
   }
 }
 @media (min-width: 40rem) {
-  :root { --nav-height: 0px; --page-top: 2rem; }
+  :root { --nav-base: 0px; --page-top: 2rem; }
   .app-shell { padding-bottom: 2rem; }
   main h1 { font-size: var(--text-3xl); }
 }

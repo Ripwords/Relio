@@ -6,20 +6,23 @@ import type { MailLookupAsk } from '~/composables/useMailLookup'
 /** Looks in the person's own mailboxes for something Relio did not pick up, and keeps what they tick. Nothing here goes to an AI service. */
 const ask = defineProps<MailLookupAsk>()
 const emit = defineEmits<{ close: [] }>()
-const { keepFound, busy } = useEmailDecisions()
+const { keepFound, busy, progress } = useEmailDecisions()
+const { run } = useJobs()
 
 /** A job's months, until the person chooses to search in their own words. */
 const job = ref(ask.job)
 const text = ref(ask.text ?? '')
 const month = ref(ask.month ?? '')
-const looked = ref<Looked>()
+const looked = ref<Looked | undefined>(ask.found?.looked)
+/** The months a search that ran earlier was for. They are payslips, and are kept as such. */
+const months = ask.found?.months ?? null
 const problem = ref<string>()
 const looking = ref(false)
-const ticked = ref(new Set<string>())
+const ticked = ref(ask.found ? preTicked(ask.found.looked.hits) : new Set<string>())
 const offers = ref<PickOffer[]>()
 let latest = 0
 
-const title = computed(() => job.value ? `Payslips for ${monthsLine(job.value.months)}` : 'Look for an email')
+const title = computed(() => job.value ? `Payslips for ${monthsLine(job.value.months)}` : months ? `Payslips for ${monthsLine(months)}` : 'Look for an email')
 const about = computed(() => job.value ? `${job.value.name ? `${job.value.name}. ` : ''}Searching your mailboxes by the payslips already kept.` : 'Searches every folder of your mailboxes. Nothing goes to an AI service.')
 const hits = computed(() => looked.value?.hits ?? [])
 const chosen = computed(() => keepable(hits.value).filter(h => ticked.value.has(hitKey(h))))
@@ -29,7 +32,7 @@ const links = computed(() => onlyMailLinks(text.value))
 /** Whether the list on screen came from links: each row then says which mailbox it is in. */
 const byLink = ref(false)
 const missed = computed(() => looked.value ? missLines(looked.value.misses) : [])
-const manyMonths = computed(() => (job.value?.months.length ?? 0) > 1)
+const manyMonths = computed(() => (job.value?.months.length ?? months?.length ?? 0) > 1)
 
 async function look(): Promise<void> {
   if (!job.value && !text.value.trim()) return
@@ -40,7 +43,7 @@ async function look(): Promise<void> {
   try {
     const body = job.value ? { person: ask.personId, job: job.value.id, months: job.value.months } : { person: ask.personId, text: text.value.trim(), month: links.value ? null : month.value || null }
     const pasted = !job.value && links.value
-    const result = await send<Looked>('/api/emails/search', 'POST', body)
+    const result = await run<Looked>('/api/emails/search', body)
     if (mine !== latest) return
     byLink.value = pasted
     looked.value = result
@@ -57,12 +60,12 @@ function ownWords(): void {
 }
 async function keep(): Promise<void> {
   const refs: FoundRef[] = chosen.value.map(h => h.ref)
-  const offered = await keepFound(ask.personId, refs, job.value !== undefined)
+  const offered = await keepFound(ask.personId, refs, job.value !== undefined || months !== null)
   if (offered === null) return
   if (offered.length) offers.value = offered
   else emit('close')
 }
-onMounted(() => { if (job.value || text.value.trim()) void look() })
+onMounted(() => { if (!ask.found && (job.value || text.value.trim())) void look() })
 </script>
 
 <template>
@@ -82,7 +85,7 @@ onMounted(() => { if (job.value || text.value.trim()) void look() })
           <MailPicks :offers="offers" @done="emit('close')" />
         </div>
 
-        <div v-else-if="looking" class="space-y-3" role="status" aria-label="Looking in your mailboxes"><p class="text-sm text-muted">Looking in your mailboxes</p><USkeleton class="h-12 w-full" /><USkeleton class="h-12 w-full" /></div>
+        <div v-else-if="looking" class="space-y-3" role="status" aria-label="Looking in your mailboxes"><p class="text-sm text-muted">Looking in your mailboxes. You can leave this page. Relio keeps going.</p><USkeleton class="h-12 w-full" /><USkeleton class="h-12 w-full" /></div>
         <div v-else-if="problem" class="space-y-3">
           <p class="text-muted">{{ problem }}</p>
           <UButton label="Try again" color="neutral" variant="outline" @click="look" />
@@ -120,10 +123,10 @@ onMounted(() => { if (job.value || text.value.trim()) void look() })
       </div>
     </template>
     <template v-if="!offers && looked && hits.length && !looking" #footer>
-      <p class="min-w-0 text-sm text-muted">Looked in {{ where }}.</p>
-      <div class="flex gap-2">
+      <p class="min-w-0 text-sm text-muted">{{ progress ? 'You can leave this page. Relio keeps going.' : `Looked in ${where}.` }}</p>
+      <div class="ml-auto flex gap-2">
         <UButton v-if="job" label="Search in my own words" color="neutral" variant="ghost" :disabled="busy" @click="ownWords" />
-        <UButton :label="`Keep ${chosen.length}`" :disabled="!chosen.length" :loading="busy" @click="keep" />
+        <UButton :label="progress ?? `Keep ${chosen.length}`" :disabled="!chosen.length" :loading="busy" @click="keep" />
       </div>
     </template>
     <template v-else-if="offers" #footer>

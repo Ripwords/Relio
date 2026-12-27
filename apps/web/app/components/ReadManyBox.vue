@@ -15,7 +15,10 @@ const emit = defineEmits<{ read: [], stop: [] }>()
 <template>
   <div class="notice">
     <div v-if="progress" class="flex items-center justify-between gap-3">
-      <p role="status" class="min-w-0 text-highlighted">{{ stopping ? `Stopping after ${progress.at} of ${progress.of}` : `Reading ${progress.at} of ${progress.of}` }}</p>
+      <div class="min-w-0">
+        <p role="status" class="text-highlighted">{{ stopping ? `Stopping after ${progress.at} of ${progress.of}` : `Reading ${progress.at} of ${progress.of}` }}</p>
+        <p class="text-sm text-muted">You can leave this page. Relio keeps going.</p>
+      </div>
       <UButton label="Stop" color="neutral" variant="outline" class="shrink-0" :disabled="stopping" @click="emit('stop')" />
     </div>
     <div v-else class="flex flex-col items-start gap-2">

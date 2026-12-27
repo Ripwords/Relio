@@ -15,6 +15,7 @@ const route = useRoute()
 const { person } = await useScope()
 const updated = useNewVersion()
 const reload = (): void => { window.location.reload() }
+useJobsWatch(() => !!person.value)
 </script>
 
 <template>
@@ -39,6 +40,7 @@ const reload = (): void => { window.location.reload() }
           <UIcon name="i-lucide-settings" class="size-5" />
         </NuxtLink>
       </div>
+      <JobsBar place="top" />
     </header>
     <div v-if="updated" class="border-b border-default bg-elevated" role="status">
       <div class="page-width flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
@@ -49,6 +51,7 @@ const reload = (): void => { window.location.reload() }
     <main class="page-width">
       <slot />
     </main>
+    <JobsBar v-if="person" place="bottom" />
     <nav v-if="person" class="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-default bg-default pb-[env(safe-area-inset-bottom)] sm:hidden" aria-label="Main">
       <NuxtLink v-for="place in mobile" :key="place.to" :to="place.to" class="nav-link flex min-h-14 flex-col gap-0.5 px-0">
         <UIcon :name="place.icon" class="size-5" :class="{ 'text-primary': place === add }" />{{ place.label }}

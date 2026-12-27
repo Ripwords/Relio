@@ -1,4 +1,2 @@
-export default defineEventHandler((event) => {
-  checkMailSoon(idOf(event))
-  return { ok: true }
-})
+/** Starts a check of one mailbox and answers at once. */
+export default defineEventHandler(event => checkMailSoon(idOf(event)))

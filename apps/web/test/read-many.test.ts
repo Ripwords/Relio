@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GIVE_UP_AFTER, SORT_AT_LEAST, documentsToSort, failureOf, noneRead, outcomeOf, payslipsToRead, readSummary, sendsNext, sortedAs, tally, type ReadTally } from '../app/utils/read-many'
+import { GIVE_UP_AFTER, SORT_AT_LEAST, documentsToSort, noneRead, outcomeOf, payslipsToRead, sendsNext, sortedAs, tally, type ReadTally } from '../app/utils/read-many'
 import type { DocumentItem } from '../server/services/documents'
 import { roleOf } from '../shared/records'
 
@@ -46,11 +46,6 @@ describe('how one reading went', () => {
     expect(outcomeOf({ pay: null })).toBe('empty')
   })
 
-  it('tells a locked file from any other failure', () => {
-    expect(failureOf(423)).toBe('locked')
-    expect([failureOf(502), failureOf(409), failureOf(undefined)]).toEqual(['failed', 'failed', 'failed'])
-  })
-
   it('adds each one up, and notes a document that moved to another year', () => {
     let t = tally(none, 'read', false)
     t = tally(t, 'read', true)
@@ -67,36 +62,16 @@ describe('how one reading went', () => {
 })
 
 describe('whether the next document is sent', () => {
-  const going = { stopped: false, left: false, failures: 0 }
+  const going = { stopped: false, failures: 0 }
 
-  it('sends it while the page is open, nobody pressed Stop and the service answers', () => {
+  it('sends it while nobody pressed Stop and the service answers', () => {
     expect(sendsNext(going)).toBe(true)
     expect(sendsNext({ ...going, failures: GIVE_UP_AFTER - 1 })).toBe(true)
-  })
-
-  it('sends nothing more once the person has left the page, where the progress and the Stop button were', () => {
-    expect(sendsNext({ ...going, left: true })).toBe(false)
   })
 
   it('sends nothing more after Stop, or after failures in a row', () => {
     expect(sendsNext({ ...going, stopped: true })).toBe(false)
     expect(sendsNext({ ...going, failures: GIVE_UP_AFTER })).toBe(false)
-  })
-})
-
-describe('the one summary at the end', () => {
-  it('says how many were read, and what to do about each one that was not', () => {
-    expect(readSummary({ ...none, read: 8, locked: 1 })).toBe('8 read. 1 needs its password: open it to type it.')
-    expect(readSummary({ ...none, read: 9 })).toBe('9 read.')
-    expect(readSummary({ ...none, read: 5, locked: 2, failed: 1, empty: 1 }))
-      .toBe('5 read. 2 need their passwords: open each one to type it. 1 had no pay figures on it. 1 could not be read: press the button to try again.')
-    expect(readSummary({ ...none, failed: 2, empty: 3 })).toBe('None read. 3 had no pay figures on them. 2 could not be read: press the button to try again.')
-  })
-
-  it('says how many are left when it was stopped, and when some moved to another year', () => {
-    expect(readSummary({ ...none, read: 3, left: 6 })).toBe('3 read. Stopped with 6 left.')
-    expect(readSummary({ ...none, read: 3, moved: 2 })).toBe('3 read. 2 were for another year and are in its records now.')
-    expect(readSummary({ ...none, read: 1, moved: 1 })).toBe('1 read. It was for another year and is in its records now.')
   })
 })
 
@@ -144,27 +119,5 @@ describe('what a document turned out to be', () => {
     t = tally(t, 'read', false, sortedAs({ kind: 'other', claimIds: [] }))
     t = tally(t, 'locked', false)
     expect(t).toEqual({ ...none, read: 5, locked: 1, moved: 1, claims: 3, payslips: 1, unclaimed: 1 })
-  })
-})
-
-describe('the one summary after reading documents', () => {
-  it('says what they turned out to be, and what still needs the person', () => {
-    expect(readSummary({ ...none, read: 6, claims: 3, payslips: 1, locked: 1 }, 'documents'))
-      .toBe('6 read: 3 claims to confirm, 1 payslip. 1 needs its password: open it to type it.')
-    expect(readSummary({ ...none, read: 4, claims: 1, payslips: 2, unclaimed: 1 }, 'documents'))
-      .toBe('4 read: 1 claim to confirm, 2 payslips, 1 receipt with no relief found.')
-    expect(readSummary({ ...none, read: 3, unclaimed: 3 }, 'documents')).toBe('3 read: 3 receipts with no relief found.')
-  })
-
-  it('is short when there is nothing to add, and says what failed or was left', () => {
-    expect(readSummary({ ...none, read: 2 }, 'documents')).toBe('2 read.')
-    expect(readSummary({ ...none, failed: 2 }, 'documents')).toBe('None read. 2 could not be read: press the button to try again.')
-    expect(readSummary({ ...none, read: 1, claims: 1, left: 4 }, 'documents')).toBe('1 read: 1 claim to confirm. Stopped with 4 left.')
-    expect(readSummary({ ...none, read: 2, moved: 1, payslips: 1 }, 'documents')).toBe('2 read: 1 payslip. 1 was for another year and is in its records now.')
-  })
-
-  it('leaves the payslip summary as it was', () => {
-    expect(readSummary({ ...none, read: 8, locked: 1 })).toBe(readSummary({ ...none, read: 8, locked: 1 }, 'payslips'))
-    expect(readSummary({ ...none, read: 8, claims: 2, payslips: 8 })).toBe('8 read.')
   })
 })

@@ -64,7 +64,8 @@ export interface Looked {
   misses: Misses
 }
 
-export interface LookDeps { withMail: WithMail, today: string }
+/** `stop` is asked before each folder: true ends the search there, with what was found so far. */
+export interface LookDeps { withMail: WithMail, today: string, stop?: () => Promise<boolean> }
 
 /** No more than this many emails are shown, and each way of asking a folder brings at most a few. */
 export const MOST_FOUND = 50
@@ -76,7 +77,7 @@ interface Ask { period: string | null, queries: MailQuery[], match: (mail: MailS
 /** What to ask one mailbox. Nothing leaves the mailbox out. */
 type Plan = (box: Box, gmail: boolean) => Ask[]
 
-async function look(db: Db, secret: string, personId: string, plan: Plan, { withMail }: LookDeps): Promise<Looked> {
+async function look(db: Db, secret: string, personId: string, plan: Plan, { withMail, stop }: LookDeps): Promise<Looked> {
   const boxes = await db.select().from(mailboxes).where(eq(mailboxes.personId, personId)).orderBy(asc(mailboxes.createdAt), asc(mailboxes.id))
   const result: Looked = { hits: [], folders: 0, mailboxes: 0, more: false, stuck: [], misses: { noId: 0, noMailbox: 0, notFound: 0 } }
   const seen = new Map<string, Hit & { rank: number }>()
@@ -97,7 +98,7 @@ async function look(db: Db, secret: string, personId: string, plan: Plan, { with
         for (const { period, queries, match, only } of asks) {
           for (const query of queries) {
             for (const folder of only ? [only] : every) {
-              if (Date.now() > until || seen.size >= MOST_FOUND * 2) {
+              if (Date.now() > until || seen.size >= MOST_FOUND * 2 || (stop && await stop())) {
                 result.more = true
                 return
               }
@@ -176,6 +177,13 @@ export async function lookForPayslips(db: Db, secret: string, personId: string, 
   })), deps)
 }
 
+/** Refuses what is too short to look for, before any mailbox is asked. */
+export function checkAsked(input: string): void {
+  const links = askedIn(input)
+  const [only] = links
+  if (links.length === 1 && only?.kind === 'words' && only.words.length < 2) throw refuse('Type a sender, a subject or a word from the email.')
+}
+
 const anything = (): Match => ({ likely: false, rank: 0, fits: true })
 
 /**
@@ -184,9 +192,8 @@ const anything = (): Match => ({ likely: false, rank: 0, fits: true })
  * number of other webmail. Several links are followed together. A link is read for what it holds and never opened.
  */
 export async function lookForMail(db: Db, secret: string, personId: string, input: string, month: string | null, deps: LookDeps): Promise<Looked> {
+  checkAsked(input)
   const links = askedIn(input).slice(0, MOST_FOUND)
-  const [only] = links
-  if (links.length === 1 && only?.kind === 'words' && only.words.length < 2) throw refuse('Type a sender, a subject or a word from the email.')
   const others = (await db.select({ id: mailboxes.id, host: mailboxes.host }).from(mailboxes).where(eq(mailboxes.personId, personId))).filter(b => !isGoogle(b.host))
   /** The links a mailbox was asked about, and the ones some mailbox has. The first mailbox that has one is where it is kept from. */
   const tried = new Set<number>()
@@ -244,21 +251,22 @@ export type FoundKept = KeepResult & {
   offers: PickOffer[]
 }
 
+/** What is known of an email a search found, from before it is kept: enough to offer picking its sender up from now on. */
+export interface FoundHead { mailboxId: string, address: string, from: string, subject: string, what: MailWhat, /** Nothing about it says tax, and it is not money received. */ missed: boolean }
+export interface FoundReady { ids: string[], heads: Record<string, FoundHead>, already: number, gone: number }
+
 /**
- * Keeps emails a search found, the way emails from the list are kept. One that was set aside before is kept after all,
- * and one whose files are in Records already is left as it is. `pay` says they were looked for as payslips.
+ * Puts emails a search found on the list to be kept, the way the hourly check lists them. One that was set aside before goes back
+ * on it, and one whose files are in Records already is left as it is. `pay` says they were looked for as payslips.
  */
-export async function keepFound(db: Db, vault: Vault, personId: string, refs: FoundRef[], pay: boolean, deps: KeepDeps): Promise<FoundKept> {
+export async function listFound(db: Db, secret: string, personId: string, refs: FoundRef[], pay: boolean, withMail: WithMail): Promise<FoundReady> {
   const boxes = await db.select().from(mailboxes).where(eq(mailboxes.personId, personId))
-  const ids: string[] = []
-  const heads = new Map<string, { box: Box, mail: MailSummary, what: MailWhat }>()
-  let already = 0
-  let gone = 0
+  const ready: FoundReady = { ids: [], heads: {}, already: 0, gone: 0 }
   for (const [mailboxId, own] of Map.groupBy(refs, r => r.mailboxId)) {
     const box = found(boxes.find(b => b.id === mailboxId), 'mailbox')
     let mails: (MailSummary | null)[]
     try {
-      mails = await deps.withMail({ host: box.host, address: box.address, password: decryptText(box.encryptedPassword, vault.key) }, async (mail) => {
+      mails = await withMail({ host: box.host, address: box.address, password: decryptText(box.encryptedPassword, secret) }, async (mail) => {
         const fetched: (MailSummary | null)[] = []
         for (const ref of own) {
           const { uidValidity, messages } = await mail.find(ref.folder, { uid: ref.uid }, 1)
@@ -273,7 +281,7 @@ export async function keepFound(db: Db, vault: Vault, personId: string, refs: Fo
     for (const [i, ref] of own.entries()) {
       const mail = mails[i]
       if (!mail) {
-        gone++
+        ready.gone++
         continue
       }
       const messageKey = keyOf(box, ref.folder, ref.uidValidity, mail)
@@ -283,10 +291,10 @@ export async function keepFound(db: Db, vault: Vault, personId: string, refs: Fo
         folder: ref.folder, uid: mail.uid, uidValidity: ref.uidValidity, messageId: mail.messageId, from: mail.from.slice(0, 300), subject: mail.subject.slice(0, 300),
         what, vendor: null, totalSen: null, reliefCode: null, files: mail.attachments.length, locked: false,
       }
-      const content = encryptText(JSON.stringify(find), vault.key)
+      const content = encryptText(JSON.stringify(find), secret)
       const [row] = await db.select().from(mailFinds).where(and(eq(mailFinds.personId, personId), eq(mailFinds.messageKey, messageKey)))
       if (row && (row.status === 'kept' || row.status === 'reading')) {
-        already++
+        ready.already++
         continue
       }
       // Asking for it by name is a decision to have it, so one set aside before goes back to waiting and is kept from there.
@@ -294,22 +302,35 @@ export async function keepFound(db: Db, vault: Vault, personId: string, refs: Fo
         ? (await db.update(mailFinds).set({ status: 'waiting', handledAt: null, documentIds: [], content: row.content ?? content }).where(eq(mailFinds.id, row.id)).returning({ id: mailFinds.id }))[0]?.id
         : (await db.insert(mailFinds).values({ mailboxId, personId, messageKey, sentOn: mail.sentOn, content }).onConflictDoNothing().returning({ id: mailFinds.id }))[0]?.id
       if (!id) continue
-      ids.push(id)
-      heads.set(id, { box, mail, what })
+      ready.ids.push(id)
+      ready.heads[id] = { mailboxId: box.id, address: box.address, from: mail.from.slice(0, 300), subject: mail.subject.slice(0, 300), what, missed: likelyTax(mail) === null && !moneyReceived(mail) }
     }
   }
-  const kept: KeepResult = ids.length ? await keepFinds(db, vault, ids, deps) : { kept: [], gone: 0, locked: 0, toRead: [], elsewhere: [], years: [], received: [] }
+  return ready
+}
 
-  // Mail the signs do not recognise will be missed again next month, unless its sender is always picked up.
-  const picks = await db.select().from(mailPicks).where(inArray(mailPicks.mailboxId, boxes.map(b => b.id)))
-  const missed = kept.kept.flatMap(id => heads.get(id) ?? []).filter(({ box, mail }) => {
-    const sender = senderOf(mail.from)
+/** Mail the signs do not recognise will be missed again next month, unless its sender is always picked up. One offer for each such sender among the emails kept. */
+export async function pickOffers(db: Db, heads: Record<string, FoundHead>, kept: string[]): Promise<PickOffer[]> {
+  const own = kept.flatMap(id => heads[id] ?? [])
+  if (!own.length) return []
+  const picks = await db.select().from(mailPicks).where(inArray(mailPicks.mailboxId, [...new Set(own.map(h => h.mailboxId))]))
+  const missed = own.filter((head) => {
+    const sender = senderOf(head.from)
     // Never for money received from a bank: most of it is not income, so it is looked for one at a time.
-    return likelyTax(mail) === null && !moneyReceived(mail) && sender.includes('@') && sender !== box.address && !picks.some(p => p.mailboxId === box.id && p.sender === sender)
+    return head.missed && sender.includes('@') && sender !== head.address && !picks.some(p => p.mailboxId === head.mailboxId && p.sender === sender)
   })
-  const offers = [...Map.groupBy(missed, m => `${m.box.id} ${senderOf(m.mail.from)}`).values()].map((own): PickOffer => {
-    const { box, mail, what } = own[0]!
-    return { mailboxId: box.id, senderName: nameOf(mail.from), what, ...pickFor(senderOf(mail.from), own.map(o => o.mail.subject)) }
+  return [...Map.groupBy(missed, m => `${m.mailboxId} ${senderOf(m.from)}`).values()].map((same): PickOffer => {
+    const { mailboxId, from, what } = same[0]!
+    return { mailboxId, senderName: nameOf(from), what, ...pickFor(senderOf(from), same.map(o => o.subject)) }
   })
-  return { ...kept, gone: kept.gone + gone, already, offers }
+}
+
+/**
+ * Keeps emails a search found, the way emails from the list are kept. One that was set aside before is kept after all,
+ * and one whose files are in Records already is left as it is. `pay` says they were looked for as payslips.
+ */
+export async function keepFound(db: Db, vault: Vault, personId: string, refs: FoundRef[], pay: boolean, deps: KeepDeps): Promise<FoundKept> {
+  const { ids, heads, already, gone } = await listFound(db, vault.key, personId, refs, pay, deps.withMail)
+  const kept: KeepResult = ids.length ? await keepFinds(db, vault, ids, deps) : { kept: [], gone: 0, locked: 0, toRead: [], elsewhere: [], years: [], received: [] }
+  return { ...kept, gone: kept.gone + gone, already, offers: await pickOffers(db, heads, kept.kept) }
 }

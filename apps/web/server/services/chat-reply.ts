@@ -13,6 +13,8 @@ import type { BackupState } from './backup-status'
 import { chatTools } from './chat-tools'
 import { chatView, claimsShown, messagesOf, removeChat, reopenQuestion, saveQuestion, saveReply, saysNothing } from './chats'
 import { refuse } from './common'
+import type { ChatReplyInput } from './job-kinds'
+import type { Jobs } from './jobs'
 import type { Vault } from './documents'
 import { getTaxpayer } from './people'
 import { claimChoices } from './year'
@@ -21,11 +23,19 @@ const HISTORY = 40
 /** For the service only. The person did not write it, so the chat does not show it. */
 const TRY_AGAIN: ChatMessage = { id: 'again', role: 'user', parts: [{ type: 'text', text: 'Please try again.' }] }
 
-interface Running { stop: AbortController, shown: Set<string> }
+interface Running { stop: AbortController, shown: Set<string>, /** How it ended, once it has. */ ended?: ChatMetadata }
 /** Kept in memory, so a restart leaves no chat waiting for a reply that will never come. */
 const running = new Map<string, Running>()
 
-export interface ReplyWith { db: Db, vault: Vault, service: ServiceModel, today: string, options?: CallOptions, /** How the last backup went, for checking a year. */ backup?: () => Promise<BackupState>, /** How the person's mailboxes are reached, to fetch an email they point to. */ withMail?: WithMail }
+export interface ReplyWith {
+  db: Db, vault: Vault, service: ServiceModel, today: string, options?: CallOptions
+  /** How the last backup went, for checking a year. */
+  backup?: () => Promise<BackupState>
+  /** How the person's mailboxes are reached, to fetch an email they point to. */
+  withMail?: WithMail
+  /** Where a reply is listed while it is written, so that it shows on every page and its end is said to someone who left. */
+  jobs?: Pick<Jobs, 'add' | 'settle'>
+}
 
 /** The last messages, from one the person sent, so a tool's answer is never without its question. */
 const typedIn = (message: ChatMessage): string[] => message.role === 'user' ? message.parts.flatMap(p => p.type === 'text' ? [p.text] : []) : []
@@ -89,6 +99,7 @@ async function start({ db, vault, service, today, options, backup, withMail }: R
       const problem = replyProblem(part)
       if (part.type === 'abort' && signal.aborted) ended = { stopped: true }
       else if (problem) ended = { problem }
+      reply.ended = ended
       return ended
     },
     onEnd: async ({ responseMessage }) => {
@@ -97,6 +108,19 @@ async function start({ db, vault, service, today, options, backup, withMail }: R
       release(chatId, reply)
     },
   })
+}
+
+const NO_REPLY = 'The reply did not finish. Open the chat and press Try again.'
+
+/** Lists the reply with the other work the server goes on with. A reply is written all the same when this fails. */
+async function listReply({ jobs }: ReplyWith, chatId: string, personId: string): Promise<string | null> {
+  if (!jobs) return null
+  const input: ChatReplyInput = { chatId }
+  try { return (await jobs.add('chat-reply', personId, input, { state: 'running', key: chatId })).id }
+  catch (error) {
+    console.warn(`chat: a reply is not listed\n${describeError(error)}`)
+    return null
+  }
 }
 
 function release(chatId: string, reply: Running): void {
@@ -116,8 +140,13 @@ export async function sendMessage(using: ReplyWith, chatId: string, message: Sen
       transform(chunk, controller) { if (chunk.type !== 'error') controller.enqueue(chunk) },
     }))
     const [forPage, kept] = chunks.tee()
+    const listed = await listReply(using, chatId, message.person)
     void consumeStream({ stream: kept, onError: error => console.warn(`chat: a reply broke off\n${describeError(error)}`) })
-      .finally(() => release(chatId, reply))
+      .finally(() => {
+        release(chatId, reply)
+        // Stopped by the person, who knows. Anything else is said to whoever is no longer on the page.
+        if (listed) void using.jobs?.settle(listed, reply.ended?.stopped ? 'cancelled' : reply.ended?.problem ? 'failed' : 'done', NO_REPLY, !!reply.ended?.stopped).catch(() => {})
+      })
     return forPage
   }
   catch (error) {

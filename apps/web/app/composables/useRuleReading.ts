@@ -1,25 +1,25 @@
 import { FetchError } from 'ofetch'
+import type { DraftOut } from '~~/server/services/job-kinds'
 
-/** Asks the AI to read a text for rule changes. It can take minutes, so it carries on while other pages are open. */
+/** Asks the AI to read a text for rule changes. It can take minutes, and the server goes on with it whatever page is open. */
 export function useRuleReading() {
-  const reading = useState<string | null>('rule-reading', () => null)
   const router = useRouter()
-  const toast = useToast()
+  const { start, ended, seen, active } = useJobs()
+  const job = active('rule-draft')
+  /** What is being read now, or null. */
+  const reading = computed(() => job.value?.about.kind === 'rule-draft' ? job.value.about.title : null)
 
-  /** Null when it worked, or what went wrong. */
-  async function read(title: string, body: Record<string, unknown> | FormData, query = ''): Promise<string | null> {
+  /** Null when it worked or the person has gone elsewhere, where the activity line says how it went. Otherwise what went wrong. */
+  async function read(body: Record<string, unknown> | FormData, query = ''): Promise<string | null> {
     if (reading.value !== null) return null
     const from = router.currentRoute.value.path
-    const stayed = (): boolean => router.currentRoute.value.path === from
-    reading.value = title
     try {
-      const { id } = await send<{ id: string }>(`/api/rules/drafts${query}`, 'POST', body)
-      const to = `/rules/drafts/${id}`
-      if (stayed()) await router.push(to)
-      else {
-        toast.add({ title: `Relio has read ${title}`, icon: 'i-lucide-check', color: 'success', duration: 10_000, actions: [{ label: 'See what it found', size: 'md', color: 'neutral', variant: 'outline', to }] })
-        await refreshNuxtData()
-      }
+      const { id } = await start(`/api/rules/drafts${query}`, body)
+      const done = await ended<DraftOut>(id)
+      if (router.currentRoute.value.path !== from) return null
+      void seen(id)
+      if (!done.out) return done.error?.message ?? 'Something went wrong. Try again.'
+      await router.push(`/rules/drafts/${done.out.draftId}`)
       return null
     }
     catch (error) {
@@ -27,11 +27,8 @@ export function useRuleReading() {
         await router.push('/login')
         return null
       }
-      const problem = problemOf(error)
-      if (!stayed()) toast.add({ title: `${title}: ${problem}`, icon: 'i-lucide-circle-alert', color: 'error', duration: 10_000 })
-      return problem
+      return problemOf(error)
     }
-    finally { reading.value = null }
   }
-  return { reading: readonly(reading), read }
+  return { reading, read }
 }

@@ -39,22 +39,38 @@ async function addDraft(db: Db, secret: string, { year, title, url, text, about 
   return found(row?.id ?? await same(), 'draft')
 }
 
-export async function draftFromPdf(db: Db, secret: string, { year, fileName, bytes }: { year: number, fileName: string, bytes: Uint8Array }, ask: AskForProposals): Promise<string> {
+/** A text to compare with the rules of a year, checked and ready to be read. Reading it is what takes long, so that is done afterwards. */
+export interface TextToRead { year: number, title: string, text: string }
+
+/** The text of a PDF someone chose, or why it cannot be compared. Nothing is sent anywhere yet. */
+export async function textOfPdf({ year, fileName, bytes }: { year: number, fileName: string, bytes: Uint8Array }): Promise<TextToRead> {
   checkYear(year)
   if (sniff(bytes) !== 'application/pdf') throw refuse('Choose a PDF file.')
   const text = await pdfText(bytes)
   if (text === null) throw refuse('This PDF could not be opened.')
   if (text.length < MIN_PDF_TEXT) throw refuse('This PDF has too little text to read. It may be a scan. Look for a version with text you can select.')
   if (text.length > MAX_TEXT) throw refuse('This PDF is too long to compare. Look for the summary or the part about individuals.')
-  return addDraft(db, secret, { year, title: fileName, url: null, text, about: null }, ask)
+  return { year, title: fileName, text }
 }
 
-export async function draftFromText(db: Db, secret: string, { year, text: pasted, title }: { year: number, text: string, title?: string }, ask: AskForProposals): Promise<string> {
+/** The text someone pasted, or why it cannot be compared. */
+export function textPasted({ year, text: pasted, title }: { year: number, text: string, title?: string }): TextToRead {
+  checkYear(year)
   const text = pasted.trim()
   if (text.length < MIN_PASTED) throw refuse('Paste at least one whole sentence.')
   if (text.length > MAX_TEXT) throw refuse('This text is too long to compare. Paste only the part about individuals.')
-  return addDraft(db, secret, { year, title: title?.trim() || 'Text you pasted', url: null, text, about: null }, ask)
+  return { year, title: title?.trim() || 'Text you pasted', text }
 }
+
+/** Reads a checked text for rule changes. The same text for the same year gives the draft it already made, so reading it twice makes one. */
+export const draftFromRead = (db: Db, secret: string, { year, title, text }: TextToRead, ask: AskForProposals): Promise<string> =>
+  addDraft(db, secret, { year, title, url: null, text, about: null }, ask)
+
+export const draftFromPdf = async (db: Db, secret: string, file: { year: number, fileName: string, bytes: Uint8Array }, ask: AskForProposals): Promise<string> =>
+  draftFromRead(db, secret, await textOfPdf(file), ask)
+
+export const draftFromText = async (db: Db, secret: string, pasted: { year: number, text: string, title?: string }, ask: AskForProposals): Promise<string> =>
+  draftFromRead(db, secret, textPasted(pasted), ask)
 
 export async function draftFromNotice(db: Db, secret: string, noticeId: string, ask: AskForProposals): Promise<string> {
   const { title, year, url, text } = await lhdnNotice(db, noticeId)

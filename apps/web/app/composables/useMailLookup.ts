@@ -1,3 +1,4 @@
+import type { Looked } from '~~/server/services/mail-search'
 import MailLookup from '~/components/MailLookup.vue'
 
 export interface MailLookupAsk {
@@ -6,6 +7,8 @@ export interface MailLookupAsk {
   job?: { id: string, name?: string, months: string[] }
   text?: string
   month?: string | null
+  /** A search that already ran while the person was elsewhere: what it found is shown at once. */
+  found?: { looked: Looked, months: string[] | null }
 }
 
 /** Opens the search of the person's own mailboxes, for something Relio did not pick up. */

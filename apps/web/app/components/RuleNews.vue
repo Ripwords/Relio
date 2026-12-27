@@ -19,9 +19,9 @@ const lhdnStatus = computed(() => {
   ].filter(Boolean).join(' ')
 })
 const problem = ref<{ id: string, text: string } | null>(null)
-async function draft(id: string, title: string): Promise<void> {
+async function draft(id: string): Promise<void> {
   problem.value = null
-  const text = await read(title, { noticeId: id })
+  const text = await read({ noticeId: id })
   if (text) problem.value = { id, text }
 }
 </script>
@@ -40,7 +40,7 @@ async function draft(id: string, title: string): Promise<void> {
         <li v-for="n in rules.notices.slice(0, SHOWN)" :key="n.id" class="space-y-1 py-3">
           <a :href="n.url" target="_blank" rel="noopener noreferrer" class="wrap-anywhere underline">{{ n.title }}</a>
           <div class="-ml-2.5 flex flex-wrap items-center gap-1">
-            <UButton v-if="n.canDraft && settings?.reader" label="Draft the change" color="neutral" variant="ghost" :disabled="reading !== null" @click="draft(n.id, n.title)" />
+            <UButton v-if="n.canDraft && settings?.reader" label="Draft the change" color="neutral" variant="ghost" :disabled="reading !== null" @click="draft(n.id)" />
             <UButton label="Dismiss" color="neutral" variant="ghost" :aria-label="`Dismiss ${n.title}`" @click="act(() => send(`/api/rules/notices/${n.id}/dismiss`, 'POST'))" />
           </div>
           <p v-if="problem?.id === n.id" class="text-sm text-error" role="alert">{{ problem.text }}</p>

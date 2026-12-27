@@ -13,6 +13,6 @@ const Body = z.object({
 
 export default defineEventHandler(async (event) => {
   const id = await addMailbox(getDb(), encryptionKey(), await bodyOf(event, Body), withMail, todayInMalaysia())
-  checkMailSoon(id)
-  return { id }
+  // A first check can take minutes, so nobody waits for it.
+  return { id, job: await checkMailSoon(id) }
 })
