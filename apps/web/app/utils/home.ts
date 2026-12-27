@@ -157,7 +157,7 @@ type ReliefView = Pick<YearView, 'confirmed' | 'possible' | 'claimable' | 'filed
  * that matter to them. `open`: the year can still be spent in, so within each part the room worth the most tax comes first.
  * Otherwise what was used the most does. `lead` is how many show before the rest is folded away.
  */
-export function reliefBars(view: ReliefView, open: boolean): { bars: ReliefBar[], lead: number, automaticSen: number } {
+export function reliefBars(view: ReliefView, open: boolean): { bars: ReliefBar[], lead: number, totalSen: number, automaticSen: number } {
   // The lower figure's reliefs, as the Year page lists them. A filed year shows the records as they stand.
   const end = view.filed || view.possible.taxSen > view.confirmed.taxSen ? view.confirmed : view.possible
   const used = (b: ReliefBar): number => b.usedSen > 0 ? 1 : 0
@@ -175,6 +175,7 @@ export function reliefBars(view: ReliefView, open: boolean): { bars: ReliefBar[]
       : b.usedSen - a.usedSen || b.worthSen - a.worthSen || b.leftSen - a.leftSen))
   const inUse = bars.filter(b => b.usedSen > 0).length
   return {
+    totalSen: end.reliefSen,
     bars, lead: inUse ? Math.min(RELIEFS_SHOWN, inUse) : Math.min(RELIEFS_UNUSED_SHOWN, bars.length),
     automaticSen: end.reliefs.filter(r => r.automatic).reduce((n, r) => n + r.allowedSen, 0),
   }
@@ -233,7 +234,7 @@ export const incomeMonthLabel = (m: IncomeMonth): string => {
 }
 
 /** How many rows the list of what is open shows before the rest is folded away. */
-export const TODO_SHOWN = 5
+export const TODO_SHOWN = 3
 
 export interface TodoWith {
   /** The question the card above the list is already asking, so it is not listed as well. */

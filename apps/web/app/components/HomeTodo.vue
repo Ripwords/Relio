@@ -13,6 +13,6 @@ const groups = computed(() => [{ heading: null, rows: all.value ? [...lead, ...r
     <h2 id="home-todo" class="font-medium text-highlighted">To do</h2>
     <CheckList v-if="lead.length || (all && rest.length)" :groups="groups" @open="year => $emit('open', year)" />
     <p v-else class="mt-1 text-muted">{{ calm }}</p>
-    <UButton v-if="!all && rest.length" :label="lead.length ? `Show all ${lead.length + rest.length}` : `${plural(rest.length, 'thing')} good to know`" color="neutral" variant="link" class="px-0" @click="all = true" />
+    <UButton v-if="rest.length" :label="all ? 'Show less' : lead.length ? `Show all ${lead.length + rest.length}` : `${plural(rest.length, 'thing')} good to know`" :aria-expanded="all" variant="link" class="px-0" @click="all = !all" />
   </section>
 </template>

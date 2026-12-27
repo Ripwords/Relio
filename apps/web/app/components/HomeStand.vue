@@ -73,10 +73,16 @@ const payDocuments = computed(() => view.unreadPayslips)
         <span v-if="pcb.after" class="block">{{ pcb.after }}</span>
         <NuxtLink v-if="pcb.typeIt" :to="pcb.typeIt" class="inline-flex min-h-11 items-center py-1 text-default underline decoration-muted underline-offset-4">Or type the year’s total yourself</NuxtLink>
       </p>
-      <p v-if="ranged" class="mt-2 text-sm text-muted">{{ estimateWhy(view) }}</p>
       <p v-if="estimate.partial" class="mt-2 text-sm text-muted">Some income has no amount yet, so this will go up.</p>
-      <p v-if="keepSen > 0" class="mt-2 text-sm text-muted">Keep about {{ rmAbout(keepSen) }} aside: no tax is taken from your side income.</p>
+      <p v-if="keepSen > 0" class="mt-2 text-sm text-muted">Set aside about {{ rmAbout(keepSen) }} for tax on side income.</p>
       <p v-if="view.rules.status === 'passed-not-law'" class="mt-2 text-sm text-muted">Based on Budget {{ view.year }}, which Parliament has passed but is not law yet.</p>
+      <UCollapsible v-if="ranged" class="mt-1">
+        <button type="button" class="group inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary hover:underline">
+          Why a range?
+          <UIcon name="i-lucide-chevron-down" class="size-4 group-data-[state=open]:rotate-180" />
+        </button>
+        <template #content><p class="text-sm text-muted">{{ estimateWhy(view) }}</p></template>
+      </UCollapsible>
     </template>
 
     <template v-else>

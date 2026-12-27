@@ -220,14 +220,15 @@ describe('what is left to do', () => {
   })
   it('leaves out what Home shows in a place of its own', () => {
     const found = [finding('suggestionsWaiting'), finding('whoUnanswered'), finding('payslipsNoJob'), finding('questionsUnanswered'), finding('eaMissing', 'look'), finding('notFiled'), finding('notFiled', 'fix', 2025)]
-    expect(todoRows(found, none).lead.map(r => r.key)).toEqual(['questionsUnanswered-0', 'notFiled-1', 'notFiled-2', 'eaMissing-3'])
+    const { lead, rest } = todoRows(found, none)
+    expect([...lead, ...rest].map(r => r.key)).toEqual(['questionsUnanswered-0', 'notFiled-1', 'notFiled-2', 'eaMissing-3'])
     expect(todoRows(found, { ...none, asked: 'question', eaInTimeline: true, dueInTimeline: true }).lead).toEqual([{ key: 'notFiled-0', title: 'notFiled', detail: 'About notFiled.', to: '/notFiled', year: 2025 }])
   })
   it('puts emails first, what to fix before what to look at, and folds the rest away', () => {
     const found = [finding('overLimit', 'fyi'), finding('unclaimedReceipts', 'look'), finding('duplicateClaims'), finding('damagedFiles'), finding('missingPayslips', 'look'), finding('mailboxProblem')]
     const { lead, rest } = todoRows(found, { ...none, emails: 3, notices: [{ title: 'Income tax news', description: 'Something was published.', to: '/rules#news' }] })
-    expect(lead.map(r => r.title)).toEqual(['3 emails to look at', 'duplicateClaims', 'damagedFiles', 'mailboxProblem', 'unclaimedReceipts'])
-    expect(rest.map(r => r.title)).toEqual(['missingPayslips', 'Income tax news', 'overLimit'])
+    expect(lead.map(r => r.title)).toEqual(['3 emails to look at', 'duplicateClaims', 'damagedFiles'])
+    expect(rest.map(r => r.title)).toEqual(['mailboxProblem', 'unclaimedReceipts', 'missingPayslips', 'Income tax news', 'overLimit'])
   })
   it('picks the idea worth the most that is not the list of suggestions', () => {
     const idea = (kind: Idea['kind'], savesSen: number): Idea => ({ kind, title: kind, detail: '', savesSen, needs: '', needsSen: null, by: null, action: { label: '', to: '/' } })

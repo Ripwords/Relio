@@ -2,7 +2,7 @@
 import type { YearView } from '~~/server/services/year'
 
 /** The year's income month by month, as it is recorded: monthly pay, bonuses, and side or other income. */
-const { view, today } = defineProps<{ view: YearView, today: string, breakdown?: boolean }>()
+const { view, today } = defineProps<{ view: YearView, today: string }>()
 const chart = computed(() => incomeMonths(view.year, view.sources, today))
 const parts = [
   { key: 'paySen', label: 'Pay', fill: 'fill-(--chart)', swatch: 'bg-(--chart)' },
@@ -22,15 +22,10 @@ const columns = computed(() => chart.value.months.map((m) => {
   return { ...m, stack, label: incomeMonthLabel(m) }
 }))
 const ahead = computed(() => chart.value.months.some(m => m.ahead && m.paySen + m.bonusSen + m.sideSen > 0))
-const partial = computed(() => view.sources.some(s => s.basis === 'unknown'))
 </script>
 
 <template>
   <div>
-    <div v-if="!breakdown" class="value-row with-action">
-      <h2 id="home-income" class="font-semibold text-highlighted">Income</h2>
-      <p class="money font-semibold text-highlighted">{{ rm(chart.totalSen) }}<span v-if="partial" class="text-sm text-muted"> so far</span></p>
-    </div>
     <template v-if="chart.charted">
       <svg class="mt-3 block h-20 w-full" :viewBox="`0 0 120 ${HEIGHT}`" preserveAspectRatio="none" role="img" :aria-label="`Income by month in ${view.year}. ${columns.map(c => c.label).join('. ')}.`">
         <g v-for="(column, i) in columns" :key="column.month" :opacity="column.ahead ? 0.4 : 1">

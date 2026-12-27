@@ -87,17 +87,17 @@ Home is one page about the tax year you are in and the return you file for it ne
 
 | Part | What it shows |
 |---|---|
-| **Where you stand** | The estimated tax, the tax already taken from your pay, and the likely refund or amount left to pay. When something is missing it says what, and still shows the rest. See [Read the estimate](#read-the-estimate) |
-| **What's next** | The next dates, nearest first, with the days left: the last day to spend for this year's reliefs (31 December), the EA form from your employer (by the end of February), the day e-Filing opens (1 March) and the day your form is due. A date that has passed is dropped. Only steps that apply to you are listed: no EA form step once every job has its figures |
-| **Reliefs** | A bar for each relief you have used, against its limit. Press an eligible relief to start a claim. Until 31 December it says how much room is left and what using it would save, largest saving first. **Show all** opens the rest. Reliefs that need no receipt are added up in one line. A relief with [limits inside](#limits-inside-a-relief) says “left overall · limits inside” and lists each part you used under it with its own bar |
-| **Income** | Monthly pay, bonuses and other income. Future months are lighter. Press a name to check the job or project, or **Manage income** for the overview |
+| **Where you stand** | The tax estimate or the likely refund or amount left to pay. Press **Why a range?** to see what the lower estimate includes. See [Read the estimate](#read-the-estimate) |
+| **What's next** | The nearest date and any others in the next 30 days. Press **Show all dates** for the rest of the year's deadlines and filing links |
 | **To do** | Press a line to go to the task that needs you |
+| **Income** | The total and number of sources. Press the row for monthly pay, bonuses and other income. Future months are lighter. Press a name to check the job or project, or **Manage income** for the overview |
+| **Reliefs** | Press the total to see each relief against its limit. Until 31 December you can see how much is left and what using it could save. Press an eligible relief to start a claim. **Show all** opens the rest. A relief with [limits inside](#limits-inside-a-relief) shows each part you used under it with its own bar |
 
 The filing dates come from the tax rules of the year. Relio asks one question at a time in a box between these parts, and you answer it there. For side work it asks how you are paid: choose an answer and press **Save**, and the notice that follows has **Undo**. See [Side gigs and freelance work](#side-gigs-and-freelance-work).
 
 A brand-new Relio shows **Start your tax year** in place of the estimate, with three ways to begin, and the dates.
 
-**To do** comes from the same checks as [Check your year](#check-your-year), without the ones Home already shows elsewhere. Emails found in your mailbox come first. Notices about backups, documents kept long enough and tax rule news are lines in the same list. The first five show, **Show all** opens the rest, and what needs nothing from you is under **good to know**. When nothing is open it says "Nothing is waiting."
+**To do** comes from the same checks as [Check your year](#check-your-year), without the ones Home already shows elsewhere. Emails found in your mailbox come first. Notices about backups, documents kept long enough and tax rule news are lines in the same list. The first three appear on Home. Press **Show all** for the rest or **Show less** to return to the short list. Informational items appear under **good to know** when there are no tasks. When nothing is open it says "Nothing is waiting."
 
 Until 31 December, **Reliefs** can also show **A way to pay less**: the one idea from [Pay less tax](#pay-less-tax) that saves the most and is not already a bar above it, with a link to all of them. The figures come from your own estimate.
 
@@ -530,7 +530,7 @@ If the password stops working, Home says so under **To do**. In **Settings → D
 
 ## Add your income
 
-Open **Income** in the bottom bar on a phone or the top bar on a computer. The overview shows the year's total, then ongoing jobs, past jobs, side work and other income. Press a name here, on Home or on Year to go straight to that job or project. **Back to overview** returns to the list.
+Open **Income** in the bottom bar on a phone or the top bar on a computer. The overview shows the year's total, then ongoing jobs, past jobs, side work and other income. Press a name here, under **Income** on Home or on Year to go straight to that job or project. **Back to overview** returns to the list.
 
 Press **Monthly breakdown** to see pay, bonuses and other income by month. If only a yearly total is available, Relio leaves out the chart.
 

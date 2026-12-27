@@ -95,7 +95,7 @@ const showReminder = computed(() => !partial.value && !view.value?.filed && keep
       </div>
       <IncomeLinks :view="view" />
       <FoldSection title="Monthly breakdown" class="border-t border-default">
-        <IncomeMonths :view="view" :today="scope.today.value" breakdown />
+        <IncomeMonths :view="view" :today="scope.today.value" />
       </FoldSection>
     </section>
 

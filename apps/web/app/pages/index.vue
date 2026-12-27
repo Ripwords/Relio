@@ -38,7 +38,7 @@ const ruleReminder = computed(() => {
   return null
 })
 const request = useRequestFetch()
-const scopeKey = computed(() => view.value ? `person=${view.value.person.id}&year=${view.value.year}` : null)
+const scopeKey = computed(() => view.value ? `person=${view.value.person.id}&year=${view.value.year}` : undefined)
 /** The year's check and the ways to pay less, worked out from the records alone. Both follow the year in view. */
 const { data: checks } = await useAsyncData('home-checks', async () => scopeKey.value ? request<ChecksResult>(`/api/year/checks?${scopeKey.value}`) : null, { watch: [scopeKey] })
 const { data: savings } = await useAsyncData('home-savings', async () => scopeKey.value ? request<Savings>(`/api/year/savings?${scopeKey.value}`) : null, { watch: [scopeKey] })
@@ -83,17 +83,19 @@ const calm = computed(() => {
       <h1 class="text-xl font-semibold text-highlighted">Tax year {{ view.year }}</h1>
       <ScopeBar :scope="scope" />
     </div>
-    <div class="grid gap-4 md:grid-cols-2">
+    <div :key="scopeKey" class="grid items-start gap-4 md:grid-cols-2">
       <HomeStart v-if="fresh" :year="view.year" />
       <HomeStand v-else :view="view" :today="today" @add-pcb="job => addPcb(view!.year, job)" />
       <HomeNext :view="view" :today="today" :later="later" @open="year => scope.year.value = year" />
     </div>
     <OwedCard v-for="owed in view.owed.filter(o => o.year !== view!.year || !view!.filed)" :key="`${view.person.id}:${owed.year}:${owed.version}`" :owed="owed" :person-id="view.person.id" :today="today" @add-pcb="job => addPcb(owed.year, job)" />
     <NextCard v-if="asked" :view="view" />
-    <template v-if="!fresh">
-      <HomeReliefs :view="view" :today="today" :idea="idea" />
-      <HomeIncome v-if="view.sources.length" :view="view" :today="today" />
+    <template v-if="!fresh" :key="scopeKey + '-details'">
       <HomeTodo :lead="todos.lead" :rest="todos.rest" :calm="calm" @open="year => { if (year) scope.year.value = year }" />
+      <div class="panel divide-y divide-default py-1 empty:hidden">
+        <HomeIncome v-if="view.sources.length" :view="view" :today="today" />
+        <HomeReliefs :view="view" :today="today" :idea="idea" />
+      </div>
       <SuggestedClaims :view="view" :quiet="!!asked || !view.sources.length" />
     </template>
     <RuleChangeNotice v-if="ruleNews?.changes.length && !view.filed" :year="view.year" :changes="ruleNews.changes" :revision="ruleNews.revision" />
