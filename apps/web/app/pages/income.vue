@@ -74,6 +74,8 @@ const jobs = computed(() => sources.value.filter(s => s.kind === 'job').length)
 const mayPayInstalments = computed(() => !!view.value?.instalmentsSen || sources.value.some(s => s.kind !== 'job'))
 const keepSen = computed(() => (view.value?.asideSen ?? 0) - (view.value?.instalmentsSen ?? 0))
 const partial = computed(() => sources.value.some(s => s.basis === 'unknown'))
+// With pay still missing, the rate this income is taxed at is not known.
+const showReminder = computed(() => !partial.value && !view.value?.filed && keepSen.value > 0 && rmAbout(keepSen.value) !== rmAbout(0))
 </script>
 
 <template>
@@ -110,23 +112,27 @@ const partial = computed(() => sources.value.some(s => s.basis === 'unknown'))
     </div>
     <template v-else>
       <IncomeCard v-for="s in sources" :key="`${s.id}:${view.year}`" :source="s" :year="view.year" :today="scope.today.value" :payslips="view.payslips.find(p => p.sourceId === s.id)" @open="(action: IncomeAction, entry?: string) => openCard(s.id, action, entry)" />
-      <!-- With pay still missing, the rate this income is taxed at is not known. -->
-      <div v-if="!partial && !view.filed && keepSen > 0 && rmAbout(keepSen) !== rmAbout(0)" class="notice">
-        <p class="font-medium text-highlighted">Keep about {{ rmAbout(keepSen) }} aside for tax</p>
-        <p class="mt-1 text-sm text-muted">{{ jobs ? 'Your employer takes tax only from your pay, not from your other income here.' : 'No tax is taken from this income as you earn it.' }} <template v-if="view.instalmentsSen">This is after your instalments. </template>It is due when you file, by {{ day(view.due) }}.</p>
-      </div>
-      <button v-if="mayPayInstalments" type="button" class="value-row with-action min-h-14 w-full border-y border-default border-x border-x-transparent px-4 py-2 text-left" @click="go({ change: 'instalments' })">
-        <span class="min-w-0 grow"><span class="block text-highlighted">Instalments paid to LHDN</span><span class="block text-sm text-muted">Only if you got a CP500 notice</span></span>
-        <span v-if="view.instalmentsSen" class="money">{{ rm(view.instalmentsSen) }}</span>
-        <span v-else class="shrink-0 font-medium text-primary">Add</span>
-        <UIcon v-if="view.instalmentsSen" name="i-lucide-pencil" class="size-4 shrink-0 text-dimmed" />
-      </button>
+      <section v-if="showReminder || mayPayInstalments" aria-label="Tax on other income" class="panel divide-y divide-default py-1">
+        <div v-if="showReminder" class="py-3">
+          <h2 class="text-balance">Keep about <span class="whitespace-nowrap">{{ rmAbout(keepSen) }}</span> aside for tax</h2>
+          <p class="mt-1 text-sm text-muted">{{ jobs ? 'Your employer takes tax only from your pay, not from your other income here.' : 'No tax is taken from this income as you earn it.' }} <template v-if="view.instalmentsSen">This is after your instalments. </template>It is due when you file, by {{ day(view.due) }}.</p>
+        </div>
+        <button v-if="mayPayInstalments" type="button" class="value-row w-full py-3 text-left" :class="{ 'with-action': view.instalmentsSen }" @click="go({ change: 'instalments' })">
+          <span class="min-w-0"><span class="block font-medium text-highlighted">Instalments paid to LHDN</span><span class="block text-sm text-muted">Only if you got a CP500 notice</span></span>
+          <span v-if="view.instalmentsSen" class="money">{{ rm(view.instalmentsSen) }}</span>
+          <span v-else class="font-medium text-primary">Add</span>
+          <UIcon v-if="view.instalmentsSen" name="i-lucide-pencil" class="row-end" />
+        </button>
+      </section>
     </template>
 
-    <section v-if="removed?.length" aria-label="Removed income" class="space-y-1 border-t border-default pt-4">
+    <section v-if="removed?.length" aria-label="Removed income" class="space-y-1">
       <p v-for="r in removed" :key="r.id" class="flex items-center gap-3 px-4 text-sm text-muted">
-        <span class="min-w-0 grow wrap-anywhere">Removed · {{ r.name }} · kept until {{ day(r.goesOn) }}</span>
-        <UButton label="Undo" color="neutral" variant="link" class="shrink-0" :aria-label="`Undo removing ${r.name}`" :disabled="busy" @click="putBack(r)" />
+        <span class="min-w-0 grow wrap-anywhere">
+          Removed · {{ r.name }}<span class="hidden sm:inline"> · </span>
+          <span class="block max-sm:first-letter:uppercase sm:inline-block">kept until {{ day(r.goesOn) }}</span>
+        </span>
+        <UButton label="Undo" variant="link" class="shrink-0 px-0" :aria-label="`Undo removing ${r.name}`" :disabled="busy" @click="putBack(r)" />
       </p>
     </section>
 

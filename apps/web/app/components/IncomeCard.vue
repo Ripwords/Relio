@@ -199,12 +199,14 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
   <article :id="`income-${source.id}`" class="panel scroll-mt-6 space-y-3">
     <header>
       <div class="flex items-center justify-between gap-2">
-        <h2 class="min-w-0 font-semibold text-highlighted">{{ source.name }}</h2>
+        <div class="min-w-0">
+          <h2>{{ source.name }}</h2>
+          <p class="text-sm text-muted">
+            {{ kind }}<template v-if="source.kind === 'job'"> · {{ periodText(source.startDate, source.endDate, year) }}</template><template v-else-if="runs && !noAmountYet"> · {{ runs }}</template>
+          </p>
+        </div>
         <UButton label="Edit" icon="i-lucide-pencil" color="neutral" variant="ghost" class="shrink-0" :aria-label="`Edit ${source.name}`" @click="emit('open', 'edit')" />
       </div>
-      <p class="text-sm text-muted">
-        {{ kind }}<template v-if="source.kind === 'job'"> · {{ periodText(source.startDate, source.endDate, year) }}</template><template v-else-if="runs && !noAmountYet"> · {{ runs }}</template>
-      </p>
       <div class="value-row with-action mt-2">
         <span class="text-sm text-muted">{{ incomeBasis[source.basis] }}</span>
         <span v-if="source.basis !== 'unknown'" class="money font-semibold text-highlighted">{{ rm(source.sen) }}</span>
@@ -252,7 +254,7 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
     <div v-if="rows.length">
       <h3 class="pb-1 text-sm font-medium text-highlighted">{{ source.kind === 'job' ? 'Pay and bonuses' : 'Payments and costs' }}</h3>
       <UButton v-if="hidden" :label="`Show ${hidden} earlier`" color="neutral" variant="link" class="px-0" @click="all = true" />
-      <ul class="divide-y divide-default border-y border-default">
+      <ul class="divide-y divide-default border-t border-default">
         <template v-for="line in rows.slice(hidden)" :key="line.id">
           <li v-if="months && line.id === months.ids[0]">
             <button type="button" class="value-row with-action min-h-11 w-full py-2 text-left" :aria-expanded="monthsOpen" @click="monthsOpen = !monthsOpen">
@@ -293,10 +295,6 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
       </ul>
     </div>
 
-    <div class="flex flex-wrap gap-x-2 gap-y-1">
-      <UButton v-for="a in actions" :key="a.label" :label="a.label" color="neutral" :variant="a.action === 'leftJob' ? 'ghost' : 'outline'" @click="emit('open', a.action)" />
-    </div>
-
     <!-- Shown once at least one payslip has been read, counted or in doubt, so nobody who keeps none is asked for twelve. The payslips come from AI reading; their totals count only once accepted here. -->
     <section v-if="payslips && (payslips.found || disagree)" class="space-y-2" :aria-label="`Payslips for ${year}`">
       <div class="flex items-center justify-between gap-2">
@@ -316,16 +314,16 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
           </div>
         </li>
       </ol>
-      <dl v-if="deductions.length" class="flex flex-wrap gap-x-5 gap-y-2 py-1 text-sm">
-        <div v-for="line in deductions" :key="line.label">
+      <div v-if="missing" class="flex flex-wrap items-center gap-x-3 text-sm">
+        <p class="font-medium text-highlighted">{{ missing }}</p>
+        <UButton v-if="hasMail && person" :label="lookLabel(missingPeriods.length)" icon="i-lucide-mail-search" variant="link" class="px-0" @click="lookInMail({ personId: person.id, job: { id: source.id, name: source.name, months: missingPeriods } })" />
+      </div>
+      <dl v-if="deductions.length" class="grid gap-1 rounded-lg bg-elevated/60 px-3 py-2 text-sm sm:grid-flow-col sm:auto-cols-fr sm:gap-3 sm:py-3">
+        <div v-for="line in deductions" :key="line.label" class="flex justify-between gap-2 sm:block">
           <dt class="text-muted">{{ line.label }}</dt>
-          <dd class="font-medium text-highlighted tabular-nums">{{ line.amount }}</dd>
+          <dd class="text-right font-medium text-highlighted tabular-nums sm:text-left sm:text-base">{{ line.amount }}</dd>
         </div>
       </dl>
-      <div v-if="missing" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <p class="min-w-0 text-sm text-default">{{ missing }}</p>
-        <UButton v-if="hasMail && person" :label="lookLabel(missingPeriods.length)" icon="i-lucide-mail-search" color="neutral" variant="outline" class="shrink-0" @click="lookInMail({ personId: person.id, job: { id: source.id, name: source.name, months: missingPeriods } })" />
-      </div>
       <p v-if="added" class="text-sm text-muted">{{ added }}</p>
       <!-- Adding payslips together on the person's word changes the tax counted, so the way back stays here and not in a message that goes away. -->
       <div v-for="line in apartShown" :key="`${line.month} ${line.pairs.map(p => `${p.a} ${p.b}`).join(' ')}`" class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
@@ -365,7 +363,7 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
     <!-- Payments that came from notices of money received. Each one opens its document, so the proof is one press away. -->
     <section v-if="received.length && !oneOff" :aria-label="`Bank transfers to ${source.name}`">
       <h3 class="value-row pb-1 text-sm font-medium text-highlighted"><span class="min-w-0">From bank transfers · {{ countOf(receivedCount) }}</span><span class="money">{{ rm(receivedSen) }}</span></h3>
-      <ul class="divide-y divide-default border-y border-default">
+      <ul class="divide-y divide-default border-t border-default">
         <li v-for="m in received" :key="m.month">
           <button type="button" class="value-row with-action min-h-11 w-full py-2 text-left" :aria-expanded="receivedOpen.has(m.month)" @click="openMonth(m.month)">
             <span class="min-w-0">{{ monthName(m.month) }}<span v-if="m.payments.length > 1" class="text-muted"> · {{ countOf(m.payments.length) }}</span></span>
@@ -395,8 +393,11 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
     <p v-else-if="source.basis === 'entries' && (source.entriesSen ?? 0) < 0" class="text-sm text-muted">Costs are {{ rm(-(source.entriesSen ?? 0)) }} more than payments. {{ lossText(countsAsBusiness(source)) }}</p>
     <p v-else-if="source.basis === 'ea' && lines.length" class="text-sm text-muted">The EA form total is used, so the pay and bonuses above are not added to it.</p>
 
-    <NuxtLink to="#income-overview" class="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary">
-      <UIcon name="i-lucide-arrow-up" class="size-4" />Back to overview
-    </NuxtLink>
+    <footer class="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <UButton v-for="a in actions" :key="a.label" :label="a.label" color="neutral" :variant="a.action === 'leftJob' ? 'ghost' : 'outline'" @click="emit('open', a.action)" />
+      <NuxtLink to="#income-overview" class="ml-auto inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary hover:underline">
+        <UIcon name="i-lucide-arrow-up" class="size-4" />Back to overview
+      </NuxtLink>
+    </footer>
   </article>
 </template>
