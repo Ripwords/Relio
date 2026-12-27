@@ -530,6 +530,15 @@ What to know:
 - **What is left of a loss** after it uses up the year's income can be set against business income in later years. Relio does not do this for you, so keep the figure.
 - If you have no amounts yet, save it without any. Relio will ask later.
 
+**A one-off job paid in phases.** Keep it as one entry and add each phase as a payment on the day you were paid: press **Add a payment** on its card. The name is filled in as "Phase 1", "Phase 2" and so on, and you can change or clear it. Costs go in the same way, on the day you were charged. A transfer from the client that you [marked as income from this work](#side-work-paid-by-bank-transfer) is a row in the same list and opens its document, so it is not typed again.
+
+- **Each year counts only what was paid in it.** A job paid in November 2025 and March 2026 is listed in both years, each with its own sum, and nothing is shared out between them. When it has amounts in more than one year, the card adds a line such as "RM 3,000 in 2025 · RM 5,000 in 2026 · RM 8,000 in all".
+- **It stays a one-off in every year.** You answer **One-off** and give the reason once, for the entry. Payments falling in two years do not ask again or change that. Whether LHDN sees it the same way is for you to judge, which is what the reason is for.
+- **A phase agreed but not yet paid is not income yet.** Add it when the money arrives.
+- **Total for the year** is still there under **Edit**, for when you would rather not list payments. It is for that one year, and wins over that year's payments only.
+
+**From and To.** Under **Edit**, regular work and other income have **From** and **To**: they are listed in every year from the first to the last, and **To** is left empty while they continue. For one-off work both are optional, because its payments already put it in the right years. If you fill them in, it is also listed in each year the dates cover, and a year with nothing recorded says so, for example "Runs Nov 2025 to Mar 2026 · no amount for 2025 yet", with **Add**, and is counted as [Income with no amount](#check-your-year). **To** cannot be before **From**. Changing the dates never removes anything: a year that has an amount and is now outside them stays listed, marked **Outside its dates**, and still counts. Clear **From** on one-off work to go back to its payments alone.
+
 ### Side work paid by bank transfer
 
 When you keep a bank's notice of [money received](#money-received-from-a-bank), or add one yourself under **Add**, it shows on **Income** under **Money received**, and Home says how many transfers there are to sort. Nothing is income until you say so.
@@ -647,7 +656,7 @@ Relio keeps estimating EPF and SOCSO until you fill in those two boxes, and Home
 
 ### Correct or remove income
 
-On the Income page, press any pay, bonus, payment or cost to change or remove it. Press **Edit** on a card to change the name, dates and yearly figures.
+On the Income page, press any pay, bonus, payment or cost to change or remove it. Press **Edit** on a card to change the name, dates and yearly figures. For side work and other income the dates are [From and To](#side-gigs-and-freelance-work).
 
 **Removing one line.** **Remove** asks first. The message afterwards says what was removed, with **Undo**, which puts the same line back.
 

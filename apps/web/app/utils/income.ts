@@ -1,5 +1,5 @@
 import type { PayPeriod } from '../../shared/pay'
-import { day, monthName, plural, shortDay } from './format'
+import { day, monthName, plural, rm, shortDay } from './format'
 
 /** A date box can hold a year that is still being typed, such as 0002. */
 export const isDay = (date: string): boolean => date >= '1960-01-01'
@@ -9,6 +9,15 @@ export function periodText(from: string, to: string | null, year: number): strin
   const words = (date: string): string => date.startsWith(`${year}-`) ? shortDay(date) : day(date)
   return to === null ? `from ${words(from)}` : from === to ? words(from) : `${words(from)} to ${words(to)}`
 }
+
+const monthYear = (date: string): string => `${monthName(Number(date.slice(5, 7))).slice(0, 3)} ${date.slice(0, 4)}`
+/** "Nov 2025 to Mar 2026", or "from Nov 2025" while it continues: the months an income runs over. */
+export const runsText = (from: string, to: string | null): string =>
+  to === null ? `from ${monthYear(from)}` : monthYear(from) === monthYear(to) ? monthYear(from) : `${monthYear(from)} to ${monthYear(to)}`
+
+/** "RM 3,000 in 2025 · RM 5,000 in 2026 · RM 8,000 in all": what work paid over several years counts in each. */
+export const yearsLine = (years: { year: number, sen: number }[]): string =>
+  [...years.map(y => `${rm(y.sen)} in ${y.year}`), `${rm(years.reduce((n, y) => n + y.sen, 0))} in all`].join(' · ')
 
 /** Pay lines that each cover one whole month of the year, such as payslip months recorded as paid. */
 export interface MonthsPaid { ids: string[], first: number, last: number, totalSen: number }

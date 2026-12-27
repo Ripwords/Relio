@@ -10,16 +10,35 @@ const toast = useToast()
 
 const figures = ref<EaFigures>({ ...source.figures })
 const name = ref(source.name)
-const startDate = ref(source.startDate)
-const endDate = ref(source.endDate ?? '')
+/** One-off work has dates only once the person gives them. Until then its payments say which years it is in. */
+const undated = source.kind === 'side' && source.isRegular === false && !source.hasDates
+const startDate = ref(undated ? '' : source.startDate)
+const endDate = ref(undated ? '' : source.endDate ?? '')
 const regular = ref(source.isRegular === null ? undefined : source.isRegular ? 'yes' : 'no')
 const reason = ref(source.oneOffReason ?? '')
 const oneOff = computed(() => source.kind === 'side' && regular.value === 'no')
+// The start recorded for regular work is often only the first day of a year, so it is not carried into a one-off as if it were typed.
+watch(oneOff, (on) => {
+  const own = on ? source.isRegular === false && source.hasDates : !undated
+  startDate.value = on && !own ? '' : startDate.value || source.startDate
+  endDate.value = on && !own ? '' : endDate.value || (own ? source.endDate ?? '' : '')
+})
+/** Years with an amount that the dates being typed leave out. They stay, and are marked. */
+const leftOut = computed(() => {
+  if (source.kind === 'job' || !isDay(startDate.value)) return []
+  const [from, to] = [Number(startDate.value.slice(0, 4)), isDay(endDate.value) ? Number(endDate.value.slice(0, 4)) : Infinity]
+  return source.years.map(y => y.year).filter(y => y < from || y > to)
+})
+/** The dates as they are saved. A one-off with no From goes back to following its payments. */
+const dates = computed(() => {
+  if (oneOff.value) return startDate.value ? { hasDates: true, startDate: startDate.value, endDate: endDate.value || null } : { hasDates: false, endDate: null }
+  return { endDate: endDate.value || null, ...(startDate.value !== source.startDate ? { startDate: startDate.value } : {}) }
+})
 
 async function save(): Promise<void> {
   const ok = await act(async () => {
     await send(`/api/income/${source.id}`, 'PATCH', {
-      name: name.value, endDate: endDate.value || null, ...(startDate.value !== source.startDate ? { startDate: startDate.value } : {}),
+      name: name.value, ...dates.value,
       ...(source.kind === 'side' && regular.value ? { isRegular: regular.value === 'yes', oneOffReason: oneOff.value ? reason.value.trim() || null : null } : {}),
     })
     await send(`/api/income/${source.id}/year/${year}`, 'PUT', source.kind === 'job' ? { ...figures.value } : { totalSen: figures.value.totalSen })
@@ -56,11 +75,15 @@ async function remove(): Promise<void> {
       </UFormField>
       <UFormField v-if="oneOff" label="Why was it a one-off?" hint="Optional" help="LHDN may see it differently, so a short reason helps if they ask."><UInput v-model="reason" class="w-full" maxlength="500" /></UFormField>
     </template>
-    <UFormField v-if="source.kind !== 'job'" :label="`Total for ${year}, after costs`" :help="source.entriesSen === null ? totalHelp(source.kind === 'side' && regular === 'yes') : 'Only if it differs from your payments and costs. Leave it empty to use those.'"><MoneyInput v-model="figures.totalSen" /></UFormField>
-    <div v-if="!oneOff" class="grid gap-3 sm:grid-cols-2">
-      <UFormField label="Started"><UInput v-model="startDate" type="date" class="w-full" required min="1960-01-01" /></UFormField>
-      <UFormField label="Last day" help="Leave empty if it continues."><UInput v-model="endDate" type="date" class="w-full" :min="startDate" /></UFormField>
+    <div class="space-y-2">
+      <div class="grid gap-3 sm:grid-cols-2">
+        <UFormField :label="source.kind === 'job' ? 'Started' : 'From'" :hint="oneOff ? 'Optional' : undefined"><UInput v-model="startDate" type="date" class="w-full" :required="!oneOff || !!endDate" min="1960-01-01" /></UFormField>
+        <UFormField :label="source.kind === 'job' ? 'Last day' : 'To'" :hint="oneOff ? 'Optional' : undefined" :help="oneOff ? undefined : 'Leave empty if it continues.'"><UInput v-model="endDate" type="date" class="w-full" :min="startDate || undefined" /></UFormField>
+      </div>
+      <p v-if="oneOff" class="text-sm text-muted">It is listed in each year it was paid in. With dates, it is also listed in every year they cover. Leave To empty if it continues.</p>
+      <p v-if="leftOut.length" class="text-sm text-muted" aria-live="polite">The {{ leftOut.length === 1 ? 'amount' : 'amounts' }} for {{ leftOut.join(' and ') }} {{ leftOut.length === 1 ? 'stays' : 'stay' }}, marked as outside these dates.</p>
     </div>
+    <UFormField v-if="source.kind !== 'job'" :label="`Total for ${year}, after costs`" :hint="oneOff ? 'Optional' : undefined" :help="source.entriesSen !== null ? 'Only if it differs from your payments and costs. Leave it empty to use those.' : oneOff ? `Only if you would rather not list each payment. ${totalHelp(false)}` : totalHelp(source.kind === 'side' && regular === 'yes')"><MoneyInput v-model="figures.totalSen" /></UFormField>
     <EaFields v-if="source.kind === 'job'" v-model="figures" :year="year" :open="eaOpen" />
     <p v-if="clearingNote" class="text-sm text-muted" aria-live="polite">{{ clearingNote }}</p>
     <div class="flex justify-end"><UButton type="submit" label="Save" :loading="busy" /></div>

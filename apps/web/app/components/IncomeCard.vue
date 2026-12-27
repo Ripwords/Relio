@@ -18,7 +18,17 @@ const all = ref(false)
 
 const kind = computed(() => source.kind === 'job' ? 'Job' : source.kind === 'other' ? 'Other income'
   : source.isRegular === null ? 'Side work' : source.isRegular ? 'Regular side work' : 'One-off work')
-interface Line { id: string, action: IncomeAction, text: string, detail: string | null, amount: string, monthly?: boolean }
+const oneOff = computed(() => source.kind === 'side' && source.isRegular === false)
+/** The dates of side or other income, when it has any of its own: one-off work only once the person gave them. */
+const runs = computed(() => source.kind === 'job' || (oneOff.value && !source.hasDates) ? null : runsText(source.startDate, source.endDate))
+/** Its dates cover this year and nothing is recorded in it. */
+const noAmountYet = computed(() => !!runs.value && source.basis === 'unknown' && !source.outside)
+interface Line {
+  id: string, action: IncomeAction, text: string, detail: string | null, amount: string, monthly?: boolean
+  date?: string
+  /** A payment accepted from a notice of money received opens that document. */
+  to?: { path: string, query: { document: string } }
+}
 /** Whole single months, such as payslip months recorded as paid, fold into one row that opens. */
 const months = computed(() => source.kind === 'job' ? monthsPaid(year, payIn(year, source)) : null)
 const monthsOpen = ref(false)
@@ -29,11 +39,18 @@ const lines = computed((): Line[] => [
   ...source.events.filter(e => e.kind !== 'rate' && !e.documentId).map((e): Line => ({
     id: e.id, action: e.kind === 'bonus' ? 'bonus' : e.kind === 'cost' ? 'cost' : 'payment',
     text: e.label ?? incomeEvent[e.kind].label, detail: e.label && e.kind === 'cost' ? `${shortDay(e.date)}, cost` : shortDay(e.date),
-    amount: rm(e.kind === 'cost' ? -e.amountSen : e.amountSen),
+    amount: rm(e.kind === 'cost' ? -e.amountSen : e.amountSen), date: e.date,
   })),
 ])
+/** A one-off job is a short list of phases, so its bank transfers are rows of that list, in date order, and not a section of their own. */
+const rows = computed((): Line[] => !oneOff.value ? lines.value : [
+  ...lines.value,
+  ...source.events.flatMap((e): Line[] => e.documentId
+    ? [{ id: e.id, action: 'payment', text: e.label ?? 'Bank transfer', detail: e.label ? `${shortDay(e.date)}, bank transfer` : shortDay(e.date), amount: rm(e.amountSen), date: e.date, to: { path: '/records', query: { document: e.documentId } } }]
+    : []),
+].sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '')))
 // A job's pay lines come first and matter most, so only long lists of payments are shortened.
-const hidden = computed(() => source.kind === 'job' || all.value || lines.value.length <= 6 ? 0 : lines.value.length - 5)
+const hidden = computed(() => source.kind === 'job' || all.value || rows.value.length <= 6 ? 0 : rows.value.length - 5)
 const overridden = computed(() => source.basis === 'entered' && source.entriesSen !== null)
 /** Payments accepted from notices of money received, month by month, so a year of them is twelve rows at most. Each opens to its transfers. */
 const received = computed(() => transferMonths(source.events, year))
@@ -148,7 +165,7 @@ const APART_SHOWN = 3
 const apartAll = ref(false)
 const apartShown = computed(() => apartAll.value ? apart.value : apart.value.slice(0, APART_SHOWN))
 const actions = computed((): { action: IncomeAction, label: string }[] => source.kind !== 'job'
-  ? [{ action: 'payment', label: 'Add payment' }, { action: 'cost', label: 'Add cost' }]
+  ? [{ action: 'payment', label: oneOff.value ? 'Add a payment' : 'Add payment' }, { action: 'cost', label: 'Add cost' }]
   : [
       { action: 'pay', label: source.pay.length ? 'Pay changed' : 'Enter monthly pay' }, { action: 'bonus', label: 'Bonus' },
       ...(source.endDate ? [] : [{ action: 'leftJob' as const, label: 'I left' }]),
@@ -161,7 +178,7 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
     <div class="flex items-start justify-between gap-3 pr-7">
       <div class="min-w-0">
         <h2 class="font-medium break-words text-highlighted">{{ source.name }}</h2>
-        <p class="text-sm text-muted">{{ kind }}<template v-if="source.endDate">, ended {{ day(source.endDate) }}</template></p>
+        <p class="text-sm text-muted">{{ kind }}<template v-if="noAmountYet" /><template v-else-if="oneOff && runs">, {{ runs }}</template><template v-else-if="source.endDate">, ended {{ day(source.endDate) }}</template></p>
       </div>
       <div v-if="source.basis !== 'unknown'" class="max-w-1/2 shrink-0 text-right">
         <p class="money font-medium text-highlighted">{{ rm(source.sen) }}</p>
@@ -196,10 +213,18 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
       <UButton label="Use payslip amounts" variant="soft" :loading="busy" @click="useMonths" />
     </section>
 
-    <div v-if="lines.length">
+    <!-- Dates that cover a year with nothing in it: say so once, with the way to add it, and guess no share of another year's amount. -->
+    <p v-if="noAmountYet" class="flex flex-wrap items-center gap-x-2 text-sm text-muted">
+      <span class="min-w-0">Runs {{ runs }} · no amount for {{ year }} yet</span>
+      <UButton label="Add" color="neutral" variant="link" class="px-0" :aria-label="`Add a payment to ${source.name} for ${year}`" @click="emit('open', 'payment')" />
+    </p>
+    <p v-if="source.outside" class="text-sm text-muted">Outside its dates<template v-if="!oneOff"> ({{ runs }})</template>. What is recorded for {{ year }} still counts.</p>
+
+    <div v-if="rows.length">
+      <h3 v-if="oneOff" class="pb-1 text-sm font-medium text-highlighted">Payments</h3>
       <UButton v-if="hidden" :label="`Show ${hidden} earlier`" color="neutral" variant="link" class="px-0" @click="all = true" />
       <ul class="divide-y divide-default border-y border-default">
-        <template v-for="line in lines.slice(hidden)" :key="line.id">
+        <template v-for="line in rows.slice(hidden)" :key="line.id">
           <li v-if="months && line.id === months.ids[0]">
             <button type="button" class="value-row with-action min-h-11 w-full py-2 text-left" :aria-expanded="monthsOpen" @click="monthsOpen = !monthsOpen">
               <span class="min-w-0 grow"><span class="block break-words">{{ monthsPaidText(months) }}</span><span class="block text-sm text-muted">Month by month</span></span>
@@ -207,7 +232,14 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
               <UIcon :name="monthsOpen ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" class="size-4 shrink-0 text-dimmed" />
             </button>
           </li>
-          <li v-if="!months?.ids.includes(line.id) || monthsOpen">
+          <li v-if="line.to">
+            <NuxtLink :to="line.to" class="value-row with-action min-h-11 py-2 outline-primary focus-visible:outline-2" :aria-label="`Open the document for ${line.text}, ${line.amount}`">
+              <span class="min-w-0 grow"><span class="block wrap-anywhere">{{ line.text }}</span><span v-if="line.detail" class="block text-sm text-muted">{{ line.detail }}</span></span>
+              <span class="money">{{ line.amount }}</span>
+              <UIcon name="i-lucide-file-text" class="size-4 shrink-0 text-dimmed" />
+            </NuxtLink>
+          </li>
+          <li v-else-if="!months?.ids.includes(line.id) || monthsOpen">
             <button type="button" class="value-row with-action min-h-11 w-full py-2 text-left" :class="months?.ids.includes(line.id) ? 'pl-4' : ''" @click="emit('open', line.action, line.id)">
               <span class="min-w-0 grow"><span class="block break-words">{{ line.text }}</span><span v-if="line.detail" class="block text-sm text-muted">{{ line.detail }}</span></span>
               <span class="money">{{ line.amount }}<span v-if="line.monthly" class="block text-sm text-muted">a month</span></span>
@@ -274,7 +306,7 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
     </section>
 
     <!-- Payments that came from notices of money received. Each one opens its document, so the proof is one press away. -->
-    <section v-if="received.length" :aria-label="`Bank transfers to ${source.name}`">
+    <section v-if="received.length && !oneOff" :aria-label="`Bank transfers to ${source.name}`">
       <h3 class="value-row pb-1 text-sm font-medium text-highlighted"><span class="min-w-0">From bank transfers · {{ countOf(receivedCount) }}</span><span class="money">{{ rm(receivedSen) }}</span></h3>
       <ul class="divide-y divide-default border-y border-default">
         <li v-for="m in received" :key="m.month">
@@ -295,6 +327,8 @@ const actions = computed((): { action: IncomeAction, label: string }[] => source
         </li>
       </ul>
     </section>
+
+    <p v-if="oneOff && source.years.length > 1" class="text-sm text-muted">{{ yearsLine(source.years) }}</p>
 
     <div v-if="overridden" class="flex flex-col items-start gap-2">
       <p v-if="onlyTransfers" class="text-sm text-default">{{ countOf(receivedCount) }} add up to {{ rm(receivedSen) }}; you entered {{ rm(source.sen) }}. The total you entered is used.</p>

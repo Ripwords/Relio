@@ -1,0 +1,1 @@
+ALTER TABLE "income_sources" ADD COLUMN "has_dates" boolean DEFAULT false NOT NULL;
