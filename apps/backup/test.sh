@@ -177,13 +177,13 @@ count() { "$1" snapshots --json | tr ',' '\n' | grep -c '"short_id"'; }
 there() { tool a "export RCLONE_CONFIG=/run/offsite/t.conf RESTIC_PASSWORD=\$BACKUP_PASSWORD; . offsite-lib.sh; mkdir -p /run/offsite; offsite_settings \$RCLONE_CONFIG && restic -r rclone:relio: $*"; }
 same 'it holds the same backups as the local copy' "$(count here)" "$(count there)"
 # Every run copies a new backup there. Without pruning, the two runs below would leave two more there than here.
+kept=$(count here)
 add_document a five
 backup a >> "$tmp/log" 2>&1
 backup a >> "$tmp/log" 2>&1
 same 'and is pruned by the same rule' "$(count here)" "$(count there)"
-# One a day would have kept only the first and the newest of these.
-made=$(grep -c 'backup: local copy done' "$tmp/log")
-same 'backups made on the same day are all kept' "$made" "$(count here)"
+# One a day would have kept only the first and the newest of them all.
+same 'backups made on the same day are all kept' "$((kept + 2))" "$(count here)"
 # A long run of them is still trimmed: the last 10, the first ever, and one more when the run crosses the hour.
 burst=$(tool a 'eval "$(grep "^keep=" /usr/local/bin/backup.sh)"; export RESTIC_REPOSITORY=/tmp/burst RESTIC_PASSWORD=x; restic init -q; mkdir /tmp/d
   for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14; do echo $i > /tmp/d/f; restic backup -q --host relio /tmp/d; done
