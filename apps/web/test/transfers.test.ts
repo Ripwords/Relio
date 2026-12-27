@@ -4,7 +4,7 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Db } from '../db/client'
 import { documentLinks, documents, incomeEvents, incomeSources, payerAnswers, transfers } from '../db/schema'
 import { takeBackDocuments } from '../server/services/documents'
-import { addEvent, addSource, setSourceYear } from '../server/services/income'
+import { addEvent, addSource, removeSource, setSourceYear } from '../server/services/income'
 import { addTaxpayer, savePersonYear } from '../server/services/people'
 import { acceptTransfers, answerPayer, forgetPayer, listTransfers, undoTransfers, waitingTransfers } from '../server/services/transfers'
 import { yearView } from '../server/services/year'
@@ -231,6 +231,19 @@ describe('money received by bank transfer', () => {
     await answerPayer(db, personId, 'contoso', CONTOSO, { what: 'none' })
     await forgetPayer(db, personId, 'contoso')
     expect((await groups())[0]?.answer).toBeNull()
+  })
+
+  it('adds nothing to an income that was removed: the next transfer starts side work again under the payer', async () => {
+    const [first] = await sixFromContoso()
+    await answerPayer(db, personId, 'contoso', CONTOSO, sideWork)
+    const { made } = await acceptTransfers(db, personId, [first!])
+    await removeSource(db, made[0]!)
+    const later = await received(CONTOSO, '2026-12-24', 464, 'INV-7')
+    await expect(acceptTransfers(db, personId, [later], { what: 'side', sourceId: made[0]! })).rejects.toMatchObject({ statusCode: 404 })
+    const again = await acceptTransfers(db, personId, [later])
+    expect(again.made).toHaveLength(1)
+    expect(again.made[0]).not.toBe(made[0])
+    expect((await sources()).map(s => [s.name, s.sen])).toEqual([[CONTOSO, 464_00]])
   })
 
   it('refuses an income of the wrong kind, or somebody else\'s', async () => {

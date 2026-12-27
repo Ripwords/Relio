@@ -21,7 +21,7 @@ const worth = computed(() => sumOf(group.waiting) ? rm(sumOf(group.waiting)) : '
 /** The answer being given now. With one remembered, it is used as it is until the person asks to change it. */
 const typed = ref<Choice | null>(null)
 const changing = ref(false)
-const asking = computed(() => !group.answer || changing.value)
+const asking = computed(() => !group.answer || changing.value || (group.answer.what === 'job' && !group.answer.sourceId))
 const choice = computed((): Choice | null => asking.value ? typed.value : group.answer && { what: group.answer.what, sourceId: group.answer.sourceId, name: group.answer.sourceName, isRegular: group.answer.isRegular })
 
 const unticked = ref(new Set<string>())

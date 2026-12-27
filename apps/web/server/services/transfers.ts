@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
 import { isError } from 'h3'
 import type { Db } from '../../db/client'
 import { documentLinks, incomeEvents, incomeSources, payerAnswers, sourceYears, transfers, type TransferWhat } from '../../db/schema'
@@ -17,8 +17,9 @@ const itemOf = (d: DocumentItem): TransferItem & { payerKey: string | null } => 
 })
 
 async function answersOf(db: Tx, personId: string): Promise<Map<string, PayerAnswer>> {
-  const rows = await db.select({ key: payerAnswers.payerKey, what: payerAnswers.what, sourceId: payerAnswers.sourceId, isRegular: payerAnswers.isRegular, payerName: payerAnswers.payerName, sourceName: incomeSources.name })
-    .from(payerAnswers).leftJoin(incomeSources, eq(incomeSources.id, payerAnswers.sourceId)).where(eq(payerAnswers.personId, personId))
+  // An income that was removed takes no more payments: the answer stands, and side work is added again under the payer's name.
+  const rows = await db.select({ key: payerAnswers.payerKey, what: payerAnswers.what, sourceId: incomeSources.id, isRegular: payerAnswers.isRegular, payerName: payerAnswers.payerName, sourceName: incomeSources.name })
+    .from(payerAnswers).leftJoin(incomeSources, and(eq(incomeSources.id, payerAnswers.sourceId), isNull(incomeSources.removedAt))).where(eq(payerAnswers.personId, personId))
   return new Map(rows.map(({ key, what, sourceId, isRegular, payerName, sourceName }) => [key, { what, sourceId, sourceName: sourceName ?? (what === 'side' ? payerName : null), isRegular }]))
 }
 
@@ -55,7 +56,7 @@ async function checkChoice(db: Tx, personId: string, { what, sourceId, name }: C
     if (!name?.trim()) throw refuse('Give the side work a name.')
     return
   }
-  const [source] = await db.select().from(incomeSources).where(and(eq(incomeSources.id, sourceId), eq(incomeSources.personId, personId)))
+  const [source] = await db.select().from(incomeSources).where(and(eq(incomeSources.id, sourceId), eq(incomeSources.personId, personId), isNull(incomeSources.removedAt)))
   if (found(source, 'income').kind !== (what === 'job' ? 'job' : 'side')) throw refuse(what === 'job' ? 'That income is not a job.' : 'That income is not side work.')
 }
 
@@ -115,7 +116,8 @@ export async function acceptTransfers(db: Db, personId: string, documentIds: rea
     for (const item of items) {
       const key = item.payerKey ?? ''
       const said: Choice | undefined = choice ?? (key ? answers.get(key) : undefined)
-      if (!said) {
+      // Pay from a job whose income was since removed has nothing to be proof for, so it is asked again.
+      if (!said || (said.what === 'job' && !said.sourceId)) {
         result.left.push({ documentId: item.documentId, reason: 'noAnswer' })
         continue
       }

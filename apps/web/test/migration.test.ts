@@ -68,7 +68,7 @@ it('lines up one more look, for money received, through every year a mailbox was
   await cp('./db/migrations', folder, { recursive: true, force: true })
   const path = join(folder, 'meta/_journal.json')
   const journal = journalSchema.parse(JSON.parse(await readFile(path, 'utf8')))
-  await writeFile(path, JSON.stringify({ ...journal, entries: journal.entries.filter(e => e.tag < '0023') }))
+  await writeFile(path, JSON.stringify({ ...journal, entries: journal.entries.filter(e => e.tag < '0024_bank_credits') }))
   const client = new PGlite()
   const db = drizzle(client, { schema })
   await migrate(db, { migrationsFolder: folder })
