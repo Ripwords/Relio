@@ -2,10 +2,10 @@
 import type { YearView } from '~~/server/services/year'
 
 /** The year's income month by month, as it is recorded: monthly pay, bonuses, and side or other income. */
-const { view, today } = defineProps<{ view: YearView, today: string }>()
+const { view, today } = defineProps<{ view: YearView, today: string, breakdown?: boolean }>()
 const chart = computed(() => incomeMonths(view.year, view.sources, today))
 const parts = [
-  { key: 'paySen', label: 'Pay', fill: 'fill-(--ui-primary)', swatch: 'bg-primary' },
+  { key: 'paySen', label: 'Pay', fill: 'fill-(--chart)', swatch: 'bg-(--chart)' },
   { key: 'bonusSen', label: 'Bonus', fill: 'fill-(--ui-bg-inverted)', swatch: 'bg-inverted' },
   { key: 'sideSen', label: 'Side and other income', fill: 'fill-(--ui-text-dimmed)', swatch: 'bg-(--ui-text-dimmed)' },
 ] as const
@@ -27,7 +27,7 @@ const partial = computed(() => view.sources.some(s => s.basis === 'unknown'))
 
 <template>
   <div>
-    <div class="value-row with-action">
+    <div v-if="!breakdown" class="value-row with-action">
       <h2 id="home-income" class="font-semibold text-highlighted">Income</h2>
       <p class="money font-semibold text-highlighted">{{ rm(chart.totalSen) }}<span v-if="partial" class="text-sm text-muted"> so far</span></p>
     </div>

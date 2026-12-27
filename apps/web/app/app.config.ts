@@ -1,6 +1,6 @@
 export default defineAppConfig({
   ui: {
-    colors: { primary: 'teal', neutral: 'slate' },
+    colors: { primary: 'blue', neutral: 'zinc' },
     // Every size readable text uses is at least 14 px.
     button: { slots: { base: 'min-h-11 min-w-11 justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2' } },
     input: { slots: { base: 'min-h-11 rounded-lg' } },

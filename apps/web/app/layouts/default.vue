@@ -2,11 +2,11 @@
 const places = [
   { label: 'Home', to: '/', icon: 'i-lucide-house' },
   { label: 'Records', to: '/records', icon: 'i-lucide-files' },
+  { label: 'Income', to: '/income', icon: 'i-lucide-wallet' },
   { label: 'Year', to: '/year', icon: 'i-lucide-calendar-check' },
-  { label: 'Chat', to: '/chat', icon: 'i-lucide-message-circle' },
 ]
 const shortcuts = [
-  { label: 'Income', to: '/income', icon: 'i-lucide-wallet' },
+  { label: 'Chat', to: '/chat', icon: 'i-lucide-message-circle' },
   { label: 'Emails', to: '/emails', icon: 'i-lucide-mail' },
 ]
 const add = { label: 'Add', to: '/add', icon: 'i-lucide-plus' }

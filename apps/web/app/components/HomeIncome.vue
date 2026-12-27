@@ -26,6 +26,7 @@ async function useAmounts(): Promise<void> {
 <template>
   <section class="panel" aria-labelledby="home-income">
     <IncomeMonths :view="view" :today="today" />
+    <IncomeLinks v-if="view.sources.length" class="mt-3 border-t border-default" :view="view" />
     <div v-if="offer" class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
       <p class="min-w-0 grow basis-48 text-sm text-default">{{ offer.gap ? payGapLine(offer.gap, offer.over) : `Your payslips from ${offer.source.name} show other pay than is recorded.` }}</p>
       <UButton v-if="offer.gap" label="Use payslip amounts" variant="soft" class="shrink-0" :loading="busy" @click="useAmounts" />
@@ -35,6 +36,6 @@ async function useAmounts(): Promise<void> {
       <p class="text-sm text-muted">Your payslips also show {{ view.jobOffers.length === 1 ? 'a job that is' : 'jobs that are' }} not recorded.</p>
       <JobOffers class="mt-2" :offers="view.jobOffers" :person-id="view.person.id" :today="today" />
     </div>
-    <NuxtLink to="/income" class="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-primary">Jobs, side work, pay changes and bonuses</NuxtLink>
+    <NuxtLink to="/income" class="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-primary">Manage income</NuxtLink>
   </section>
 </template>

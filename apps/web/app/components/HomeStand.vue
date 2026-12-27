@@ -36,7 +36,7 @@ const payDocuments = computed(() => view.unreadPayslips)
 </script>
 
 <template>
-  <section class="panel bg-(--tint)" aria-labelledby="stand">
+  <section class="panel" aria-labelledby="stand">
     <template v-if="filed">
       <template v-if="owed && !missing">
         <h2 id="stand" class="text-sm text-muted">{{ refund ? `Refund to expect for ${view.year}` : `Left to pay for ${view.year}` }}</h2>

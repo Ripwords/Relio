@@ -21,7 +21,7 @@ const picked = computed(() => months.find(m => m.month === chosen.value))
         @click="chosen = m.month === chosen ? null : m.month"
       >
         <span class="flex h-8 items-end overflow-hidden rounded-sm bg-elevated sm:h-16">
-          <span class="w-full rounded-sm bg-primary transition-[height,opacity]" :class="picked && picked !== m ? 'opacity-40' : ''" :style="{ height: `${m.height}%` }" />
+          <span class="w-full rounded-sm bg-(--chart) transition-[height,opacity]" :class="picked && picked !== m ? 'opacity-40' : ''" :style="{ height: `${m.height}%` }" />
         </span>
         <span aria-hidden="true" class="text-center text-sm" :class="m.month === chosen ? 'font-semibold text-highlighted' : 'text-muted'">
           {{ monthName(m.month).slice(0, 3) }}

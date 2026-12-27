@@ -13,22 +13,23 @@
 }
 
 :root {
-  --canvas: #f5f8f8;
+  --canvas: #f7f7f8;
   --ui-bg: #fff;
-  --ui-bg-elevated: #edf2f3;
-  --ui-bg-accented: #dae5e6;
-  --ui-text-highlighted: #112b32;
-  --ui-text: #29434a;
-  --ui-text-muted: #50666e;
+  --ui-bg-elevated: #f2f2f4;
+  --ui-bg-accented: #e3e4e8;
+  --ui-text-highlighted: #18181b;
+  --ui-text: #303036;
+  --ui-text-muted: #595961;
   --ui-text-dimmed: var(--ui-text-muted);
-  --ui-border: #d8e3e5;
-  --ui-border-accented: #809298;
-  --ui-primary: #08736a;
+  --ui-border: #e1e1e6;
+  --ui-border-accented: #85858e;
+  --ui-primary: #244fba;
   --ui-warning: #8e5109;
   --ui-error: #b32842;
   --ui-success: #136d45;
   --ui-info: #2858a8;
-  --tint: #e0f3ef;
+  --tint: #eaf0ff;
+  --chart: #536da6;
   --inset: 1rem;
   --control-radius: 0.5rem;
   --ui-radius: 0.25rem;
@@ -40,21 +41,22 @@
   --nav-height: calc(3.5625rem + env(safe-area-inset-bottom));
 }
 .dark {
-  --canvas: #0d171c;
-  --ui-bg: #152329;
-  --ui-bg-elevated: #203239;
-  --ui-bg-accented: #354c54;
-  --ui-text-highlighted: #f4faf9;
-  --ui-text: #d7e5e7;
-  --ui-text-muted: #aec1c7;
-  --ui-border: #31454d;
-  --ui-border-accented: #768d96;
-  --ui-primary: #60dfc8;
-  --ui-warning: #ffca80;
+  --canvas: #111113;
+  --ui-bg: #1c1c1f;
+  --ui-bg-elevated: #28282d;
+  --ui-bg-accented: #3c3c43;
+  --ui-text-highlighted: #fafafa;
+  --ui-text: #e6e6ea;
+  --ui-text-muted: #b7b7c0;
+  --ui-border: #36363c;
+  --ui-border-accented: #81818d;
+  --ui-primary: #a1bdff;
+  --ui-warning: #efbf7d;
   --ui-error: #ff9daa;
-  --ui-success: #7ae4ae;
+  --ui-success: #89d5ac;
   --ui-info: #a0c7ff;
-  --tint: #193e3d;
+  --tint: #26344d;
+  --chart: #86a3df;
 }
 
 @layer base {
@@ -233,4 +235,3 @@ button.suggestion-text { min-height: var(--target); }
   inset: 0;
   cursor: pointer;
 }
-.value-row.income-head { grid-template-columns: minmax(0, 1fr) fit-content(48%) var(--rail); }
