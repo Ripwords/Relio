@@ -33,11 +33,26 @@ const MESSAGES = {
   unreadable: 'This document could not be read. Fill in the details yourself.',
 } as const
 type Reason = keyof typeof MESSAGES
+/** The cause logged when the service would not answer about a document at all. */
+export const REFUSED = 'refused'
+
+/** Where a reading stopped: getting the text, drawing the pages, asking the service, or making sense of its answer. */
+export type ReadStage = 'text' | 'pages' | 'ask' | 'answer'
+/** For the server's log: the stage, and the class of the error behind it. Never a message, which can quote the document. */
+export interface FailedAt { stage: ReadStage, cause: string }
 
 /** What the person sees when reading fails. The service's own message may quote the document, so it is not passed on. */
 export class ReadingFailed extends Error {
-  constructor(readonly reason: Reason, message: string = MESSAGES[reason]) { super(message) }
+  readonly at: FailedAt
+  constructor(readonly reason: Reason, message: string = MESSAGES[reason], at?: FailedAt) {
+    super(message)
+    this.at = at ?? { stage: reason === 'textOnly' ? 'text' : reason === 'unreadable' ? 'answer' : 'ask', cause: reason }
+  }
 }
+
+/** The class of an error and the status the service answered with. */
+const causeOf = (error: unknown): string => APICallError.isInstance(error) ? `APICallError ${error.statusCode ?? 'no status'}`
+  : error instanceof Error ? error.name : 'unknown'
 
 /** Services disagree on the status for a bad key or an empty account, so some are told apart by their error code. */
 function reasonFor(status: number | undefined, body: string): Reason {
@@ -52,9 +67,10 @@ function reasonFor(status: number | undefined, body: string): Reason {
 function failure(error: unknown, unreadable: string): ReadingFailed {
   if (error instanceof ReadingFailed) return error
   if (RetryError.isInstance(error)) return failure(error.lastError, unreadable)
-  if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) return new ReadingFailed('unreachable')
+  if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) return new ReadingFailed('unreachable', undefined, { stage: 'ask', cause: error.name })
   const reason = APICallError.isInstance(error) ? reasonFor(error.statusCode, error.statusCode === undefined ? '' : error.responseBody ?? '') : 'unreadable'
-  return reason === 'unreadable' ? new ReadingFailed(reason, unreadable) : new ReadingFailed(reason)
+  const at: FailedAt = { stage: APICallError.isInstance(error) ? 'ask' : 'answer', cause: causeOf(error) }
+  return reason === 'unreadable' ? new ReadingFailed(reason, unreadable, at) : new ReadingFailed(reason, undefined, at)
 }
 
 const addressOf = (service: Pick<ServiceModel, 'kind' | 'address'>): string => {
@@ -139,7 +155,7 @@ export async function ask<T>(service: ServiceModel, { schema, instructions, part
       instructions: `${instructions}\n\nReply with one JSON object and nothing else. It must match this JSON Schema:\n${JSON.stringify(z.toJSONSchema(schema))}`,
     })
     const answer = finishReason === 'length' || finishReason === 'content-filter' ? null : answerIn(text, schema)
-    if (answer === null) throw new ReadingFailed('unreadable', unreadable)
+    if (answer === null) throw new ReadingFailed('unreadable', unreadable, { stage: 'answer', cause: finishReason === 'content-filter' ? REFUSED : finishReason === 'length' ? 'cut short' : 'reply not in the shape asked for' })
     return answer
   }
   catch (error) { throw failure(error, unreadable) }

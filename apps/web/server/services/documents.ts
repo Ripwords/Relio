@@ -4,9 +4,10 @@ import { join } from 'node:path'
 import { findRelief } from '@relio/tax-rules'
 import { and, desc, eq, inArray, isNotNull, isNull, lt, notExists, notInArray, sql } from 'drizzle-orm'
 import type { Db } from '../../db/client'
-import { claims, deletionLog, documentDistinct, documentLinks, documentPay, documents, holds, incomeEvents, incomeSources, transfers, type TransferWhat, type TypedField } from '../../db/schema'
+import { claims, deletionLog, documentDistinct, documentLinks, documentPay, documentReadings, documents, holds, incomeEvents, incomeSources, transfers, type TransferWhat, type TypedField } from '../../db/schema'
 import { BIN_AT_ONCE, copiesOf, pairOf } from '../../shared/duplicates'
 import { TAX_OFFICE, issuerKey, issuerNames } from '../../shared/issuer'
+import type { Reading } from '../../shared/read-problems'
 import { roleOf, type RecordRole } from '../../shared/records'
 import { sniff, type DocumentMime } from '../lib/sniff'
 import { decryptBytes, decryptText, encryptBytes, encryptText } from '../utils/encryption'
@@ -135,6 +136,8 @@ export async function saveDetails(db: Db, vault: Vault, id: string, details: Doc
       else typed.add(field)
     }
     if (personId && personId !== row.personId) await detach(tx, id)
+    // What a reading said about it as a payslip no longer holds once it is something else.
+    if (patch.kind !== undefined && patch.kind !== row.kind) await tx.delete(documentReadings).where(and(eq(documentReadings.documentId, id), inArray(documentReadings.problem, ['notPayslip', 'left', 'missing'])))
     await tx.update(documents).set({ ...patch, ...(personId ? { personId } : {}), typedFields: [...typed] }).where(eq(documents.id, id))
     if (row.kind === 'transfer') await followTransfer(tx, id, { ...row, ...patch }, !!personId && personId !== row.personId)
   })
@@ -204,6 +207,8 @@ export interface DocumentItem {
   sources: { id: string, name: string }[]
   /** The figures last read from a payslip or EA form. Null for anything that is not income. */
   pay: Omit<typeof documentPay.$inferSelect, 'documentId' | 'readAt'> | null
+  /** How the last reading failed, when it did: the kind of failure and the day, never anything the document says. Null for one that was read, or never tried. */
+  reading: Reading | null
   /** For a notice of money received: what else it says, and what the person accepted it as. Null for anything else. */
   transfer: { reference: string | null, accountLast4: string | null, what: TransferWhat | null, sourceId: string | null } | null
   /** What it is to the person: what it proves, or what it still needs from them. */
@@ -264,6 +269,8 @@ async function list(db: Tx, vault: Vault | null, filter: DocumentFilter): Promis
     .where(inArray(documentLinks.documentId, rows.map(r => r.id)))
   const payOf = new Map((await db.select().from(documentPay).where(inArray(documentPay.documentId, kept.filter(r => r.kind === 'income').map(r => r.id))))
     .map(({ documentId, readAt: _, ...figures }) => [documentId, figures]))
+  const readingOf = new Map((await db.select().from(documentReadings).where(inArray(documentReadings.documentId, rows.map(r => r.id))))
+    .map(({ documentId, problem, detail, triedAt }): [string, Reading] => [documentId, { problem, detail, triedOn: todayInMalaysia(triedAt) }]))
   const received = kept.filter(r => r.kind === 'transfer').map(r => r.id)
   const transferOf = new Map((received.length ? await db.select().from(transfers).where(inArray(transfers.documentId, received)) : [])
     // One whose income was removed since is waiting again.
@@ -303,6 +310,7 @@ async function list(db: Tx, vault: Vault | null, filter: DocumentFilter): Promis
       claims: own.flatMap(l => (l.claimId && l.code && l.status ? [{ id: l.claimId, code: l.code, status: l.status }] : [])),
       sources: own.flatMap(l => (l.sourceId && l.sourceName ? [{ id: l.sourceId, name: l.sourceName }] : [])),
       pay: payOf.get(r.id) ?? null,
+      reading: readingOf.get(r.id) ?? null,
       transfer: r.kind === 'transfer' ? transferOf.get(r.id) ?? { reference: null, accountLast4: null, what: null, sourceId: null } : null,
       issuer: key ? { key, name: issuers.get(key) ?? key } : null,
     }

@@ -226,21 +226,45 @@ A payslip or EA form that [AI has read](#let-ai-read-a-receipt) says what it is 
 
 **Read every payslip at once.** With [AI reading](#let-ai-read-a-receipt) on, the **Payslips** chip shows **Read N payslips** above the list when N payslips or other income documents have no pay figures yet, or are payslips read before Relio kept the basic salary and the employer's number. Press it and Relio reads them one after another, the same way as **Read the details for me** on each one, and shows how far it is, such as "Reading 3 of 9". Keep the page open until it finishes. **Stop** ends it after the one being read. Leaving the page stops it the same way: the one being read is finished and kept, no other file is sent, and the summary says how many are left. Press the button again to read those. A file that fails does not stop the rest, and one summary at the end says what happened:
 
-- **Needs its password.** The file is locked. Open it and press **Read the details for me** to [type its password](#files-that-need-a-password).
-- **Had no pay figures.** The reading found none, so it is not offered again until you reload the page. Open it to check that it is a payslip.
+- **Needs its password.** The file is locked. It is listed under the button with a box for its password.
+- **Had no pay figures.** The reading found none. It is listed under the button as not looking like a payslip.
 - **Could not be read.** The service gave an error. The button stays, so press it to try those again. After three errors in a row Relio stops and leaves the rest unsent.
 - **Was for another year.** It moved to [the year its pay is for](#add-a-document).
 
-Nothing is sent until you press the button, and damaged files and documents in the bin are never sent.
+Nothing is sent until you press the button, and damaged files and documents in the bin are never sent. Neither is a file whose last reading failed in a way that sending it again cannot change: a locked file, a scan when your AI service reads text only, or a document with no pay on it. Those are listed under the button instead, each with what to do. See [When a document cannot be read](#when-a-document-cannot-be-read).
 
 **Sort many documents at once.** With [AI reading](#let-ai-read-a-receipt) on, the **Needs you** chip shows **Read N documents for me** above the list when two or more documents are still marked **Sort this**. Press it and Relio reads them one after another, exactly as **Read the details for me** does on each one: it fills in what the document is, who it is from, its date and its total, and adds a suggested claim when it recognises a relief. Progress, **Stop**, leaving the page and what happens to a file that fails are the same as for payslips. The summary at the end says what they turned out to be, such as "6 read: 3 claims to confirm, 1 payslip. 1 needs its password: open it to type it."
 
 - **Claims to confirm.** Suggested claims count for nothing until you confirm them. Home lists them together: tick the ones that are right and press **Confirm N**. See [Confirm suggested claims](#confirm-suggested-claims).
 - **Payslips.** They are now under the **Payslips** chip, with their pay figures kept.
 - **Receipts with no relief found.** They stay under **Needs you** as **No relief yet**. Claim a relief with each, or mark it as **Other**.
-- **Needs its password.** The file is locked, and is not offered again until you reload the page. Open it to [type its password](#files-that-need-a-password).
+- **Needs its password.** The file is locked, and is not sent again until it opens. Open it to [type its password](#files-that-need-a-password).
 
 With one document to sort there is no button: open it. Nothing is sent until you press the button. Damaged files, documents in the bin and documents from LHDN, which [sort themselves](#find-a-document), are never sent this way.
+
+### When a document cannot be read
+
+Relio keeps how the last reading of each document ended: the kind of failure and the day, never anything the document says. So a reading that failed is never silent. Under the **Payslips** chip, below **Read N payslips**, **N pay documents could not be read** lists each one with its file name, one line saying what went wrong, and what solves it. **Open** on each row shows the file itself.
+
+![Pay documents that could not be read, each with why and what to do](images/read-problems.png)
+
+| The line says | What to do |
+| --- | --- |
+| **This PDF is locked. Enter its password.** | Type the password in the box on that row and press **Unlock and read**. Press the eye to check what you typed. Each file has its own box, because senders choose their own passwords. |
+| **This is a scan with no text. *Your service* cannot read pictures.** | The file is a picture of a page, and your AI service reads text only. Press **Read with *another service*** if you have saved one that reads pictures in [Settings](#let-ai-read-a-receipt), or **Enter the figures yourself**. |
+| **The AI service was busy and did not answer**, **did not answer in time**, or **refused to read this.** | Press **Try again**. If it keeps failing, **Enter the figures yourself**. |
+| **The AI service says this account has no credit left**, **refused your API key**, or **does not offer the model you chose.** | Press **Open AI settings** to put that right, then **Try again**. |
+| **The AI service could not make sense of this file.** | Press **Try again**, or **Enter the figures yourself**. |
+| **This does not look like a payslip.** | The reading found no pay on it, such as an invoice or a letter kept as income. **Change what it is** opens the document, where you can mark it as something else. **Enter the figures yourself** if it is a payslip after all. **Leave it as it is** keeps it as proof of income and stops listing it, with **Undo**. |
+| **Could not find gross pay** or **the month on it.** | Press **Type it in**. Only what is missing is asked for, and the rest stays as it was read. |
+
+**Enter the figures yourself** opens a small form with the file beside it on a computer, or a button to open the file on a phone. Choose the month, type the gross pay, and add the basic salary, tax (PCB), EPF and SOCSO if the payslip prints them. Leave a box empty when it prints none. The figures are kept with that document and count for the month exactly like a payslip that was read: the month shows as found on the Income page and opens this document. The document says **Typed by you**, a later reading does not replace them, and **Undo** takes them away again.
+
+A password you type for one file is tried at once on your other locked files that nothing has been read from, on your own server. So a payslip you kept before its password was known is read as soon as you unlock another file from the same sender, or [save the password](#saved-file-passwords) in Settings. Then **Read N payslips** reads its pay figures.
+
+[Check your year](#check-your-year) in Chat says why too, such as "3 pay documents have no figures read (1 is locked and needs its password, 1 is a scan the AI service cannot read, 1 got no answer from the AI service)".
+
+For the person who runs the server: each failed reading writes one line to the web container's log with the document's ID, the stage it stopped at and the class of the error, such as `reading: document 1c25… failed at ask (APICallError 503): service`. It never holds text, names or amounts from the document.
 
 ### Bills you claim the same way
 
@@ -442,7 +466,7 @@ If the same password opens other files, Relio opens those too and says how many.
 
 You can keep a locked file without its password, but Relio cannot read it. The file in Records stays locked, so you still need the password to open a download elsewhere.
 
-For a locked file already in Records, open it and press **Read the details for me**. Relio asks for the password there. **Read N payslips** and **Read N documents for me** skip a locked file and tell you at the end, so that each password is asked for at its own file.
+For a locked file already in Records, open it and press **Read the details for me**. Relio asks for the password there. A locked payslip is also listed under the **Payslips** chip with a box for its own password: see [When a document cannot be read](#when-a-document-cannot-be-read). **Read N payslips** and **Read N documents for me** skip a locked file and tell you at the end, so that each password is asked for at its own file.
 
 ### Saved file passwords
 

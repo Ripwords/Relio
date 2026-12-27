@@ -9,6 +9,7 @@ import type { AiServiceKind } from '../shared/ai-services'
 import type { MailProblem, MailWhat } from '../shared/mail'
 import type { OffsiteProblem, OffsiteProvider } from '../shared/offsite'
 import type { LinkFileStatus } from '../shared/phone-link'
+import type { ReadProblem } from '../shared/read-problems'
 import type { RecordKind } from '../shared/records'
 import type { FiledSnapshot } from '../server/services/filing'
 
@@ -177,6 +178,16 @@ export const documentPay = pgTable('document_pay', {
   detailsRead: boolean('details_read').notNull().default(false),
   /** When these figures were last read. Of two payslips for one month, the one read last is the one counted. */
   readAt: at('read_at').notNull().defaultNow(),
+  /** The person typed these figures, because the document could not be read. A later reading leaves them alone. */
+  typed: boolean('typed').notNull().default(false),
+})
+
+/** How the last reading of a document failed, so the page can say why without trying again. Only the kind of failure and when: nothing the document says. No row for one that was read, or never tried. */
+export const documentReadings = pgTable('document_readings', {
+  documentId: uuid('document_id').primaryKey().references(() => documents.id, { onDelete: 'cascade' }),
+  problem: text('problem').$type<ReadProblem>().notNull(),
+  detail: text('detail'),
+  triedAt: at('tried_at').notNull().defaultNow(),
 })
 
 /** Two documents that look like the same bill, which the person said are different. Stored once, with the lower ID first. */

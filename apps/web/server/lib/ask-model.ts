@@ -91,15 +91,17 @@ const photoPart = (data: Uint8Array): Part => ({ type: 'file', mediaType: 'image
 
 async function partsOf({ kind, readsPhotos }: ServiceModel, { bytes, mime, password }: Question): Promise<Part[]> {
   if (mime === 'image/jpeg') {
-    if (!readsPhotos) throw new ReadingFailed('textOnly')
+    if (!readsPhotos) throw new ReadingFailed('textOnly', undefined, { stage: 'text', cause: 'a photo for a text-only service' })
     return [photoPart(bytes)]
   }
   if (readsPhotos && takesFiles(kind) && password === undefined) return [{ type: 'file', mediaType: mime, data: bytes }]
   const text = await pdfText(bytes, password)
   if (text && text.replace(/\s/g, '').length >= MIN_TEXT) return [textPart(text.slice(0, MAX_TEXT))]
-  if (!readsPhotos) throw new ReadingFailed('textOnly')
+  // A file that does not open is broken, not a scan: no other service reads it either.
+  if (text === null && !readsPhotos) throw new ReadingFailed('unreadable', undefined, { stage: 'text', cause: 'PDF did not open' })
+  if (!readsPhotos) throw new ReadingFailed('textOnly', undefined, { stage: 'text', cause: 'no text layer' })
   const photos = await pagePhotos(bytes, password).catch(() => [])
-  if (!photos.length) throw new ReadingFailed('unreadable')
+  if (!photos.length) throw new ReadingFailed('unreadable', undefined, { stage: 'pages', cause: 'no page could be drawn' })
   return photos.map(photoPart)
 }
 

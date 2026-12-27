@@ -26,6 +26,9 @@ export async function serviceInUse(db: Db, secret: string): Promise<ServiceModel
   return row ? opened(row, secret) : null
 }
 
+/** One saved service, to read with instead of the one in use. */
+export const serviceById = async (db: Db, secret: string, id: string): Promise<ServiceModel> => opened(await rowOf(db, id), secret)
+
 const rowOf = async (db: Db, id: string): Promise<Row> =>
   found((await db.select().from(aiServices).where(eq(aiServices.id, id)))[0], 'AI service')
 

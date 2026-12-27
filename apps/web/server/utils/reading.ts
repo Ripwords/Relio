@@ -1,11 +1,11 @@
 import type { H3Event } from 'h3'
 import { getDb } from '../../db/client'
 import { ReadingFailed, type ServiceModel } from '../lib/ai-service'
-import { serviceInUse } from '../services/ai-services'
+import { serviceById, serviceInUse } from '../services/ai-services'
 
-/** The AI service to read with. Reading is off until someone adds one. */
-export async function requireReader(): Promise<ServiceModel> {
-  const service = await serviceInUse(getDb(), encryptionKey())
+/** The AI service to read with: the one in use, or a saved one the person chose for this reading. Reading is off until someone adds one. */
+export async function requireReader(id?: string): Promise<ServiceModel> {
+  const service = id ? await serviceById(getDb(), encryptionKey(), id) : await serviceInUse(getDb(), encryptionKey())
   if (!service) throw createError({ statusCode: 409, statusMessage: 'AI reading is off. Turn it on in Settings.' })
   return service
 }

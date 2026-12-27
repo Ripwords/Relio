@@ -9,6 +9,7 @@ import { limitsInside } from '../../shared/limits-inside'
 import { monthName } from '../../shared/months'
 import { near, payChanges, payGap } from '../../shared/pay-levels'
 import { PAY_FIGURES, disagreeWhat, type PayFigure } from '../../shared/payslip-totals'
+import { READ_PROBLEMS, problemCount } from '../../shared/read-problems'
 import { habitFor } from '../../shared/repeat-bills'
 import type { BackupState } from './backup-status'
 import { documentsIn, type DocumentItem } from './documents'
@@ -477,7 +478,7 @@ function housekeeping({ year, view, documents: all }: Looked): Finding[] {
   if (unsorted || unread) {
     const parts = [
       ...(unsorted ? [`${counted(unsorted, 'document is', 'documents are')} not sorted`] : []),
-      ...(unread ? [`${counted(unread, 'pay document has', 'pay documents have')} no figures read`] : []),
+      ...(unread ? [`${counted(unread, 'pay document has', 'pay documents have')} no figures read${unreadWhy(view.unreadWhy)}`] : []),
     ]
     found.push({
       kind: 'documentsNotRead', severity: 'look', title: 'Documents not read or sorted', detail: `${parts.join(' and ')}.`,
@@ -485,6 +486,13 @@ function housekeeping({ year, view, documents: all }: Looked): Finding[] {
     })
   }
   return found
+}
+
+/** Why the pay documents have no figures, when a reading was tried: "(1 is locked and needs its password, 1 has not been read yet)". */
+function unreadWhy(why: YearView['unreadWhy']): string {
+  // One that is not a payslip is not among those counted as waiting.
+  const parts = READ_PROBLEMS.flatMap(problem => problem !== 'notPayslip' && why[problem] ? [problemCount(problem, why[problem])] : [])
+  return parts.length ? ` (${[...parts, ...(why.untried ? [problemCount('untried', why.untried)] : [])].join(', ')})` : ''
 }
 
 function mail(boxes: Awaited<ReturnType<typeof listMailboxes>>, now: Date): Finding[] {
