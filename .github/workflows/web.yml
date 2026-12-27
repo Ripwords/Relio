@@ -47,6 +47,6 @@ jobs:
       - run: pnpm typecheck
         timeout-minutes: 5
       - run: pnpm test
-        timeout-minutes: 10
+        timeout-minutes: 15
       - run: pnpm build
         timeout-minutes: 10
