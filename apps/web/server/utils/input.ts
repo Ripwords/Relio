@@ -19,6 +19,8 @@ export const zAiAccount = z.object({
 })
 
 export const zPersonYearQuery = z.object({ person: zId, year: zYear })
+/** Whose it is, sent with the id of something that belongs to one person. */
+export const zOwner = z.object({ personId: zId })
 
 /** Reports which fields are wrong, without echoing what was typed. */
 function parsed<T extends z.ZodTypeAny>(schema: T, value: unknown): z.output<T> {

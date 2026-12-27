@@ -16,7 +16,7 @@ import { sniff } from '../lib/sniff'
 import { decryptText, encryptText } from '../utils/encryption'
 import { found, refuse, yearOf } from './common'
 import { takeBackDocuments, type Vault } from './documents'
-import { passwordsFor, rememberPassword } from './file-passwords'
+import { passwordOpened, passwordsFor, rememberPassword } from './file-passwords'
 import { getTaxpayer } from './people'
 import { addDocument, readWithProvider } from './reading'
 import { claimChoices } from './year'
@@ -140,7 +140,7 @@ export async function checkMailbox(db: Db, secret: string, id: string, { withMai
     const source = await mail.open(folder, message.uid)
     if (!source) return 'opened'
     // An email too broken to open is passed over, or every later check would stop at it too.
-    const content = await openMail(source, passwords).catch(() => null)
+    const content = await openWithSaved(db, secret, box!.personId, source, passwords).catch(() => null)
     const verdict = content && await verdictOn(content, guess, yearOf(message.sentOn), db, judge, today)
     if (content && verdict?.what) {
       const { what, vendor, totalSen, reliefCode } = verdict
@@ -300,6 +300,14 @@ async function inMailbox<T>(db: Db, secret: string, id: string, withMail: WithMa
   catch (error) { throw error instanceof MailFailed ? refuse(PROBLEMS[error.why]) : error }
 }
 
+/** Opens an email with the passwords saved for its person, and notes each one that opened a file. */
+async function openWithSaved(db: Db, secret: string, personId: string, source: Uint8Array, passwords?: string[]): Promise<OpenedMail> {
+  const used = new Set<string>()
+  const mail = await openMail(source, passwords ?? await passwordsFor(db, secret, personId), password => used.add(password))
+  for (const password of used) await passwordOpened(db, secret, personId, password)
+  return mail
+}
+
 const byMailbox = <T extends { mailboxId: string }>(rows: T[]): [string, T[]][] => [...Map.groupBy(rows, r => r.mailboxId)]
 const waitingFinds = (db: Db, ids: string[]) => db.select().from(mailFinds).where(and(inArray(mailFinds.id, ids), eq(mailFinds.status, 'waiting')))
 
@@ -307,7 +315,7 @@ async function openFind(db: Db, secret: string, id: string, withMail: WithMail):
   const row = found((await db.select().from(mailFinds).where(eq(mailFinds.id, id)))[0], 'email')
   const source = await inMailbox(db, secret, row.mailboxId, withMail, fetch => fetch(readFind(row.content, secret)))
   if (!source) throw refuse(GONE)
-  return openMail(source, await passwordsFor(db, secret, row.personId))
+  return openWithSaved(db, secret, row.personId, source)
 }
 
 const listed = (files: OpenedMail['files']) => files.map(({ name, locked }) => ({ name, locked }))
@@ -440,7 +448,7 @@ export async function unlockFile(db: Db, secret: string, id: string, index: numb
   if (!source) throw refuse(GONE)
   if (found((await openMail(source, [password])).files[index], 'file').locked) throw refuse('That password does not open this file.')
   await rememberPassword(db, secret, row.personId, password)
-  const { files } = await openMail(source, await passwordsFor(db, secret, row.personId))
+  const { files } = await openWithSaved(db, secret, row.personId, source)
   await db.update(mailFinds).set({ content: withLock(find, files.some(f => f.locked), secret) }).where(and(eq(mailFinds.id, id), isNotNull(mailFinds.content)))
   return listed(files)
 }
@@ -455,7 +463,7 @@ export async function openLocked(db: Db, secret: string, personId: string, withM
     await inMailbox(db, secret, mailboxId, withMail, async (fetch) => {
       for (const { id, find } of rows) {
         const source = await fetch(find)
-        if (!source || (await openMail(source, passwords)).files.some(f => f.locked)) continue
+        if (!source || (await openWithSaved(db, secret, personId, source, passwords)).files.some(f => f.locked)) continue
         await db.update(mailFinds).set({ content: withLock(find, false, secret) }).where(and(eq(mailFinds.id, id), eq(mailFinds.status, 'waiting')))
         opened++
       }

@@ -27,7 +27,8 @@ export function htmlText(html: string): string {
     .split('\n').map(line => line.replace(/[\s\u200B-\u200F\u034F\uFEFF]+/g, ' ').trim()).filter(Boolean).join('\n')
 }
 
-export async function openMail(source: Uint8Array, passwords: string[] = []): Promise<OpenedMail> {
+/** `opened` hears each password that opened a file. The files themselves never carry it. */
+export async function openMail(source: Uint8Array, passwords: string[] = [], opened?: (password: string) => void): Promise<OpenedMail> {
   const mail = await PostalMime.parse(source, { attachmentEncoding: 'arraybuffer' })
   const files: MailFile[] = []
   for (const { filename, content, disposition, related } of mail.attachments) {
@@ -36,6 +37,7 @@ export async function openMail(source: Uint8Array, passwords: string[] = []): Pr
     const mime = sniff(bytes)
     if (!mime || (mime !== 'application/pdf' && (related || disposition === 'inline' || bytes.length < MIN_PHOTO))) continue
     const lock = mime === 'application/pdf' ? await pdfLock(bytes, passwords) : 'open'
+    if (typeof lock === 'object') opened?.(lock.password)
     const text = mime === 'application/pdf' && lock !== 'locked' ? await pdfText(bytes, lock === 'open' ? undefined : lock.password) : null
     files.push({ name: filename || (mime === 'application/pdf' ? 'Attachment.pdf' : 'Photo'), bytes, text, locked: lock === 'locked' })
   }

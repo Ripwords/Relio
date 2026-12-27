@@ -14,7 +14,8 @@ import { htmlText, mailPdf, openMail } from '../server/lib/mail-content'
 import { likelyTax } from '../server/lib/mail-rules'
 import { pdfText } from '../server/lib/pdf-text'
 import type { Vault } from '../server/services/documents'
-import { rememberPassword } from '../server/services/file-passwords'
+import { addFilePassword, listFilePasswords, rememberPassword, removeFilePassword, restoreFilePassword, type SavedPassword } from '../server/services/file-passwords'
+import { todayInMalaysia } from '../server/services/common'
 import {
   addMailbox, checkMailbox, dismissFinds, earlierMail, findFile, forgetFinds, keepFinds, keptToRead, listFinds, listMailboxes, lookThroughYear, mailboxesToCheck, MOST_PER_CHECK, openLocked,
   readKept, removeMailbox, restoreFinds, unlockFile, unskipSender, viewFind,
@@ -613,6 +614,29 @@ describe('a connected mailbox', () => {
       let password: string | undefined
       await readKept(db, vault, ids[0]!, async (question) => { password = question.password; return { ...await laptop(question), kind: 'income', reliefCode: null } }, TODAY)
       expect(password).toBe('900101')
+    })
+
+    it('notes when a saved password opened an email, and which kept documents it opens', async () => {
+      await addFilePassword(db, KEY, me, '900101')
+      expect(await listFilePasswords(db)).toMatchObject([{ opens: 0, lastUsedOn: null }])
+      inbox(slip('April'), slip('May'))
+      await check(judged(pay, pay).judge)
+      expect(await listFilePasswords(db)).toMatchObject([{ opens: 0, lastUsedOn: todayInMalaysia() }])
+      await keepFinds(db, vault, await waiting(), deps())
+      expect(await listFilePasswords(db)).toMatchObject([{ opens: 2, lastUsedOn: todayInMalaysia() }])
+    })
+
+    it('no longer tries a password that was removed, until it is put back', async () => {
+      await addFilePassword(db, KEY, me, '900101')
+      const [{ id }] = await listFilePasswords(db) as [SavedPassword]
+      await removeFilePassword(db, me, id)
+      inbox(slip('April'))
+      await check(judged(pay).judge)
+      expect((await finds())[0]?.locked).toBe(true)
+      expect(await openLocked(db, KEY, me, mail.with)).toBe(0)
+      await restoreFilePassword(db, me, id)
+      expect(await openLocked(db, KEY, me, mail.with)).toBe(1)
+      expect((await finds())[0]?.locked).toBe(false)
     })
 
     it('can be kept without the password, and is then not sent anywhere', async () => {

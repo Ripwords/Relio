@@ -374,7 +374,18 @@ export const filePasswords = pgTable('file_passwords', {
   personId: uuid('person_id').notNull().references(() => people.id, { onDelete: 'cascade' }),
   encryptedPassword: text('encrypted_password').notNull(),
   createdAt: createdAt(),
+  lastUsedAt: at('last_used_at'),
+  /** False for one saved before the documents each password opens were noted, so its count may be short. */
+  counted: boolean('counted').notNull().default(true),
+  /** Set by Remove. It is no longer tried, and is deleted for good once Undo is out of reach. */
+  removedAt: at('removed_at'),
 }, t => [index('file_passwords_person').on(t.personId)])
+
+/** The saved password that opens a document. The document itself is kept locked, as it arrived. */
+export const filePasswordUses = pgTable('file_password_uses', {
+  documentId: uuid('document_id').primaryKey().references(() => documents.id, { onDelete: 'cascade' }),
+  passwordId: uuid('password_id').notNull().references(() => filePasswords.id, { onDelete: 'cascade' }),
+}, t => [index('file_password_uses_password').on(t.passwordId)])
 
 /** Senders someone never wants to see again. */
 export const mailSkips = pgTable('mail_skips', {
