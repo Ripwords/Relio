@@ -2,7 +2,8 @@
 import type { WhoAnswer } from '~~/shared/suggestions'
 
 /** Who a suggested claim was for, asked where the claim is listed. Choosing saves it. The claim is still only suggested. */
-const { claimId, answers, name } = defineProps<{ claimId: string, answers: WhoAnswer[], name: string }>()
+/** `claimIds`: bills that are the same but for their date ask once, and the answer goes to each. */
+const { claimIds, answers, name } = defineProps<{ claimIds: readonly string[], answers: WhoAnswer[], name: string }>()
 const emit = defineEmits<{ answered: [] }>()
 const { act, busy } = useAct()
 const key = (a: WhoAnswer): string => `${a.claimant}:${a.childId ?? ''}`
@@ -15,7 +16,7 @@ async function answer(value: string | undefined): Promise<void> {
   chosen.value = value
   // Said as soon as it is saved: the reload that follows takes this question off the page, and nothing can be said from it after that.
   const saved = await act(async () => {
-    await send(`/api/claims/${claimId}`, 'PATCH', { claimant: picked.claimant, childId: picked.childId })
+    for (const id of claimIds) await send(`/api/claims/${id}`, 'PATCH', { claimant: picked.claimant, childId: picked.childId })
     emit('answered')
   })
   if (!saved) chosen.value = undefined

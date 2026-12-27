@@ -4,6 +4,8 @@ import type { Sorted, Suggestion } from './suggestions'
 export type GroupCandidate = Pick<Sorted, 'id' | 'reasons' | 'hold'> & Pick<Suggestion, 'code' | 'amountSen' | 'claimant' | 'childId'> & {
   year: number
   issuer: string | null
+  /** The answers on offer while it still asks who it was for. Bills that ask the same question are answered together. */
+  asks?: string
 }
 export interface Repeat {
   ids: string[]
@@ -22,11 +24,12 @@ export function groupSuggestions<T>(rows: readonly T[], candidate: (row: T) => G
   for (const row of rows) {
     const c = candidate(row)
     const issuer = issuerKey(c?.issuer)
-    if (!c || c.hold || !issuer || !c.claimant) {
+    const asking = c?.hold === 'who' && c.claimant === null && !!c.asks
+    if (!c || !issuer || (c.hold ? !asking : !c.claimant)) {
       groups.push({ rows: [row], repeat: null })
       continue
     }
-    const key = JSON.stringify([c.year, c.code, issuer, c.amountSen, c.reasons, c.claimant, c.childId])
+    const key = JSON.stringify([c.year, c.code, issuer, c.amountSen, c.reasons, c.claimant, c.childId, asking ? c.asks : null])
     const match = seen.get(key)
     if (!match) {
       const group = { rows: [row], repeat: null }

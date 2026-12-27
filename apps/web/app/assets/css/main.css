@@ -22,42 +22,55 @@
   }
 }
 
-/* These faces have equal-width digits without forcing wider alternates for 1. */
+/* An amount, with digits at their natural widths: equal-width ones leave gaps around each 1. */
 .money {
-  font-family: "Helvetica Neue", Arial, sans-serif;
-  font-kerning: none;
+  font-variant-numeric: proportional-nums;
   text-align: right;
   white-space: nowrap;
 }
 
+/* Tick, text, amount and the way to the document: four columns shared by every row of a list, all on the first line. */
 .suggestion-list {
   @apply grid gap-x-2 sm:gap-x-3;
-  grid-template-columns: 1.25rem minmax(0, 1fr) minmax(5rem, max-content) 2.5rem;
+  grid-template-columns: 1.25rem minmax(0, 1fr) max-content 2.5rem;
 }
 .suggestion-list.single {
-  grid-template-columns: 0 minmax(0, 1fr) minmax(5rem, max-content) 2.5rem;
+  grid-template-columns: 0 minmax(0, 1fr) max-content 2.5rem;
+}
+/* With no document to open and nothing to unfold, amounts reach the right edge. */
+.suggestion-list:not(:has(.suggestion-source, [aria-expanded])) {
+  grid-template-columns: 1.25rem minmax(0, 1fr) max-content;
+}
+.suggestion-list.single:not(:has(.suggestion-source, [aria-expanded])) {
+  grid-template-columns: 0 minmax(0, 1fr) max-content;
 }
 .suggestion-row {
-  @apply col-span-full grid min-h-14 grid-cols-subgrid items-center py-2.5;
-}
-.suggestion-text {
-  @apply col-start-2 col-end-4 grid min-h-11 min-w-0 grid-cols-subgrid items-center text-left wrap-anywhere;
-}
-.suggestion-text[aria-expanded] { grid-column-end: 5; }
-.single .suggestion-text, .single .suggestion-extra {
-  grid-column-start: 1;
-}
-.single .suggestion-text > :first-child { grid-column: span 2; }
-.suggestion-extra {
-  @apply col-start-2 col-end-5 mt-2 min-w-0 justify-self-start wrap-anywhere;
+  @apply col-span-full grid grid-cols-subgrid items-start py-3;
 }
 .suggestion-tick {
-  @apply col-start-1 self-center;
+  @apply col-start-1;
 }
 .suggestion-tick [data-slot="base"]::before {
   content: "";
   position: absolute;
   inset: -10px -6px;
+}
+.suggestion-text {
+  @apply col-start-2 col-end-4 grid min-w-0 grid-cols-subgrid content-start items-start rounded-md text-left wrap-anywhere focus-visible:outline-2 focus-visible:outline-primary;
+}
+.suggestion-text[aria-expanded] { grid-column-end: -1; }
+.suggestion-text > .more { grid-column: 1 / -1; }
+.suggestion-text[aria-expanded] > .more { grid-column-end: 3; }
+.single .suggestion-text, .single .suggestion-extra {
+  grid-column-start: 1;
+}
+.single .suggestion-text > :first-child { grid-column: span 2; }
+.suggestion-source {
+  @apply col-start-4 -my-2 size-10 justify-center;
+}
+.suggestion-extra {
+  @apply col-start-2 mt-2 min-w-0 justify-self-start wrap-anywhere;
+  grid-column-end: -1;
 }
 
 /* Text, a right-aligned amount and (where present) the row action. */

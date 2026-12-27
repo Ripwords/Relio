@@ -32,9 +32,16 @@ describe('reviewing repeated suggestions', () => {
   it('never infers a match from missing issuers', () => {
     expect(sizes([null, null, ' ', '---'].map((issuer, i) => bill(i, { issuer })))).toEqual([1, 1, 1, 1])
   })
-  it('keeps who questions and blocked rows individual', () => {
+  it('keeps blocked rows and who questions with no answers on offer individual', () => {
     for (const hold of ['who', 'nobody', 'duplicate'] as const)
       expect(sizes([bill(1), bill(2, { hold }), bill(3, { hold }), bill(4)])).toEqual([2, 1, 1])
+  })
+  it('asks who repeated bills were for once, apart from the answered ones', () => {
+    const ask = { hold: 'who', claimant: null, asks: 'self|spouse' } as const
+    expect(sizes([bill(1), bill(2, ask), bill(3, ask), bill(4), bill(5, ask)])).toEqual([2, 3])
+    expect(sizes([bill(1, ask), bill(2, { ...ask, asks: 'self|parent' })])).toEqual([1, 1])
+    // A claim already given to someone who cannot have it is a different question.
+    expect(sizes([bill(1, { ...ask, claimant: 'child' }), bill(2, { ...ask, claimant: 'child' })])).toEqual([1, 1])
   })
   it('reports a mixed box for a partial selection', () => {
     expect([0, 1, 7].map(n => tickState(n, 7))).toEqual([false, 'indeterminate', true])

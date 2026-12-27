@@ -74,26 +74,26 @@ async function remove(id: string): Promise<void> {
             :aria-label="`${label}, ${rm(state.amountSen)}${set.repeat ? ', ' + billLabel(state.sorted.bill?.date, index) : ''}`" @update:model-value="on => tick([claimId], on === true)"
           />
           <div class="suggestion-text">
-            <div class="min-w-0">
-              <p :class="state ? 'text-highlighted' : 'text-muted'">{{ label }}</p>
-              <p v-if="state" class="text-sm text-muted">{{ set.repeat ? billLabel(state.sorted?.bill?.date, index) : heading(state) }}</p>
-              <p v-if="state?.status !== 'suggested'" class="text-sm text-muted">{{ state ? 'Confirmed' : 'Removed' }}</p>
-              <p v-else-if="!set.repeat && state.sorted && reasonsShown(state.sorted).length" class="text-sm" :class="state.sorted.hold ? 'text-warning' : 'text-muted'">{{ reasonsShown(state.sorted).join(' · ') }}</p>
-            </div>
+            <p class="min-w-0" :class="state ? 'text-highlighted' : 'text-muted'">{{ label }}</p>
             <p v-if="state" class="money">{{ rm(state.amountSen) }}</p>
+            <div class="more text-sm text-muted">
+              <p v-if="state">{{ set.repeat ? billLabel(state.sorted?.bill?.date, index) : heading(state) }}</p>
+              <p v-if="state?.status !== 'suggested'">{{ state ? 'Confirmed' : 'Removed' }}</p>
+              <p v-else-if="!set.repeat && state.sorted && reasonsShown(state.sorted).length" :class="{ 'text-warning': state.sorted.hold }">{{ reasonsShown(state.sorted).join(' · ') }}</p>
+            </div>
           </div>
           <template v-if="state?.status === 'suggested'">
             <UButton
-              v-if="state.sorted?.document && state.sorted.hold !== 'duplicate'" class="col-start-4 size-10 justify-center" icon="i-lucide-file-text" color="neutral" variant="ghost"
+              v-if="state.sorted?.document && state.sorted.hold !== 'duplicate'" class="suggestion-source" icon="i-lucide-file-text" color="neutral" variant="ghost"
               :aria-label="`Open the document of ${label}${set.repeat ? ', ' + billLabel(state.sorted.bill?.date, index) : ''}`" :to="{ path: '/records', query: { document: state.sorted.document } }"
             />
             <ClaimantNotice v-if="state.worth?.refused && blockedClaimant(state.worth.refused)" class="suggestion-extra" :problem="state.worth.refused" :year="state.year" />
             <p v-else-if="shortfall(state)" class="suggestion-extra text-sm text-warning">{{ shortfall(state) }}</p>
             <p v-if="ownCheck(check)" class="suggestion-extra text-sm">{{ check }}</p>
-            <WhoAnswer v-if="state.sorted?.hold === 'who' && state.sorted.answers.length" class="suggestion-extra" :claim-id="claimId" :answers="state.sorted.answers" :name="label" @answered="tick([claimId], true)" />
+            <WhoAnswer v-if="!set.repeat && state.sorted?.hold === 'who' && state.sorted.answers.length" class="suggestion-extra" :claim-ids="[claimId]" :answers="state.sorted.answers" :name="label" @answered="tick([claimId], true)" />
             <div class="suggestion-extra flex flex-wrap items-center gap-2">
               <UButton v-if="state.sorted?.hold === 'duplicate' && state.sorted.document" label="Check it" color="warning" variant="soft" :aria-label="`Check the document of ${label}`" :to="{ path: '/records', query: { document: state.sorted.document } }" />
-              <UButton label="Edit" color="neutral" variant="ghost" :aria-label="`Edit ${label}`" :disabled="busy" @click="edit(state)" />
+              <UButton label="Edit" color="neutral" variant="ghost" :class="{ '-ml-2.5': !(state.sorted?.hold === 'duplicate' && state.sorted.document) }" :aria-label="`Edit ${label}`" :disabled="busy" @click="edit(state)" />
               <UButton label="Remove" color="neutral" variant="ghost" :aria-label="`Remove ${label}`" :disabled="busy" @click="remove(claimId)" />
             </div>
           </template>

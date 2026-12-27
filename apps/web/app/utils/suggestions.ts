@@ -27,4 +27,4 @@ export function couldBeLine(count: number, who: readonly ('spouse' | 'child')[])
 
 /** A missing date is never replaced by an upload date. The position disambiguates same-day receipts. */
 export const billLabel = (date: string | null | undefined, index: number): string =>
-  `${date ? day(date) : 'Undated'} · Bill ${index + 1}`
+  date ? day(date) : `No date, bill ${index + 1}`

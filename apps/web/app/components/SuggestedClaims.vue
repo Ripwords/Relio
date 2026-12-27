@@ -8,7 +8,7 @@ import { suggestionsHeading } from '~~/shared/suggestions'
  * The suggested claims of a year, to tick and confirm in one press. What earlier confirmed claims vouch for is ticked to begin with.
  * The rest says why it is worth a look. Nothing counts until the press.
  */
-const { view, ids, openDocument, compact = false, quiet = false } = defineProps<{
+const { view, ids, openDocument, compact = false, quiet = false, flat = false } = defineProps<{
   view: YearView
   /** Only these claims, when the list is for one document. */
   ids?: readonly string[]
@@ -16,6 +16,8 @@ const { view, ids, openDocument, compact = false, quiet = false } = defineProps<
   openDocument?: string
   /** Inside a panel, under a heading of its own. */
   compact?: boolean
+  /** Among sections that have no frame, it has none either, so its edges are theirs. */
+  flat?: boolean
   /** Something else where this is shown is the main thing to do, so the button stands back. */
   quiet?: boolean
 }>()
@@ -32,7 +34,7 @@ const { act } = useAct()
 /** With one suggestion there is nothing to choose between: the row and one button. */
 const only = computed(() => rows.value.length === 1 ? rows.value[0] : undefined)
 const tickable = computed(() => rows.value.filter(r => !r.sorted.hold))
-const far = computed(() => stickyConfirm(rows.value.length, compact))
+const far = computed(() => stickyConfirm(groups.value.reduce((n, g) => n + g.sets.length, 0), compact))
 const button = computed(() => ({ label: only.value ? 'Confirm' : `Confirm ${ticked.value.length}`, disabled: !only.value && !ticked.value.length, loading: busy.value }))
 const press = (): Promise<void> => confirm(only.value ? [only.value.claim.id] : undefined)
 /** What the last press had to leave, while it still waits. */
@@ -45,7 +47,8 @@ const groups = computed(() => {
     const items = list.map(r => ({ ...r, note: note(r), detail: detail(r), source: source(r), reasons: reasonsShown(r.sorted) }))
     const sets = groupSuggestions(items, ({ sorted, claim, detail }) => {
       if (key === 'left' || detail || !sorted.bill) return null
-      return { ...sorted, ...sorted.bill, code: claim.code, amountSen: claim.amountSen, year: view.year }
+      const asks = sorted.hold === 'who' && sorted.answers.length ? JSON.stringify(sorted.answers) : undefined
+      return { ...sorted, ...sorted.bill, code: claim.code, amountSen: claim.amountSen, year: view.year, asks }
     })
     return { key, title, open: open.map(r => r.claim.id), all: tickState(on, open.length), sets, count: list.length }
   }
@@ -81,7 +84,7 @@ async function remove(id: string): Promise<void> {
 </script>
 
 <template>
-  <section v-if="rows.length" aria-label="Suggested claims" :class="{ 'rounded-xl border border-default p-5': !compact }">
+  <section v-if="rows.length" aria-label="Suggested claims" :class="{ 'rounded-xl border border-default p-5': !compact && !flat }">
     <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <component :is="compact ? 'h4' : 'h2'" class="min-w-0 font-medium text-highlighted">{{ suggestionsHeading(rows.length) }}</component>
       <UButton v-if="!far && (only ? !only.sorted.hold : tickable.length)" v-bind="button" :variant="quiet ? 'soft' : 'solid'" @click="press" />
@@ -106,22 +109,22 @@ async function remove(id: string): Promise<void> {
               :aria-label="`${row.claim.name}, ${rm(row.claim.amountSen)}${set.repeat ? ', ' + billLabel(row.sorted.bill?.date, index) : ''}`"
               @update:model-value="on => tick([row.claim.id], on === true)"
             />
-            <button type="button" class="suggestion-text group rounded-md focus-visible:outline-2 focus-visible:outline-primary" @click="editing = row.claim.id">
-              <span class="min-w-0">
-                <span class="block text-highlighted group-hover:text-primary">{{ set.repeat ? billLabel(row.sorted.bill?.date, index) : row.claim.name }}</span>
-                <span v-if="set.repeat && row.claim.note" class="block text-sm text-muted">{{ row.claim.note }}</span>
-                <span v-else-if="!set.repeat && row.note" class="block text-sm text-muted">{{ row.note }}</span>
-                <span v-if="!set.repeat && row.reasons.length" class="block text-sm" :class="row.sorted.hold ? 'text-warning' : 'text-muted'">{{ row.reasons.join(' · ') }}</span>
-                <span v-if="row.detail" class="block text-sm text-muted">{{ row.detail }}</span>
-              </span>
+            <button type="button" class="suggestion-text group" @click="editing = row.claim.id">
+              <span class="min-w-0 text-highlighted group-hover:text-primary">{{ set.repeat ? billLabel(row.sorted.bill?.date, index) : row.claim.name }}</span>
               <span class="money">{{ rm(row.claim.amountSen) }}</span>
+              <span class="more text-sm text-muted">
+                <span v-if="set.repeat && row.claim.note" class="block">{{ row.claim.note }}</span>
+                <span v-else-if="!set.repeat && row.note" class="block">{{ row.note }}</span>
+                <span v-if="!set.repeat && row.reasons.length" class="block" :class="{ 'text-warning': row.sorted.hold }">{{ row.reasons.join(' · ') }}</span>
+                <span v-if="row.detail" class="block">{{ row.detail }}</span>
+              </span>
             </button>
             <UButton
-              v-if="row.source" class="col-start-4 size-10 justify-center" :icon="row.source.icon" :to="row.source.to"
+              v-if="row.source" class="suggestion-source" :icon="row.source.icon" :to="row.source.to"
               :aria-label="set.repeat ? row.source.label + ', ' + billLabel(row.sorted.bill?.date, index) : row.source.label" color="neutral" variant="ghost"
             />
             <UButton v-if="row.sorted.hold === 'duplicate' && row.claim.keptTwice && row.claim.keptTwice !== openDocument" class="suggestion-extra" label="Check it" color="warning" variant="soft" :to="{ path: '/records', query: { document: row.claim.keptTwice } }" />
-            <WhoAnswer v-if="row.sorted.hold === 'who' && row.sorted.answers.length" class="suggestion-extra" :claim-id="row.claim.id" :answers="row.sorted.answers" :name="row.claim.name" @answered="tick([row.claim.id], true)" />
+            <WhoAnswer v-if="!set.repeat && row.sorted.hold === 'who' && row.sorted.answers.length" class="suggestion-extra" :claim-ids="[row.claim.id]" :answers="row.sorted.answers" :name="row.claim.name" @answered="tick([row.claim.id], true)" />
             <ClaimantNotice v-if="row.sorted.hold === 'nobody' && row.claim.claimantProblem" class="suggestion-extra" :problem="row.claim.claimantProblem" :year="view.year" />
           </div>
         </SuggestionSet>
