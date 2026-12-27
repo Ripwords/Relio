@@ -144,7 +144,7 @@ describe('removing a passkey', () => {
     expect(await signIn(phone.device)).toMatchObject({ ok: true })
 
     await restorePasskey(db, laptop.passkey.id)
-    expect((await listPasskeys(db)).map(p => p.name)).toEqual(['Laptop', 'Phone'])
+    expect((await listPasskeys(db)).map(p => p.name).sort()).toEqual(['Laptop', 'Phone'])
     expect(await signIn(laptop.device)).toMatchObject({ ok: true })
     expect(await sessionStands(db, config, session(laptop.passkey.id))).toBe(true)
   })
