@@ -30,7 +30,7 @@ Once one passkey exists, the sign-in page shows **Sign in with a passkey**. Pres
 
 ## Remove one
 
-In **Settings**, press **Remove** beside the passkey. It stops working at once, and every device that signed in with it is signed out. **Undo** puts it back, for a day. Nobody else is signed out and the password does not change.
+In **Settings**, press **Remove** beside the passkey. It stops working at once, and every device that signed in with it is signed out. **Undo**, in the message shown for about 10 seconds, puts it back. Removing the passkey you signed in with asks first and signs you out, with no Undo. Nobody else is signed out and the password does not change.
 
 Your device may still list the passkey. Relio refuses it. Delete it from the device's password settings to tidy up.
 

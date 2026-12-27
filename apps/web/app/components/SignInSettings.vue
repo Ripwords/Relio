@@ -24,12 +24,9 @@ onMounted(() => {
 })
 const address = computed(() => status.value?.passkeys.address ?? null)
 const canAdd = computed(() => address.value !== null && address.value === here.value && supported.value)
-const cannotAdd = computed(() => {
-  if (status.value?.passkeys.problem) return status.value.passkeys.problem
-  if (address.value === null) return 'Passkeys need Relio to be opened at an https address.'
-  if (here.value !== null && address.value !== here.value) return `Passkeys work when Relio is opened at ${address.value}.`
-  return supported.value ? null : 'This browser cannot use passkeys.'
-})
+const cannotAdd = computed(() => passkeyHint({ address: address.value, problem: status.value?.passkeys.problem ?? null, here: here.value, supported: supported.value }))
+/** With nothing else set up there is no list to show, only where to start. */
+const onlyPassword = computed(() => !status.value || passwordOnly({ google: status.value.google.state, address: address.value, problem: status.value.passkeys.problem, passkeys: passkeys.value?.length ?? 0 }))
 
 const naming = ref<string | null>(null)
 async function add(): Promise<void> {
@@ -53,7 +50,12 @@ class Cancelled extends Error {}
 async function remove(passkey: { id: string, name: string, current: boolean }): Promise<void> {
   if (passkey.current) {
     if (!await confirm(`Remove ${passkey.name}?`, 'You signed in with this passkey, so you will be signed out.', 'Remove')) return
-    if (await act(() => send(`/api/passkeys/${passkey.id}`, 'DELETE'))) window.location.assign('/login')
+    // Not through act(): it reloads what is on screen, and this session has just ended.
+    try {
+      await send(`/api/passkeys/${passkey.id}`, 'DELETE')
+      window.location.assign('/login')
+    }
+    catch (error) { toast.add({ title: problemOf(error), color: 'error', icon: 'i-lucide-circle-alert' }) }
     return
   }
   if (!await act(() => send(`/api/passkeys/${passkey.id}`, 'DELETE'))) return
@@ -68,38 +70,45 @@ async function remove(passkey: { id: string, name: string, current: boolean }): 
 <template>
   <section id="sign-in" class="scroll-mt-6">
     <h2 class="font-medium text-highlighted">Sign-in</h2>
-    <p class="mt-1 text-sm text-muted wrap-anywhere">{{ signedIn }}</p>
-    <ul class="mt-2 divide-y divide-default">
-      <li class="flex items-center justify-between gap-4 py-3">
-        <span class="min-w-0">Password</span><span class="shrink-0 text-sm text-muted">On</span>
-      </li>
-      <li v-if="google" class="py-3">
-        <div class="flex items-center justify-between gap-4">
-          <span class="min-w-0">Google</span><span class="shrink-0 text-sm" :class="google.state === 'problem' ? 'text-error' : 'text-muted'">{{ GOOGLE_STATE[google.state] }}</span>
-        </div>
-        <p v-if="google.problem" class="mt-1 text-sm text-muted wrap-anywhere">{{ google.problem }}</p>
-        <template v-if="google.allowed.length">
-          <p class="mt-2 text-sm text-muted">Allowed addresses</p>
-          <ul><li v-for="email in google.allowed" :key="email" class="wrap-anywhere">{{ email }}</li></ul>
-        </template>
-        <ULink :to="GUIDES.google" target="_blank" class="mt-2 inline-block text-sm text-primary underline">{{ google.state === 'on' ? 'How to change this' : 'How to set it up' }}</ULink>
-      </li>
-    </ul>
-
-    <h3 class="mt-4 text-sm font-medium text-muted">Passkeys</h3>
-    <ul v-if="passkeys?.length" class="divide-y divide-default">
-      <li v-for="p in passkeys" :key="p.id" class="flex items-center justify-between gap-3 py-3">
-        <div class="min-w-0">
-          <p class="wrap-anywhere">{{ p.name }}</p>
-          <p class="text-sm text-muted">Added {{ day(p.addedOn) }}, {{ p.lastUsedOn ? `last used ${day(p.lastUsedOn)}` : 'not used yet' }}{{ p.current ? ', signed in now' : '' }}</p>
-        </div>
-        <UButton label="Remove" color="neutral" variant="ghost" class="shrink-0" :aria-label="`Remove ${p.name}`" @click="remove(p)" />
-      </li>
-    </ul>
-    <p v-if="cannotAdd" class="mt-2 text-sm text-muted wrap-anywhere">
-      {{ cannotAdd }} <ULink :to="GUIDES.passkeys" target="_blank" class="text-primary underline">What passkeys need</ULink>
+    <p v-if="onlyPassword" class="mt-1 text-sm text-muted">
+      Password only. Google sign-in and passkeys need an https address.
+      <ULink :to="GUIDES.google" target="_blank" class="text-primary underline">Set up Google sign-in</ULink> or
+      <ULink :to="GUIDES.passkeys" target="_blank" class="text-primary underline">passkeys</ULink>
     </p>
-    <UButton v-else-if="canAdd" label="Add a passkey" icon="i-lucide-key-round" color="neutral" variant="outline" class="mt-3" @click="naming = ''" />
+    <template v-else>
+      <p class="mt-1 text-sm text-muted wrap-anywhere">{{ signedIn }}</p>
+      <ul class="mt-2 divide-y divide-default">
+        <li class="flex items-center justify-between gap-4 py-3">
+          <span class="min-w-0">Password</span><span class="shrink-0 text-sm text-muted">On</span>
+        </li>
+        <li v-if="google" class="py-3">
+          <div class="flex items-center justify-between gap-4">
+            <span class="min-w-0">Google</span><span class="shrink-0 text-sm" :class="google.state === 'problem' ? 'text-error' : 'text-muted'">{{ GOOGLE_STATE[google.state] }}</span>
+          </div>
+          <p v-if="google.problem" class="mt-1 text-sm text-muted wrap-anywhere">{{ google.problem }}</p>
+          <template v-if="google.allowed.length">
+            <p class="mt-2 text-sm text-muted">Allowed addresses</p>
+            <ul><li v-for="email in google.allowed" :key="email" class="wrap-anywhere">{{ email }}</li></ul>
+          </template>
+          <ULink :to="GUIDES.google" target="_blank" class="mt-2 inline-block text-sm text-primary underline">{{ google.state === 'on' ? 'How to change this' : 'How to set it up' }}</ULink>
+        </li>
+      </ul>
+
+      <h3 class="mt-4 text-sm font-medium text-muted">Passkeys</h3>
+      <ul v-if="passkeys?.length" class="divide-y divide-default">
+        <li v-for="p in passkeys" :key="p.id" class="flex items-center justify-between gap-3 py-3">
+          <div class="min-w-0">
+            <p class="wrap-anywhere">{{ p.name }}</p>
+            <p class="text-sm text-muted">Added {{ day(p.addedOn) }}, {{ p.lastUsedOn ? `last used ${day(p.lastUsedOn)}` : 'not used yet' }}{{ p.current ? ', signed in now' : '' }}</p>
+          </div>
+          <UButton label="Remove" color="neutral" variant="ghost" class="shrink-0" :aria-label="`Remove ${p.name}`" @click="remove(p)" />
+        </li>
+      </ul>
+      <p v-if="cannotAdd" class="mt-2 text-sm text-muted wrap-anywhere">
+        {{ cannotAdd }} <ULink :to="GUIDES.passkeys" target="_blank" class="text-primary underline">What passkeys need</ULink>
+      </p>
+      <UButton v-else-if="canAdd" label="Add a passkey" icon="i-lucide-key-round" color="neutral" variant="outline" class="mt-3" @click="naming = ''" />
+    </template>
 
     <UModal :open="naming !== null" title="Add a passkey" description="Sign in on this device with its fingerprint, face or PIN." @update:open="(o: boolean) => { if (!o) naming = null }">
       <template #body>

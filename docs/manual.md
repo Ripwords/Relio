@@ -895,9 +895,9 @@ If the Act is listed but something is missing or different, the year stays as it
 - **AI reading.** See [Let AI read a receipt](#let-ai-read-a-receipt).
 - **Tax rules.** Opens the rules behind your estimate. See [See and change the tax rules](#see-and-change-the-tax-rules).
 - **Backup.** Shows when the last backup ran and whether it worked, and keeps a copy away from the server. See [Keep a copy of the backup away from the server](#keep-a-copy-of-the-backup-away-from-the-server). Home also warns you if a backup fails or backups stop. To run or restore one, see [Back up](../README.md#back-up) and [Restore](../README.md#restore).
-- **Sign-in.** Says how you signed in and which ways in are on. Google shows **On**, **Off** or **Not working** with what to fix, and the addresses allowed to sign in. Those are set on the server, so they cannot be changed here. Below it are the passkeys, each with the day it was added and last used.
+- **Sign-in.** With only the password set up, one line says so and links to the two guides. Otherwise it says how you signed in and which ways in are on. Google shows **On**, **Off** or **Not working** with what to fix, and the addresses allowed to sign in. Those are set on the server, so they cannot be changed here. Below it are the passkeys, each with the day it was added and last used.
   - **Add a passkey** is shown when Relio is open at its HTTPS address. Otherwise one line says what passkeys need.
-  - **Remove** stops a passkey at once and signs out every device that signed in with it. **Undo** puts it back, for a day. Removing the passkey you signed in with asks first, then signs you out.
+  - **Remove** stops a passkey at once and signs out every device that signed in with it. **Undo**, in the message shown for about 10 seconds, puts it back. Removing the passkey you signed in with asks first, then signs you out, with no Undo.
   - Removing a Google address from the server's list signs that person out. Neither changes the password or signs anyone else out.
 - **Sign out.** Do this on a shared computer or phone. Changing the password on the server signs out every device, however it signed in, but does not stop an iPhone key.
 
