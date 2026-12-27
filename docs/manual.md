@@ -959,7 +959,7 @@ If the Act is listed but something is missing or different, the year stays as it
 
 ![The Settings page](images/settings.png)
 
-Settings has three groups: **Documents**, **Tax return** and **Safety**. On a wide screen a list at the side jumps to each. Each row shows its current state. Press it to see the controls. A plus opens setup directly.
+Settings has three groups: **Documents**, **Tax return** and **Safety**. Each row shows its current state. Press it to see the controls. A plus opens setup directly.
 
 **Documents**
 
