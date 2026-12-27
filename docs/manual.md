@@ -733,9 +733,9 @@ There is one exception. **Single** means never married, so if you were single in
 | **Single**, "Married since 2026" | The same, for a year before you married. Press the row if you were married, divorced or widowed then |
 | **Single**, "Follows from 2026" | Nobody answered for this year. You were single in 2026, so you were single before it. Press the row if that is wrong |
 | "You married in 2026. Check this year." | This year's own answer does not fit that year, for example **Married** in 2025. Relio leaves it as it is. Press the row to correct it |
-| **Add the year you married** | You have a spouse in Relio without that year. Press it to enter the year |
+| **Add the year you married** | You have a spouse in Relio without that year. Press it to enter the year. Saving brings you back to these details |
 
-**If you divorce or are widowed**, press **Marital status** in the details of that year and choose it. That year and the years after follow it. The years before stay married. A year since you married cannot be **Single**: choose **Divorced** or **Widowed**, or correct the year you married in Settings.
+**If you divorce or are widowed**, press **Marital status** in the details of that year and choose it. That year and the years after follow it. The years before stay married. A year since you married cannot be **Single**. If you choose it, Relio says so before you save: choose **Divorced** or **Widowed**, or press **change the year you married** to correct the year.
 
 A year you marked as filed keeps the details it was filed with, whatever you change later.
 
@@ -775,7 +775,7 @@ Press a row to open that year. It does the same as choosing the year at the top 
 ### Your spouse
 
 1. Open **Settings** and press **Add your spouse**.
-2. Enter the year you married under **Married since**. You are married from that year on and single before it, for both of you, in every year that has no answer of its own. No relief for a spouse is given in an earlier year.
+2. Enter the year you married under **Married since**, as four digits. It cannot be a year that has not come yet. You are married from that year on and single before it, for both of you, in every year that has no answer of its own. No relief for a spouse is given in an earlier year.
 3. Add their income, documents and claims in the same way as yours. Choose their name first.
 
 Once your spouse has income or answers of their own, your details show those and say **From** their name **’s records**, in the years you were married. To change one, choose their name first.

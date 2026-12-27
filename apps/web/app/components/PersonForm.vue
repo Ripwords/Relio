@@ -24,9 +24,7 @@ async function save(): Promise<void> {
     <UFormField v-if="role === 'taxpayer'" label="Gender" help="Only the breastfeeding equipment relief depends on this.">
       <URadioGroup v-model="gender" :items="genderItems" orientation="horizontal" />
     </UFormField>
-    <UFormField v-if="spouseOf" label="Married since" help="The year you married. Earlier years count as single.">
-      <UInput v-model="marriedSince" inputmode="numeric" pattern="(19|20)[0-9]{2}" maxlength="4" class="w-full" required autocomplete="off" />
-    </UFormField>
+    <MarriedSince v-if="spouseOf" v-model="marriedSince" required />
     <UButton type="submit" :label="submit" block :loading="busy" />
   </form>
 </template>

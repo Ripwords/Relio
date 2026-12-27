@@ -2,6 +2,7 @@
 import type { Missing } from '@relio/tax-engine'
 import { factKeys, TRAVEL_LEVY, type EducationLevel, type FactKey, type MaritalStatus } from '@relio/tax-rules'
 import type { YearView } from '~~/server/services/year'
+import { singleSinceMarriage } from '~~/shared/married-since'
 
 /** One question the estimate is waiting on, whatever it is about. */
 const { question, view } = defineProps<{ question: Missing, view: YearView }>()
@@ -30,6 +31,8 @@ const claim = computed(() => {
 })
 
 const marital = ref<MaritalStatus | undefined>(view.person.maritalStatus ?? undefined)
+/** Said before saving, with the way out, so nobody has to be refused first. */
+const notSingle = computed(() => singleSinceMarriage(marital.value, view.year, view.person.marriedSince))
 const gender = ref(view.person.gender ?? undefined)
 const birthDate = ref('')
 const education = ref<EducationLevel | undefined>(child.value?.education ?? undefined)
@@ -70,7 +73,10 @@ const saveProperty = (): Promise<void> => put(yearUrl.value, 'PUT', {
 
   <form v-else-if="question.key === 'maritalStatus'" class="space-y-4" @submit.prevent="put(yearUrl, 'PUT', { maritalStatus: marital })">
     <UFormField :label="`What is your marital status at the end of ${view.year}?`"><URadioGroup v-model="marital" :items="maritalItems" /></UFormField>
-    <UButton type="submit" label="Save" :loading="busy" :disabled="!marital" />
+    <p v-if="notSingle" class="text-sm">
+      You married in {{ view.person.marriedSince }}. Choose Divorced or Widowed, or <NuxtLink to="/settings?change=married" class="text-primary underline">change the year you married</NuxtLink>.
+    </p>
+    <UButton type="submit" label="Save" :loading="busy" :disabled="!marital || notSingle" />
   </form>
 
   <form v-else-if="question.key === 'gender'" class="space-y-4" @submit.prevent="put(`/api/people/${view.person.id}`, 'PATCH', { gender })">

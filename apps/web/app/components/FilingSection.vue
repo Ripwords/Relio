@@ -36,14 +36,26 @@ async function copy(group: string, row: FigureRow): Promise<void> {
 }
 /** Filing freezes the details, so ones carried from an earlier year and never checked are asked about here, once. */
 const same = ref<'yes' | 'no'>()
+const unanswered = ref(false)
 async function markFiled(): Promise<void> {
+  unanswered.value = view.carriedFrom !== null && !same.value
+  if (unanswered.value) return
   emit('filing')
   const body = { personId: view.person.id, year: view.year, filedOn: filedOn.value, type: type.value, detailsSame: same.value === 'yes' }
   if (await act(() => send('/api/filings', 'POST', body), 'Marked as filed')) filing.value = false
 }
-async function checkDetails(): Promise<void> {
+const toDetails = ref(false)
+function checkDetails(): void {
+  toDetails.value = true
   filing.value = false
+}
+// The page cannot move while the modal is still closing over it.
+async function closed(): Promise<void> {
+  if (!toDetails.value) return
+  toDetails.value = false
   await navigateTo({ path: '/year', hash: '#details' })
+  await nextTick()
+  document.getElementById('details')?.scrollIntoView({ block: 'start' })
 }
 </script>
 
@@ -78,13 +90,13 @@ async function checkDetails(): Promise<void> {
       <UButton v-if="!view.filed && today <= view.due" :to="`/api/reminder?person=${view.person.id}&year=${view.year}`" external label="Add to calendar" icon="i-lucide-calendar-plus" color="neutral" variant="outline" />
       <UButton v-if="over && view.rules.status === 'law' && (!view.filed || view.filed.changed)" :label="view.filed ? 'Mark as filed again' : 'Mark as filed'" @click="filing = true" />
     </div>
-    <UModal v-model:open="filing" title="Mark as filed" :description="`Freezes the ${view.year} figures as you sent them.`">
+    <UModal v-model:open="filing" title="Mark as filed" :description="`Freezes the ${view.year} figures as you sent them.`" @after:leave="closed">
       <template #body>
         <form class="space-y-4" @submit.prevent="markFiled">
           <UFormField label="Date you filed"><UInput v-model="filedOn" type="date" class="w-full" required :max="today" :min="`${view.year + 1}-01-01`" /></UFormField>
           <UFormField v-if="view.household?.jointAvailable" label="How did you file?"><URadioGroup v-model="type" :items="[{ label: 'Separately', value: 'separate' }, { label: `Together, on ${view.person.name}’s return`, value: 'joint' }, { label: `Together, on ${view.household.spouseName}’s return`, value: 'jointWithSpouse' }]" /></UFormField>
-          <UFormField v-if="view.carriedFrom" :label="`Details carried from ${view.carriedFrom}. Still right?`" help="Marital status and your other answers.">
-            <URadioGroup v-model="same" required :items="[{ label: 'Yes, the same', value: 'yes' }, { label: 'No, check them first', value: 'no' }]" />
+          <UFormField v-if="view.carriedFrom" :label="`Details carried from ${view.carriedFrom}. Still right?`" description="Marital status and your other answers." :error="unanswered && !same ? 'Choose one to go on.' : undefined">
+            <URadioGroup v-model="same" :items="[{ label: 'Yes, the same', value: 'yes' }, { label: 'No, check them first', value: 'no' }]" />
           </UFormField>
           <UButton v-if="view.carriedFrom && same === 'no'" label="Check your details" block @click="checkDetails" />
           <UButton v-else type="submit" label="Mark as filed" block :loading="busy" />

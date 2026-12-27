@@ -3,7 +3,8 @@ import { emptyFacts, type Dependent, type Facts, type Property } from '@relio/ta
 import { and, asc, eq, inArray, or } from 'drizzle-orm'
 import type { Db } from '../../db/client'
 import { childYears, claims, documents, filings, incomeSources, instalments, people, personYears, priorClaims } from '../../db/schema'
-import { found, refuse, yearOf, type Tx } from './common'
+import { marriedSinceProblem, singleSinceMarriage } from '../../shared/married-since'
+import { found, refuse, todayInMalaysia, yearOf, type Tx } from './common'
 
 type Person = typeof people.$inferSelect
 
@@ -14,11 +15,17 @@ export async function getTaxpayer(db: Tx, id: string): Promise<Person> {
   return found(row, 'person')
 }
 
+function notAhead(marriedSince: number | null): void {
+  const problem = marriedSince === null ? null : marriedSinceProblem(String(marriedSince), yearOf(todayInMalaysia()))
+  if (problem) throw refuse(problem)
+}
+
 export interface NewTaxpayer { name: string, birthDate: string | null, gender: 'female' | 'male' | null, spouseOf?: string, /** The year the two married. */ marriedSince?: number }
 
 export async function addTaxpayer(db: Db, input: NewTaxpayer): Promise<Person> {
   return db.transaction(async (tx) => {
     const { spouseOf, marriedSince = null, ...fields } = input
+    if (spouseOf) notAhead(marriedSince)
     if (spouseOf) {
       const [other] = await tx.select().from(people).where(eq(people.id, spouseOf)).for('update')
       if (found(other, 'person').spouseId) throw refuse('This person already has a spouse here.')
@@ -39,6 +46,7 @@ export async function updatePerson(db: Db, id: string, { marriedSince, ...patch 
     if (Object.keys(patch).length) await tx.update(people).set(patch).where(eq(people.id, id))
     if (marriedSince === undefined) return
     if (!spouseId) throw refuse('Add your spouse first.')
+    notAhead(marriedSince)
     await tx.update(people).set({ marriedSince }).where(inArray(people.id, [id, spouseId]))
   })
 }
@@ -214,7 +222,7 @@ export interface PersonYearInput { maritalStatus?: MaritalStatus | null, facts?:
  */
 export async function savePersonYear(db: Tx, personId: string, year: number, patch: PersonYearInput, freeze = false): Promise<void> {
   const { person: { marriedSince }, row } = await answersIn(db, personId, year)
-  if (patch.maritalStatus === 'single' && marriedSince !== null && year >= marriedSince) {
+  if (singleSinceMarriage(patch.maritalStatus, year, marriedSince)) {
     throw refuse(`You married in ${marriedSince}. Choose Divorced or Widowed, or change the year in Settings.`)
   }
   const now = await personYear(db, personId, year)

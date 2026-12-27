@@ -7,6 +7,7 @@ import { addSource } from '../server/services/income'
 import { addChild, addTaxpayer, childrenIn, personYear, removePerson, saveChildYear, savePersonYear, updatePerson } from '../server/services/people'
 import { yearView } from '../server/services/year'
 import { claimantsFor } from '../shared/claimants'
+import { marriedSinceProblem, singleSinceMarriage } from '../shared/married-since'
 import { RM, emptyTables, testDb } from './db'
 
 let db: Db
@@ -219,6 +220,27 @@ describe('married since', () => {
     expect((await personYear(db, spouse.id, 2025)).maritalStatus).toBe('single')
     const [me] = await db.select().from(people).where(eq(people.id, id))
     expect(me?.marriedSince).toBe(2026)
+  })
+  it('says what is wrong with a year of marriage as typed', () => {
+    expect(marriedSinceProblem('2026', 2026)).toBeNull()
+    expect(marriedSinceProblem('1987', 2026)).toBeNull()
+    expect(marriedSinceProblem('2027', 2026)).toBe('2027 has not come yet.')
+    for (const typed of ['', '26', '20x6', '1899', '20266', ' 2026']) expect(marriedSinceProblem(typed, 2026)).toBe('Enter the year as four digits, such as 2019.')
+  })
+  it('knows when “single” cannot be a year’s answer', () => {
+    expect(singleSinceMarriage('single', 2026, 2026)).toBe(true)
+    expect(singleSinceMarriage('single', 2027, 2026)).toBe(true)
+    expect(singleSinceMarriage('single', 2025, 2026)).toBe(false)
+    expect(singleSinceMarriage('single', 2026, null)).toBe(false)
+    expect(singleSinceMarriage('divorced', 2027, 2026)).toBe(false)
+    expect(singleSinceMarriage(undefined, 2027, 2026)).toBe(false)
+  })
+  it('refuses a year of marriage that has not come yet', async () => {
+    const id = await single()
+    await expect(spouseOf(id, 2099)).rejects.toThrow('2099 has not come yet.')
+    const spouse = await spouseOf(id, 2026)
+    await expect(updatePerson(db, spouse.id, { marriedSince: 2099 })).rejects.toThrow('2099 has not come yet.')
+    expect((await personYear(db, id, 2026)).maritalStatus).toBe('married')
   })
   it('refuses a year of marriage for someone without a spouse', async () => {
     const id = await single()

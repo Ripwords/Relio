@@ -23,7 +23,10 @@ async function saveName(): Promise<void> {
   const r = renaming.value
   if (!r) return
   const body = { name: r.name, birthDate: r.birthDate || null, ...(isSpouse(r.id) ? { marriedSince: r.marriedSince ? Number(r.marriedSince) : null } : {}) }
-  if (await act(() => send(`/api/people/${r.id}`, 'PATCH', body), 'Saved')) renaming.value = null
+  if (!await act(() => send(`/api/people/${r.id}`, 'PATCH', body), 'Saved')) return
+  renaming.value = null
+  // Someone sent here from the Year page to say when they married goes back to the details they were reading.
+  if (route.query.change === 'married' && body.marriedSince) await navigateTo('/year#details')
 }
 // The Year page sends people here to say when they married.
 const route = useRoute()
@@ -142,9 +145,7 @@ async function signOut(): Promise<void> {
         <form v-if="renaming" class="space-y-4" @submit.prevent="saveName">
           <UFormField label="Name"><UInput v-model="renaming.name" class="w-full" required maxlength="120" /></UFormField>
           <UFormField label="Date of birth"><UInput v-model="renaming.birthDate" type="date" class="w-full" /></UFormField>
-          <UFormField v-if="isSpouse(renaming.id)" label="Married since" help="The year you married. Earlier years count as single.">
-            <UInput v-model="renaming.marriedSince" inputmode="numeric" pattern="(19|20)[0-9]{2}" maxlength="4" class="w-full" autocomplete="off" />
-          </UFormField>
+          <MarriedSince v-if="isSpouse(renaming.id)" v-model="renaming.marriedSince" :focus="route.query.change === 'married'" />
           <div class="flex justify-between gap-2">
             <UButton v-if="renaming.id !== me?.id" label="Remove" color="error" variant="ghost" @click="removePerson" />
             <UButton type="submit" label="Save" class="ml-auto" :loading="busy" />

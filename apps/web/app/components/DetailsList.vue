@@ -55,11 +55,11 @@ async function saveShare(child: YearView['children'][number]): Promise<void> {
         <button v-if="row.question" type="button" class="flex min-h-11 w-full items-center justify-between gap-4 py-2 text-left text-sm" @click="editing = row.question">
           <span class="min-w-0">{{ row.label }}<span v-if="row.note" class="block text-muted">{{ row.note }}</span></span><span class="shrink-0 text-muted">{{ row.value }}</span>
         </button>
-        <NuxtLink v-if="row.question?.key === 'maritalStatus' && view.person.spouseId && view.person.marriedSince === null && !view.filed" to="/settings?change=married" class="block pb-3 text-sm text-primary">Add the year you married</NuxtLink>
         <div v-else class="flex min-h-11 items-center justify-between gap-4 py-2 text-sm">
           <span class="min-w-0">{{ row.label }}<span class="block text-muted">From {{ partner?.name ?? 'your spouse' }}’s records</span></span>
           <span class="shrink-0 text-muted">{{ row.value }}</span>
         </div>
+        <NuxtLink v-if="row.question?.key === 'maritalStatus' && view.person.spouseId && view.person.marriedSince === null && !view.filed" to="/settings?change=married" class="block pb-3 text-sm text-primary">Add the year you married</NuxtLink>
       </li>
     </ul>
     <section v-for="child in view.children" :key="child.id">
