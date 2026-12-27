@@ -9,7 +9,7 @@ import { claims, documentPay, documents, mailboxes, mailFinds, mailFolders, mail
 import { ReadingFailed } from '../server/lib/ai-service'
 import type { AskModel } from '../server/lib/ask-model'
 import type { JudgeMail, Verdict } from '../server/lib/judge-mail'
-import { fileNames, foldersToRead, MailFailed, type MailReader, type MailSummary, type WithMail } from '../server/lib/mail'
+import { fileNames, foldersToRead, MailFailed, receivedIn, searchDays, type MailReader, type MailSummary, type WithMail } from '../server/lib/mail'
 import { htmlText, mailPdf, openMail } from '../server/lib/mail-content'
 import { likelyTax } from '../server/lib/mail-rules'
 import { pdfText } from '../server/lib/pdf-text'
@@ -115,6 +115,27 @@ describe('choosing likely mail on the server', () => {
     expect(guess('Your OTP for payment successful')).toBeNull()
     expect(guess('Weekly newsletter: how to read a receipt')).toBeNull()
     expect(guess('Billing department offsite')).toBeNull()
+  })
+})
+
+describe('the days of a year, in Malaysia', () => {
+  const at = (iso: string) => new Date(iso)
+  it('asks the mail server for a day more on each side, because its day may start at another hour', () => {
+    expect(searchDays({ since: '2025-01-01', before: '2026-01-01' })).toEqual({ since: '2024-12-31', before: '2026-01-02' })
+    expect(searchDays({ since: '2026-01-01' })).toEqual({ since: '2025-12-31' })
+  })
+  it('counts an email by the day it arrived in Malaysia', () => {
+    const year = { since: '2025-01-01', before: '2026-01-01' }
+    // Ten past midnight on 1 January in Malaysia is still 31 December for a server on world time.
+    expect(receivedIn(at('2024-12-31T16:10:00Z'), year)).toBe(true)
+    expect(receivedIn(at('2024-12-31T15:50:00Z'), year)).toBe(false)
+    expect(receivedIn(at('2025-12-31T15:30:00Z'), year)).toBe(true)
+    expect(receivedIn(at('2025-12-31T16:10:00Z'), year)).toBe(false)
+    expect(receivedIn(at('2025-12-31T16:10:00Z'), { since: '2026-01-01' })).toBe(true)
+    expect(receivedIn(at('2025-12-31T15:30:00Z'), { since: '2026-01-01' })).toBe(false)
+  })
+  it('does not drop an email whose arrival the server does not say', () => {
+    expect(receivedIn(undefined, { since: '2025-01-01', before: '2026-01-01' })).toBe(true)
   })
 })
 
@@ -764,7 +785,9 @@ describe('a connected mailbox', () => {
       expect(yearLine({ year: 2025, done: 0, of: 1, reachedOn: null })).toBe('2025: started')
       expect(yearLine({ year: 2025, done: 0, of: 1, reachedOn: '2025-03-09' })).toBe('2025: reached March')
       expect(yearLine({ year: 2025, done: 0, of: 1, reachedOn: '2024-12-30' })).toBe('2025: started')
-      expect(yearLine({ year: 2025, done: 2, of: 3, reachedOn: '2025-03-09' })).toBe('2025: 2 of 3 mailboxes done')
+      expect(yearLine({ year: 2025, done: 1, of: 3, reachedOn: null })).toBe('2025: 1 of 3 mailboxes done')
+      expect(yearLine({ year: 2025, done: 2, of: 3, reachedOn: '2025-03-09' })).toBe('2025: 2 of 3 mailboxes done, the other reached March')
+      expect(yearLine({ year: 2025, done: 2, of: 3, reachedOn: '2024-12-30' })).toBe('2025: 2 of 3 mailboxes done')
     })
   })
 

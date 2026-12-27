@@ -93,10 +93,14 @@ onUnmounted(() => clearInterval(timer))
 
     <div v-if="mailboxes?.length && earlier && (earlier.choices.length || earlier.running.length || earlier.looked.length)" class="mt-5 space-y-2">
       <form v-if="year !== undefined" class="space-y-2" @submit.prevent="lookThrough">
-        <div class="flex flex-wrap items-end gap-2">
-          <UFormField v-if="earlier.choices.length > 1" label="Look through another year"><USelect v-model="year" :items="earlier.choices.map(y => ({ label: String(y), value: y }))" class="w-28" /></UFormField>
-          <UButton type="submit" :label="`Look through ${year}`" color="neutral" variant="outline" :loading="busy" />
-        </div>
+        <!-- The label sits over both, or its width would push the button away from the list. -->
+        <UFormField v-if="earlier.choices.length > 1" label="Look through another year">
+          <div class="flex flex-wrap gap-2">
+            <USelect v-model="year" :items="earlier.choices.map(y => ({ label: String(y), value: y }))" class="w-28" />
+            <UButton type="submit" :label="`Look through ${year}`" color="neutral" variant="outline" :loading="busy" />
+          </div>
+        </UFormField>
+        <UButton v-else type="submit" :label="`Look through ${year}`" color="neutral" variant="outline" :loading="busy" />
         <p class="text-sm text-muted">
           {{ mailboxes.length > 1 ? 'In every mailbox, a part with each hourly check.' : 'A part with each hourly check.' }}
           <template v-if="settings?.reader">Each email that looks like a payslip, receipt or statement is sent to {{ settings.reader.name }} to sort.</template>
@@ -106,10 +110,12 @@ onUnmounted(() => clearInterval(timer))
         <li v-for="r in earlier.running" :key="r.year">{{ yearLine(r) }}</li>
         <li v-if="earlier.looked.length">{{ earlier.looked.join(', ') }}: looked through</li>
       </ul>
-      <div v-for="m in earlier.stuck" :key="m.id" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <p class="min-w-0 text-sm text-warning wrap-anywhere">{{ m.address }}: {{ PROBLEMS[m.problem] }}</p>
-        <UButton v-if="m.problem === 'signIn'" label="Enter the password" color="neutral" variant="outline" class="shrink-0" @click="signInAgain(m.id)" />
+      <!-- The mailbox above already says what is wrong. Here is only what gets its years going again. -->
+      <div v-for="m in earlier.stuck.filter(box => box.problem === 'signIn')" :key="m.id" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <p class="min-w-0 text-sm text-warning wrap-anywhere">Waiting for {{ m.address }}</p>
+        <UButton label="Enter the password" color="neutral" variant="outline" class="shrink-0" @click="signInAgain(m.id)" />
       </div>
+      <NuxtLink v-if="earlier.running.length || earlier.looked.length" to="/emails" class="inline-flex min-h-11 items-center gap-1 text-sm text-primary">See what was found <UIcon name="i-lucide-arrow-right" class="size-4" /></NuxtLink>
     </div>
 
     <UModal :open="adding !== null" :title="adding?.again ? 'Sign in again' : 'Connect a mailbox'" :description="adding?.again ? adding.address : 'For any mailbox that allows IMAP.'" @update:open="(o: boolean) => { if (!o) adding = null }">
