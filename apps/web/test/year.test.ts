@@ -149,7 +149,7 @@ describe('who a claim was for', () => {
   it('uses the person’s status in the year of the bill, even with a linked spouse', async () => {
     const personId = await single()
     await savePersonYear(db, personId, 2025, { maritalStatus: 'single' })
-    await addTaxpayer(db, { name: 'Farid', spouseOf: personId, marriedIn: 2026, gender: null, birthDate: null })
+    await addTaxpayer(db, { name: 'Farid', spouseOf: personId, marriedSince: 2026, gender: null, birthDate: null })
     // Nothing is saved on a suggestion ahead of the question. The year it is in decides what is shown.
     const shown = async (year: number, code?: string) => {
       const { id, claimant } = await suggest(personId, year, code)

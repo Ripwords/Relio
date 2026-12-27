@@ -34,6 +34,12 @@ it('includes a spouse’s child and unassigned children, and never substitutes a
     .toMatchObject({ childId: 'e', claimantProblem: 'This child is not in your household that year.' })
 })
 
+it('leaves a spouse’s child out of a year the person was not married in', () => {
+  const theirs = { ...child, id: 'd', shares: { p: 100 } }
+  const inYear = (maritalStatus: 'single' | 'married' | 'divorced' | null) => claimHousehold({ id: 'a', spouseId: 'p', maritalStatus }, [theirs]).children.length
+  expect([inYear('single'), inYear('divorced'), inYear('married'), inYear(null)]).toEqual([0, 0, 1, 1])
+})
+
 it('previews the answer saving would put in place of one that no longer fits', () => {
   const other = { ...child, id: 'd', name: 'Mei' }
   // The only answer left.

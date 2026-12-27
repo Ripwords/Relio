@@ -24,10 +24,12 @@ export const people = pgTable('people', {
   birthDate: date('birth_date', { mode: 'string' }),
   gender: text('gender').$type<'female' | 'male'>(),
   spouseId: uuid('spouse_id').references((): AnyPgColumn => people.id, { onDelete: 'set null' }),
+  /** The year this taxpayer married the spouse above, the same on both. A year without a status of its own is married from then on, and single before. */
+  marriedSince: integer('married_since'),
   createdAt: createdAt(),
 })
 
-/** Answers for one taxpayer and year. A year without a row uses the latest earlier one, unchecked. */
+/** Answers for one taxpayer and year. A year without a row uses the latest earlier one, unchecked, and never a later one. */
 export const personYears = pgTable('person_years', {
   personId: uuid('person_id').notNull().references(() => people.id, { onDelete: 'cascade' }),
   year: integer('year').notNull(),

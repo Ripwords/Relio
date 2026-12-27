@@ -8,9 +8,9 @@ export default defineEventHandler(async () => {
   const today = todayInMalaysia()
   const everyone = await listPeople(db)
   const taxpayers = []
-  for (const { id, name, birthDate, gender, spouseId } of everyone.filter(p => p.role === 'taxpayer')) {
+  for (const { id, name, birthDate, gender, spouseId, marriedSince } of everyone.filter(p => p.role === 'taxpayer')) {
     taxpayers.push({
-      id, name, birthDate, gender, spouseId,
+      id, name, birthDate, gender, spouseId, marriedSince,
       years: await yearsFor(db, id, today), openYear: await defaultYear(db, id, today),
     })
   }

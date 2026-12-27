@@ -39,7 +39,7 @@ afterAll(() => rm(vault.dir, { recursive: true, force: true }))
 beforeEach(async () => {
   await emptyTables(db)
   me = (await addTaxpayer(db, { name: 'Aida', birthDate: null, gender: null })).id
-  spouse = (await addTaxpayer(db, { name: 'Bakar', birthDate: null, gender: null, spouseOf: me, marriedIn: 2020 })).id
+  spouse = (await addTaxpayer(db, { name: 'Bakar', birthDate: null, gender: null, spouseOf: me, marriedSince: 2020 })).id
 })
 
 const slip = (line: string, password = '900101', personId = me) => addDocument(db, vault, { personId, year: 2026, fileName: `${line}.pdf`, bytes: lockedPdf([line, 'Total RM 250.00'], password) }, TODAY)

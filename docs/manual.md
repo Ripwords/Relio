@@ -596,7 +596,7 @@ Relio uses the relief’s rules and [your details for that year](#add-your-spous
 
 The answers follow each year, so you do not have to remember anything when your household changes:
 
-- **My spouse** appears for a year once its marital status is **Married**.
+- **My spouse** appears for a year once its marital status is **Married**. A year before you married never offers it.
 - A child appears for the year they were born and every year after, even if you add them later.
 - A suggested claim has no answer saved while only one is possible. If you marry or add a child before you confirm it, it asks.
 
@@ -696,7 +696,7 @@ For 2027, Relio uses the Budget 2027 rules. Parliament has passed them, but they
 
 ### When you marry or have a child
 
-Set your marital status in **Your details** on the Year page, or [add your child](#your-children) in Settings. From then on, claims for that year can be for them.
+[Add your spouse](#your-spouse) in Settings with the year you married, or set your marital status in **Your details** on the Year page. [Add your child](#your-children) in Settings. From then on, claims for those years can be for them. Earlier years do not change.
 
 Claims you already confirmed for that year stay as they are. If some were saved as **Me** when nobody else was possible, the Year page says so once above **Claims**, such as "3 claims could be for your spouse".
 
@@ -721,9 +721,23 @@ The Year page holds everything for one tax year. Some parts are closed until you
 - **Change your details for the year**, such as marital status. A change applies to that year only.
 - **Get the figures to file.** See [File your tax](#file-your-tax).
 
-At the start of a new year, Relio carries over last year's details. Home asks if everything is the same as the year before. Press **Yes, the same**, or **Check them** to change something.
+At the start of a new year, Relio carries over the details of the latest earlier year. The estimate counts them, and **Your details** says "Carried from 2026, not checked yet." Home asks if everything is the same as that year. Press **Yes, the same**, or **Check them** to change something. On the Year page, **All the same** does the same as **Yes, the same**.
 
-If you open an earlier year you have not filled in, Relio copies the details from the nearest year you have, and asks the same question. Check them, because you may have been single or had fewer children then.
+Details are never carried backward. What you answer for 2026 changes nothing in 2025: marrying, having a child, a disability or buying a home says nothing about the year before. An earlier year you have not filled in starts unanswered, and Relio asks. Until you answer, it gives no relief that depends on the answer.
+
+There is one exception. **Single** means never married, so if you were single in 2026 you were single in every year before it. An earlier year with no marital status of its own shows **Single** with "Follows from 2026", and Relio does not ask. It goes by the nearest later year that has a marital status. If that year says married, divorced or widowed, the earlier year stays unanswered. If you later change 2026 from single to married, the earlier years become unanswered, not married. Only the marital status follows. Your other details for the earlier year are still asked.
+
+| Your details say | Meaning |
+|---|---|
+| **Married**, "Married since 2026" | Nobody answered for this year. It follows from [the year you married](#your-spouse) |
+| **Single**, "Married since 2026" | The same, for a year before you married. Press the row if you were married, divorced or widowed then |
+| **Single**, "Follows from 2026" | Nobody answered for this year. You were single in 2026, so you were single before it. Press the row if that is wrong |
+| "You married in 2026. Check this year." | This year's own answer does not fit that year, for example **Married** in 2025. Relio leaves it as it is. Press the row to correct it |
+| **Add the year you married** | You have a spouse in Relio without that year. Press it to enter the year. Saving brings you back to these details |
+
+**If you divorce or are widowed**, press **Marital status** in the details of that year and choose it. That year and the years after follow it. The years before stay married. A year since you married cannot be **Single**. If you choose it, Relio says so before you save: choose **Divorced** or **Widowed**, or press **change the year you married** to correct the year.
+
+A year you marked as filed keeps the details it was filed with, whatever you change later.
 
 ### Where your income goes
 
@@ -761,10 +775,14 @@ Press a row to open that year. It does the same as choosing the year at the top 
 ### Your spouse
 
 1. Open **Settings** and press **Add your spouse**.
-2. Keep **We were married in** this year ticked if you were. It sets your marital status for the year. For other years, set it in your details on the Year page.
+2. Enter the year you married under **Married since**, as four digits. It cannot be a year that has not come yet. You are married from that year on and single before it, for both of you, in every year that has no answer of its own. No relief for a spouse is given in an earlier year.
 3. Add their income, documents and claims in the same way as yours. Choose their name first.
 
-Once your spouse has income or answers of their own, your details show those and say **From** their name **’s records**. To change one, choose their name first.
+Once your spouse has income or answers of their own, your details show those and say **From** their name **’s records**, in the years you were married. To change one, choose their name first.
+
+To change the year you married, open **Settings**, press your spouse's name and change **Married since**. If you added your spouse before Relio asked for it, enter it there. Until then, each year without an answer asks for your marital status.
+
+Relio keeps one spouse and one year of marriage. If you marry again, set the marital status of the years of your first marriage yourself on the Year page.
 
 The Year page then compares your two returns. It always says whether to file separately or together. It tells you if filing together would save tax and whose return to use, or if a claim or a child saves more on the other person's return. That includes a child you share half each and a child neither of you has claimed. You both see the same advice. Filing together is compared only if you both have income and lived together all year.
 
@@ -789,6 +807,8 @@ Once the year ends, Home shows which form to use and when it is due, even if the
 Each regular side business has its own group. If you recorded its payments and costs, they are added up as **Sales** and **Costs**. MyTax also asks for costs by type and for what the business owns and owes, which Relio does not track.
 
 **Mark as filed** appears after the year has ended. It saves the figures as you sent them.
+
+If that year's details were carried from an earlier year and you never checked them, **Mark as filed** asks "Details carried from 2026. Still right?" Choose **Yes, the same** to file. Choose **No, check them first** and press **Check your details** to open them. Nothing is filed until you come back. If you file together and your spouse's details were carried too, choose their name and check theirs first.
 
 If you change something that affects that year's return afterwards, Relio tells you that your figures now differ. Changes to later years do not count. If you correct your return with LHDN, press **Mark as filed again**. Relio keeps every version.
 

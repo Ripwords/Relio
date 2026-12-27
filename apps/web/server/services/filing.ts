@@ -27,9 +27,16 @@ export interface FiledSnapshot {
   deductedSen?: number | null
 }
 
-export interface FileInput { personId: string, year: number, filedOn: string, type: FilingType }
+export interface FileInput {
+  personId: string
+  year: number
+  filedOn: string
+  type: FilingType
+  /** The person said the details carried into this year from an earlier one are still right. It speaks for them only, not for their spouse. */
+  detailsSame?: boolean
+}
 
-export async function fileYear(db: Db, { personId, year, filedOn, type }: FileInput, today: string): Promise<void> {
+export async function fileYear(db: Db, { personId, year, filedOn, type, detailsSame = false }: FileInput, today: string, askedId = personId): Promise<void> {
   const rules = await rulesOrRefuse(db, year)
   if (rules.status !== 'law') throw refuse(`The rules for ${year} are not law yet, so it cannot be marked as filed.`)
   if (filedOn <= `${year}-12-31`) throw refuse(`${year} had not ended on that date.`)
@@ -38,9 +45,16 @@ export async function fileYear(db: Db, { personId, year, filedOn, type }: FileIn
   const person = await getTaxpayer(db, personId)
   if (type === 'jointWithSpouse') {
     if (!person.spouseId) throw refuse('Add your spouse before filing together.')
-    return fileYear(db, { personId: person.spouseId, year, filedOn, type: 'joint' }, today)
+    return fileYear(db, { personId: person.spouseId, year, filedOn, type: 'joint', detailsSame }, today, askedId)
   }
   const own = await prepare(db, personId, year)
+  /** Filing freezes the year's details. Ones carried from an earlier year and never checked are not frozen without being asked about. */
+  const checked = async (id: string, name: string, from: number | null): Promise<void> => {
+    if (from === null || (id === askedId && detailsSame)) return
+    if (id === askedId) throw refuse(`Your details for ${year} were carried from ${from}. Check them first.`)
+    throw refuse(`${name}’s details for ${year} were carried from ${from}. Choose their name and check them first.`)
+  }
+  await checked(personId, person.name, own.answers.carriedFrom)
   const changedRules = await changedRuleNames(db, year)
   const snapshot = (from: Prepared, kind: FilingType, assessment: Assessment | null, onReturn = from.sources): FiledSnapshot => ({
     type: kind, ruleRevision: rules.revision, engineVersion: ENGINE_VERSION, input: from.input, assessment,
@@ -49,8 +63,8 @@ export async function fileYear(db: Db, { personId, year, filedOn, type }: FileIn
     sources: from.sources.map(({ name, kind: k, sen, basis }) => ({ name, kind: k, sen, basis })),
   })
   const add = async (tx: Tx, id: string, from: Prepared, value: FiledSnapshot): Promise<void> => {
-    // Answers carried from another year become this year's own, so editing that year cannot change a filed one.
-    await savePersonYear(tx, id, year, {})
+    // Answers carried from another year, or following from the year of the marriage, become this year's own, so nothing changed later can change a filed one.
+    await savePersonYear(tx, id, year, {}, true)
     for (const child of from.children) await saveChildYear(tx, child.id, year, {})
     const [row] = await tx.select({ version: max(filings.version) }).from(filings).where(and(eq(filings.personId, id), eq(filings.year, year)))
     await tx.insert(filings).values({ personId: id, year, version: (row?.version ?? 0) + 1, filedOn, snapshot: value })
@@ -63,6 +77,7 @@ export async function fileYear(db: Db, { personId, year, filedOn, type }: FileIn
   const { spouseId } = person
   if (!spouseId) throw refuse('Add your spouse before filing together.')
   const other = await prepare(db, spouseId, year)
+  await checked(spouseId, (await getTaxpayer(db, spouseId)).name, other.answers.carriedFrom)
   const { joint } = compareHousehold(rules, own.input, other.input)
   if (joint.available !== true) throw refuse('Filing together needs both of you to have income and to have lived together all year.')
   await db.transaction(async (tx) => {

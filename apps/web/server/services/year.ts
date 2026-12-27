@@ -82,7 +82,7 @@ export interface FiledView {
 
 export interface YearView {
   year: number
-  person: { id: string, name: string, birthDate: string | null, gender: 'female' | 'male' | null, spouseId: string | null, fromSpouse: FactKey[] } & PersonYear
+  person: { id: string, name: string, birthDate: string | null, gender: 'female' | 'male' | null, spouseId: string | null, /** The year they married that spouse. */ marriedSince: number | null, fromSpouse: FactKey[] } & PersonYear
   carriedFrom: number | null
   rules: Pick<RuleSet, 'status' | 'revision' | 'checkedOn' | 'changes'>
   sources: SourceInYear[]
@@ -254,9 +254,11 @@ export async function prepare(db: Db, personId: string, year: number, refused: R
   ]
   const facts = { ...answers.facts }
   const fromSpouse: FactKey[] = []
-  if (person.spouseId) {
-    const spouse = await personYear(db, person.spouseId, year)
-    const income = await sourcesIn(db, person.spouseId, year)
+  // The link to a spouse has no year. It counts only in a year the person was married in.
+  const spouseId = answers.maritalStatus === 'married' ? person.spouseId : null
+  if (spouseId) {
+    const spouse = await personYear(db, spouseId, year)
+    const income = await sourcesIn(db, spouseId, year)
     const earns = income.reduce((n, s) => n + s.sen, 0) > lossOf(income)
     const known: Partial<Facts> = {
       spouseHasIncome: earns || (income.length && income.every(s => s.basis !== 'unknown') ? false : null),
@@ -459,7 +461,7 @@ export async function yearView(db: Db, personId: string, year: number, today: st
   const waits = judged.some(c => c.status === 'suggested')
   const view: Omit<YearView, 'next'> = {
     year,
-    person: { id: person.id, name: person.name, birthDate: person.birthDate, gender: person.gender, spouseId: person.spouseId, ...answers, facts: input.facts, fromSpouse },
+    person: { id: person.id, name: person.name, birthDate: person.birthDate, gender: person.gender, spouseId: person.spouseId, marriedSince: person.marriedSince, ...answers, facts: input.facts, fromSpouse },
     carriedFrom: answers.carriedFrom,
     rules: { status: rules.status, revision: rules.revision, checkedOn: rules.checkedOn, changes: rules.changes },
     sources, payslips: await payslipMonths(db, personId, year, today), unreadPayslips: await unreadPayslips(db, personId, year), claims: judged,
