@@ -74,7 +74,7 @@ After a year ends, Home keeps opening on that year until you mark it as filed or
 ![The Add page](images/add.png)
 
 1. Open **Add**.
-2. Press **Take a photo** or **Choose files**. You can choose several files at once.
+2. Press **Take a photo** or **Choose files**. You can choose several files at once. On a computer, when the receipt or PDF is on your phone, press **Add from your phone** instead. See [Add from your phone](#add-from-your-phone).
 3. Open the document in **Records**. Under **What is it?**, choose **Receipt**, **Income**, **Tax payment** or **Other**. **Tax payment** is for proof of tax you paid to LHDN, such as a PCB or CP500 payment receipt.
 4. Check **From**, **Date on it**, **Total** and **Tax year**, then press **Save details**. This saves the document details only.
 5. For a receipt, check **Tax relief**. A confirmed claim shows, for example, **Counts under Lifestyle · RM 25** or **Not counted · Lifestyle · RM 25**. A line under it gives the reason when there is one, such as "Needs an answer before it counts", "Counts only if it is for your child" or "This relief is at its limit". Press the claim to open it.
@@ -95,11 +95,31 @@ Adding the same file twice keeps one copy. Relio opens the one you have, and say
 
 ### Add from your phone
 
-Once your phone is set up, you can share a photo or PDF from any app straight to Relio. It is kept like any other document, in the year of the date on it, or the year Relio opens on when it cannot read a date. **Home** lists it under **Say what this document is for** until you do, named by who it is from, or as "Document to sort" with its amount and file name.
+When you are at a computer and the receipt or PDF is on your phone, there is nothing to set up:
+
+1. On the computer, open **Add** and press **Add from your phone**. A code appears. The same code is in **Settings**, under **Add from your phone**, behind **Show the code**.
+2. Point your phone's camera at the code and tap the link it shows. A page opens on the phone. It does not ask you to sign in.
+3. On the phone, tap **Take a photo** or **Choose files**. You can choose several at once, and add more after. Each file shows how much of it has been sent, then **Sent**.
+4. On the computer, each file appears under the code as it arrives: **Arriving**, then **Added**, or **Already in Relio** for a copy of a file you have. A file that could not be kept says why.
+5. Press **Done**. Relio opens the document, or Records when there are several. Opened from a claim, they are attached to that claim.
+
+Each file is kept like any other document: for the person and year the computer was showing, then moved to the year of the date on it when Relio can read one. When more than one person keeps records here, the code says whose it is for.
+
+What to know about the code:
+
+- **The phone must be able to open Relio.** Use the same Wi-Fi as the computer, or the same private network such as Tailscale. If the computer has Relio open at `localhost`, a phone cannot reach that, so Relio shows no code and asks you to open it by its network address first.
+- **It works for a short time.** Under the code it says how long, such as "Open for 58 more minutes". It lasts while the code stays on the screen, an hour at most. If the computer goes to sleep or the page is closed some other way, it ends within 10 minutes.
+- **Closing it ends it.** Press **Stop** or **Done**, or close the box, and the link stops working at once. The phone then says "This link has ended. Open a new one on your computer." Press **Add from your phone** again for a new code.
+- **It can only add.** Someone with the link can send files to Relio while it is open. They cannot see who the records belong to, or open, list or change anything, not even what they sent.
+- One link takes up to 30 files, 25 MB each, one at a time. Photos (JPEG, PNG or HEIC) and PDFs, as on the Add page.
+
+#### Share from any app, without a code
+
+Set this up once and you can share a photo or PDF from any app straight to Relio, with no computer. It is kept like any other document, in the year of the date on it, or the year Relio opens on when it cannot read a date. **Home** lists it under **Say what this document is for** until you do, named by who it is from, or as "Document to sort" with its amount and file name.
 
 ![The page after sharing files from an Android phone](images/share.png)
 
-The steps are also in **Settings**, under **Add from your phone**, with buttons to copy what you need. Do them on the phone itself. Relio must have an address starting with `https://`.
+The steps are also in **Settings**, under **Add from your phone**: open **Set up sharing from your phone**. It has buttons to copy what you need. Do the steps on the phone itself. Relio must have an address starting with `https://`.
 
 **Android phone**
 
@@ -891,7 +911,7 @@ If the Act is listed but something is missing or different, the year stays as it
 - **Keeping documents.** See [Keep documents for 7 years](#keep-documents-for-7-years).
 - **Email.** Connects a mailbox, checks it now, or disconnects it, lists the senders you skip, and looks through another year of email in every mailbox. See [Find documents in your email](#find-documents-in-your-email).
 - **File passwords.** Lists the passwords saved for locked files, with what each one opens. See [Saved file passwords](#saved-file-passwords).
-- **Add from your phone.** Sets up sharing from an Android phone or iPhone, and lists the keys iPhones use. See [Add from your phone](#add-from-your-phone).
+- **Add from your phone.** **Show the code** lets a phone add photos and PDFs after scanning it. **Set up sharing from your phone** has the one-time steps for an Android phone or iPhone, and the keys iPhones use are listed below it. See [Add from your phone](#add-from-your-phone).
 - **AI reading.** See [Let AI read a receipt](#let-ai-read-a-receipt).
 - **Tax rules.** Opens the rules behind your estimate. See [See and change the tax rules](#see-and-change-the-tax-rules).
 - **Backup.** Shows when the last backup ran and whether it worked, and keeps a copy away from the server. See [Keep a copy of the backup away from the server](#keep-a-copy-of-the-backup-away-from-the-server). Home also warns you if a backup fails or backups stop. To run or restore one, see [Back up](../README.md#back-up) and [Restore](../README.md#restore).

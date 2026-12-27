@@ -291,7 +291,8 @@ describe('adding with a phone key', () => {
       if (response.status !== 401) open.push(`${method} ${path}`)
     }
     // Signing in has to be reachable signed out. Each of these checks its own proof, and none takes a phone key.
-    expect(open.sort()).toEqual(['GET /api/auth/google', 'GET /api/auth/google/callback', 'GET /api/auth/ways', 'GET /api/health', 'POST /api/auth/passkey/options', 'POST /api/auth/passkey/verify', 'POST /api/login', 'POST /api/phone'])
+    // A link scanned from the screen has two doors of its own, and they tell a key that it is not one.
+    expect(open.sort()).toEqual(['GET /api/auth/google', 'GET /api/auth/google/callback', 'GET /api/auth/ways', 'GET /api/health', 'POST /api/auth/passkey/options', 'POST /api/auth/passkey/verify', 'POST /api/from-phone', 'POST /api/from-phone/check', 'POST /api/login', 'POST /api/phone'])
     for (const path of ['/', '/records', '/share', '/settings']) expect((await fetch(origin + path, { redirect: 'manual', headers: { 'relio-key': key } })).status).toBe(302)
     expect((await share([['a.png', png('a')]], { 'cookie': '', 'relio-key': key })).to.pathname).toBe('/login')
   })
