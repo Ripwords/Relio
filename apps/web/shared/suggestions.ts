@@ -1,5 +1,5 @@
 import type { Claimant } from '@relio/tax-rules'
-import { blockedClaimant } from './claimants'
+import { blockedClaimant, saysWho } from './claimants'
 import { issuerKey } from './issuer'
 
 /** A suggested claim, as far as sorting it needs to know. */
@@ -20,15 +20,22 @@ export interface Suggestion {
 }
 
 /** One confirmed claim of this person, this year or earlier, with the key of an issuer one of its documents is from, and who it was for. */
-export interface UsualAmount { issuer: string, code: string, amountSen: number, claimant: Claimant | null, childId: string | null }
+export interface UsualAmount {
+  issuer: string, code: string, amountSen: number, claimant: Claimant | null, childId: string | null
+  /** Every answer that was possible when who it was for was answered. */
+  among: readonly string[] | null
+}
 
 /**
  * Who this person's confirmed claims from these issuers under this relief were for, when every one agrees. A repeat bill then needs
  * no answer: it is taken for the same person, and saved with the press that confirms it. Null when there are none or they differ.
+ * `possible`: every answer the new claim can have. Only claims answered when all of those were possible are gone by: an answer from
+ * before a marriage or a child says nothing about them, so the first bill after is asked about, and the ones after it follow that answer.
+ * An answer that is no longer possible, such as a spouse after a divorce, says nothing either.
  */
-export function usualWho(usual: readonly UsualAmount[], vendors: readonly string[], code: string): { claimant: Claimant, childId: string | null } | null {
+export function usualWho(usual: readonly UsualAmount[], vendors: readonly string[], code: string, possible: readonly string[]): { claimant: Claimant, childId: string | null } | null {
   const issuers = new Set(vendors.flatMap(v => issuerKey(v) ?? []))
-  const [first, ...rest] = usual.filter(u => u.code === code && issuers.has(u.issuer))
+  const [first, ...rest] = usual.filter(u => u.code === code && issuers.has(u.issuer) && saysWho(u, possible))
   if (!first?.claimant || rest.some(u => u.claimant !== first.claimant || u.childId !== first.childId)) return null
   return { claimant: first.claimant, childId: first.childId }
 }

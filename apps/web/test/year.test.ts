@@ -150,9 +150,15 @@ describe('who a claim was for', () => {
     const personId = await single()
     await savePersonYear(db, personId, 2025, { maritalStatus: 'single' })
     await addTaxpayer(db, { name: 'Farid', spouseOf: personId, marriedIn: 2026, gender: null, birthDate: null })
-    expect((await suggest(personId, 2025)).claimant).toBe('self')
-    expect((await suggest(personId)).claimant).toBeNull()
-    expect((await suggest(personId, 2026, 'EDUCATION_SELF')).claimant).toBe('self')
+    // Nothing is saved on a suggestion ahead of the question. The year it is in decides what is shown.
+    const shown = async (year: number, code?: string) => {
+      const { id, claimant } = await suggest(personId, year, code)
+      expect(claimant).toBeNull()
+      return (await yearView(db, personId, year, TODAY)).claims.find(c => c.id === id)?.claimant
+    }
+    expect(await shown(2025)).toBe('self')
+    expect(await shown(2026)).toBeNull()
+    expect(await shown(2026, 'EDUCATION_SELF')).toBe('self')
     expect((await yearView(db, personId, 2025, TODAY)).questions).not.toContainEqual({ key: 'claimant' })
   })
 

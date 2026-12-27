@@ -21,7 +21,7 @@ const telco = { key: 'telco mobile', name: 'Telco Mobile' }
 const gym = { key: 'gym', name: 'Gym' }
 let n = 0
 const bill = (over: Partial<Parameters<typeof repeatOffer>[0][number]> = {}) => ({ id: `d${n++}`, role: 'unusedReceipt' as RecordRole, issuer: telco, totalSen: RM(25), duplicateOf: [] as string[], year: 2026, documentDate: '2026-03-12' as string | null, ...over })
-const past = (over: Partial<PastClaim> = {}): PastClaim => ({ issuer: telco.key, year: 2026, code: 'LIFESTYLE', claimant: 'self', childId: null, ...over })
+const past = (over: Partial<PastClaim> = {}): PastClaim => ({ issuer: telco.key, year: 2026, code: 'LIFESTYLE', claimant: 'self', childId: null, among: null, ...over })
 const claimable = ['LIFESTYLE', 'MEDICAL_DENTAL', ...BY_PREMIUM]
 const lifestyle = { issuer: telco.key, code: 'LIFESTYLE', claimant: 'self' as const, childId: null }
 

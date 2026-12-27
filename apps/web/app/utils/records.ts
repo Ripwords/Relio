@@ -255,10 +255,15 @@ export function waitingLine({ noRelief, duplicates }: { noRelief: number, duplic
 }
 
 /** The offer to claim an issuer's waiting bills in one press. `full`: the relief is at its limit, so the press is not the thing to push. */
-export function repeatLines({ issuer, habit, documentIds, totalSen, noTotal, otherYear, noDate }: RepeatOffer<NamedHabit>, full: boolean): { title: string, notes: string[], button: string, full: boolean } {
+export function repeatLines(
+  { issuer, habit, documentIds, totalSen, noTotal, otherYear, noDate }: RepeatOffer<NamedHabit>, full: boolean, children: readonly { id: string, name: string }[] = [],
+): { title: string, notes: string[], button: string, full: boolean } {
   const count = documentIds.length
+  // One press claims them for the same person. Said when that is somebody else, so it is not found out afterwards.
+  const who = habit.claimant === 'spouse' ? ', for your spouse' : habit.claimant === 'parent' ? ', for your parent'
+    : habit.claimant === 'child' ? `, for ${children.find(c => c.id === habit.childId)?.name ?? 'your child'}` : ''
   return {
-    title: `${plural(count, 'more bill')} from ${issuer.name}. Your others are under ${habit.name}.`,
+    title: `${plural(count, 'more bill')} from ${issuer.name}. Your others are under ${habit.name}${who}.`,
     notes: [
       ...(full ? [`${habit.name} is already at its limit, so these will not lower your tax.`] : []),
       ...(otherYear ? [otherYear === 1 ? '1 other is dated in another year, so it is left out. Open it to check its date and its tax year.' : `${otherYear} others are dated in another year, so they are left out. Open each to check its date and its tax year.`] : []),

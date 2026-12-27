@@ -3,14 +3,16 @@ import type { NamedHabit } from '~~/server/services/repeat-bills'
 import type { RepeatOffer } from '~~/shared/repeat-bills'
 
 /** One press that claims an issuer's waiting bills under the relief its other bills are under. Nothing is claimed until it is pressed. */
-const { offer, full, busy } = defineProps<{
+const { offer, full, busy, children } = defineProps<{
   offer: RepeatOffer<NamedHabit>
+  /** The children of the year, to name the one the bills are for. */
+  children: readonly { id: string, name: string }[]
   /** The relief is already at its limit, so claiming more lowers no tax. */
   full: boolean
   busy: boolean
 }>()
 const emit = defineEmits<{ claim: [] }>()
-const lines = computed(() => repeatLines(offer, full))
+const lines = computed(() => repeatLines(offer, full, children))
 </script>
 
 <template>

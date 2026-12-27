@@ -1,8 +1,8 @@
 import { findRelief, otherClaimCodes, type Claimant, type Predicate } from '@relio/tax-rules'
-import { and, asc, eq, inArray, isNull, lte } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, isNull, lte } from 'drizzle-orm'
 import type { Db } from '../../db/client'
 import { claims, documentLinks, documents, people } from '../../db/schema'
-import { blockedClaimant, claimHousehold, resolveClaimant } from '../../shared/claimants'
+import { answerKeys, blockedClaimant, claimHousehold, openToOthers, resolveClaimant, standing } from '../../shared/claimants'
 import { issuerKey } from '../../shared/issuer'
 import { usualWho, type Hold, type UsualAmount } from '../../shared/suggestions'
 import { found, refuse, type Tx } from './common'
@@ -56,7 +56,7 @@ export async function householdForClaims(db: Tx, personId: string, year: number)
 
 /** What a person has confirmed with a document from each issuer, in this year and the ones before it, and who each was for. A suggestion is no pattern, and a receipt in the bin proves nothing. */
 export async function usualAmounts(db: Tx, personId: string, year: number): Promise<UsualAmount[]> {
-  const rows = await db.select({ id: claims.id, code: claims.code, amountSen: claims.amountSen, claimant: claims.claimant, childId: claims.childId, vendor: documents.vendor })
+  const rows = await db.select({ id: claims.id, code: claims.code, amountSen: claims.amountSen, claimant: claims.claimant, childId: claims.childId, among: claims.answeredAmong, vendor: documents.vendor })
     .from(claims).innerJoin(documentLinks, eq(documentLinks.claimId, claims.id))
     .innerJoin(documents, and(eq(documents.id, documentLinks.documentId), isNull(documents.binnedAt)))
     .where(and(eq(claims.personId, personId), eq(claims.status, 'confirmed'), lte(claims.year, year)))
@@ -70,13 +70,12 @@ export async function usualAmounts(db: Tx, personId: string, year: number): Prom
   })
 }
 
-/** Recheck at confirmation too. A suggestion can predate a change to the household. `usual`: who to take a blank answer to be, as the list of suggestions does. */
-async function onlyClaimant(db: Tx, claim: NewClaim, usual?: { claimant: Claimant, childId: string | null } | null) {
-  const { personId, year, code } = claim
+/** Who a claim can be for, in its year as the household stands now. Looked up whenever an answer is saved or relied on: a suggestion can predate a change to the household. */
+async function whoFor(db: Tx, { personId, year, code }: Pick<NewClaim, 'personId' | 'year' | 'code'>) {
   const rules = await rulesIn(db, year)
   const allowed = rules && claimantsIn(findRelief(rules, code)?.eligibility)
   const household = await householdForClaims(db, personId, year)
-  return resolveClaimant(allowed, household, claim, usual)
+  return { known: !!rules, allowed, household, possible: answerKeys(allowed, household) }
 }
 
 async function checkChild(db: Tx, childId: string | null | undefined): Promise<void> {
@@ -93,13 +92,18 @@ export async function checkClaim(db: Tx, claim: Pick<NewClaim, 'personId' | 'yea
   await checkChild(db, claim.childId)
 }
 
+/**
+ * A suggested claim keeps only an answer it was given. The one answer possible today is not saved on it as if someone had chosen it:
+ * by the time it is confirmed there may be a spouse or a child, and then it is asked.
+ */
 export async function addClaim(db: Tx, input: NewClaim): Promise<ClaimRow> {
   const { documentIds = [], ...claim } = input
   await checkClaim(db, claim)
   return db.transaction(async (tx) => {
-    const { claimant, childId } = claim.claimant && (claim.claimant !== 'child' || claim.childId)
-      ? claim : await onlyClaimant(tx, claim)
-    const [row] = await tx.insert(claims).values({ ...claim, claimant, childId }).returning()
+    const who = await whoFor(tx, claim)
+    const given = claim.status === 'suggested' || (claim.claimant && (claim.claimant !== 'child' || claim.childId))
+    const { claimant, childId } = given ? claim : resolveClaimant(who.allowed, who.household, claim)
+    const [row] = await tx.insert(claims).values({ ...claim, claimant, childId, answeredAmong: claimant ? who.possible : null }).returning()
     const added = found(row, 'claim')
     for (const id of documentIds) await linkToClaim(tx, id, added.id)
     return added
@@ -114,11 +118,13 @@ export async function updateClaim(db: Db, id: string, patch: ClaimPatch): Promis
   if (patch.code && patch.code !== claim.code) await checkClaimable(db, claim.year, patch.code)
   await checkChild(db, patch.childId)
   const next = { ...claim, ...patch }
-  if (!next.claimant || (next.claimant === 'child' && !next.childId)) {
-    const { claimant, childId } = await onlyClaimant(db, next)
-    patch = { ...patch, claimant, childId }
-  }
-  await db.update(claims).set(patch).where(eq(claims.id, id))
+  const who = await whoFor(db, next)
+  let answer: Pick<ClaimRow, 'claimant' | 'childId'> | null = patch.claimant !== undefined || patch.childId !== undefined ? next : null
+  // What counts has an answer wherever there is only one. A suggestion waits for its own until it is confirmed.
+  if (next.status === 'confirmed' && (!next.claimant || (next.claimant === 'child' && !next.childId))) answer = resolveClaimant(who.allowed, who.household, next)
+  // An answer given now was chosen from everyone possible now, so nobody is left to check it against.
+  const answered = answer && { claimant: answer.claimant, childId: answer.childId ?? null, answeredAmong: answer.claimant ? who.possible : null, whoKept: [] }
+  await db.update(claims).set({ ...patch, ...answered }).where(eq(claims.id, id))
 }
 
 /** What still stands between a suggested claim and counting, in words for the person. */
@@ -129,17 +135,18 @@ interface Held { reason: Hold, message: string }
  * looks like another one kept twice: both copies may carry the same suggestion, and confirming both would count one bill twice.
  * A claim a person adds by hand is theirs to make, so only this step is held back.
  */
-async function settled(tx: Tx, claim: ClaimRow, usual: readonly UsualAmount[]): Promise<{ held: Held } | { claimant: Claimant, childId: string | null }> {
+async function settled(tx: Tx, claim: ClaimRow, usual: readonly UsualAmount[]): Promise<{ held: Held } | Pick<ClaimRow, 'childId' | 'answeredAmong'> & { claimant: Claimant }> {
   const linked = await tx.select({ id: documentLinks.documentId, vendor: documents.vendor, binnedAt: documents.binnedAt }).from(documentLinks)
     .innerJoin(documents, eq(documents.id, documentLinks.documentId)).where(eq(documentLinks.claimId, claim.id))
   if ((await keptTwice(tx, claim.personId, linked.map(l => l.id))).size) {
     return { held: { reason: 'duplicate', message: 'Its document may be kept twice. Open the document in Records and say which copy to keep, then confirm.' } }
   }
   const vendors = linked.flatMap(l => l.vendor && !l.binnedAt ? [l.vendor] : [])
-  const { claimant, childId, claimantProblem } = await onlyClaimant(tx, claim, usualWho(usual, vendors, claim.code))
+  const who = await whoFor(tx, claim)
+  const { claimant, childId, claimantProblem } = resolveClaimant(who.allowed, who.household, standing(who.allowed, who.household, claim), usualWho(usual, vendors, claim.code, who.possible))
   if (claimantProblem) return { held: { reason: blockedClaimant(claimantProblem) ? 'nobody' : 'who', message: claimantProblem } }
   if (!claimant || (claimant === 'child' && !childId)) return { held: { reason: 'who', message: 'Say who this claim was for first.' } }
-  return { claimant, childId }
+  return { claimant, childId, answeredAmong: who.possible }
 }
 
 /** Makes a suggested claim count. */
@@ -156,7 +163,7 @@ export async function confirmClaim(db: Db, id: string): Promise<void> {
 
 /** A claim one press confirmed, as that press left it, with what it filled in: enough to put it back exactly, and to see whether it was changed since. */
 export interface Confirmed extends Pick<ClaimRow, 'id' | 'code' | 'amountSen' | 'claimant' | 'childId' | 'note'> {
-  was: Pick<ClaimRow, 'claimant' | 'childId'>
+  was: Pick<ClaimRow, 'claimant' | 'childId' | 'answeredAmong'>
 }
 
 export interface ConfirmManyResult {
@@ -191,7 +198,8 @@ export async function confirmMany(db: Db, personId: string, claimIds: readonly s
         else {
           await tx.update(claims).set({ status: 'confirmed', ...answer }).where(eq(claims.id, id))
           const { code, amountSen, note } = claim
-          result.confirmed.push({ id, code, amountSen, note, ...answer, was: { claimant: claim.claimant, childId: claim.childId } })
+          const { claimant, childId } = answer
+          result.confirmed.push({ id, code, amountSen, note, claimant, childId, was: { claimant: claim.claimant, childId: claim.childId, answeredAmong: claim.answeredAmong } })
         }
       }
     }
@@ -215,12 +223,67 @@ export async function undoConfirmed(db: Db, personId: string, confirmed: readonl
         && now.claimant === then.claimant && now.childId === then.childId && now.note === then.note
       if (!same) result.changed.push(id)
       else {
-        await tx.update(claims).set({ status: 'suggested', claimant: was.claimant, childId: was.childId }).where(eq(claims.id, id))
+        await tx.update(claims).set({ status: 'suggested', claimant: was.claimant, childId: was.childId, answeredAmong: was.answeredAmong }).where(eq(claims.id, id))
         result.undone.push(id)
       }
     }
     return result
   })
+}
+
+/**
+ * Leaves the confirmed claims of a year for the person themselves, now that they could be for a spouse or a first child, and stops saying so.
+ * Nothing about a claim changes, and it is no answer: the next bill from the same issuer is still asked about.
+ */
+export async function keepWho(db: Db, personId: string, year: number): Promise<Kept[]> {
+  await getTaxpayer(db, personId)
+  return db.transaction(async (tx) => {
+    const rows = await tx.select().from(claims).where(and(eq(claims.personId, personId), eq(claims.year, year), eq(claims.status, 'confirmed'))).orderBy(claims.id).for('update')
+    const kept: Kept[] = []
+    for (const claim of rows) {
+      const who = openToOthers(claim, (await whoFor(tx, claim)).possible)
+      if (!who.length) continue
+      await tx.update(claims).set({ whoKept: [...claim.whoKept, ...who] }).where(eq(claims.id, claim.id))
+      kept.push({ id: claim.id, who })
+    }
+    return kept
+  })
+}
+
+/** What one Dismiss marked: enough to take exactly that back. */
+export interface Kept { id: string, who: ('spouse' | 'child')[] }
+
+/** Takes back one Dismiss, so the line on Year says those claims again. An earlier Dismiss of the same claim stays. */
+export async function undoKeptWho(db: Db, personId: string, kept: readonly Kept[]): Promise<void> {
+  await getTaxpayer(db, personId)
+  await db.transaction(async (tx) => {
+    const rows = await tx.select().from(claims).where(and(eq(claims.personId, personId), inArray(claims.id, kept.map(k => k.id)))).orderBy(claims.id).for('update')
+    for (const claim of rows) {
+      const back = new Set<Claimant>(kept.find(k => k.id === claim.id)?.who)
+      await tx.update(claims).set({ whoKept: claim.whoKept.filter(w => !back.has(w)) }).where(eq(claims.id, claim.id))
+    }
+  })
+}
+
+/**
+ * Answers saved before Relio kept what each was chosen from get the choices of their year as it stands now: the nearest thing on record.
+ * Run when the server starts. It touches a claim once, and never one that has its record. Returns how many it filled in.
+ */
+export async function stampKnownAnswers(db: Db): Promise<number> {
+  const rows = await db.select().from(claims).where(and(isNotNull(claims.claimant), isNull(claims.answeredAmong))).orderBy(claims.id)
+  const seen = new Map<string, string[] | null>()
+  let stamped = 0
+  for (const claim of rows) {
+    const key = `${claim.personId}|${claim.year}|${claim.code}`
+    if (!seen.has(key)) {
+      const who = await whoFor(db, claim)
+      seen.set(key, who.known ? who.possible : null)
+    }
+    const answeredAmong = seen.get(key)
+    if (!answeredAmong) continue
+    stamped += (await db.update(claims).set({ answeredAmong }).where(and(eq(claims.id, claim.id), isNull(claims.answeredAmong))).returning({ id: claims.id })).length
+  }
+  return stamped
 }
 
 export async function removeClaim(db: Db, id: string): Promise<void> {

@@ -17,3 +17,8 @@ export function reasonsShown({ hold, reasons, answers }: { hold: string | null, 
 
 /** Whether the one button stays at the bottom of the screen: a list of more than five rows is taller than a phone, and the button above it scrolls away. */
 export const stickyConfirm = (rows: number, compact: boolean): boolean => !compact && rows > 5
+
+/** Confirmed claims answered “Me” before the year had a spouse or a first child. One line, said once. */
+export function couldBeLine(count: number, who: readonly ('spouse' | 'child')[]): string {
+  return `${count} ${count === 1 ? 'claim' : 'claims'} could be for your ${who.join(' or ')}`
+}

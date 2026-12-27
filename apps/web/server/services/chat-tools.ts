@@ -50,25 +50,31 @@ function amountIn(text: string): number {
   return sen
 }
 
-/** `who` is null for a relief that does not ask who it is for. */
+/**
+ * `who`: who the line is for, said or the only one possible. Null for a relief that does not ask.
+ * The only child today is not saved as the answer: there may be two by the time the claim is confirmed.
+ */
 function childFor(label: string, who: Claimant | null, childId: string | null, children: ChildInYear[]): string | null {
   if (childId && !children.some(c => c.id === childId)) throw refuse('That child is not recorded for this person.')
   if (who !== 'child') return null
   if (childId) return childId
   if (children.length > 1) throw refuse(`Which child is "${label}" for? ${children.map(c => `${c.name} (${c.id})`).join(', ')}.`)
-  return children[0]?.id ?? null
+  return null
 }
 
-function claimantFor(label: string, given: Claimant | null, options: Claimant[]): Claimant {
+/** Null when nobody was named and only one answer is possible today. It is not saved as if chosen: the claim is asked about if someone else is possible by the time it is confirmed. */
+function claimantFor(label: string, given: Claimant | null, options: Claimant[]): Claimant | null {
   if (given && options.includes(given)) return given
   if (given === 'child') throw refuse('That child is not recorded for this relief.')
   if (given === 'spouse') throw refuse('Check the relief and your marital status on Year.')
   if (options.length === 1 && options[0]) {
     if (given) throw refuse(`This relief only covers ${options[0]}.`)
-    return options[0]
+    return null
   }
   throw refuse(`Who is "${label}" for? This relief is for: ${options.join(', ')}.`)
 }
+
+const only = (options: Claimant[]): Claimant | null => (options.length === 1 ? options[0] ?? null : null)
 
 type NewLine = Pick<ClaimRow, 'code' | 'amountSen' | 'claimant' | 'childId'> & { label: string, check: string | null, documentId: string | null }
 
@@ -388,7 +394,7 @@ export function chatTools(context: ToolContext) {
           const who = claimantFor(label, claimant ?? null, options)
           checked.push({
             code, label, check: null, claimant: who, amountSen: amountIn(amount), documentId: await checkFile(documentId),
-            childId: childFor(label, who, childId ?? null, household.children),
+            childId: childFor(label, who ?? only(options), childId ?? null, household.children),
           })
         }
         return { output: { suggested: await saveLines(context, year, checked, false), notCounted } }
@@ -426,7 +432,7 @@ export function chatTools(context: ToolContext) {
           const who = rule ? claimantFor(label, rule.find(c => c === insured) ?? null, options) : null
           checked.push({
             code: filed.code, amountSen: filed.amountSen, label, check: filed.check, documentId: file, claimant: who,
-            childId: childFor(label, who, childId ?? null, household.children),
+            childId: childFor(label, who ?? only(options), childId ?? null, household.children),
           })
           if (filed.amountSen < amountSen) notCounted.push({ label, amountSen: amountSen - filed.amountSen, reason: filed.reason, ask: null })
         }

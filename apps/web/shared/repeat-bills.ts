@@ -11,6 +11,8 @@ export interface PastClaim {
   code: string
   claimant: Claimant | null
   childId: string | null
+  /** Every answer that was possible when who it was for was answered. */
+  among: readonly string[] | null
 }
 
 /** What every bill from an issuer has been claimed as: one relief, for one person. */
@@ -20,16 +22,21 @@ export type IssuerHabit = Pick<PastClaim, 'issuer' | 'code' | 'claimant' | 'chil
  * The issuers whose confirmed claims all say the same thing, in the order first seen.
  * This year's claims decide. Last year's are looked at only when this year has none.
  * An issuer claimed under two reliefs, or for two people, has no habit to follow, and neither has one whose relief cannot be claimed in `year`.
+ * `saysWho`: whether a claim's answer says anything about a bill claimed now. Who the bills were for is learned from those alone.
+ * With none, the relief is still known and the person is asked who: `claimant` is null.
  */
-export function habitsOf(past: readonly PastClaim[], year: number, claimable: readonly string[]): IssuerHabit[] {
+export function habitsOf(past: readonly PastClaim[], year: number, claimable: readonly string[], saysWho: (claim: PastClaim) => boolean = () => true): IssuerHabit[] {
   const habits: IssuerHabit[] = []
   for (const issuer of new Set(past.map(p => p.issuer))) {
     const own = past.filter(p => p.issuer === issuer)
     const now = own.filter(p => p.year === year)
-    const [first, ...rest] = now.length ? now : own.filter(p => p.year === year - 1)
-    if (!first || rest.some(p => p.code !== first.code || p.claimant !== first.claimant || p.childId !== first.childId)) continue
+    const from = now.length ? now : own.filter(p => p.year === year - 1)
+    const [first] = from
+    if (!first || from.some(p => p.code !== first.code)) continue
     if (BY_PREMIUM.includes(first.code) || !claimable.includes(first.code)) continue
-    habits.push({ issuer, code: first.code, claimant: first.claimant, childId: first.childId })
+    const [who, ...rest] = from.filter(saysWho)
+    if (rest.some(p => p.claimant !== who?.claimant || p.childId !== who?.childId)) continue
+    habits.push({ issuer, code: first.code, claimant: who?.claimant ?? null, childId: who?.childId ?? null })
   }
   return habits
 }
@@ -86,7 +93,8 @@ export function repeatOffer<H extends IssuerHabit>(items: readonly Receipt[], ha
   const offers = new Map<string, RepeatOffer<H>>()
   for (const item of items) {
     const habit = habitFor(item, habits)
-    if (!habit || !item.issuer) continue
+    // One press cannot ask who the bills were for.
+    if (!habit || !item.issuer || !habit.claimant || (habit.claimant === 'child' && !habit.childId)) continue
     const offer = offers.get(habit.issuer) ?? { issuer: item.issuer, habit, documentIds: [], totalSen: 0, noTotal: 0, otherYear: 0, noDate: 0 }
     offers.set(habit.issuer, offer)
     const elsewhere = datedElsewhere(item)

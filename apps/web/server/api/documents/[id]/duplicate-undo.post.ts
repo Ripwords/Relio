@@ -5,7 +5,8 @@ import { restoreDuplicate } from '../../../services/documents'
 
 const Claim = z.object({
   id: zId, personId: zId, year: zYear, code: z.string().min(1).max(60), amountSen: zSen, claimant: z.enum(claimants).nullable(), childId: zId.nullable(),
-  status: z.literal('suggested'), note: z.string().max(500).nullable(), createdAt: z.string().datetime(), documentIds: z.array(zId).max(51).optional(),
+  status: z.literal('suggested'), note: z.string().max(500).nullable(),
+  answeredAmong: z.array(z.string().max(60)).max(200).nullable(), whoKept: z.array(z.enum(claimants)).max(claimants.length), createdAt: z.string().datetime(), documentIds: z.array(zId).max(51).optional(),
 }).strict()
 const Body = z.object({ claims: z.array(Claim).max(100), alsoIds: z.array(zId).max(50).optional() }).strict()
 

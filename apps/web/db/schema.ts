@@ -107,6 +107,10 @@ export const claims = pgTable('claims', {
   childId: uuid('child_id').references(() => people.id, { onDelete: 'set null' }),
   status: text('status').$type<'suggested' | 'confirmed'>().notNull(),
   note: text('note'),
+  /** Every answer that was possible when who it was for was last answered: `self`, `spouse`, `child:<id>`. Null with no answer, or none on record. */
+  answeredAmong: jsonb('answered_among').$type<string[]>(),
+  /** Who became possible afterwards and the person chose to leave the answer as it is. */
+  whoKept: jsonb('who_kept').$type<Claimant[]>().notNull().default([]),
   createdAt: createdAt(),
 }, t => [index('claims_person_year').on(t.personId, t.year), check('claim_amount', sql`${t.amountSen} >= 0`)])
 

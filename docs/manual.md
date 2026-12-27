@@ -219,12 +219,14 @@ Home shows the same button above its list of documents to sort. With one documen
 
 ### Bills you claim the same way
 
-A phone bill or a gym fee arrives every month and goes under the same relief each time. Once you have claimed one, Relio offers the rest in one press. Under **Needs you**, above the list, it says for example "5 more bills from Telco Mobile. Your others are under Lifestyle.", with the button **Claim all 5 under Lifestyle (RM 125)**. The receipts it covers are still in the list below, without the **No relief yet** mark: the offer is the one thing asking about them.
+A phone bill or a gym fee arrives every month and goes under the same relief each time. Once you have claimed one, Relio offers the rest in one press. Under **Needs you**, above the list, it says for example "5 more bills from Telco Mobile. Your others are under Lifestyle.", with the button **Claim all 5 under Lifestyle (RM 125)**. If your others were for someone else, it says who, such as "Your others are under Sports and gym, for your spouse." The receipts it covers are still in the list below, without the **No relief yet** mark: the offer is the one thing asking about them.
 
 Relio offers this for an issuer when:
 
 - receipts from it have no relief yet in the year you have open, with a total and a date in that year, and
 - every claim you have **confirmed** with a document from that issuer this year is under the same relief and for the same person. If you have none this year, last year's claims are used instead.
+
+After you marry or add a child, Relio no longer knows who those bills are for, so it does not offer them in one press. Open one bill and claim it: the relief is filled in and you choose who it was for. The offer is back for the rest.
 
 Pressing the button adds one claim for each receipt: the same relief, for the same person, for the total on that receipt, with the receipt attached. The claims count at once, like a claim you add yourself. A message then says how many were added, with **Undo** for about 15 seconds. Undo removes exactly the claims that press added and leaves the receipts waiting as before. After that, remove a claim on the Year page as usual.
 
@@ -592,6 +594,14 @@ Start from a document with **Claim a relief with this**, or choose **Relief with
 
 Relio uses the relief’s rules and [your details for that year](#add-your-spouse-and-children). It skips the question when there is only one answer. For example, if you were single and had no children, a dental bill is for **Me**. If your marital status is unanswered, **My spouse** is still possible. Choosing it leaves the claim waiting for your marital status.
 
+The answers follow each year, so you do not have to remember anything when your household changes:
+
+- **My spouse** appears for a year once its marital status is **Married**.
+- A child appears for the year they were born and every year after, even if you add them later.
+- A suggested claim has no answer saved while only one is possible. If you marry or add a child before you confirm it, it asks.
+
+See [When you marry or have a child](#when-you-marry-or-have-a-child) for claims you have already confirmed.
+
 If there is no possible answer, the claim says what to check. For a child-only relief, follow **Add your child in Settings**. A suggested claim like this cannot be ticked or confirmed, and Home does not wait for it before showing your next step. Press the claim to change its relief or remove it. If a saved answer no longer fits, Relio keeps it and marks the claim **Not counted**. Open the claim to correct it, or check **Your details** on the Year page. If only one replacement fits, the form shows it before you save.
 
 Bills from the same issuer every month can be claimed in one press on Records. See [Bills you claim the same way](#bills-you-claim-the-same-way).
@@ -619,6 +629,8 @@ Relio sorts by your own records only: your confirmed claims of that year and of 
 
 **Who it was for.** When every claim you confirmed from that issuer under that relief was for the same person, a new one is taken to be for that person too, so you are not asked again. The row names them, unless it is you. This is saved only when you confirm. To change it, press the claim's text and choose someone else.
 
+Relio goes only by claims you answered when everyone possible now was already possible. "Me" from a year when you were single with no children says nothing about your spouse or child. So the first bill from each issuer after you marry or add a child asks **Who was it for?** once. The next ones follow that answer, including which child when the relief is only for a child. This also applies in the same year, when you change your marital status or add a child after confirming claims.
+
 | Reason | What it means | What to do |
 |---|---|---|
 | **New issuer** | You have confirmed nothing from this issuer | Check the claim, then tick it |
@@ -626,7 +638,7 @@ Relio sorts by your own records only: your confirmed claims of that year and of 
 | **Amount differs from usual** | The amount is lower or higher than every amount you confirmed for this issuer and relief | Check the amount, then tick it |
 | **Issuer unknown** | Its document does not say who it is from | Open the document and fill in **From**, or tick it |
 | **No document** | No receipt is attached | Press the camera button to add one, or tick it and [add the receipt later](#add-the-receipt-later) |
-| **Who was it for?** | The relief asks who it was for, more than one answer is possible, and your earlier claims from that issuer do not settle it | Choose an answer in the row. The claim is then ticked. It cannot be ticked before |
+| **Who was it for?** | The relief asks who it was for, more than one answer is possible, and your earlier claims from that issuer do not settle it. That includes the first bill after you marry or add a child | Choose an answer in the row. The claim is then ticked. It cannot be ticked before |
 | **Nobody it could be for** | The relief is for a spouse or child you do not have that year | Follow the link in the row. It cannot be ticked |
 | **Possible duplicate** | Its document [may be kept twice](#possible-duplicates) | Press **Check it** and say which copy to keep. It cannot be ticked |
 | **Relief switched off** | You [switched this relief off](#change-a-rule) | Confirming it changes no tax |
@@ -682,6 +694,19 @@ The [summary on the Year page](#where-your-income-goes) shows these same figures
 
 For 2027, Relio uses the Budget 2027 rules. Parliament has passed them, but they are not law until the Finance Act 2026 is published. Until then the estimate says so, the figures may change, and you cannot mark 2027 as filed. Relio [checks every Monday](#keep-up-with-rule-changes) and treats the rules as law by itself once the Act is out. You do not need to confirm anything.
 
+### When you marry or have a child
+
+Set your marital status in **Your details** on the Year page, or [add your child](#your-children) in Settings. From then on, claims for that year can be for them.
+
+Claims you already confirmed for that year stay as they are. If some were saved as **Me** when nobody else was possible, the Year page says so once above **Claims**, such as "3 claims could be for your spouse".
+
+- **Check** lists only those claims. Open one, choose who it was for and press **Save**. **Show all** brings back the full list.
+- **Dismiss** leaves them as they are. The line does not come back for those claims. A message offers **Undo** for about 15 seconds.
+
+The line is not shown on Home, and not for a year you have filed. A second child does not bring it back.
+
+If you divorce, or a child is no longer in your household, a claim for them is kept and marked **Not counted** with the reason. The next bill from an issuer whose bills were for them asks **Who was it for?** once, if more than one answer is still possible and none of your other bills from that issuer settles it.
+
 ## Use the Year page
 
 ![The Year page](images/year.png)
@@ -691,7 +716,7 @@ The Year page holds everything for one tax year. Some parts are closed until you
 - **See where your income goes**, at the top. See [below](#where-your-income-goes).
 - **Compare your tax with other years**, once two years have income. See [Your tax by year](#your-tax-by-year).
 - **See your reliefs.** Each one shows how much you have used and its limit. You can also see reliefs you have not used and those that are not for you this year.
-- **Check your claims**, and change or remove them. “Still needs” names the document to find. Press the claim to [add it or attach one from Records](#add-the-receipt-later).
+- **Check your claims**, and change or remove them. “Still needs” names the document to find. Press the claim to [add it or attach one from Records](#add-the-receipt-later). After you marry or add a child, one line says how many [could be for them](#when-you-marry-or-have-a-child).
 - **Check your income.** Press one to open it on the Income page.
 - **Change your details for the year**, such as marital status. A change applies to that year only.
 - **Get the figures to file.** See [File your tax](#file-your-tax).
